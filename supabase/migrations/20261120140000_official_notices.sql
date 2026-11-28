@@ -57,7 +57,7 @@ $$;
 
 alter function public.scene_rpc(uuid, text, jsonb) rename to scene_rpc_before_official_notices;
 
-create function public.scene_rpc(p_actor uuid, p_action text, p_data jsonb default '{}') returns jsonb
+create or replace function public.scene_rpc(p_actor uuid, p_action text, p_data jsonb default '{}') returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
   notice_row scene_private.official_notifications;
