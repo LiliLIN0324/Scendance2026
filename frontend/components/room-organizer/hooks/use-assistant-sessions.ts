@@ -299,6 +299,14 @@ function useController(assertWrite?: () => void): AssistantSessionsController {
 }
 
   function peekHistory() { return bootstrapped ? {index:snapshot.index,bodies} : {index:readAssistantSessionIndex(storage),bodies:readAssistantSessionBodies(storage)}; }
+  function replaceHistory(index: AssistantSessionIndex, nextBodies: AssistantSessionBodies, assertWrite?:()=>void): boolean {
+    ensureBootstrapped();
+    if (!canWrite(assertWrite)) return false;
+    bodies = nextBodies;
+    if (!writeAssistantSessionBodies(bodies, storage) || !writeAssistantSessionIndex(index, storage)) return false;
+    replaceSnapshot({ready:true,saveFailed:false,index,query:snapshot.query});
+    return true;
+  }
   function subscribePassive(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener); }; }
   function peekActive(): string | null { return (bootstrapped ? snapshot.index : readAssistantSessionIndex(storage))?.activeId ?? null; }
   function removeSession(id: string): boolean {
@@ -314,7 +322,7 @@ function useController(assertWrite?: () => void): AssistantSessionsController {
     return true;
   }
 
-  return { reset, getBodies, replaceBodies, sessionExists, useController, peekHistory, subscribe, getSnapshot, subscribePassive, peekActive, removeSession };
+  return { reset, getBodies, replaceBodies, replaceHistory, sessionExists, useController, peekHistory, subscribe, getSnapshot, subscribePassive, peekActive, removeSession };
 }
 const scopedStores = new Map<string, ReturnType<typeof createScopedStore>>();
 function scopedStore(scope: string) {
@@ -345,6 +353,7 @@ export function deleteAssistantSessionInScope(scope:string,id:string):boolean{re
 export function resetAssistantSessionsStoreForTests(): void { for(const store of scopedStores.values())store.reset();scopedStores.clear(); }
 export function getAssistantSessionBodies(scope='legacy'): AssistantSessionBodies { return scopedStore(scope).getBodies(); }
 export function replaceAssistantSessionBodies(next:AssistantSessionBodies, assertWrite?:()=>void, scope='legacy'):boolean { return scopedStore(scope).replaceBodies(next,assertWrite); }
+export function replaceAssistantSessionHistory(index:AssistantSessionIndex,next:AssistantSessionBodies,assertWrite?:()=>void,scope='legacy'):boolean{return scopedStore(scope).replaceHistory(index,next,assertWrite);}
 export function assistantSessionExists(id:string,scope='legacy'):boolean { return scopedStore(scope).sessionExists(id); }
 /** Read the selected session synchronously before sending any conversation context. */
 export function getActiveAssistantSessionId(scope:string):string|null { return scopedStore(scope).peekActive(); }

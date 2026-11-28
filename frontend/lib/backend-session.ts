@@ -11,6 +11,7 @@ import { resolvedMaterialSuggestionSchema, type MaterialSuggestion } from "../..
 import { materialVariantProposalRequestSchema } from "../../supabase/functions/_shared/asset-customization-contract";
 import { briefExtractRequestSchema, briefExtractResponseSchema, briefConversationRequestSchema, briefConversationResponseSchema, parseBriefConversation, type BriefExtractResponse, type BriefConversationResponse } from "../../supabase/functions/_shared/brief-extract-contract";
 import { assistantChatRequestSchema, assistantChatResponseSchema, type AssistantChatResult } from "../../supabase/functions/_shared/assistant-chat-contract";
+import { conversationSessionListResponseSchema, conversationSessionRequestSchema, type ConversationSession, type ConversationSessionListResponse } from "../../supabase/functions/_shared/conversation-session-contract";
 import { chatProviderSchema, type ChatProviderId } from "../../supabase/functions/_shared/chat-provider";
 import { canonical, sha256, proposalRequestSchema, sceneSchema, uuid, type Scene } from "../../supabase/functions/_shared/domain";
 import {
@@ -1885,6 +1886,33 @@ export class BackendSession {
     const dispatch=this.scopedDispatchGuard(false);
     try{return await client.request('/conversation/turns','POST',{turns},false,undefined,dispatch,true);}
     finally{dispatch();}
+  }
+  /** Cloud session storage is available only for an authenticated, bound project. */
+  async listConversationSessions(activityKey:string):Promise<ConversationSessionListResponse>{
+    const projectId=this.snapshot.project?.id;
+    if(!projectId) return {sessions:[],activeId:null};
+    const input=conversationSessionRequestSchema.parse({action:'list',projectId,activityKey});
+    const client=this.conversationClient(); if(!client) return {sessions:[],activeId:null};
+    const result=await client.request('/conversation/sessions','POST',input,false,undefined,this.scopedDispatchGuard(false),true);
+    return conversationSessionListResponseSchema.parse(result);
+  }
+  async setActiveConversationSession(activityKey:string,activeId:string|null):Promise<void>{
+    const projectId=this.snapshot.project?.id; if(!projectId)return;
+    const input={action:'active' as const,projectId,activityKey,activeId};
+    const client=this.conversationClient(); if(!client)return;
+    await client.request('/conversation/sessions','POST',input,false,undefined,this.scopedDispatchGuard(false),true);
+  }
+  async upsertConversationSession(session:ConversationSession,expectedUpdatedAt?:number):Promise<void>{
+    const projectId=this.snapshot.project?.id; if(!projectId||session.projectId!==projectId)throw new SceneApiError('PROJECT_REQUIRED',409,null);
+    const input=conversationSessionRequestSchema.parse({action:'upsert',projectId,activityKey:session.activityKey,session,...(expectedUpdatedAt!==undefined?{expectedUpdatedAt}: {})});
+    const client=this.conversationClient(); if(!client)return;
+    await client.request('/conversation/sessions','POST',input,false,undefined,this.scopedDispatchGuard(false),true);
+  }
+  async deleteConversationSession(activityKey:string,sessionId:string,expectedUpdatedAt=0):Promise<void>{
+    const projectId=this.snapshot.project?.id; if(!projectId)return;
+    const input=conversationSessionRequestSchema.parse({action:'delete',projectId,activityKey,sessionId,expectedUpdatedAt});
+    const client=this.conversationClient(); if(!client)return;
+    await client.request('/conversation/sessions','POST',input,false,undefined,this.scopedDispatchGuard(false),true);
   }
   /** Explicitly enabled read-only conversation; does not execute scene actions. */
   async assistantChat(message: string, history: Array<{role:'user'|'assistant';text:string}>, signal?: AbortSignal, responseMode?: "outdoor_v1", provider?: ChatProviderId, model?: string | null, includeThought?: true, images?: string[], trace?: { turnKey: string; sessionId: string; turnIndex: number; projectId?: string }): Promise<AssistantChatResult> {

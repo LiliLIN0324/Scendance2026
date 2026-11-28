@@ -14,7 +14,9 @@ export type Bubble = {
   id: string; role: 'user' | 'agent'; text: string; meta?: string; warn?: string; amber?: boolean;
   /** Only model-authored conversation may be used as model history. */
   modelConversation?: boolean;
-  outdoorQuestion?: true;
+  stopped?: boolean;
+   regenerate?: () => void;
+   outdoorQuestion?: true;
   materialQueries?: readonly string[];
   /** 清单/文案这种多行回话：不做两行截断，保留换行。 */
   long?: boolean;
@@ -191,7 +193,7 @@ export function Bubbles({ bubbles, sessionKey, reviewOnly = false, beforeLatestQ
             : <span key={index} className="ap-agent-line">{block.text}</span>)}
         </div>
         <div className="ap-error-actions">
-          {bubble.alert.retry && <button type="button" className="chip" onClick={bubble.alert.retry}><RotateCw size={14} aria-hidden="true"/>重试云端理解</button>}
+          {bubble.alert.retry && <button type="button" className="chip" onClick={bubble.alert.retry}><RotateCw size={14} aria-hidden="true"/>{bubble.alert.stamp === '已停止' ? '重新生成' : '重试云端理解'}</button>}
           <button type="button" className="chip btn-outline" onClick={() => document.getElementById('ap-input')?.focus()}>改一句再说</button>
         </div>
       </section>

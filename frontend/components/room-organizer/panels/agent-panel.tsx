@@ -174,12 +174,12 @@ import {
   writeSessionBubbles,
   type StoredAssistantBubble,
 } from '../lib/assistant-session-bodies';
-import { ASSISTANT_SESSION_DEFAULT_TITLE, assistantSessionTitleFromText } from '../lib/assistant-sessions';
+import { ASSISTANT_SESSION_DEFAULT_TITLE, assistantSessionTitleFromText, type AssistantSessionIndex } from '../lib/assistant-sessions';
 import {
   assistantSessionExists,
   subscribeActiveAssistantSession, getActiveAssistantSessionId,
   getAssistantSessionBodies,
-  replaceAssistantSessionBodies,
+  replaceAssistantSessionBodies, replaceAssistantSessionHistory,
   useAssistantSessions, scopedAssistantStorage,
 } from '../hooks/use-assistant-sessions';
 import { currentMaterialCount, planBoundaryAreaM2 } from '../lib/plan-facility-display';
@@ -712,6 +712,48 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   // 本机命令轮的留痕锚点：进入模型链路前清空，避免把模型回复重复记一遍。
   const localTurnRef = useRef<{turnKey:string;sessionId:string;turnIndex:number;userText:string;startedAt:number}|null>(null);
   const assistantSessions = useAssistantSessions(requireSessionWrite, sessionScope);
+  const cloudSessionsReady = useRef(false);
+  const cloudHydrationKey = useRef<string | null>(null);
+  useEffect(() => {
+    const controller = studio?.controller;
+    const projectId = controller?.getSnapshot().project?.id;
+    if (!controller || !projectId || !assistantSessions.ready || sessionScope === 'legacy') {
+      cloudSessionsReady.current = false;
+      return;
+    }
+    const key = `${projectId}:${sessionScope}`;
+    if (cloudHydrationKey.current === key) return;
+    cloudHydrationKey.current = key;
+    let cancelled = false;
+    void controller.listConversationSessions(sessionScope).then(remote => {
+      if (cancelled) return;
+      const remoteIndex: AssistantSessionIndex = {
+        version: 1,
+        activeId: remote.activeId ?? remote.sessions[0]?.id ?? assistantSessions.activeId,
+        sessions: remote.sessions.map(({ id, title, createdAt, updatedAt, favorite }) => ({ id, title, createdAt, updatedAt, favorite })),
+      };
+      const currentBodies = getAssistantSessionBodies(sessionScope);
+      const nextBodies = { ...currentBodies, byId: { ...currentBodies.byId } };
+      for (const item of remote.sessions) nextBodies.byId[item.id] = item.bubbles.map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) }));
+      if (remote.sessions.length) replaceAssistantSessionHistory(remoteIndex, nextBodies, requireSessionWrite, sessionScope);
+      cloudSessionsReady.current = true;
+      void controller.setActiveConversationSession(sessionScope, remote.activeId ?? remote.sessions[0]?.id ?? null).catch(() => setSessionSaveFailed(true));
+    }).catch(() => { cloudSessionsReady.current = true; setSessionSaveFailed(true); });
+    return () => { cancelled = true; };
+  }, [assistantSessions.ready, assistantSessions.activeId, sessionScope, studio?.controller, requireSessionWrite]);
+  const cloudSessionIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const controller = studio?.controller;
+    const projectId = controller?.getSnapshot().project?.id;
+    if (!controller || !projectId || !cloudSessionsReady.current || sessionScope === 'legacy') return;
+    const currentIds = new Set(assistantSessions.visible.map(item => item.id));
+    for (const id of cloudSessionIds.current) if (!currentIds.has(id)) void controller.deleteConversationSession(sessionScope, id).catch(() => setSessionSaveFailed(true));
+    cloudSessionIds.current = currentIds;
+    for (const session of assistantSessions.visible) {
+      const bubbles = readSessionBubbles(getAssistantSessionBodies(sessionScope), session.id);
+      void controller.upsertConversationSession({ ...session, activityKey: sessionScope, projectId, memo: null, bubbles: bubbles.map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) })) }).catch(() => setSessionSaveFailed(true));
+    }
+  }, [assistantSessions.visible, assistantSessions.ready, sessionScope, studio?.controller]);
   const confirmVenueSourceRef = useRef(confirmVenueSource); confirmVenueSourceRef.current = confirmVenueSource;
   const sourceAuthorityRequired = useRef(!!confirmVenueSource); if (confirmVenueSource) sourceAuthorityRequired.current = true;
   const sessionScopeIsCurrent = () => {
@@ -759,6 +801,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const [phase, setPhase] = useState<'idle' | 'generating' | 'paused' | 'failed' | 'proposed' | 'ready' | 'edited'>('idle');
   const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const [venuePickerOpen, setVenuePickerOpen] = useState(false);
+
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
   // V-1b（2026-11-13）：chat 认出场地意图后的回显确认卡——候选来自双源检索，
   // 点选才走锚定链（先回显再动手，「确认后才写进画布」纪律不破）。query 置空表示
@@ -884,7 +927,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const [generationQueued,setGenerationQueued] = useState(0);
   const generationQueuedRef = useRef(0);
   const sendLatest = useRef<(text:string,allowUncertainRetry?:boolean,queued?:boolean,attachment?:{file:File;url:string}|null,history?:Array<{role:'user'|'assistant';text:string}>)=>Promise<void>>(async()=>{});
-  const briefRequest = useRef<{controller:AbortController;text:string}|null>(null);
+  const briefRequest = useRef<{controller:AbortController;text:string;stopped?:boolean}|null>(null);
   const researchRequest = useRef<AbortController | null>(null);
   const uncertainInputs = useRef(new Set<string>());
   const pendingModelInputs = useRef(new Set<string>());
@@ -892,6 +935,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const [briefBusy,setBriefBusy]=useState(false);
   // 流式问答的可见草稿：边生成边上屏，完成后清掉，正式气泡接上。
   const [streamPreview,setStreamPreview]=useState<string|null>(null);
+  const streamPreviewRef = useRef<string>('');
   const [toolPending,setToolPending]=useState(false);
   const [processFailed,setProcessFailed]=useState<ProcessFailure|null>(null);
   const layoutAttempt=useRef(false);
@@ -1021,10 +1065,20 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   useEffect(()=>()=>{for(const [release,pending] of [...dialogueTurnReleases.current]){updateDialogueIncomplete(pending.sessionId,pending.text,true);release();}},[]);
   function cancelUnderstanding():void {
     const request=briefRequest.current;if(!request)return;
+    request.stopped=true;
     updateDialogueIncomplete(boundSessionId.current,request.text,true);
-    uncertainInputs.current.add(request.text);request.controller.abort();
+    uncertainInputs.current.add(request.text);
+    const partial=streamPreviewRef.current.trim();
+    if(partial){
+      const regenerate=()=>{
+        if(!isGeneralActivityQuestion(request.text)){say({role:'agent',amber:true,text:'这条涉及方案或任务，需按当前任务状态重新确认。'});return;}
+        if(briefRequest.current||generationWait.current||generationQueuedRef.current)return;
+        setRetryUncertain(null);void send(request.text,true);
+      };
+      say({role:'agent',amber:true,long:true,text:`已停止（已收到的部分回复）\n${partial}\n\n服务商可能仍在计算，可能还在计费。`,alert:{stamp:'已停止',tone:'warn',retry:regenerate}});
+    }else say({role:'agent',amber:true,text:'已停止等待，这条没写入。服务商可能仍在计算，可能还在计费。'});
+    request.controller.abort();
     setCancelledInput({id:Date.now(),text:request.text});
-    say({role:'agent',amber:true,text:'已停止等待，这条没写入。可能还在计费。'});
   }
   useEffect(() => () => { briefTurnSequence.current++; runToken.current++; generationWait.current?.cancel();briefRequest.current?.controller.abort();researchRequest.current?.abort(); resetAgentRun(); }, []);
   const briefFallbackNotified = useRef(false);
@@ -1050,8 +1104,14 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const persistBubbles = useCallback((sessionId: string | null, next: readonly Bubble[]) => {
     if (!sessionId || !sessionScopeIsCurrent()) return;
     const written = writeSessionBubbles(getAssistantSessionBodies(sessionScope), sessionId, toStoredBubbles(next));
-    if (!replaceAssistantSessionBodies(written, requireSessionWrite, sessionScope)) setSessionSaveFailed(true);
-  }, [requireSessionWrite, sessionScope]);
+    if (!replaceAssistantSessionBodies(written, requireSessionWrite, sessionScope)) { setSessionSaveFailed(true); return; }
+    const controller = studioRef.current?.controller;
+    const projectId = controller?.getSnapshot().project?.id;
+    const session = assistantSessions.visible.find(item => item.id === sessionId);
+    if (controller && projectId && session && cloudSessionsReady.current && sessionScope !== 'legacy') {
+      void controller.upsertConversationSession({ ...session, activityKey: sessionScope, projectId, memo: null, bubbles: readSessionBubbles(written, sessionId).map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) })) }).catch(() => setSessionSaveFailed(true));
+    }
+  }, [assistantSessions.visible, requireSessionWrite, sessionScope]);
 
   const say = useCallback((bubble: Omit<Bubble, 'id'>) => {
     if (!sessionScopeIsCurrent()) return;
@@ -3116,7 +3176,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   async function answerGeneralQuestion(text:string):Promise<void> {
     const controller=studioRef.current?.controller;
     if(!controller || typeof controller.assistantChat!=='function') {say({role:'agent',amber:true,text:'活动问答暂未连接，问题已保留。'});return;}
-    const request={controller:new AbortController(),text};
+    const request:{controller:AbortController;text:string;stopped?:boolean}={controller:new AbortController(),text};
     const session=boundSessionId.current,sequence=briefTurnSequence.current,prior=briefTurnTail.current;
     if(!session||getActiveAssistantSessionId(sessionScope)!==session){say({role:'agent',amber:true,text:'会话正在切换，请在当前会话重新发送。'});return;}
     const history=compressedHistory(text);
@@ -3137,8 +3197,9 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
       const selectedModel=provider&&provider!=='default'?studioRef.current?.activeModel??null:null;
       // 流式优先：可见内容边到边上屏。旧后端没有该路由时，assistantChatStream 内部退回一次性请求。
       const streamFn=typeof controller.assistantChatStream==='function'?controller.assistantChatStream.bind(controller):null;
+       streamPreviewRef.current='';setStreamPreview(null);
       const streamed=streamFn
-        ? streamFn(text,history,request.controller.signal,(delta)=>setStreamPreview(prev=>(prev??'')+delta),provider&&provider!=='default'?provider:undefined,selectedModel,undefined,undefined,trace)
+        ? streamFn(text,history,request.controller.signal,(delta)=>{streamPreviewRef.current+=delta;setStreamPreview(streamPreviewRef.current)},provider&&provider!=='default'?provider:undefined,selectedModel,undefined,undefined,trace)
         : controller.assistantChat(text,history,request.controller.signal,undefined,provider&&provider!=='default'?provider:undefined,selectedModel,undefined,undefined,trace);
       const result=await Promise.race([streamed,cancelled]);
       if(!current())return;
@@ -3160,7 +3221,8 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
         say({role:'agent',amber:true,text:view.message,alert});
       }
     } catch {
-      if(current()){uncertainInputs.current.add(text);
+      if(request.stopped)return;
+       if(current()){uncertainInputs.current.add(text);
         // 网络层失败：后端多半没写上（或写了 failed 不带文案）；不带 errorCode，让服务端已有的分类保留。
         recordConversationTurn(studioRef.current?.controller as unknown as ConversationTraceTransport | undefined, {
           turnKey: trace.turnKey, sessionId: trace.sessionId, turnIndex: trace.turnIndex,

@@ -78,3 +78,42 @@ describe('narrow conversation Edge route',()=>{
   expect(await (await old(make('/functions/v1/scene-api/assistant/chat',{message:'问题',history:[]}))).json()).toEqual({status:'disabled',answer:null});expect(fetcher).not.toHaveBeenCalled();
  });
 });
+describe('cloud agent session route',()=>{
+ const projectId='f489022f-7cda-45e1-8994-64f6216f2935',activityKey='activity:local-1',scope={projectId,activityKey};
+ // 毫秒时间戳（非整秒）是契约的一部分：整数除法截断会让回读值不等于写入值，CAS 会误判冲突。
+ const session={id:'ses-1',title:'新会话',createdAt:1_700_000_000_137,updatedAt:1_700_000_000_137,favorite:false,activityKey,projectId,memo:null,bubbles:[{id:'b1',role:'user',text:'30人'}]};
+ const sessions=(conversation=vi.fn(async(_actor:string|null,action:string,_data?:unknown)=>({action})))=>{
+  const backend={user:vi.fn(async()=> 'user'),conversation} as unknown as Backend;
+  return {backend,api:createConversationApi(backend,env,vi.fn<typeof fetch>()),conversation};
+ };
+ it('maps every action onto conversation_rpc for the bound actor and scope',async()=>{
+  const {api,conversation}=sessions();
+  const cases=[['list',{action:'list',...scope},'session.list'],['upsert',{action:'upsert',...scope,session,expectedUpdatedAt:0},'session.upsert'],['delete',{action:'delete',...scope,sessionId:'ses-1',expectedUpdatedAt:0},'session.delete'],['active',{action:'active',...scope,activeId:'ses-1'},'session.active']] as const;
+  for(const [name,body,action] of cases){
+   const response=await api(make('/functions/v1/conversation-api/conversation/sessions',body));
+   expect(response.status,name).toBe(200);expect(await response.json(),name).toEqual({action});
+  }
+  expect(conversation).toHaveBeenCalledTimes(4);
+  for(const call of conversation.mock.calls)expect(call[0]).toBe('user');
+  expect(conversation.mock.calls.map(call=>call[1])).toEqual(['session.list','session.upsert','session.delete','session.active']);
+  // 毫秒原样下发，不在传输层做任何取整。
+  expect((conversation.mock.calls[1]![2] as {session:{updatedAt:number}}).session.updatedAt).toBe(1_700_000_000_137); });
+ it('rejects a session whose own scope disagrees with the request scope',async()=>{
+  const {api,conversation}=sessions();
+  const response=await api(make('/functions/v1/conversation-api/conversation/sessions',{action:'upsert',...scope,session:{...session,projectId:null}}));
+  expect(response.status).toBe(422);expect(await response.json()).toMatchObject({error:{code:'SESSION_SCOPE_MISMATCH'}});expect(conversation).not.toHaveBeenCalled();
+ });
+ it('requires the delete cas base and bounds the body before it reaches the RPC',async()=>{
+  const {api,conversation}=sessions();
+  const missing=await api(make('/functions/v1/conversation-api/conversation/sessions',{action:'delete',...scope,sessionId:'ses-1'}));
+  expect(missing.status).toBe(400);expect(await missing.json()).toMatchObject({error:{code:'VALIDATION_ERROR'}});
+  const oversized=await api(make('/functions/v1/conversation-api/conversation/sessions',{action:'list',...scope,pad:'x'.repeat(1_100_000)}));
+  expect(oversized.status).toBe(413);expect(await oversized.json()).toMatchObject({error:{code:'SESSION_TOO_LARGE'}});
+  expect(conversation).not.toHaveBeenCalled();
+ });
+ it('reports unavailable instead of pretending to save when there is no conversation rpc',async()=>{
+  const api=createConversationApi({user:vi.fn(async()=> 'user')} as unknown as Backend,env,vi.fn<typeof fetch>());
+  const response=await api(make('/functions/v1/conversation-api/conversation/sessions',{action:'list',...scope}));
+  expect(response.status).toBe(503);expect(await response.json()).toMatchObject({error:{code:'CONVERSATION_UNAVAILABLE'}});
+ });
+});

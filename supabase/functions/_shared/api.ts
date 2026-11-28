@@ -25,6 +25,7 @@ import { parseBriefModelJson } from './brief-model-json.ts';
 import { assistantChatRequestSchema } from './assistant-chat-contract.ts';
 import { answerAssistantChat } from './assistant-chat.ts';
 import { conversationTurnBatchSchema, conversationTurnPayload, type ConversationTurn } from './conversation-turn-contract.ts';
+import { CONVERSATION_SESSION_MAX_BYTES, conversationSessionActiveRequestSchema, conversationSessionRequestSchema } from './conversation-session-contract.ts';
 import { readSceneResources } from './scene-resources.ts';
 import { prepareGenerationRequest } from './generation-input.ts';
 import { generationCapabilities } from './generation-contract.ts';
@@ -195,6 +196,17 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         try {return JSON.parse(new TextDecoder().decode(await readBounded(request,256_000))) as unknown;}
         catch(e) {if(e instanceof ApiError) throw e; throw new ApiError('INVALID_JSON');}
       };
+      // 会话正文自带更高的上限（memo ≤12000、气泡可带图），沿用 256KB 的通用 JSON 上限会让
+      // 带图会话以 FILE_TOO_LARGE 静默存不上，所以按会话上限单独读，并留出余量以便回具体的 SESSION_TOO_LARGE。
+      const sessionJson=async()=>{
+        if(!request.headers.get('content-type')?.startsWith('application/json')) throw new ApiError('JSON_REQUIRED',415);
+        try {
+          const bytes=await readBounded(request,CONVERSATION_SESSION_MAX_BYTES+1_048_576);
+          if(bytes.byteLength>CONVERSATION_SESSION_MAX_BYTES)throw new ApiError('SESSION_TOO_LARGE',413);
+          return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+        }
+        catch(e) {if(e instanceof ApiError) throw e; throw new ApiError('INVALID_JSON');}
+      };
       if(path==='/health' && method==='GET') return respond({ok:true,schemaVersion:1,supportedSchemaVersions:[1,2]});
       // 云存储/完整保存/官方案例（Task A 草案）：独立处理器；能力未部署时内部统一 503。
       if(path.startsWith('/cloud/')) {
@@ -259,6 +271,15 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
           latencyMs:Date.now()-traceStart,
         });
         return respond(result);
+      }
+      if(path==='/conversation/sessions' && method==='POST') {
+        const raw=await sessionJson();
+        if(!backend.conversation) throw new ApiError('CONVERSATION_UNAVAILABLE',503);
+        const active=conversationSessionActiveRequestSchema.safeParse(raw);
+        const input=active.success?active.data:conversationSessionRequestSchema.parse(raw);
+        if('session' in input&&(input.session.projectId!==input.projectId||input.session.activityKey!==input.activityKey))throw new ApiError('SESSION_SCOPE_MISMATCH',422);
+        const action=input.action==='active'?'session.active':'session.'+input.action;
+        return respond(await backend.conversation(actor,action,input));
       }
       if(path==='/conversation/turns' && method==='POST') {
         // 本机命令没有后端请求可挂：前端按轮批量补记，服务端只做校验与写入。

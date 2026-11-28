@@ -28,11 +28,12 @@ describe('compressChatContext', () => {
     const first = compressChatContext([
       { role: 'user', text: '必须保留主入口。' },
       { role: 'assistant', text: '已记下。' },
-      { role: 'user', text: '人数是30人。' },
+      { role: 'user', text: '人数是30人，日期是2026-12-01。' },
       { role: 'assistant', text: '收到。' },
       { role: 'user', text: '场地12×9米。' },
     ], '现在确认', { thresholdTokens: 1, recentMessages: 2, storage, storageKey: 'memo' });
     expect(first.memo).toContain('用户限制');
+    expect(first.memo).toContain('日期');
     const second = compressChatContext([
       { role: 'user', text: '待确认通道宽度。' },
       { role: 'tool', text: 'get_scene()', toolCallId: 'a' },
