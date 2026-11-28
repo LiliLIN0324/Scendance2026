@@ -77,6 +77,8 @@ import type { EventOperations } from '../../../../supabase/functions/_shared/eve
 import type { ProductionPlan } from '../../../../supabase/functions/_shared/production-plan-contract';
 import type { FurnitureItem, RoomLayout, DesignVariant } from '../lib/types';
 import type { VariantSaveAsDraft } from '../lib/variant-save-as';
+import { persistVenueHandoffPlan } from '../lib/venue-handoff';
+import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import type { ProjectReviewCapture, ProjectReviewSnapshot, ProjectReviewSource } from '@/lib/project-review';
 import type { ProjectReviewBase, ProjectReviewCaptureOptions } from '@/lib/project-review-workflow';
 import { ModelTextDisclosure } from './model-text-disclosure';
@@ -187,7 +189,7 @@ export async function withApplyLock<T>(scope: string, run: () => Promise<T>): Pr
 }
 const sameCheckins = (left: MaterialCheckinLedger | undefined, right: MaterialCheckinLedger | undefined) => canonical(left ?? null) === canonical(right ?? null);
 export type SeatingAllocationCapture={status:'ready';value:AgentRunInput['context']['seatingAllocation'];specs?:AgentRunInput['context']['seatingSpecs']|undefined;defaults?:{desk?:string|undefined;chair?:string|undefined}|undefined;token:string;annotationObservation?:AgentRunInput['context']['annotationObservation'];annotationProvenance?:readonly AnnotationProof[];readAnnotationReview?:()=>{observation:NonNullable<AgentRunInput['context']['annotationObservation']>;provenance:readonly AnnotationProof[]}|null;isCurrent:()=>boolean}|{status:'unavailable'};
-interface Props { pendingCandidates?:PendingCandidateAccess|undefined; reviewContext?: string; sessionScope?: string; controller: BackendSession; layout: RoomLayout; captureImage?: DeliveryCapture | undefined; sourceCoordinator?: ReturnType<typeof createSourceEditorCoordinator> | undefined; venueSourceGuard?: VenueSourceGuard | undefined; sessionToken?: ActivitySessionToken | null | undefined; isSessionCurrent?: ((token:ActivitySessionToken|null|undefined)=>boolean) | undefined; floorToken?:FloorSessionToken|null|undefined; isFloorCurrent?:((token:FloorSessionToken|null|undefined)=>boolean)|undefined; captureMobility?:(()=>MobilityExportCapture)|undefined; captureDialogue?:(()=>DialogueExportCapture|null)|undefined; captureSeatingAllocation?:(()=>SeatingAllocationCapture)|undefined; captureOutdoorPlan?:(()=>OutdoorPlanCapture|undefined)|undefined; getCurrentLayout?: (() => RoomLayout) | undefined; onApply(layout: RoomLayout, options?: {expectedBase:RoomLayout;expectedFloor?:FloorSessionToken}): void; sourceWriteGuard?: SourceWriteGuard | undefined; writeCapability?: LocalWriteCapability | undefined; preflightApply?(base: RoomLayout, candidate: RoomLayout): string | null; validateGenerationIntent?(): string | null; validateCandidateRequirements?(base: RoomLayout, candidate: RoomLayout): string | null; prepareRestoreLayout?(next: RoomLayout): RoomLayout; commitRestoredLayout?(next: RoomLayout): void; commitFreshActivityLayout?(next: RoomLayout, clearance: FreshActivityScopeClearance): void; onUpdateItem?: ((id: string, patch: Partial<FurnitureItem>) => void) | undefined; onUpdateEventOperations?: ((value: EventOperations | undefined) => void) | undefined; onUpdateProductionPlan?: ((value: ProductionPlan | undefined) => void) | undefined; onBindProject?(projectId: string): void; onSaveAsVariant?: ((variant: DesignVariant, draft: VariantSaveAsDraft) => void) | undefined; onPreview?: ((layout: RoomLayout | null) => void) | undefined; children: ReactNode }
+interface Props { pendingCandidates?:PendingCandidateAccess|undefined; reviewContext?: string; sessionScope?: string; controller: BackendSession; layout: RoomLayout; captureImage?: DeliveryCapture | undefined; sourceCoordinator?: ReturnType<typeof createSourceEditorCoordinator> | undefined; venueSourceGuard?: VenueSourceGuard | undefined; sessionToken?: ActivitySessionToken | null | undefined; isSessionCurrent?: ((token:ActivitySessionToken|null|undefined)=>boolean) | undefined; floorToken?:FloorSessionToken|null|undefined; isFloorCurrent?:((token:FloorSessionToken|null|undefined)=>boolean)|undefined; captureMobility?:(()=>MobilityExportCapture)|undefined; captureDialogue?:(()=>DialogueExportCapture|null)|undefined; captureSeatingAllocation?:(()=>SeatingAllocationCapture)|undefined; captureOutdoorPlan?:(()=>OutdoorPlanCapture|undefined)|undefined; getCurrentLayout?: (() => RoomLayout) | undefined; onApply(layout: RoomLayout, options?: {expectedBase:RoomLayout;expectedFloor?:FloorSessionToken}): void; sourceWriteGuard?: SourceWriteGuard | undefined; writeCapability?: LocalWriteCapability | undefined; preflightApply?(base: RoomLayout, candidate: RoomLayout): string | null; validateGenerationIntent?(): string | null; validateCandidateRequirements?(base: RoomLayout, candidate: RoomLayout): string | null; prepareRestoreLayout?(next: RoomLayout): RoomLayout; commitRestoredLayout?(next: RoomLayout): void; commitFreshActivityLayout?(next: RoomLayout, clearance: FreshActivityScopeClearance, venuePlan?: SitePlanData): void; onUpdateItem?: ((id: string, patch: Partial<FurnitureItem>) => void) | undefined; onUpdateEventOperations?: ((value: EventOperations | undefined) => void) | undefined; onUpdateProductionPlan?: ((value: ProductionPlan | undefined) => void) | undefined; onBindProject?(projectId: string): void; onSaveAsVariant?: ((variant: DesignVariant, draft: VariantSaveAsDraft) => void) | undefined; onPreview?: ((layout: RoomLayout | null) => void) | undefined; children: ReactNode }
 export interface CreativeBriefState { brief: CreativeBrief; ready: boolean; error: string | null; hasSavedBrief: boolean }
 function serializeReadonlyBrief(scope:string,kind:'original'|'draft',value:unknown):string {
   const envelope={format:'scendance-readonly-brief-v1',scope,kind,notice:kind==='original'?'原始本机保存记录；来源及确认状态均需独立核对。':'当前未保存的页面草稿；不代表已保存或已确认。',value};
@@ -201,7 +203,7 @@ function downloadReadonlyBrief(json:string,kind:'original'|'draft'):void {
   finally{setTimeout(()=>URL.revokeObjectURL(url),0);}
 }
 export interface LocalProjectBackupActions {
-  prepareBackup(options?:{includeSourceDocuments?:boolean}): Promise<string>; restoreBackup(candidate: LocalProjectRestoreCandidate,assertSwitchCurrent?:()=>void,purpose?:'activity-switch'): Promise<void>; createFreshActivity?(candidate: LocalProjectRestoreCandidate, assertSwitchCurrent?: () => void): Promise<void>; undoRestore(): Promise<void>;
+  prepareBackup(options?:{includeSourceDocuments?:boolean}): Promise<string>; restoreBackup(candidate: LocalProjectRestoreCandidate,assertSwitchCurrent?:()=>void,purpose?:'activity-switch'): Promise<void>; createFreshActivity?(candidate: LocalProjectRestoreCandidate, assertSwitchCurrent?: () => void, venuePlan?: SitePlanData): Promise<void>; undoRestore(): Promise<void>;
   backupPending: boolean; canUndoRestore: boolean;
 }
 interface StudioValue extends LocalProjectBackupActions {
@@ -960,21 +962,27 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
    * 为什么不在原地切：原地切要求活动编号与所绑云项目一致，绕过那个守卫会把空白画布写回旧项目。
    * 换页后按 /editor/?project=… 加载，旧项目、旧活动、旧编辑权都不被动。
    */
-  async function openNewProjectForActivity(startLayout:RoomLayout):Promise<void> {
+  async function openNewProjectForActivity(startLayout:RoomLayout, venuePlan?:SitePlanData):Promise<void> {
     const user=controller.getSnapshot().user;
     if(!user)throw new Error('登录后才能新建项目；当前活动未改动。');
+    const startName=startLayout.name?.trim()||defaultAttachName();
     const scene=layoutToBackendScene(startLayout);
     let studios=await controller.listStudios();
     if(!studios.length)studios=[await controller.businessRequest<Studio>('/studios','POST',{requestId:crypto.randomUUID(),name:'个人工作室',displayName:'负责人'})];
     const studioId=preferredStudio(user.id,studios);
     rememberStudio(user.id,studioId);
     try{await controller.releaseLease();}catch{/* 交不出去也继续：要建的是另一个项目 */}
-    const project=await controller.createProject(studioId,startLayout.name?.trim()||defaultAttachName(),scene);
+    const project=await controller.createProject(studioId,startName,scene);
     try{await controller.acquireLease(project.id);}catch{/* 拿不到编辑权就按只读进入，账户面板里可再取 */}
+    // 承接场地：新项目的场地记录先写并读回核对，再跳页；写不进就不进这个空项目。
+    if(venuePlan){
+      try{persistVenueHandoffPlan(project.id,startName,venuePlan);}
+      catch(error){throw new Error(`${error instanceof Error?error.message:'新项目的场地未能保存。'}新项目已创建但未进入，可在项目列表里打开。`);}
+    }
     if(typeof window==='undefined')throw new Error('当前环境无法打开新项目。');
     window.location.assign(`/editor/?project=${encodeURIComponent(project.id)}`);
   }
-  async function createFreshActivity(candidate:LocalProjectRestoreCandidate,assertSwitchCurrent?:()=>void):Promise<void> {
+  async function createFreshActivity(candidate:LocalProjectRestoreCandidate,assertSwitchCurrent?:()=>void,venuePlan?:SitePlanData):Promise<void> {
     assertSwitchCurrent?.();
     if(requestPending.current)throw new Error('助手仍在处理，请先等待或取消当前任务，再新建活动。');
     const checked=validateLocalProjectRestoreCandidate(candidate);
@@ -987,7 +995,7 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
       // 团队项目里没有“本机活动”这一层：新建活动先建一个空白项目，再进它的画布。
       // 当前项目一个字不改，也不会留下同名副本。
       assertSwitchCurrent?.();
-      await openNewProjectForActivity(proposed);
+      await openNewProjectForActivity(proposed,venuePlan);
       return;
     }
     if(!commitFreshActivityLayout)throw new Error('此工作台尚未开放新建活动。');
@@ -1012,7 +1020,7 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
         flushSync(()=>{
           operation.check();
           lease?.assertStillHeld();
-          commitFreshActivityLayout!(proposed,clearance);
+          commitFreshActivityLayout!(proposed,clearance,venuePlan);
           adoptRestoredBrief(proposedId,undefined);
         });
       });

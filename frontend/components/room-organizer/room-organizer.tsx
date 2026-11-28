@@ -94,6 +94,7 @@ import { requestOutdoorWalkPointerLock } from './lib/walk-engage';
 import { loadAholoSceneSource, storedAholoSceneSource } from './lib/aholo-model-placement';
 import { findAholoAsset } from './lib/aholo-assets';
 import { DEFAULT_OUTDOOR_PROJECT_ID, createStarterOutdoorPlan, saveOutdoorProjectRecord } from './lib/outdoor-project-store';
+import { discardVenueHandoffPlan, persistVenueHandoffPlan } from './lib/venue-handoff';
 import { isLegacyIndoorDraft, prepareOutdoorSaveAs } from './lib/legacy-indoor-draft';
 import { INITIAL_GROUND_FLOOR, INITIAL_LAYOUT } from './lib/initial-layout';
 import { writeGroundToPlan } from './lib/venue-ground-slot';
@@ -3528,7 +3529,7 @@ useEffect(() => {
     initiallyFramed.current = false;
   }, [prepareRestoreLayout, actions, commitHistoryNow, acknowledgeRestoredLayout, clearTransientSelection, clearHistory, workspaceWriteGuards,flushPendingBeforeSwitch,activitySession.isCurrent,sessionToken,activeProjectId]);
 
-  const commitFreshActivityLayout = useCallback((candidate: RoomLayout, clearance: FreshActivityScopeClearance): void => {
+  const commitFreshActivityLayout = useCallback((candidate: RoomLayout, clearance: FreshActivityScopeClearance, venuePlan?: SitePlanData): void => {
     workspaceWriteGuards?.assertLayoutWrite();
     if (!activitySession.isCurrent(sessionToken)) throw new Error('活动已变化，未新建活动。');
     if (controller.getSnapshot().project || hasRequestedCloudProject()) {
@@ -3539,27 +3540,44 @@ useEffect(() => {
     const createdLayout = seeded ? { ...candidate, planSettings: seeded } : candidate;
     if ((before.id ?? null) !== (createdLayout.id ?? null)) flushPendingBeforeSwitch();
     if (layoutStore.getState().layout !== before) throw new Error('保存期间活动已变化，未新建活动。');
-    const json = commitFreshLocalActivityLayout(createdLayout, {
-      current: () => layoutStore.getState().layout,
-      apply: value => actions.applyLayout(value),
-      beforeReplace: () => { workspaceWriteGuards?.assertLayoutWrite(); commitHistoryNow(); snapshotBeforeReplace(before, workspaceWriteGuards?.assertLayoutWrite); workspaceWriteGuards?.assertLayoutWrite(); },
-    }, clearance);
+    const createdId = createdLayout.id!;
+    const createdName = createdLayout.name || '未命名活动';
+    // 承接新场地时：场地信息先落盘并读回核对，再提交活动身份。任何一步失败都回到原活动。
+    const handedVenue = venuePlan
+      ? persistVenueHandoffPlan(createdId, createdName, venuePlan)
+      : null;
+    let json: string;
+    try {
+      json = commitFreshLocalActivityLayout(createdLayout, {
+        current: () => layoutStore.getState().layout,
+        apply: value => actions.applyLayout(value),
+        beforeReplace: () => { workspaceWriteGuards?.assertLayoutWrite(); commitHistoryNow(); snapshotBeforeReplace(before, workspaceWriteGuards?.assertLayoutWrite); workspaceWriteGuards?.assertLayoutWrite(); },
+      }, clearance);
+    } catch (error) {
+      // 布局没能换过去：把本次写下的场地记录收回，不留一个指向不存在活动的场地。
+      if (handedVenue) { try { discardVenueHandoffPlan(createdId, handedVenue); } catch { /* 回滚失败如实由上层报错，不掩盖原错误 */ } }
+      throw error;
+    }
     const created = layoutStore.getState().layout;
     acknowledgeRestoredLayout(created, json);
     clearTransientSelection(); clearHistory(created);
     initiallyFramed.current = false;
-    const now = new Date().toISOString();
+    // 没有承接场地时保持既有宽容口径：本机存不下也不拦新建，只是这份规划还没落盘。
+    if (!handedVenue) {
+      const now = new Date().toISOString();
       // 活动级规划不顶「最近项目」指针（与 overlay `!activityScopedPlan`、store 测试口径一致）：
       // 活动不是续开项目，刷新无参数时回到最近云项目或默认草稿，本机活动从列表切回。
-      saveOutdoorProjectRecord({ v: 1, projectId: created.id!, name: created.name || '未命名活动',
+      saveOutdoorProjectRecord({ v: 1, projectId: createdId, name: createdName,
         createdAt: now, updatedAt: now, plan: createStarterOutdoorPlan() }, undefined, false);
+    }
       // 本机活动保持本机入口，刷新无参数时由最近项目指针续开新草稿。
       const url = new URL(window.location.href);
       url.searchParams.delete('project');
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
       // B1-a：活动身份上提到壳体 prop（新活动 id），与 plan 槽、layout.id 对齐；仍不写 URL / 最近指针。
     setOutdoorProjectId(created.id ?? DEFAULT_OUTDOOR_PROJECT_ID);
-  }, [actions, commitHistoryNow, acknowledgeRestoredLayout, clearTransientSelection, clearHistory, workspaceWriteGuards, flushPendingBeforeSwitch, activitySession.isCurrent, sessionToken, controller]);
+    if (handedVenue) setOutdoorPlanState({ projectId: createdId, plan: handedVenue });
+  }, [actions, commitHistoryNow, acknowledgeRestoredLayout, clearTransientSelection, clearHistory, workspaceWriteGuards, flushPendingBeforeSwitch, activitySession.isCurrent, sessionToken, controller, setOutdoorPlanState]);
 
   /**
    * 2026-11-19：本机活动的唯一删除入口。

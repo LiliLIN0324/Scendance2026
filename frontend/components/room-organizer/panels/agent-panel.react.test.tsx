@@ -32,6 +32,10 @@ import { ActivityBrief, AgentPanel, LayoutAgentProvider, MapVenueOverlay, resetV
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import type { RoomLayout } from '../lib/types';
 import { MemoryStorage } from '../../../lib/test-support-memory-storage';
+import { archiveLocalActivity } from '../../../lib/local-activities';
+import { createLocalProjectBackupV3, parseLocalProjectBackupJson, serializeLocalProjectBackupV3, type LocalProjectRestoreCandidate } from '../../../lib/local-project-backup';
+import * as switchGuard from '../lib/local-activity-switch-guard';
+import type { LocalProjectBackupActions } from './creative-studio';
 import type { LayoutPlanDraft } from '../../../lib/plan-annotation';
 import type { WorkbenchMode } from '../lib/workbench-mode';
 
@@ -102,11 +106,15 @@ vi.mock('../contexts', () => ({
     outdoorPlan: state.outdoorPlan,
   }),
 }));
+vi.mock('../../../lib/local-activities', async original => ({
+  ...await original<typeof import('../../../lib/local-activities')>(), archiveLocalActivity: vi.fn(),
+}));
+// 测试壳没有 CreativeStudioProvider：画廊桥拿到 null 动作集后整体不渲染（与真实 Context 缺省行为一致）；「保留原方案并新建」的用例在这里自己注入动作集。
+const backupMock = vi.hoisted(() => ({ actions: null as LocalProjectBackupActions | null }));
 vi.mock('./creative-studio', () => ({
   useStudioAgent: () => studioMock,
   isUnchangedProposal: (proposal:{base_scene?:unknown;candidate?:unknown}) => proposal.base_scene!==undefined&&proposal.candidate!==undefined&&JSON.stringify(proposal.base_scene)===JSON.stringify(proposal.candidate),
-  // 测试壳没有 CreativeStudioProvider：画廊桥拿到 null 动作集后整体不渲染（与真实 Context 缺省行为一致）。
-  useLocalProjectBackup: () => null,
+  useLocalProjectBackup: () => backupMock.actions,
 }));
 
 const callbacks = {
@@ -1530,6 +1538,16 @@ beforeEach(() => {
   state.addItems = vi.fn();
   state.commitNow = vi.fn();
   state.setView = vi.fn();
+  backupMock.actions = null;
+  // 归档是真实 IDB 写入；这里只替换写入侧，编号/覆盖一致性仍按真实契约核对。
+  vi.mocked(archiveLocalActivity).mockReset().mockImplementation(async (text, expectedProjectId, beforeWrite) => {
+    beforeWrite?.();
+    const candidate = parseLocalProjectBackupJson(text);
+    if (candidate.layout.id !== expectedProjectId) throw new Error('归档编号与当前活动不一致');
+    if (candidate.brief.status === 'not-in-file') throw new Error('归档缺少活动简介');
+    if (candidate.materialCheckins.status === 'not-in-file') throw new Error('归档缺少物料点验');
+    return createLocalProjectBackupV3(candidate.layout, { state: 'ready', scope: expectedProjectId, brief: candidate.brief }, { state: 'ready', scope: expectedProjectId, materialCheckins: candidate.materialCheckins }, { projectId: candidate.layout.id! }, candidate.createdAt!);
+  });
   callbacks.workbenchMode = 'layout';
   for (const callback of Object.values(callbacks)) if (typeof callback === 'function') callback.mockClear();
   studioMock.exportActivity.mockReset(); studioMock.exportActivity.mockResolvedValue(undefined);
@@ -4953,6 +4971,96 @@ describe('outdoor V1–V5 real task-state actions', () => {
   });
 });
 
+
+function PickerDialogProbe() {
+  const agent = useAgent()!;
+  return agent.venuePickerOpen ? <div role="dialog" aria-label="换场地 / 新建" /> : null;
+}
+
+describe('换场保留与新建入口', () => {
+  function backupText(layout: RoomLayout): string {
+    const scope = layout.id!;
+    return serializeLocalProjectBackupV3(layout, { state: 'ready', scope, brief: { status: 'absent' } }, { state: 'ready', scope, materialCheckins: { status: 'absent' } }, { projectId: scope }, '2026-11-20T00:00:00Z');
+  }
+  function keepActions(createFreshActivity: NonNullable<LocalProjectBackupActions['createFreshActivity']>): LocalProjectBackupActions {
+    return { prepareBackup: vi.fn(async () => backupText(state.layout)), restoreBackup: vi.fn(), createFreshActivity, undoRestore: vi.fn(), backupPending: false, canUndoRestore: false };
+  }
+  function mount() {
+    // 真实壳里当前活动一定有编号：换场归档按它核对归属，没有编号的活动连守卫都过不去。
+    state.layout = { ...seatLayout(), id: 'house-11111111-1111-4111-8111-111111111111' };
+    const plan = createStarterOutdoorPlan();
+    plan.boundary = [{ x: -80, y: -70 }, { x: 80, y: -70 }, { x: 80, y: 70 }, { x: -80, y: 70 }];
+    plan.vehicles = [{ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', type: 'coach', count: 2, position: { x: 6, y: 8 }, notes: '' }];
+    const applyPlan = vi.fn(() => true);
+    let current!: NonNullable<ReturnType<typeof useAgent>>;
+    function Probe() { current = useAgent()!; current.registerRouteBridge({ getPlan: () => plan, applyPlan, applyVenue: () => true, beginVenueBoundary: () => true, applyRoutes: () => true, applyZoneProposal: () => true }); return null; }
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><Probe/><AgentPanel/><PickerDialogProbe/></LayoutAgentProvider>);
+    return { plan, applyPlan, current: () => current };
+  }
+  async function offer(keep: () => NonNullable<ReturnType<typeof useAgent>>, plan: ReturnType<typeof createStarterOutdoorPlan>) {
+    const nextAnchor = { ...plan.anchor!, lng: plan.anchor!.lng + 0.3 };
+    await act(async () => { await keep().outdoorWorkflow.offerBoundary(nextAnchor, plan.boundary, '新场地', undefined, undefined, true); });
+    const proposal = keep().outdoorWorkflow.proposal;
+    expect(proposal?.venueSwitchWithContent).toBe(true);
+    return { nextAnchor, proposal: proposal! };
+  }
+
+  it('保留原方案并新建：先归档旧活动，再把确认过的场地承接给新活动', async () => {
+    const createFreshActivity = vi.fn(async (...args: Parameters<NonNullable<LocalProjectBackupActions['createFreshActivity']>>) => { args[1]?.(); });
+    backupMock.actions = keepActions(createFreshActivity);
+    const checked = vi.fn();
+    vi.spyOn(switchGuard, 'useLocalActivitySwitchGuard').mockReturnValue({ capture: () => checked });
+    const { plan, applyPlan, current } = mount();
+    const originalScope = state.layout.id;
+    const { nextAnchor, proposal } = await offer(current, plan);
+    fireEvent.click(screen.getByRole('button', { name: /保留原方案并新建/ }));
+    await waitFor(() => expect(createFreshActivity).toHaveBeenCalledOnce());
+    expect(checked).toHaveBeenCalled();
+    expect(vi.mocked(archiveLocalActivity)).toHaveBeenCalledOnce();
+    expect(vi.mocked(archiveLocalActivity).mock.calls[0]![1]).toBe(originalScope);
+    const [candidate, , venuePlan] = createFreshActivity.mock.calls[0]!;
+    // 新活动是空白布置：旧活动里的家具与车辆都不跟过去。
+    expect(candidate.layout.floors.flatMap(floor => floor.items)).toEqual([]);
+    expect(candidate.layout.id).not.toBe(originalScope);
+    expect(venuePlan!.anchor).toEqual(nextAnchor);
+    expect(venuePlan!.boundary).toEqual(plan.boundary);
+    expect(venuePlan!.vehicles ?? []).toEqual([]);
+    // 原活动方案没被改动，也没有绕去第二个「换场地 / 新建」入口。
+    expect(JSON.stringify(plan)).toBe(proposal.base);
+    expect(applyPlan).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: '换场地 / 新建' })).toBeNull();
+    await waitFeed('已保留原活动');
+  });
+
+  it('当前活动状态无法核对时不动任何东西，也不新建', async () => {
+    const createFreshActivity = vi.fn(async () => {});
+    backupMock.actions = keepActions(createFreshActivity);
+    vi.spyOn(switchGuard, 'useLocalActivitySwitchGuard').mockReturnValue({ capture: () => { throw new Error('当前活动保存结果无法核对。'); } });
+    const { plan, applyPlan, current } = mount();
+    const { proposal } = await offer(current, plan);
+    fireEvent.click(screen.getByRole('button', { name: /保留原方案并新建/ }));
+    await waitFeed('当前活动保存结果无法核对');
+    expect(createFreshActivity).not.toHaveBeenCalled();
+    expect(vi.mocked(archiveLocalActivity)).not.toHaveBeenCalled();
+    expect(JSON.stringify(plan)).toBe(proposal.base);
+    expect(applyPlan).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: '换场地 / 新建' })).toBeNull();
+  });
+
+  it('新建失败时原活动与原归档都保留，并说明为何停下', async () => {
+    const createFreshActivity = vi.fn(async (_candidate: LocalProjectRestoreCandidate, check?: () => void) => { check?.(); throw new Error('演练：新活动写入失败。'); });
+    backupMock.actions = keepActions(createFreshActivity);
+    vi.spyOn(switchGuard, 'useLocalActivitySwitchGuard').mockReturnValue({ capture: () => () => {} });
+    const { plan, applyPlan, current } = mount();
+    const { proposal } = await offer(current, plan);
+    fireEvent.click(screen.getByRole('button', { name: /保留原方案并新建/ }));
+    await waitFor(() => expect(createFreshActivity).toHaveBeenCalledOnce());
+    await waitFeed('原活动保持不动');
+    expect(vi.mocked(archiveLocalActivity)).toHaveBeenCalledOnce();
+    expect(JSON.stringify(plan)).toBe(proposal.base);
+    expect(applyPlan).not.toHaveBeenCalled();
+  });
+});
 
 describe('outdoor V1–V5 unified task epoch regression', () => {
   function mount() {

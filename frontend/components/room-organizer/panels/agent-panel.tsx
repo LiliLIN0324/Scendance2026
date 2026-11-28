@@ -102,7 +102,7 @@ import { snapPointIntoFootprint, trueFootprintBoundary } from '../lib/outdoor-ve
 import { fetchRoadNetwork } from '../lib/road-network';
 import { buildRouteProposal, matchRouteCommand, roadFetchPlanForBoundary, type RouteProposal } from '../lib/route-proposal';
 import { OutdoorTaskCard, type OutdoorTaskProgress } from '../components/outdoor-task-card';
-import { useOutdoorAgentWorkflow, explicitProposalApproval } from '../hooks/use-outdoor-agent-workflow';
+import { useOutdoorAgentWorkflow, explicitProposalApproval, type OutdoorWorkflowProposal } from '../hooks/use-outdoor-agent-workflow';
 import { OutdoorThoughtRecord, OutdoorWorkflowCard } from '../components/outdoor-workflow-card';
 import type { OutdoorAgentBridge, OutdoorBrief } from '../lib/outdoor-agent-contract';
 import { parseOutdoorEventTurn } from '../lib/outdoor-event-turn';
@@ -125,6 +125,11 @@ import { readBriefMemory, writeBriefMemory } from '../lib/assistant-brief-memory
 import { isVenueScaleCurrent, venueDimensionsMismatch, venueScaleBasis } from '../lib/venue-scale-basis';
 import { legacyGroundOf } from '../lib/legacy-ground';
 import { useVenueFactTracker } from '../lib/venue-fact-epoch';
+import {useLocalActivitySwitchGuard} from '../lib/local-activity-switch-guard';
+import {archiveLocalActivity, createLocalActivityBackup} from '@/lib/local-activities';
+import {parseLocalProjectBackupJson} from '@/lib/local-project-backup';
+import {saveActivityCover} from '@/lib/activity-cover';
+import {captureStageCover} from '@/lib/stage-cover';
 import {useFloorSessionTracker,type FloorSessionToken} from '../lib/floor-session-epoch';
 import { checkRequiredSeats, checkRestArea, countSingleSeats } from '../lib/seat-requirement';
 import { sameLayoutContent } from '../lib/persistence';
@@ -146,7 +151,7 @@ import {
 import { proposalDifferences } from '../three/proposal-preview';
 import {describeExistingChanges,type ExistingChangeDescription} from '../lib/proposal-existing-changes';
 import { proposalChangeItems, proposalChangeSummary, proposalZoneCount, type ProposalChangeItem, type ProposalChangeSummary } from '../lib/proposal-change-groups';
-import { isUnchangedProposal, useStudioAgent, type UnchangedRunResult } from './creative-studio';
+import { isUnchangedProposal, useLocalProjectBackup, useStudioAgent, type UnchangedRunResult } from './creative-studio';
 import { aholoChatStep } from '../lib/cloud-tool-connection';
 import { layoutChatHint, revisionRefusalText } from '../lib/layout-feedback';
 import { isLux3dLocalProxy } from '../lib/aholo-assets';
@@ -618,6 +623,8 @@ interface AgentValue {
   stopFlowSim(): void;
   /** 户外画布桥（overlay 注册）：应用流线/区域走 commitPlan、读 plan 取锚点/边界。 */
   outdoorWorkflow: ReturnType<typeof useOutdoorAgentWorkflow>;
+  /** 「保留原方案并新建」：归档当前活动，并把卡片上确认过的场地承接给新活动。 */
+  keepVenueAndCreate(proposal: OutdoorWorkflowProposal): void | Promise<void>;
   outdoorBridgeReady:boolean;
   searchOutdoorVenue(query:string):void;
   confirmOutdoorVenue(place: PlaceSuggestion):void;
@@ -697,6 +704,9 @@ function layoutMemoryIsBlank(memory: BriefMemory): boolean {
 export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy', isSessionCurrent, confirmVenueSource, callbacks, onVenueIOChange, onPreview, onApply, onApplyResearchArea, onApplyZoneRects, onBriefMemoryChange, onDialogueTurnStart, onDialogueIncompleteChange, onDialogueHistoryReview, assertSessionWrite, zoneDraftRevision = 0, getPlanAnnotationSnapshot, getUserRouteProvenance, handoffExportRequest = 0, children }: { pendingCandidates?:PendingCandidateAccess|undefined; sessionScope?: string; isSessionCurrent?: (() => boolean) | undefined; confirmVenueSource?: ((scope: string) => Promise<{status:'observed';scope:string;digest:string}|{status:'unknown'}>) | undefined; callbacks: LayoutAgentCallbacks; onVenueIOChange?(value: VenueIO): void; onPreview(candidate: RoomLayout | null): void; onApply(next: RoomLayout, options?: { expectedBase?: RoomLayout; preserveProvenance?: boolean; expectedFloor?: FloorSessionToken }): void; onApplyResearchArea?(area: NonNullable<RoomLayout['researchArea']>): void; onBriefMemoryChange?(memory: BriefMemory,sessionId:string|null): void; onDialogueTurnStart?: (()=>()=>void)|undefined; onDialogueIncompleteChange?: ((sessionId:string|null,incomplete:boolean)=>void)|undefined; onDialogueHistoryReview?: ((sessionId:string)=>boolean)|undefined; assertSessionWrite?: (() => void) | undefined; zoneDraftRevision?: number; getPlanAnnotationSnapshot?: (()=>{draft:LayoutPlanDraft|null;revision:number}) | undefined; getUserRouteProvenance?: ((annotationId:string)=>UserRouteProvenance|null) | undefined; /** 「回好自动落区」：把提议的 zoneType 列表直接落到 2D 草案，返回拼好的中文标签串（如「签到区、休息区」）；null = 没接上。 */ onApplyZoneRects?(zones: readonly ZoneSemanticType[]): string | null; /** 分享菜单「导出交接」递增此值，打开既有确认卡，不切执行模式。 */ handoffExportRequest?: number; children: ReactNode }): JSX.Element {
   const { layout, activeFloor, activeFloorIndex, actions, view, setView, collidingIds, outdoorPlan } = useRoomEditor();
   const studio = useStudioAgent();
+  // 「保留原方案并新建」走和活动画廊同一条本机新建事务：归档 + 守卫 + 新身份，不另起一套。
+  const localBackup = useLocalProjectBackup();
+  const localSwitchGuard = useLocalActivitySwitchGuard();
   const venueFacts = useVenueFactTracker(layoutStore);
   const sessionCurrentRef = useRef(isSessionCurrent); sessionCurrentRef.current = isSessionCurrent;
   const sessionGuardRef = useRef(assertSessionWrite);
@@ -716,7 +726,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const cloudHydrationKey = useRef<string | null>(null);
   useEffect(() => {
     const controller = studio?.controller;
-    const projectId = controller?.getSnapshot().project?.id;
+    const projectId = controller?.getSnapshot?.().project?.id;
     if (!controller || !projectId || !assistantSessions.ready || sessionScope === 'legacy') {
       cloudSessionsReady.current = false;
       return;
@@ -744,7 +754,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const cloudSessionIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     const controller = studio?.controller;
-    const projectId = controller?.getSnapshot().project?.id;
+    const projectId = controller?.getSnapshot?.().project?.id;
     if (!controller || !projectId || !cloudSessionsReady.current || sessionScope === 'legacy') return;
     const currentIds = new Set(assistantSessions.visible.map(item => item.id));
     for (const id of cloudSessionIds.current) if (!currentIds.has(id)) void controller.deleteConversationSession(sessionScope, id).catch(() => setSessionSaveFailed(true));
@@ -1106,7 +1116,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     const written = writeSessionBubbles(getAssistantSessionBodies(sessionScope), sessionId, toStoredBubbles(next));
     if (!replaceAssistantSessionBodies(written, requireSessionWrite, sessionScope)) { setSessionSaveFailed(true); return; }
     const controller = studioRef.current?.controller;
-    const projectId = controller?.getSnapshot().project?.id;
+    const projectId = controller?.getSnapshot?.().project?.id;
     const session = assistantSessions.visible.find(item => item.id === sessionId);
     if (controller && projectId && session && cloudSessionsReady.current && sessionScope !== 'legacy') {
       void controller.upsertConversationSession({ ...session, activityKey: sessionScope, projectId, memo: null, bubbles: readSessionBubbles(written, sessionId).map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) })) }).catch(() => setSessionSaveFailed(true));
@@ -3993,6 +4003,54 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   }
   sendLatest.current=send;
 
+  /**
+   * 「保留原方案并新建」：先把当前活动归档，再把卡片上这张已经确认过的场地承接给新活动。
+   *
+   * 顺序不能反：场地记录先落盘并由新建事务读回核对，活动身份才切过去；任何一步失败都留在原活动、
+   * 原归档不丢。承接内容只是场地本身（anchor/boundary 白名单，见 lib/venue-handoff），
+   * 布置、点验、物料、对话都不带过去——「保留原方案」保住的是原活动的方案，不是把它复制进新活动。
+   */
+  async function keepVenueAndCreate(nextProposal: OutdoorWorkflowProposal): Promise<void> {
+    const currentProposal = outdoorWorkflow.proposal;
+    const currentPlan = routeBridgeRef.current?.getPlan();
+    if (currentProposal !== nextProposal || !currentPlan || JSON.stringify(currentPlan) !== nextProposal.base || !currentOutdoorTask(nextProposal.epoch, 'workflow') || !sessionScopeIsCurrent()) {
+      say({ role: 'agent', text: '这张新场地提案已变化，原活动保持不动；请重新核对后再新建。' });
+      return;
+    }
+    if (!localBackup?.createFreshActivity || !localSwitchGuard) {
+      say({ role: 'agent', text: '当前工作台还不能保留原方案并新建，原活动保持不动。' });
+      throw new Error('此工作台尚未开放新建活动。');
+    }
+    let assertSwitchCurrent: () => void;
+    try {
+      assertSwitchCurrent = localSwitchGuard.capture();
+    } catch (error) {
+      say({ role: 'agent', text: error instanceof Error ? error.message : '当前活动状态无法核对，未新建活动。' });
+      throw error;
+    }
+    try {
+      const text = await localBackup.prepareBackup();
+      assertSwitchCurrent();
+      const scope = layout.id ?? '';
+      // 画布此刻还画着原活动，封面必须在归档前拍。
+      const cover = captureStageCover();
+      const archived = await archiveLocalActivity(text, scope, assertSwitchCurrent);
+      await saveActivityCover(scope, cover);
+      assertSwitchCurrent();
+      const now = new Date();
+      const two = (value: number): string => String(value).padStart(2, '0');
+      const newName = `新活动 ${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`;
+      const candidate = parseLocalProjectBackupJson(JSON.stringify(createLocalActivityBackup(archived.layout, newName, 'empty')));
+      if (!candidate.layout.id?.trim()) throw new Error('新活动缺少有效编号，原活动未改变。');
+      await localBackup.createFreshActivity(candidate, assertSwitchCurrent, nextProposal.next);
+      say({ role: 'agent', text: `已保留原活动，并新建「${candidate.layout.name}」承接这次选定的场地。` });
+    } catch (error) {
+      // 卡片自己会亮「新建未完成，原方案保留。请重试。」，这里只说清为什么，不再复述同一句。
+      say({ role: 'agent', text: `${error instanceof Error ? error.message : '新建活动未完成。'}原活动保持不动。` });
+      throw error;
+    }
+  }
+
   // 提案态的重叠算在候选上；落盘之后才算画布上的（编辑器那份 collidingIds 这时候还是旧的）。
   const overlapCount = phase === 'proposed' ? activeProposal?.overlapCount ?? 0
     : phase === 'ready' || phase === 'edited' || phase === 'paused' ? activeFloor.items.filter(item => collidingIds.has(item.id)).length : 0;
@@ -4074,7 +4132,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     flowSimActive,
     startFlowSim,
     stopFlowSim,
-    outdoorWorkflow,outdoorBridgeReady,searchOutdoorVenue,
+    outdoorWorkflow,keepVenueAndCreate,outdoorBridgeReady,searchOutdoorVenue,
     registerRouteBridge: bridge => { const before=Boolean(routeBridgeRef.current?.applyPlan);routeBridgeRef.current = bridge;const after=Boolean(bridge?.applyPlan);if(before!==after)setOutdoorBridgeReady(after);outdoorWorkflow.reconcileCanvasStage(); },
     exportPreview, previewExport: proposeExport, confirmExport, confirmCloudMaterialDraft, dismissExport, reviewNow, issueReviewLink,
     acceptFile: file => { void acceptFile(file); }, retryFile: () => { if (lastFile.current) void acceptFile(lastFile.current); },
@@ -4845,7 +4903,7 @@ useEffect(() => {
   // 活动脸的引导卡照旧；Bingo 只留审校统计与气泡，不再带任务缩略图。
   const requestShownInChat = agent.bubbles.some(bubble => bubble.role === 'user' && !bubble.review && bubble.text === agent.outdoorWorkflow.thoughtRequest);
   const outdoorWorkflowCard = !bingo && agent.outdoorBridgeReady && (!agent.venuePick || waitingOutdoorReply || agent.outdoorWorkflow.pendingPlan) && (
-    <OutdoorWorkflowCard flow={agent.outdoorWorkflow} requestShownInChat={requestShownInChat} onRestoreRetryDraft={text => { if (!draft.trim()) setDraft(text); }} replyPending={waitingOutdoorReply} showCaption={!traceActive} onSearchPlace={focusPlaceSearch} onAdjustPlan={() => inputRef.current?.focus()} onCancelPreview={() => {
+    <OutdoorWorkflowCard flow={agent.outdoorWorkflow} requestShownInChat={requestShownInChat} onRestoreRetryDraft={text => { if (!draft.trim()) setDraft(text); }} replyPending={waitingOutdoorReply} showCaption={!traceActive} onSearchPlace={focusPlaceSearch} onAdjustPlan={() => inputRef.current?.focus()} onKeepAndCreate={agent.keepVenueAndCreate} onCancelPreview={() => {
       agent.outdoorWorkflow.cancel();
       agent.sayDecisionBadge('rejected', '已撤回这版预览，画布保持原样。已确认的部分保留。');
     }}/>

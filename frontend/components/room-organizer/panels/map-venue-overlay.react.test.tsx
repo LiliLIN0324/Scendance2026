@@ -43,6 +43,8 @@ vi.mock('../contexts', () => ({
   }),
 }));
 vi.mock('./creative-studio', () => ({
+  // 这个壳不挂 CreativeStudioProvider：页面级备份动作没有提供方（换场新建入口据此保持不可用）。
+  useLocalProjectBackup: () => null,
   useStudioAgent: () => ({
     exportActivity: vi.fn(async () => {}), generate: vi.fn(async () => {}), discardPreview: vi.fn(), discardPreviewForHistoryReview: vi.fn(() => true),
     setBrief: vi.fn(), brief: { event: null, guests: null }, hasSavedBrief: false, preview: null,
