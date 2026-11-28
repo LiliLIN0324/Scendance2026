@@ -85,6 +85,7 @@ const response = (
   }),
 });
 let cardHistorySession: Record<string, unknown> = {};
+let keepAndCreate: ((proposal: NonNullable<typeof flow.proposal>) => void | Promise<void>) | undefined;
 let saySpy: Mock<(text: string, clarification?: boolean) => void>;
 function Harness() {
   flow = useOutdoorAgentWorkflow({
@@ -120,6 +121,7 @@ function Harness() {
   return (
     <OutdoorWorkflowCard
       flow={flow}
+      {...(keepAndCreate ? { onKeepAndCreate: keepAndCreate } : {})}
     />
   );
 }
@@ -188,6 +190,7 @@ beforeEach(() => {
   sessionUser = undefined;
   supervision = "strict";
   cardHistorySession = {};
+  keepAndCreate = undefined;
   providerOverride = undefined;
   modelOverride = undefined;
   streamUnderstand = undefined;
@@ -457,6 +460,7 @@ it("纸面起稿缺人数时同轮给范围入口，等待补充期间不写画�
 });
 
 it("地点轮廓仅候选，具体活动范围需真实卡片确认才写入", async () => {
+  plan = { ...plan, boundary: [] };
   const anchor = { ...plan.anchor!, lng: 120.1 };
   act(() => flow.offerBoundary(anchor, ring, "IN77"));
   // 2026-11-28 用户拍板：压水/水体待核提示整族从范围卡撤下，卡上不再出现。
@@ -525,12 +529,42 @@ it("严格档下候选点选仍停在核对卡", async () => {
   expect(apply).toHaveBeenCalledTimes(1);
   expect(flow.state.stage).toBe("zones");
 });
+it("空内容换场直接应用", async () => {
+  const oldLng = plan.anchor!.lng;
+  await act(async () => { await flow.offerBoundary({ ...plan.anchor!, lng: oldLng + 0.3 }, ring, "新场地", undefined, undefined, true); });
+  expect(apply).toHaveBeenCalledOnce();
+  expect(flow.proposal).toBeNull();
+  expect(plan.anchor?.lng).toBeCloseTo(oldLng + 0.3);
+});
+
+it("有内容换场并发修改后不能清空", async () => {
+  plan = { ...plan, vehicles: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", type: "coach", count: 2, position: { x: 6, y: 8 }, notes: "" }] };
+  await act(async () => { await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.3 }, ring, "新场地", undefined, undefined, true); });
+  const proposal = flow.proposal!;
+  expect(proposal.venueSwitchWithContent).toBe(true);
+  plan = { ...plan, vehicles: [...plan.vehicles!, { ...plan.vehicles![0], id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", count: 3 }] };
+  await act(async () => { await flow.confirmVenueSwitch(proposal); });
+  expect(apply).not.toHaveBeenCalled();
+  expect(plan.vehicles).toHaveLength(2);
+});
+
+it("保留新建失败可见且不写画布", async () => {
+  keepAndCreate = vi.fn(async () => { throw new Error("failed"); });
+  plan = { ...plan, vehicles: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", type: "coach", count: 2, position: { x: 6, y: 8 }, notes: "" }] };
+  await act(async () => { await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.3 }, ring, "新场地", undefined, undefined, true); });
+  const button = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("保留原方案并新建"))!;
+  await act(async () => { button.click(); });
+  expect(keepAndCreate).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("新建未完成，原方案保留");
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it("已有红线时点选新候选不再直落：换场确认卡写明清场，确认后才写入", async () => {
   // 2026-11-28 用户实机（青山湖截图）：已确认场地再换场，曾被红线默认锁拦成
   // 「画布当前不可写或保存身份变化」死路。拍板：去掉死路——换场是删除/覆盖动作，
   // 出确认卡写明「原场地的相关内容会被清掉」，点了确认按钮才落地（可整批撤销）。
-  // 这条场景画布上只有红线没有内容，监督 gate 不会拦——确认卡必须由换场判定自己立起来。
   supervision = "auto";
+  plan = { ...plan, vehicles: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", type: "coach", count: 2, position: { x: 6, y: 8 }, notes: "" }] };
   const oldLng = plan.anchor!.lng;
   await act(async () => {
     await flow.offerBoundary({ ...plan.anchor!, lng: oldLng + 0.3 }, ring, "水上森林", undefined, undefined, true);
@@ -539,7 +573,7 @@ it("已有红线时点选新候选不再直落：换场确认卡写明清场，�
   expect(flow.proposal?.kind).toBe("scope");
   expect(host.textContent).toContain("应用后原场地的相关内容会被清掉，可整批撤销。");
   const confirm = [...host.querySelectorAll("button")].find(
-    (b) => b.textContent?.includes("确认并应用这一版"),
+    (b) => b.textContent?.includes("清空并换场"),
   )!;
   await act(async () => { confirm.click(); });
   expect(apply).toHaveBeenCalledTimes(1);
@@ -547,6 +581,7 @@ it("已有红线时点选新候选不再直落：换场确认卡写明清场，�
   expect(flow.state.stage).toBe("zones");
 });
 it("换场确认卡写明原场地名：boundaryName 跟着流程状态走", async () => {
+  plan = { ...plan, vehicles: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", type: "coach", count: 2, position: { x: 6, y: 8 }, notes: "" }] };
   mountAtFlowState({ stage: "place", boundaryName: "IN77 E区" });
   await act(async () => {
     await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.3 }, ring, "水上森林", undefined, undefined, true);
@@ -565,7 +600,7 @@ it("换场确认卡确认后：旧坐标系内容整批清空（含车辆/标注
     await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.3 }, ring, "水上森林", undefined, undefined, true);
   });
   const confirm = [...host.querySelectorAll("button")].find(
-    (b) => b.textContent?.includes("确认并应用这一版"),
+    (b) => b.textContent?.includes("清空并换场"),
   )!;
   await act(async () => { confirm.click(); });
   expect(apply).toHaveBeenCalledTimes(1);
@@ -652,6 +687,7 @@ it("范围依据不再贴到画布：提案不生成说明注记，旧注记随�
   expect(names).not.toContain("Agent 场地范围依据");
 });
 it("卡确认/撤回后留在历史里，不随下一张卡消失", async () => {
+  plan = { ...plan, boundary: [] };
   const anchor = { ...plan.anchor!, lng: 120.25 };
   const before = flow.cardRecords.length;
   act(() => flow.offerBoundary(anchor, ring, "IN77"));
@@ -676,13 +712,14 @@ it("卡确认/撤回后留在历史里，不随下一张卡消失", async () => 
   expect(detail?.textContent).toContain("在地图上重画实际活动范围");
   expect(detail?.textContent).toContain("撤回预览");
   // 撤回也留痕：下一张卡不再出现时，上一条记录还能看见
-  act(() => flow.offerBoundary({ ...plan.anchor!, lng: 120.28 }, ring, "IN77"));
+  act(() => flow.offerBoundary(plan.anchor!, ring.map(p => ({ x: p.x * 0.9, y: p.y * 0.9 })), "IN77"));
   act(() => flow.cancel());
   expect(flow.cardRecords).toHaveLength(before + 2);
   expect(flow.cardRecords.at(-1)?.decision).toBe("withdrawn");
   expect(host.textContent).toContain("已撤回");
 });
 it("卡确认后写进本机 cards 槽，刷新重挂从本机槽读回", async () => {
+  plan = { ...plan, boundary: [] };
   const anchor = { ...plan.anchor!, lng: 120.25 };
   act(() => flow.offerBoundary(anchor, ring, "IN77"));
   const confirm = [...host.querySelectorAll("button")].find(
@@ -729,6 +766,7 @@ it("卡的历史会推到后端副本，换设备首屏从后端接回", async (
   // 新设备：本地为空时，首屏从后端接回旧记录
   expect(flow.cardRecords.some((record) => record.title === "另一台设备上的旧卡")).toBe(true);
   // 确认一张卡后：本机记一条，同时推一份后端副本
+  plan = { ...plan, boundary: [] };
   act(() => flow.offerBoundary({ ...plan.anchor!, lng: 120.4 }, ring, "IN77"));
   const confirm = [...host.querySelectorAll("button")].find(
     (b) => b.textContent?.includes("确认并应用这一版"),
@@ -757,6 +795,7 @@ it("拿到后端活动 id 后，历史改为按它存（换设备才读得到）
   act(() => root.unmount());
   root = createRoot(host);
   act(() => mount());
+  plan = { ...plan, boundary: [] };
   act(() => flow.offerBoundary({ ...plan.anchor!, lng: 120.7 }, ring, "IN77"));
   const confirm = [...host.querySelectorAll("button")].find(
     (b) => b.textContent?.includes("确认并应用这一版"),
@@ -767,6 +806,7 @@ it("拿到后端活动 id 后，历史改为按它存（换设备才读得到）
   expect(save.mock.calls.at(-1)?.[0]).toBe("remote-9");
 });
 it("可从候选范围直接重画地图边界，重画前不写入提案", () => {
+  plan = { ...plan, boundary: [] };
   const anchor = { ...plan.anchor!, lng: 120.1 };
   act(() => flow.offerBoundary(anchor, ring, "IN77"));
   const redraw = [...host.querySelectorAll("button")].find(
@@ -776,7 +816,7 @@ it("可从候选范围直接重画地图边界，重画前不写入提案", () =
   expect(bridge.beginVenueBoundary).toHaveBeenCalledWith(anchor);
   expect(apply).not.toHaveBeenCalled();
   expect(flow.proposal).toBeNull();
-  expect(host.textContent).toContain("圈出实际活动范围并闭合");
+  expect(host.textContent).toContain("先在图上圈出这次活动用的地");
 });
 it("刷新后重新预览未确认候选，仍需显式确认才写入", async () => {
   plan = { ...plan, boundary: [] };

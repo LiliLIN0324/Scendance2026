@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ClipboardList, Info, LayoutGrid, Map as MapIcon, PenTool, RotateCcw, RotateCw, Search, Sparkles, TriangleAlert, Upload, X } from "@/components/solid-icons";
 import {
   OUTDOOR_STAGE_LABELS,
   type OutdoorCardRecord,
+  type OutdoorWorkflowProposal,
   type useOutdoorAgentWorkflow,
 } from "../hooks/use-outdoor-agent-workflow";
 import { loginResumeCaption, loginResumeHeadline } from "../lib/outdoor-login-copy";
@@ -161,6 +162,7 @@ export function OutdoorWorkflowCard({
   showCaption = true,
   requestShownInChat = false,
   onRestoreRetryDraft,
+  onKeepAndCreate,
 }: {
   flow: ReturnType<typeof useOutdoorAgentWorkflow>;
   replyPending?: boolean;
@@ -168,6 +170,7 @@ export function OutdoorWorkflowCard({
   showCaption?: boolean;
   requestShownInChat?: boolean;
   onRestoreRetryDraft?: (text: string) => void;
+  onKeepAndCreate?: (proposal: OutdoorWorkflowProposal) => void | Promise<void>;
   onAdjustPlan?: () => void;
   /** 地图优先第一步：任务卡上直接给「搜索地点」入口，不用让人去画布左上角找。 */
   onSearchPlace?: (() => void) | undefined;
@@ -177,6 +180,10 @@ export function OutdoorWorkflowCard({
   onCancelPreview?: (() => void) | undefined;
 }) {
   const [libraryQuery, setLibraryQuery] = useState("");
+  const [keepError, setKeepError] = useState(false);
+  const [keeping, setKeeping] = useState(false);
+  const keepingRef = useRef(false);
+  useEffect(() => { setKeepError(false); }, [flow.proposal]);
   // 2026-11-18 用户指令：分区用途反问拆到任务卡下方的独立小卡；输入框内容只留在本卡。
   const [zonesAsk, setZonesAsk] = useState("");
   // 2026-11-18 用户指令：「缺物料？导入或生成」卡可叉掉；叉掉是面板内存态，换阶段自动回来。
@@ -455,7 +462,18 @@ export function OutdoorWorkflowCard({
           {/* 2026-11-16 用户：「这个确认的卡片做的一坨」——重排成
               标题 → 说明条目 → 一颗主动作 → 一行紧凑次要动作，不再有裸文字按钮和重复的取消入口。 */}
           <div className="ap-proposal-actions">
-            <button
+            {flow.proposal.venueSwitchWithContent ? <>
+              <button className="ap-proposal-confirm" type="button" disabled={flow.busy || keeping} onClick={() => flow.proposal && void flow.confirmVenueSwitch(flow.proposal)}>清空并换场</button>
+              {onKeepAndCreate && <button className="btn-outline" type="button" disabled={flow.busy || keeping} onClick={() => {
+                const proposal = flow.proposal;
+                if (!proposal || keepingRef.current || !flow.validateVenueSwitch(proposal)) return;
+                keepingRef.current = true;
+                setKeeping(true);
+                setKeepError(false);
+                void Promise.resolve().then(() => onKeepAndCreate(proposal)).catch(() => setKeepError(true)).finally(() => { keepingRef.current = false; setKeeping(false); });
+              }}>保留原方案并新建</button>}
+              {keepError && <p role="alert">新建未完成，原方案保留。请重试。</p>}
+            </> : <button
               className="ap-proposal-confirm"
               type="button"
               disabled={flow.busy}
@@ -469,9 +487,9 @@ export function OutdoorWorkflowCard({
                 : flow.proposal.afterConfirm === "objects"
                   ? "确认分区并预览物料排布"
                   : "确认并应用这一版"}
-            </button>
+            </button>}
             <div className="ap-proposal-quiet-row">
-              {flow.proposal.kind === "scope" && (
+              {flow.proposal.kind === "scope" && !flow.proposal.venueSwitchWithContent && (
                 <button
                   type="button"
                   className="ap-quiet-action"
@@ -484,7 +502,7 @@ export function OutdoorWorkflowCard({
                   在地图上重画实际活动范围
                 </button>
               )}
-              {flow.proposal.kind === "scope" && (
+              {flow.proposal.kind === "scope" && !flow.proposal.venueSwitchWithContent && (
                 <button
                   type="button"
                   className="ap-quiet-action"

@@ -15,8 +15,7 @@
  *    本机写入照旧，跨窗口只有「版本号 CAS」这一层保护（revision 取自本会话，见 outdoor-plan-session）。
  *    这不是完整的写入互斥，调用方应如实上报，而不是声称已保护。
  *  - 本保护只管**同一个源**的窗口；跨设备并发仍由服务端按 baseRevision 判定冲突。
- *  - 租约落定前（微任务级）先按可写处理：这期间不会有例行写入（防抖 400ms），
- *    但关页 flush 不能因为等租约而丢掉最后一次编辑；租约一旦判定被占用，立即停止写入。
+ *  - 租约尚未落定时禁止写入和推送；关页前未取得租约的编辑无法保证保存。
  */
 
 export const OUTDOOR_WRITE_LOCK_PREFIX = 'scendance:outdoor-plan:writer:v1:';
@@ -25,15 +24,14 @@ export function outdoorWriteLockName(projectId: string): string {
   return `${OUTDOOR_WRITE_LOCK_PREFIX}${projectId}`;
 }
 
-export type OutdoorWriteGuardMode = 'granted' | 'blocked' | 'unavailable';
+export type OutdoorWriteGuardMode = 'pending' | 'granted' | 'blocked' | 'unavailable';
 
 export interface OutdoorWriteGuard {
   readonly projectId: string;
   /** 当前租约状态（blocked = 另一个窗口在写这份活动）。 */
   mode(): OutdoorWriteGuardMode;
   /**
-   * 每次真实写入前同步调用。只有 confirmed 为 true 时才拦：
-   * blocked → false；granted/unavailable/尚未落定 → true。
+   * 每次真实写入前同步调用：仅 granted/unavailable 且未释放时允许。
    */
   canWrite(): boolean;
   /** 云端推送闸门：被别的窗口占用时本窗口一律不推（否则就是一次未经授权的覆盖）。 */
@@ -60,7 +58,7 @@ export function createOutdoorWriteGuard(options: OutdoorWriteGuardOptions): Outd
   const listeners = new Set<(mode: OutdoorWriteGuardMode) => void>();
   let released = false;
   let granted = false;
-  let mode: OutdoorWriteGuardMode = locks?.request ? 'granted' : 'unavailable';
+  let mode: OutdoorWriteGuardMode = locks?.request ? 'pending' : 'unavailable';
   let blockTimer: ReturnType<typeof setTimeout> | null = null;
   let settle: () => void = () => {};
   const hold = new Promise<void>(resolve => { settle = resolve; });
@@ -119,8 +117,8 @@ export function createOutdoorWriteGuard(options: OutdoorWriteGuardOptions): Outd
   const guard: OutdoorWriteGuard = {
     projectId,
     mode: () => mode,
-    canWrite: () => mode !== 'blocked',
-    canPush: () => mode !== 'blocked',
+    canWrite: () => !released && (mode === 'granted' || mode === 'unavailable'),
+    canPush: () => !released && (mode === 'granted' || mode === 'unavailable'),
     blockedDetail: () => mode === 'blocked'
       ? '另一个窗口正在编辑这份活动；本窗口暂不保存，避免两边互相覆盖。请关掉那个窗口，或在这里继续等它关闭。'
       : null,

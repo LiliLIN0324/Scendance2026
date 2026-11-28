@@ -35,3 +35,18 @@ it('agent 确认卡应用范围：画布已有红线且用户没亲手碰过锁�
   expect(commit).toHaveBeenCalledOnce();
   expect(commit.mock.calls[0]![0]!.boundary).toHaveLength(4);
 });
+
+it('相同方案确认成功且不产生新的提交', () => {
+  const plan = {
+    ...createStarterOutdoorPlan(),
+    anchor: { lng: 116.4, lat: 39.9, crs: 'gcj-02' as const, source: 'picker' as const },
+    boundary: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 0, y: 80 }],
+  };
+  const ref = createRef<OutdoorPlanCanvasHandle>();
+  const commit = vi.fn();
+  render(<Canvas ref={ref} plan={plan} onPlanChange={commit} />);
+  let ok = false;
+  act(() => { ok = ref.current!.applyWorkflowPlan(plan, JSON.stringify(plan)); });
+  expect(ok).toBe(true);
+  expect(commit).not.toHaveBeenCalled();
+});

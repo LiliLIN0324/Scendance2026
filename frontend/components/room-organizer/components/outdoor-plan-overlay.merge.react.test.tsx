@@ -131,7 +131,31 @@ afterEach(() => {
   cleanup();
   mem?.clear();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "locks");
 });
+it("等待租约时不保存，交接时发现另一窗口修改则不覆盖", async () => {
+  const projectId = "lock-handoff";
+  const initial = createStarterOutdoorPlan();
+  const record = { v: 1 as const, projectId, name: "initial", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", plan: initial };
+  saveOutdoorProjectRecord(record);
+  let grant!: (lock: { name: string; mode: "exclusive" }) => void;
+  const request = vi.fn((_name: string, _options: LockOptions, callback: (lock: { name: string; mode: "exclusive" }) => Promise<void>) =>
+    new Promise<void>(resolve => { grant = lock => { void callback(lock).then(resolve); }; }));
+  Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  const view = render(<Overlay projectId={projectId} />);
+  const edited = { ...initial, boundary: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }] };
+  act(() => { state.canvas?.onPlanChange?.(edited); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+  expect(readOutdoorProjectRecord(projectId)?.plan).toEqual(initial);
+  const other = { ...record, name: "other window", updatedAt: "2026-01-02T00:00:00.000Z" };
+  saveOutdoorProjectRecord(other);
+  act(() => grant({ name: projectId, mode: "exclusive" }));
+  expect(readOutdoorProjectRecord(projectId)?.name).toBe("other window");
+  expect(screen.getByText(/另一窗口已更新本机活动/)).toBeTruthy();
+  view.unmount();
+  Reflect.deleteProperty(navigator, "locks");
+});
+
 it("空白项目默认以西湖区全域概览起步，用户选址仍保留自己的位置", () => {
   const view = render(<Overlay projectId="district-overview" seedPlan={createStarterOutdoorPlan()} />);
   expect(state.canvas?.initialView).toEqual({ lng: 120.085, lat: 30.215, zoom: 11 });

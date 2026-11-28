@@ -449,6 +449,29 @@ it('A6 双击顶点删到剩 2 点：拒绝「至少 3 个顶点」，原环保�
   expect(commit).not.toHaveBeenCalled();
 });
 
+it('同场地手画闭合被用户锁拒绝时保留绘制草稿，不报告成功', () => {
+  const { ref, commit } = mount();
+  applyEditableVenue(ref, BASE, commit);
+  act(() => { ref.current!.beginVenueBoundary(ANCHOR); });
+  commit.mockClear();
+  const draft = [
+    { x: -20, y: -15 }, { x: 20, y: -15 }, { x: 20, y: 15 }, { x: -20, y: 15 },
+  ];
+  for (const point of draft) {
+    act(() => {
+      const hit = { px: pxOf(ref, point), pt: point };
+      ref.current!.pointerFromPlan('down', hit, { button: 0 });
+      ref.current!.pointerFromPlan('up', hit, { button: 0 });
+    });
+  }
+  fireEvent.click(screen.getByTestId('layer-lock-boundary'));
+  fireEvent.keyDown(window, { key: 'Enter' });
+  expect(ref.current!.getEditVisuals().plan.boundary).toEqual(BASE);
+  expect(ref.current!.getEditVisuals().draft.ring).toHaveLength(4);
+  expect(commit).not.toHaveBeenCalled();
+  expect(screen.getAllByRole('status').map(node => node.textContent ?? '').join(' | ')).toContain('草稿仍保留');
+});
+
 it('A7 锁定态拖顶点：图层锁拦截，提示先解锁，不提交', () => {
   const { ref, commit, canvas } = mount();
   act(() => {

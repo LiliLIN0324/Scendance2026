@@ -45,6 +45,35 @@ describe('户外写租约（B6：同源多窗口写入保护）', () => {
     expect(outdoorWriteLockName('activity-1')).not.toBe(outdoorWriteLockName('activity-2'));
   });
 
+  it('异步申请未完成及占用宽限期内均不可写，取得租约后才放行', async () => {
+    let resolveRequest!: (lock: { name: string; mode: 'exclusive' } | null) => void;
+    const request = vi.fn((_name: string, _options: LockOptions, callback: Grant) =>
+      new Promise<void>(resolve => {
+        resolveRequest = lock => { void Promise.resolve(callback(lock)).then(() => resolve()); };
+      }));
+    const guard = createOutdoorWriteGuard({ projectId: 'delayed', locks: { request } as unknown as LockManager, blockGraceMs: 50 });
+    expect(guard.mode()).toBe('pending');
+    expect(guard.canWrite()).toBe(false);
+    expect(guard.canPush()).toBe(false);
+    resolveRequest({ name: outdoorWriteLockName('delayed'), mode: 'exclusive' });
+    expect(guard.mode()).toBe('granted');
+    expect(guard.canWrite()).toBe(true);
+    await guard.release();
+    expect(guard.canWrite()).toBe(false);
+    expect(guard.canPush()).toBe(false);
+  });
+
+  it('被占用但尚未报告 blocked 时也禁止写入', async () => {
+    const locks = fakeLocks() as unknown as LockManager;
+    const first = createOutdoorWriteGuard({ projectId: 'grace', locks });
+    const second = createOutdoorWriteGuard({ projectId: 'grace', locks, blockGraceMs: 50 });
+    expect(second.mode()).toBe('pending');
+    expect(second.canWrite()).toBe(false);
+    expect(second.canPush()).toBe(false);
+    await first.release();
+    await second.release();
+  });
+
   it('第一个窗口拿到租约，第二个窗口被挡住且明确不可写', async () => {
     const locks = fakeLocks() as unknown as LockManager;
     const first = createOutdoorWriteGuard({ projectId: 'activity-1', locks });

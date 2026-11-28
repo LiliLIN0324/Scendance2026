@@ -2984,14 +2984,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   /** 编辑提交：undo 栈推入旧快照（上限 UNDO_LIMIT），再同步 ref 与父级。 */
-  function commitPlan(next: SitePlanData, allowDefaultBoundaryLock = false) {
+  function commitPlan(next: SitePlanData, allowDefaultBoundaryLock = false, allowVenueSwitchLocks = false) {
     // 2026-11-20 审计 F1：内容相等就不压历史。对齐/分布已经在位、把同一个数字再输一遍、
     // 拖了一圈又拖回原位，都不应该占掉 30 步撤销里的一格。
     if (samePlanContent(next, planRef.current)) return false;
-    // 2026-11-28：红线默认锁只保护普通编辑。用户在确认卡上点过「应用」、或亲手圈了新场地，
-    // 这类明确写入不能被内层这道无豁免的复查拦成「画布当前不可写」——首个场地能落正是
-    // 靠「还没有红线」的空白豁免；第二个场地起就没有这条路了。用户亲手锁过红线仍然拦。
-    if (refusePlanWrite(next, allowDefaultBoundaryLock)) return false;
+    if (refusePlanWrite(next, allowDefaultBoundaryLock, allowVenueSwitchLocks)) return false;
     // 旧快照入 past、redo 作废（新编辑分叉历史，与编辑器通例一致）。
     // 合并键去重仍在 mergeCommitRef（见 commitPlanMerged），不进地基。
     // 这里关掉地基的「栈顶 vs 上一版」去重：画布已在上面用 next-vs-current 把关，
@@ -5294,11 +5291,13 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const current = planRef.current;
       let baseline: unknown;
       try { baseline = JSON.parse(expected); } catch { return false; }
-      if (!samePlanContent(current, baseline) || !next.anchor || refusePlanWrite(next, true)) return false;
+      const venueSwitch = !!current.anchor && !!next.anchor && anchorMovedMeters(current.anchor, next.anchor) >= 0.01;
+      if (!samePlanContent(current, baseline) || !next.anchor || refusePlanWrite(next, true, venueSwitch)) return false;
       // 2026-11-14「以第一个选区为准」：提案已不携带任何旧坐标系内容（换场清空）时允许换锚点——
       // 没有内容被静默搬动；内容存续时维持原有换锚保护。
       const frameBound=[next.zones,next.routes,next.nodes,next.facilities,next.workers,next.annotations,next.measurements].some(items=>items?.length);
       if(frameBound&&!canReanchorOutdoorPlan(current,next.anchor))return false;
+      if (samePlanContent(current, next)) return true;
       try{validateWorkflowPlan(current,next);}catch{return false;}
       // 2026-11-17 「同一标准」兜底：提议自己换了红线却没带白框（旧提案 / 别的产出路径），
       // 落地时按新红线外扩 20 m 补一只；来件带框就听它的，红线未变则保留现场那只（可能是用户拖过的）。
@@ -5307,7 +5306,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         nextBoundary: next.boundary,
         nextScope: next.designScope,
       });
-      if(!commitPlan(scope ? { ...next, designScope: scope } : next, true))return false;setEditMessage('已应用当前对话提案，可整批撤销。');draw();return true;
+      const applied = scope ? { ...next, designScope: scope } : next;
+      if (samePlanContent(current, applied)) return true;
+      if(!commitPlan(applied, true, venueSwitch))return false;setEditMessage('已应用当前对话提案，可整批撤销。');draw();return true;
     },
     openFacilityUpload:id=>{if(!planRef.current.facilities.some(f=>f.id===id))return false;setMode('select');selectFacility(id);if(selectionPanelOnRef.current)setInspectorPanel('selection',true);requestAnimationFrame(()=>glbImportInputRef.current?.click());return true;},
     applyVenue: (anchor, boundary) => {
@@ -5321,7 +5322,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const venueSwitch = !current.anchor || anchorMovedMeters(current.anchor, anchor) >= 0.01;
       const { plan: next, replaced, cleared } = planForPickedVenue(current, anchor, boundary);
       const withScope: SitePlanData = { ...next, designScope: expandRect(boundary, DEFAULT_SCOPE_MARGIN_M) };
-      if (!commitPlan(withScope, venueSwitch || current.boundary.length < 3)) return false;
+      if (!commitPlan(withScope, venueSwitch || current.boundary.length < 3, venueSwitch)) return false;
       if (replaced) {
         setEditMessage(cleared > 0
           ? `已换场地，旧草稿的 ${cleared} 项内容已清空，可撤销。设计范围已按新场地自动生成（四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m）。`
@@ -5802,7 +5803,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   /** 提交前再查一次所有变化的层，含级联删除、Agent 整批写入和已打开菜单的动作。 */
-  function refusePlanWrite(next: SitePlanData, allowDefaultBoundaryLock = false): boolean {
+  function refusePlanWrite(next: SitePlanData, allowDefaultBoundaryLock = false, allowVenueSwitchLocks = false): boolean {
     if (!onPlanChangeRef.current) return true;
     const current = planRef.current;
     const fields: [keyof SitePlanData, PlanningLayerKind][] = [
@@ -5816,7 +5817,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const access = planLayerAccess(layer, layerStateRef.current, lockedLayersRef.current);
       // 红线默认锁用于保护普通编辑，但不应阻断用户在 Agent 确认卡上的明确应用。
       // 一旦用户亲手操作过红线锁，恢复严格权限语义，避免绕过真实锁定。
-      if (layer === 'boundary' && allowDefaultBoundaryLock && !boundaryLockUserSetRef.current) access.locked = false;
+      if (allowVenueSwitchLocks || (layer === 'boundary' && allowDefaultBoundaryLock && !boundaryLockUserSetRef.current)) access.locked = false;
       // 红线锁对空白活动的首次选址/圈画也不应造成阻断。
       if (layer === 'boundary' && current.boundary.length < 3) access.locked = false;
       const reason = planLayerBlockReason(layer, access);
@@ -6288,7 +6289,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       // 红线闭合一律自动生成设计范围（重画红线 = 旧框已失配，跟着重置）；要微调就直接拖白框的边或角。
       const initialScope = expandRect(boundary, DEFAULT_SCOPE_MARGIN_M);
       const nextBoundaryPlan: SitePlanData = { ...picked.plan, designScope: initialScope };
-      commitPlan(nextBoundaryPlan, true);
+      const venueSwitch = !!current.anchor && !!nextAnchor && anchorMovedMeters(current.anchor, nextAnchor) >= 0.01;
+      if (!commitPlan(nextBoundaryPlan, true, venueSwitch)) {
+        setEditMessage('用地红线当前不可写，草稿仍保留；请解锁后重试。');
+        return;
+      }
       if (nextAnchor) onVenueBoundaryApplied?.(nextAnchor);
       pendingVenueAnchorRef.current = undefined;
       setMode('view');

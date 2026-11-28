@@ -514,8 +514,11 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   // B6：本会话的云端版本基线（只随本会话回执 / 明确接受远端推进）与本机写租约；换活动时重建。
   const sessionRef = useRef<ReturnType<typeof createOutdoorPlanSession> | null>(null);
   const writeGuardRef = useRef<ReturnType<typeof createOutdoorWriteGuard> | null>(null);
+  const loadedRecordRef = useRef<OutdoorProjectRecord | null>(null);
+  const staleLocalRef = useRef(false);
   /** 供「租约恢复」「关页 flush」等回调拿到当帧最新的 flushSave。 */
   const flushRef = useRef<(options?: { localOnly?: boolean }) => void>(() => {});
+  const catchUpRef = useRef<() => void>(() => {});
   /** 打开后补推只做一次（成功与否都交给 60s 重试闸）。 */
   const catchUpPushedRef = useRef<string | null>(null);
   // 2026-11-20：这里的三步气泡由全局引导（onboarding/）接管；本覆盖层不再挂第二套引导状态，
@@ -647,6 +650,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     // 2026-11-17：升级前整台设备只有一份规划，先交给当时打开的活动；之后新建活动不再继承。
     if (legacyPlanProjectId && activityScopedPlan) adoptLegacyOutdoorPlanForActivity(slotId, legacyPlanProjectId);
     const record = readOutdoorProjectRecord(slotId);
+    loadedRecordRef.current = record;
+    staleLocalRef.current = false;
     // #51 方案甲：载入即吸附设施权威宽高比（幂等），anchor 缺省分支在规整结果上继续。
     const storedPlan = record?.plan ?? seedPlanRef.current ?? createStarterOutdoorPlan();
     // 经典案例的占地来自参考图（同一模板可代表不同规格），载入时不能再按图标默认比例改尺寸。
@@ -688,11 +693,20 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     setWriteBlocked(guard.blockedDetail());
     const unsubscribe = guard.onModeChange(() => {
       setWriteBlocked(guard.blockedDetail());
-      if (guard.mode() !== 'granted') return;
-      // 租约到手：被挡住期间一条都没写，这里把积压的编辑补存（已落过盘的不重写）。
+      if (!guard.canWrite()) return;
+      if (!samePlanContent(loadedRecordRef.current, readOutdoorProjectRecord(slotId))) {
+        staleLocalRef.current = true;
+        const message = '另一窗口已更新本机活动；当前修改未保存，请先另存或重新打开活动。';
+        setWriteBlocked(message);
+        setSaveState('blocked');
+        failLocalSave(saveScope, message);
+        return;
+      }
+      // 租约到手或明确不可用后，补存等待期间的编辑或尚未同步的本机版本。
       const current = planRef.current;
       const session = sessionRef.current;
       if (current && session && !session.isPersisted(current)) flushRef.current?.();
+      else catchUpRef.current();
     });
     return () => {
       unsubscribe();
@@ -820,11 +834,14 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   const scheduleCloudRetryRef = useRef<(() => void) | null>(null);
   /** 推送云端副本并如实结算统一状态机；例行失败保持静默，只留状态与定时重试。 */
   const runCloudPush = useCallback((record: OutdoorProjectRecord, current: SitePlanData): void => {
+    const guard = writeGuardRef.current;
+    if (staleLocalRef.current || !guard || guard.projectId !== slotId || !guard.canPush()) return;
     const seq = startCloudSync(saveScope);
     void pushOutdoorPlan(controller ?? null, record, current).then(outcome => {
       // 让「本机已存」那一帧先渲染出去（macrotask 边界）再结算云端状态——
       // React 批处理会把同 tick 的 setSaveState 合成一帧，吞掉本机保存的如实上报。
       window.setTimeout(() => {
+        if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current) return;
         const session = sessionRef.current;
         if (outcome.status === 'saved') {
           cloudRetryAtRef.current = 0;
@@ -872,7 +889,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       const session = sessionRef.current;
       const guard = writeGuardRef.current;
       // 重试也必须用本会话的版本基线；写租约在别的窗口手里时一律不推（那就是一次未经授权的覆盖）。
-      if (!session || (guard && !guard.canPush())) return;
+      if (staleLocalRef.current || !session || !guard || guard.projectId !== slotId || !guard.canPush()) return;
       runCloudPush(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true }), current);
     }, CLOUD_RETRY_MS);
   }, [slotId, activityName, runCloudPush]);
@@ -888,9 +905,9 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     const session = sessionRef.current;
     if (current == null || !session) return { ok: false, reason: 'no-plan' };
     const guard = writeGuardRef.current;
-    if (guard && !guard.canWrite()) {
-      // 另一个窗口在写这份活动：这条改动一条都不落盘，也不推云端。
-      const message = guard.blockedDetail() ?? '另一个窗口正在编辑这份活动。';
+    if (staleLocalRef.current || !guard || guard.projectId !== slotId || !guard.canWrite()) {
+      // 租约未就绪或被占用时不落盘、不推云端。
+      const message = staleLocalRef.current ? '另一窗口已更新本机活动；当前修改未保存，请先另存或重新打开活动。' : (guard?.blockedDetail() ?? '正在等待编辑权，本窗口的修改尚未保存。');
       setWriteBlocked(message);
       setSaveState('blocked');
       failLocalSave(saveScope, message);
@@ -932,11 +949,13 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   const useMyVersion = useCallback(() => {
     const current = planRef.current;
     const session = sessionRef.current;
-    if (!current || !session) return;
+    const guard = writeGuardRef.current;
+    if (!current || !session || staleLocalRef.current || !guard || guard.projectId !== slotId || !guard.canPush()) return;
     setSyncBusy(true);
     const seq = startCloudSync(saveScope);
     const record = session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true });
     void forcePushOutdoorPlan(controller ?? null, record, current).then(outcome => {
+      if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current) return;
       setSyncBusy(false);
       if (outcome.status !== 'saved') {
         setSyncNote('这次没传上去，本机这版还在，稍后再试。');
@@ -971,8 +990,11 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   /** 冲突二选一「用服务器那版」：读回来盖掉本机这版。 */
   const useServerVersion = useCallback(() => {
     const session = sessionRef.current;
+    const guard = writeGuardRef.current;
+    if (!session || staleLocalRef.current || !guard || guard.projectId !== slotId || !guard.canWrite()) return;
     setSyncBusy(true);
-    void pullOutdoorPlan(controller ?? null, session?.remoteActivityId()).then(remote => {
+    void pullOutdoorPlan(controller ?? null, session.remoteActivityId()).then(remote => {
+      if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current) return;
       setSyncBusy(false);
       if (!remote) {
         setSyncNote('没读到服务器那版，本机先不动。');
@@ -1037,20 +1059,18 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   }, [flushSave]);
   // 打开后补推：上次关页只落了本机、或上一轮云端没推上去的改动，重开时补一次。
   // 干净打开不会走这里（F9）——盘上内容已被云端确认过。
-  useEffect(() => {
-    if (loadedSlotId !== slotId) return;
-    if (catchUpPushedRef.current === slotId) return;
+  catchUpRef.current = () => {
+    if (loadedSlotId !== slotId || catchUpPushedRef.current === slotId) return;
     const session = sessionRef.current;
-    if (!session?.shouldCatchUpPush()) return;
-    const timer = window.setTimeout(() => {
-      const current = planRef.current;
-      const guard = writeGuardRef.current;
-      if (!current || syncConflictRef.current || catchUpPushedRef.current === slotId) return;
-      // 租约已落定：被别的窗口占着就绝不推（那是未经授权的覆盖）。
-      if (guard && guard.mode() === 'blocked') return;
-      catchUpPushedRef.current = slotId;
-      runCloudPush(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true }), current);
-    }, 0);
+    const current = planRef.current;
+    const guard = writeGuardRef.current;
+    if (staleLocalRef.current || !session?.shouldCatchUpPush() || !current || syncConflictRef.current ||
+        !guard || guard.projectId !== slotId || !guard.canPush()) return;
+    catchUpPushedRef.current = slotId;
+    runCloudPush(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true }), current);
+  };
+  useEffect(() => {
+    const timer = window.setTimeout(() => catchUpRef.current(), 0);
     return () => window.clearTimeout(timer);
   }, [loadedSlotId, slotId, activityName, runCloudPush]);
   useEffect(() => () => {

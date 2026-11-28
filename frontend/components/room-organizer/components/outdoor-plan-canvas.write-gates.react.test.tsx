@@ -91,6 +91,20 @@ it('Agent 确认范围不应被默认红线保护锁阻断，但用户明确锁�
   expect(commit).not.toHaveBeenCalled();
 });
 
+it('确认切换场地时图层锁不阻止清空旧场地，可撤销', () => {
+  const anchor = { lng: 120, lat: 30, crs: 'gcj-02' as const, source: 'manual' as const };
+  const boundary = [{ x: -20, y: -15 }, { x: 20, y: -15 }, { x: 20, y: 15 }, { x: -20, y: 15 }];
+  const { ref, commit } = mount(false, { anchor, boundary });
+  fireEvent.click(screen.getByTestId('layer-lock-boundary'));
+  fireEvent.click(screen.getByTestId('layer-lock-boundary'));
+  fireEvent.click(screen.getByTestId('layer-lock-facility'));
+  const current = ref.current!.getEditVisuals().plan;
+  const next = { ...current, anchor: { ...anchor, lng: 120.01 }, facilities: [], boundary: boundary.map(p => ({ ...p, x: p.x + 1 })) };
+  act(() => { expect(ref.current!.applyWorkflowPlan(next, JSON.stringify(current))).toBe(true); });
+  expect(commit).toHaveBeenCalledOnce();
+  expect(ref.current!.getEditVisuals().plan.facilities).toEqual([]);
+});
+
 it('只读画布的公共写句柄也必须拒绝', () => {
   const { ref } = mount(true);
   act(() => {
