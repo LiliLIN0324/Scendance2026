@@ -716,7 +716,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const cloudHydrationKey = useRef<string | null>(null);
   useEffect(() => {
     const controller = studio?.controller;
-    const projectId = controller?.getSnapshot().project?.id;
+    const projectId = controller?.getSnapshot?.().project?.id;
     if (!controller || !projectId || !assistantSessions.ready || sessionScope === 'legacy') {
       cloudSessionsReady.current = false;
       return;
@@ -744,7 +744,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const cloudSessionIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     const controller = studio?.controller;
-    const projectId = controller?.getSnapshot().project?.id;
+    const projectId = controller?.getSnapshot?.().project?.id;
     if (!controller || !projectId || !cloudSessionsReady.current || sessionScope === 'legacy') return;
     const currentIds = new Set(assistantSessions.visible.map(item => item.id));
     for (const id of cloudSessionIds.current) if (!currentIds.has(id)) void controller.deleteConversationSession(sessionScope, id).catch(() => setSessionSaveFailed(true));
@@ -1106,7 +1106,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     const written = writeSessionBubbles(getAssistantSessionBodies(sessionScope), sessionId, toStoredBubbles(next));
     if (!replaceAssistantSessionBodies(written, requireSessionWrite, sessionScope)) { setSessionSaveFailed(true); return; }
     const controller = studioRef.current?.controller;
-    const projectId = controller?.getSnapshot().project?.id;
+    const projectId = controller?.getSnapshot?.().project?.id;
     const session = assistantSessions.visible.find(item => item.id === sessionId);
     if (controller && projectId && session && cloudSessionsReady.current && sessionScope !== 'legacy') {
       void controller.upsertConversationSession({ ...session, activityKey: sessionScope, projectId, memo: null, bubbles: readSessionBubbles(written, sessionId).map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) })) }).catch(() => setSessionSaveFailed(true));
