@@ -8,16 +8,17 @@ import { registerSourceFlush } from '@/lib/source-storage';
 import { handoffLimits } from '../../../../supabase/functions/_shared/delivery-contract';
 import { canonical } from '../../../../supabase/functions/_shared/domain';
 import { eventOperationPhases, eventOperationsLimits, eventOperationsSchema, eventOperationTaskSchema, type EventOperations, type EventOperationTask } from '../../../../supabase/functions/_shared/event-operations-contract';
+import { DaySheetExport } from '../../event-profile/day-sheet-export';
+import { EventProfileCard } from '../../event-profile/event-profile-card';
+import { EventProfileTopBar } from '../../event-profile/event-profile-top-bar';
+import { MaterialIntakePanel } from '../../event-profile/material-intake-panel';
+import { useRoomEditorOptional } from '../contexts';
 import { createOperation, fromShanghaiDateTimeInput, operationBasis, operationObjectReview, operationReview, OPERATION_PHASE_LABELS, OPERATION_STATUS_LABELS, toShanghaiDateTimeInput } from '../lib/event-operations';
 import type { MaterialCheckinLedger } from '../../../../supabase/functions/_shared/material-checkin-contract';
 import type { DaySheetDeliveryIdentity } from '../../../lib/event-day-sheet';
 import type { MaterialCheckinState } from '../hooks/use-material-checkins';
 import type { CreativeBrief } from '../lib/creative-brief';
 import type { RoomLayout } from '../lib/types';
-import { EventProfileCard } from '../../event-profile/event-profile-card';
-import { EventProfileTopBar } from '../../event-profile/event-profile-top-bar';
-import { DaySheetExport } from '../../event-profile/day-sheet-export';
-import { MaterialIntakePanel } from '../../event-profile/material-intake-panel';
 import './scene-delivery-panel.css';
 import './event-operations-panel.css';
 
@@ -75,10 +76,12 @@ function OperationEditor({ layout, task, status, reviewFailed, disabled, checkin
   const [saving, setSaving] = useState(false);
   const pending = useRef(false), mounted = useRef(true);
   const taskSnapshot = JSON.stringify(task);
-  const scope = resolveProjectScope(layout.id);
+  // 归属桶键取 context 正源 projectId；无 Provider 测试壳逐字回落 layout.id。
+  const editor = useRoomEditorOptional();
+  const scope = resolveProjectScope(editor?.projectId ?? layout.id);
   const savedTask = useRef(task);
   const dirty = canonical(draft) !== canonical(savedTask.current) || canonical(times) !== canonical(timeInputs(savedTask.current)) || links !== savedTask.current.evidenceUrls.join('\n') || badTimeFields.length > 0;
-  const latest = useRef({ layout, task, disabled, checkins, dirty }); latest.current = { layout, task, disabled, checkins, dirty };
+  const latest = useRef({ layout, task, disabled, checkins, dirty, scope }); latest.current = { layout, task, disabled, checkins, dirty, scope };
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     const restored = eventOperationTaskSchema.parse(JSON.parse(taskSnapshot));
@@ -86,10 +89,10 @@ function OperationEditor({ layout, task, status, reviewFailed, disabled, checkin
     setDraft(restored); setTimes(timeInputs(restored)); setBadTimeFields([]); setLinks(restored.evidenceUrls.join('\n')); setError('');
   }, [taskSnapshot, scope]);
   useEffect(() => registerSourceFlush(scope, async () => {
-    if (resolveProjectScope(latest.current.layout.id) !== scope) return;
+    if (latest.current.scope !== scope || latest.current.layout !== layout) return;
     const message = pending.current ? '任务正在保存，请稍后重试。' : latest.current.dirty ? '任务有未保存修改，请先保存任务或放弃修改。' : '';
     if (message) { setError(message); throw new Error(message); }
-  }), [scope]);
+  }), [scope, layout]);
   function discard(): void {
     const restored = savedTask.current;
     setDraft(restored); setTimes(timeInputs(restored)); setBadTimeFields([]); setLinks(restored.evidenceUrls.join('\n')); setError(''); setNotice('');
@@ -229,13 +232,15 @@ export function EventOperationsPanel({ layout, disabled, onUpdate, onLocate, bri
   const taskDetails = useRef(new Map<string, HTMLDetailsElement>());
   const [reviews, setReviews] = useState<{ layout: RoomLayout; checkins: MaterialCheckinLedger | undefined; statuses: Record<string, { status: ReviewStatus; failed: boolean }> } | null>(null);
   const checkinsUnavailable=!!checkins&&!checkins.ready;
-  const latest = useRef({ layout, disabled, title }); latest.current = { layout, disabled, title };
-  const scope = resolveProjectScope(layout.id);
+  const editor = useRoomEditorOptional();
+  const scope = resolveProjectScope(editor?.projectId ?? layout.id);
+  const latest = useRef({ layout, disabled, title, scope }); latest.current = { layout, disabled, title, scope };
   useEffect(() => registerSourceFlush(scope, async () => {
-    if (resolveProjectScope(latest.current.layout.id) !== scope || !latest.current.title) return;
+    // 桶 scope 与布局快照身份分开判：context 槽是归属键，layout 快照切换另判。
+    if (latest.current.scope !== scope || latest.current.layout !== layout || !latest.current.title) return;
     const message = '新任务尚未添加，请先添加任务或放弃新增任务。';
     setError(message); throw new Error(message);
-  }), [scope]);
+  }), [scope, layout]);
   useEffect(() => {
     if(checkinsUnavailable){setReviews(null);return;}
     let cancelled = false;
@@ -312,7 +317,7 @@ export function EventOperationsPanel({ layout, disabled, onUpdate, onLocate, bri
       {compact && <p className="dl-hint">先写标题即可，其他可以后补。</p>}
       {(compact ? title.length > 0 : true) && <div className="sc-handoff-actions">{discardNew}</div>}
     </form>;
-  const intake = <MaterialIntakePanel operations={operations} projectId={resolveProjectScope(layout.id)} disabled={disabled} onAccept={next => onUpdate(next)} />;
+  const intake = <MaterialIntakePanel operations={operations} projectId={scope} disabled={disabled} onAccept={next => onUpdate(next)} />;
   const taskBlock = <>
     {compact && checkinAlert}
     {!compact && intake}

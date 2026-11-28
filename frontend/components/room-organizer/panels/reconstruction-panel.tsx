@@ -146,7 +146,9 @@ function ReferenceImageReview({scene,layout,images,registration,onChange,onConfi
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[opacity,setOpacity]=useState(.55);
   const [pixelPoint,setPixelPoint]=useState({x:'',z:''}),[pointError,setPointError]=useState('');
   const pointInput=useRef<HTMLInputElement>(null),uploadInput=useRef<HTMLInputElement>(null);
-  const scope=resolveProjectScope(layout.id),basis=applied?referenceSceneBasis(layout):canonical({venue:scene.venue,structure:scene.structure,sources:scene.sources});
+  // 归属过滤桶键取 context 正源 projectId；无 Provider 测试壳逐字回落 layout.id。
+  const reviewEditor=useRoomEditorOptional();
+  const scope=resolveProjectScope(reviewEditor?.projectId ?? layout.id),basis=applied?referenceSceneBasis(layout):canonical({venue:scene.venue,structure:scene.structure,sources:scene.sources});
   const choices=images.filter(image=>image.blob instanceof Blob&&image.width&&image.height&&
     (!image.assetId||scene.sources.filter(source=>source.assetId===image.assetId&&source.kind==='floorplan'&&source.width===image.width&&source.height===image.height).length===1));
   const source=choices.find(image=>image.id===selected&&image.kind==='floorplan')??choices.find(image=>image.id===registration?.sourceId&&image.kind==='floorplan')??choices.find(image=>image.kind==='floorplan');
@@ -159,7 +161,7 @@ function ReferenceImageReview({scene,layout,images,registration,onChange,onConfi
   const transform=source&&fixed?imageRegistration(registration!.points,registration!.worldWidth!,registration!.worldDepth!):null;
   const drawnPoints=Array.isArray(registration?.points)?registration.points.filter(point=>point&&Number.isFinite(point.x)&&Number.isFinite(point.z)):[];
   const stored=images.map(image=>({...image,scope,kind:image.kind??'photo',width:image.width??0,height:image.height??0}));
-  const resolved=applied?resolveReferenceImage(layout,stored,{registration}):null;
+  const resolved=applied?resolveReferenceImage(layout,stored,{registration},scope):null;
   function addPoint(point:ImagePoint):void {
     const active=session.current;
     if(busy||!source||!registering||!active||active.scope!==scope||active.sourceId!==source.id||active.basis!==basis||active.points.length>=3)return;
@@ -183,7 +185,7 @@ function ReferenceImageReview({scene,layout,images,registration,onChange,onConfi
     const next:ReferenceRegistration={...registration,sourceId:source.id,worldWidth:scene.venue.width,worldDepth:scene.venue.depth,
       imageWidth:source.width!,imageHeight:source.height!,appliedBasis:basis,confirmationId:crypto.randomUUID(),...(source.assetId?{sourceAssetId:source.assetId}:{})};
     if(!source.assetId)delete next.sourceAssetId;
-    const check=resolveReferenceImage(layout,stored,{registration:next});
+    const check=resolveReferenceImage(layout,stored,{registration:next},scope);
     if(check.status!=='ready'){setNotice(check.notice);return;}
     confirming.current=true;setBusy(true);setNotice('正在保存本机原图对应…');
     const current=()=>context.current===before;

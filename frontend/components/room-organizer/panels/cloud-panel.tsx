@@ -7,6 +7,7 @@ import { AssetsPanel } from '@/components/business/assets-panel';
 import { AuthCard } from '@/components/intro/auth-card';
 import { SettingsPage, type SettingsPane, type SettingsPreferences } from '@/components/room-organizer/panels/settings-page';
 import { useAppearanceOptional } from '../contexts/appearance-context';
+import { useRoomEditorOptional } from '../contexts/room-editor-context';
 import { AccountMenu, openShortcutCoach } from '@/components/room-organizer/panels/account-menu';
 import type { FeedbackPlanContext } from '@/components/room-organizer/panels/feedback-dialog';
 import { rememberStudioSettings } from '../lib/studio-settings-cache';
@@ -164,6 +165,9 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   const onPreferenceChange = onPreferenceChangeProp ?? (() => undefined);
   const appearance = useAppearanceOptional();
   const cloud = useBackendSession(controller);
+  // 会话归属桶键取 context 正源 projectId；无 Provider 测试壳逐字回落 layout.id（旧口径）。
+  const editor = useRoomEditorOptional();
+  const sessionScope = resolveProjectScope(editor?.projectId ?? layout.id);
   const requestedProjectId = useSearchParams()?.get('project');
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -183,10 +187,10 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     userId: cloud.user?.id ?? null,
     ...(studioId ? { studioId } : {}),
     enabled: !!cloud.user && !cloud.user.is_anonymous,
-    statusScope: resolveProjectScope(layout.id),
+    statusScope: sessionScope,
   });
   // C05：统一保存状态（本机/上传中/同步中/云端已保存/失败/冲突）。
-  const saveStatusState = useSaveStatus(resolveProjectScope(layout.id));
+  const saveStatusState = useSaveStatus(sessionScope);
   const [inventory, setInventory] = useState<InventoryReport | null>(null);
   // 盘点展示口径：内置示例不计入个人归档计数；其余按副本性质分五态。
   const inventoryView = useMemo(() => {
@@ -637,7 +641,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   }
   async function saveBoundSceneQuiet(): Promise<void> {
     const currentLayout = layoutRef.current;
-    const scopeKey = resolveProjectScope(currentLayout.id);
+    const scopeKey = sessionScope;
     // C05：先报「同步中」并拿序号；保存期间的新编辑由指纹口径保持 dirty，旧回执不清空它们。
     const seq = startCloudSync(scopeKey);
     try {
@@ -1028,23 +1032,23 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   }, [accountOpen, cloud.user, section, sceneConnection, canvasCoverId]);
   // C05：待同步数跟会话 dirty 真值走；未绑定项目没有云端同步，状态清零不残留。
   useEffect(() => {
-    if (!bound || sceneConnection) { setPendingCount(resolveProjectScope(layout.id), 0); return; }
-    setPendingCount(resolveProjectScope(layout.id), cloud.dirty ? 1 : 0);
-  }, [bound, sceneConnection, cloud.dirty, layout.id]);
+    if (!bound || sceneConnection) { setPendingCount(sessionScope, 0); return; }
+    setPendingCount(sessionScope, cloud.dirty ? 1 : 0);
+  }, [bound, sceneConnection, cloud.dirty, sessionScope]);
   // C14：本机存量盘点（队列任务 + 当前活动资料图 + 户外规划记录）。只读，不删任何本机副本。
   useEffect(() => {
     if (!accountOpen || !cloud.user || section !== 'archive') return;
     let cancelled = false;
     void (async () => {
       let sources: StoredSource[] = [];
-      try { sources = await listStoredSources(resolveProjectScope(layout.id)); } catch { sources = []; }
+      try { sources = await listStoredSources(sessionScope); } catch { sources = []; }
       let outdoorRecords: ReturnType<typeof readOutdoorInventoryRecords> = [];
       try { outdoorRecords = readOutdoorInventoryRecords(window.localStorage); } catch { outdoorRecords = []; }
       const report = collectArchiveInventory({ archiveJobs: archive.jobs, sources, outdoorRecords });
       if (!cancelled) setInventory(report);
     })();
     return () => { cancelled = true; };
-  }, [accountOpen, cloud.user, section, archive.jobs, layout.id]);
+  }, [accountOpen, cloud.user, section, archive.jobs, sessionScope]);
   // 云端资产列表（A 契约 listArchiveAssets）：只在归档页可见且能力确认后读取；
   // transport 未接通时不读、不假装为空。
   useEffect(() => {

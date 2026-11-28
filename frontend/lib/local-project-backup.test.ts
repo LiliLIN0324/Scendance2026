@@ -14,9 +14,10 @@ import {
   serializeLocalProjectBackupV4, LOCAL_PROJECT_BACKUP_V4_COVERAGE, MAX_LOCAL_PROJECT_BACKUP_V4_BYTES,
 } from './local-project-backup';
 import { decodeSourceDocuments, MAX_SOURCE_BYTES } from './source-backup';
+import type { SidecarRecord } from './sidecar-records';
+import type { SitePlanSnapshot } from '../../supabase/functions/_shared/site-plan';
 import type { CreativeBrief } from '../components/room-organizer/lib/creative-brief';
 import type { FurnitureItem, RoomLayout } from '../components/room-organizer/lib/types';
-import type { SidecarRecord } from './sidecar-records';
 
 const createdAt = '2026-10-07T09:30:00.000Z';
 const scope = 'rehearsal-project-1';
@@ -838,6 +839,78 @@ describe('backup embedded sidecar copies (D6-4-2)', () => {
     expect(restored.operationsRef).toBe(opsRecordId);
     expect(restored.planRef).toBe(planRecordId);
     expect(restored.summary).toEqual(summary);
+  });
+});
+
+describe('backup embedded frozen plan snapshot (D6-4-4)', () => {
+  const planProjectId = '55555555-5555-4555-8555-555555555500';
+  const otherPlanProjectId = '66666666-6666-4666-8666-666666666600';
+  const planId = '55555555-5555-4555-8555-555555555501';
+  const planData = () => ({ schemaVersion: 1 as const, boundary: [], zones: [], facilities: [], routes: [], nodes: [], workers: [] });
+  const planSnapshot = (projectId: string | undefined = planProjectId): SitePlanSnapshot => ({
+    planId, projectId, revision: 1, updatedAt: createdAt, data: planData(),
+  });
+  const planLayout = (): RoomLayout => ({ ...layout(), id: planProjectId });
+  const planReady = (): BackupBriefSnapshot => ({ state: 'ready', scope: planProjectId, brief: { status: 'present', value: brief() } });
+
+  it('embeds a frozen same-project plan snapshot and round-trips it on restore', () => {
+    const text = serializeLocalProjectBackup(planLayout(), planReady(),
+      { projectId: planProjectId, planSnapshot: planSnapshot() }, createdAt);
+    const candidate = parseLocalProjectBackupJson(text);
+    expect(candidate.plan).toEqual(planSnapshot());
+    expect(validateLocalProjectRestoreCandidate(candidate).plan).toEqual(candidate.plan);
+  });
+
+  it('keeps a snapshot without a carried projectId on write and restore', () => {
+    const snapshot = planSnapshot(undefined);
+    const text = serializeLocalProjectBackup(planLayout(), planReady(),
+      { projectId: planProjectId, planSnapshot: snapshot }, createdAt);
+    expect(parseLocalProjectBackupJson(text).plan).toEqual(snapshot);
+  });
+
+  it('omits the plan slot when no snapshot is supplied', () => {
+    const file = createLocalProjectBackup(layout(), ready(), { projectId: scope }, createdAt);
+    expect(file).not.toHaveProperty('plan');
+    expect(parseLocalProjectBackupJson(json(file)).plan).toBeUndefined();
+  });
+
+  it('old envelopes without the plan slot still decode with the slot undefined', () => {
+    for (const text of [json({ ...backup(), version: 1, coverage: LOCAL_PROJECT_BACKUP_V1_COVERAGE }), json(backup()), json(layout())]) {
+      expect(parseLocalProjectBackupJson(text).plan).toBeUndefined();
+    }
+  });
+
+  it('rejects a foreign-project snapshot at the write side', () => {
+    expect(() => createLocalProjectBackup(planLayout(), planReady(),
+      { projectId: planProjectId, planSnapshot: planSnapshot(otherPlanProjectId) })).toThrow('编号不一致');
+  });
+
+  it('rejects a corrupt snapshot at the write side', () => {
+    const corrupt = { ...planSnapshot(), revision: 0 } as unknown as SitePlanSnapshot;
+    expect(() => createLocalProjectBackup(planLayout(), planReady(),
+      { projectId: planProjectId, planSnapshot: corrupt })).toThrow('格式无效');
+  });
+
+  it('drops foreign-project or corrupt snapshots on read instead of merging them', () => {
+    const foreign = { ...backup(), plan: planSnapshot(otherPlanProjectId) };
+    expect(parseLocalProjectBackupJson(json(foreign)).plan).toBeUndefined();
+    const corrupt = [
+      null, {},
+      { planId: 'not-a-uuid', revision: 1, updatedAt: createdAt, data: planData() },
+      { ...planSnapshot(), revision: 0 },
+      { ...planSnapshot(), data: { ...planData(), boundary: 'not-an-array' } },
+    ];
+    for (const entry of corrupt) {
+      expect(parseLocalProjectBackupJson(json({ ...backup(), plan: entry })).plan).toBeUndefined();
+    }
+  });
+
+  it('carries the snapshot through the V3 envelope', () => {
+    const text = serializeLocalProjectBackupV3(planLayout(), planReady(),
+      { state: 'ready', scope: planProjectId, materialCheckins: { status: 'absent' } },
+      { projectId: planProjectId, planSnapshot: planSnapshot() }, createdAt);
+    expect(JSON.parse(text)).toMatchObject({ plan: expect.objectContaining({ planId, revision: 1 }) });
+    expect(parseLocalProjectBackupJson(text).plan).toEqual(planSnapshot());
   });
 });
 

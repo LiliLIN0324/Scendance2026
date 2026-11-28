@@ -3,9 +3,10 @@ import { webcrypto } from 'node:crypto';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSourceScope } from '@/lib/source-storage';
-import rehearsalExample from '../../../../tests/fixtures/event-operations-sample.json';
 import { eventOperationsSchema, type EventOperations, type EventOperationTask } from '../../../../supabase/functions/_shared/event-operations-contract';
 import { productionPlanSchema } from '../../../../supabase/functions/_shared/production-plan-contract';
+import rehearsalExample from '../../../../tests/fixtures/event-operations-sample.json';
+import { RoomEditorProvider, type RoomEditorContextValue } from '../contexts/room-editor-context';
 import { makeFloor, makeItem, makeLayout } from '../lib/__testfixtures__/fixtures';
 import { INITIAL_BRIEF } from '../lib/creative-brief';
 import { createOperation, operationBasis } from '../lib/event-operations';
@@ -130,6 +131,18 @@ describe('activity operations in the delivery panel', () => {
     openAdd(); fireEvent.change(screen.getByLabelText('新任务标题'), { target: { value: 'B新增草稿' } });
     view.unmount();
     await expect(flushSourceScope('activity-b')).resolves.toBeUndefined();
+  });
+
+  it('registers the flush guard under the context projectId slot, not the legacy layout.id slot', async () => {
+    const task = createOperation('分歧态任务', 'preparation'), update = vi.fn();
+    const layout = { ...taskLayout(task), id: 'legacy-id' };
+    const value = { projectId: 'ctx-slot', layout } as unknown as RoomEditorContextValue;
+    render(<RoomEditorProvider value={value}><EventOperationsPanel layout={layout} disabled={false} onUpdate={update}/></RoomEditorProvider>);
+    openAdd();
+    fireEvent.change(screen.getByLabelText('新任务标题'), { target: { value: '未添加签到' } });
+    await act(async () => { await expect(flushSourceScope('ctx-slot')).rejects.toThrow('先添加任务或放弃新增任务'); });
+    await act(async () => { await expect(flushSourceScope('legacy-id')).resolves.toBeUndefined(); });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('rejects a flush immediately during confirmation instead of waiting for the pending save', async () => {

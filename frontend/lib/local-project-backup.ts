@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { materialCheckinLedgerSchema, type MaterialCheckinLedger } from '../../supabase/functions/_shared/material-checkin-contract';
 import { productionPlanSchema, type ProductionPlan } from '../../supabase/functions/_shared/production-plan-contract';
 import { eventOperationsSchema, type EventOperations } from '../../supabase/functions/_shared/event-operations-contract';
+import { sitePlanSnapshotSchema, type SitePlanSnapshot } from '../../supabase/functions/_shared/site-plan';
 import {
   projectSidecarDraft, resolveBackupSidecar,
   type SidecarDraftProjection, type SidecarRecord,
@@ -120,6 +121,33 @@ function restoreSidecarRecords(raw: unknown, projectId: string | undefined): Res
   }
   return out.operations || out.plan ? out : undefined;
 }
+
+/**
+ * Write-side: an embedded frozen SitePlan snapshot must pass the shared snapshot contract;
+ * a carried `projectId` (uuid) must match the envelope project. Corrupt or foreign-project
+ * copies are rejected before they enter the envelope — never silently relabeled.
+ */
+function checkedPlanCopy(raw: unknown, expectedProjectId: string): SitePlanSnapshot {
+  const parsed = sitePlanSnapshotSchema.safeParse(raw);
+  if (!parsed.success) throw new Error('备份内嵌的场地规划快照格式无效，当前项目未改变。');
+  const snapshot = parsed.data;
+  if (snapshot.projectId !== undefined && snapshot.projectId !== expectedProjectId) {
+    throw new Error('备份规划快照与场景项目编号不一致，当前项目未改变。');
+  }
+  return snapshot;
+}
+
+/** Read-side: a foreign-id, corrupt or non-object snapshot drops out instead of merging into the current draft. */
+function restorePlanCopy(raw: unknown, projectId: string | undefined): SitePlanSnapshot | undefined {
+  if (!isRecord(raw)) return undefined;
+  const scope = projectId?.trim() || '';
+  try {
+    return checkedPlanCopy(raw, scope);
+  } catch {
+    // Foreign project / corrupt snapshot: treat as absent, never merge into the current draft.
+    return undefined;
+  }
+}
 /** Only a completed read/save for this layout scope can be exported. */
 export type BackupBriefSnapshot =
   | { state: 'ready'; scope: string; brief: BackupBrief }
@@ -136,6 +164,8 @@ export interface LocalProjectBackup {
   brief: BackupBrief;
   /** 内嵌侧车记录冻结副本（D6-4-2）；旧信封无此字段，回读为 undefined。 */
   sidecarRecords?: BackupSidecarRecords;
+  /** 内嵌场地规划冻结快照（D6-4-4）；旧信封无此字段，回读为 undefined，只读兼容。 */
+  plan?: SitePlanSnapshot | undefined;
 }
 
 export interface LocalProjectRestoreCandidate {
@@ -147,6 +177,8 @@ export interface LocalProjectRestoreCandidate {
   sourceDocuments?: RestoredSourceDocuments;
   /** 包内侧车副本（同项目）；异项目/损坏条目不并入。 */
   sidecarRecords?: RestoredSidecarRecords;
+  /** 包内场地规划冻结快照（同项目）；异项目/损坏条目不并入。 */
+  plan?: SitePlanSnapshot | undefined;
   createdAt: string | null;
   layout: RoomLayout;
   /** A legacy layout says nothing about the browser's current or former brief. */
@@ -189,6 +221,8 @@ const envelopeFields = {
   layout: z.unknown(), brief: backupBriefSchema,
   // 内嵌侧车冻结副本；结构与契约在写侧 checkedSidecarRecords / 读侧 restoreSidecarRecords 二次校验。
   sidecarRecords: z.unknown().optional(),
+  // 内嵌场地规划冻结快照；契约在写侧 checkedPlanCopy / 读侧 restorePlanCopy 二次校验。
+  plan: z.unknown().optional(),
 };
 const coverageFields = {
   layout: z.literal(true), creativeBrief: z.literal(true), eventOperations: z.literal(true),
@@ -219,7 +253,7 @@ const backupV6Schema = backupV3Schema.extend({ version: z.literal(LOCAL_PROJECT_
   coverage: z.strictObject({ ...coverageFields, productionPlan: z.literal(true), materialCheckins: z.literal(true),
     eventProfile: z.literal(true) }),
 });
-const candidateFields = { layout: z.unknown(), layoutWasRepaired: z.boolean(), materialCheckins: z.unknown().optional(), sourceDocuments: z.unknown().optional(), sidecarRecords: z.unknown().optional() };
+const candidateFields = { layout: z.unknown(), layoutWasRepaired: z.boolean(), materialCheckins: z.unknown().optional(), sourceDocuments: z.unknown().optional(), sidecarRecords: z.unknown().optional(), plan: z.unknown().optional() };
 const candidateSchema = z.discriminatedUnion('source', [
   z.strictObject({ ...candidateFields, source: z.literal('backup'),
     backupVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]).optional(),
@@ -448,6 +482,8 @@ export interface LocalProjectBackupOptions {
   allowEventProfile?: boolean;
   /** 内嵌进信封的侧车冻结副本；缺省（旧调用方）不带，旧信封照常可读。 */
   sidecarRecords?: BackupSidecarRecords;
+  /** 内嵌进信封的场地规划冻结快照；缺省（旧调用方）不带，旧信封照常可读。 */
+  planSnapshot?: SitePlanSnapshot;
 }
 
 /** Caller supplies a successfully flushed/read snapshot; this never reads storage. */
@@ -469,10 +505,13 @@ export function createLocalProjectBackup(
   const checked = checkedLayout(parsed.data.layout, true, options.allowEventProfile === true);
   const sidecarRecords = checkedSidecarRecords(options.sidecarRecords, projectId);
   if (sidecarRecords) assertJsonValues(sidecarRecords);
+  const planSnapshot = options.planSnapshot === undefined ? undefined : checkedPlanCopy(options.planSnapshot, projectId);
+  if (planSnapshot) assertJsonValues(planSnapshot);
   const backup: LocalProjectBackup = {
     format: parsed.data.format, version: parsed.data.version, createdAt: parsed.data.createdAt,
     coverage: parsed.data.coverage, projectId, layout: checked.layout, brief: parsed.data.brief as BackupBrief,
     ...(sidecarRecords ? { sidecarRecords } : {}),
+    ...(planSnapshot ? { plan: planSnapshot } : {}),
   };
   // The returned copy is detached and matches the actual file representation.
   return parseJson(encodeJson(backup)) as LocalProjectBackup;
@@ -646,9 +685,10 @@ export function validateLocalProjectRestoreCandidate(candidate: unknown): Valida
   const materialCheckins: RestoredMaterialCheckins = 'materialCheckins' in backup
     ? backup.materialCheckins : { status: 'not-in-file' };
   const sidecarRecords = restoreSidecarRecords(input.sidecarRecords, scope);
+  const plan = restorePlanCopy(input.plan, scope);
   return { source: input.source, ...(input.backupVersion === undefined ? {} : { backupVersion: input.backupVersion }),
     createdAt: backup.createdAt, layout: backup.layout, brief: backup.brief, materialCheckins, sourceDocuments,
-    sidecarRecords, layoutWasRepaired: input.layoutWasRepaired };
+    sidecarRecords, plan, layoutWasRepaired: input.layoutWasRepaired };
 }
 
 /** Validate everything before returning a detached candidate; do not apply it here. */
@@ -686,12 +726,13 @@ export function parseLocalProjectBackupJson(text: string): ValidatedLocalProject
       ? parsed.data.sourceDocuments : { status: 'not-in-file' };
     const sidecarScope = parsed.data.projectId?.trim() || checked.layout.id;
     const sidecarRecords = restoreSidecarRecords(parsed.data.sidecarRecords, sidecarScope);
+    const plan = restorePlanCopy(parsed.data.plan, sidecarScope);
     if ((parsed.data.version === 4 || parsed.data.version === 5) && materialCheckins.status !== 'not-in-file') {
       checkedV4Size({ ...parsed.data, layout: parsed.data.layout as RoomLayout,
         brief: parsed.data.brief as BackupBrief, materialCheckins });
     }
     return { source: 'backup', backupVersion: parsed.data.version, createdAt: parsed.data.createdAt, layout: checked.layout,
-      brief: parsed.data.brief as BackupBrief, materialCheckins, sourceDocuments, sidecarRecords, layoutWasRepaired: false };
+      brief: parsed.data.brief as BackupBrief, materialCheckins, sourceDocuments, sidecarRecords, plan, layoutWasRepaired: false };
   }
   const checked = checkedLayout(value, false);
   return { source: 'legacy-layout', createdAt: null, layout: checked.layout,

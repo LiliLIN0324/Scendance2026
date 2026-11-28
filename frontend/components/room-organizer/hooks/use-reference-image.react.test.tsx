@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveReferenceImage } from '@/lib/reference-image';
 import { listStoredSources, readSourceForm, subscribeSourceChanges, type StoredSource } from '@/lib/source-storage';
+import { RoomEditorProvider, type RoomEditorContextValue } from '../contexts/room-editor-context';
 import { makeLayout } from '../lib/__testfixtures__/fixtures';
 import { layoutGeometryScene } from '../lib/structural-layout';
 import { useReferenceImage } from './use-reference-image';
@@ -115,5 +116,17 @@ describe('read-only main canvas reference source', () => {
     expect(result.current.layer).toBeUndefined(); expect(revokeUrl).toHaveBeenCalledWith('blob:reference-test-1');
     act(() => ControlledImage.instances[1].load());
     expect(result.current.layer?.url).toBe('blob:reference-test-2');
+  });
+
+  it('keys the bucket from context projectId under a Provider, not layout.id', async () => {
+    const layout = v2('legacy-layout-id');
+    const value = { projectId: 'ctx-slot', layout } as unknown as RoomEditorContextValue;
+    renderHook(() => useReferenceImage(layout), {
+      wrapper: ({ children }) => <RoomEditorProvider value={value}>{children}</RoomEditorProvider>,
+    });
+    await waitFor(() => expect(listStoredSources).toHaveBeenCalledWith('ctx-slot'));
+    expect(readSourceForm).toHaveBeenCalledWith('ctx-slot');
+    expect(subscribeSourceChanges).toHaveBeenCalledWith('ctx-slot', expect.any(Function));
+    expect(resolveReferenceImage).toHaveBeenCalledWith(layout, expect.any(Array), expect.any(Object), 'ctx-slot');
   });
 });

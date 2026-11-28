@@ -34,12 +34,17 @@ export function referenceSceneBasis(layout: RoomLayout): string {
   return canonical({schemaVersion:2,frame:'corner-xz',scope:resolveProjectScope(layout.id),width:layout.width,depth:layout.height});
 }
 function record(value:unknown):value is Record<string,unknown>{return typeof value==='object'&&value!==null&&!Array.isArray(value);}
-/** Resolve only a unique local image and an explicitly applied mapping; no network or URL creation. */
-export function resolveReferenceImage(layout:RoomLayout,storedSources:readonly StoredSource[],form:unknown):ReferenceImageResult {
+/**
+ * Resolve only a unique local image and an explicitly applied mapping; no network or URL creation.
+ * `scope` 为归属过滤桶键（A 类会话槽），缺省回落旧口径 `resolveProjectScope(layout.id)`。
+ * 注意：basis 指纹（referenceSceneBasis）仍按 layout 快照自身身份归一，不随之切换——
+ * 几何投影键与归属键耦合，本片不拆指纹。
+ */
+export function resolveReferenceImage(layout:RoomLayout,storedSources:readonly StoredSource[],form:unknown,scopeOverride?:string):ReferenceImageResult {
   const basis=referenceSceneBasis(layout),scene=layout.backendSceneV2;
   if(!basis||!scene)return {status:'unavailable',notice:'当前设计没有可核对的场地结构，请先按实测尺寸创建场地。'};
   const raw=record(form)&&record(form.registration)?form.registration:undefined;
-  const scope=resolveProjectScope(layout.id);
+  const scope=scopeOverride?.trim()?scopeOverride:resolveProjectScope(layout.id);
   const eligible=storedSources.filter(source=>source&&source.scope===scope&&source.kind==='floorplan'&&
     typeof source.id==='string'&&source.id.length>0&&source.blob instanceof Blob&&source.blob.size>0&&
     [source.width,source.height].every(value=>Number.isInteger(value)&&value>0&&value<=4096)&&

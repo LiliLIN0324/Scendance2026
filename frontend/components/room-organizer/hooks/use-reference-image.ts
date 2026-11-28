@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { resolveProjectScope } from '@/lib/project-scope';
 import { resolveReferenceImage, type ReferenceImageLayer } from '@/lib/reference-image';
 import { listStoredSources, readSourceForm, subscribeSourceChanges, type StoredSource } from '@/lib/source-storage';
+import { useRoomEditorOptional } from '../contexts';
 import type { RoomLayout } from '../lib/types';
 
 export function useReferenceImage(layout: RoomLayout): { layer: ReferenceImageLayer | undefined; notice: string; ready: boolean; reload(): void } {
-  const scope = resolveProjectScope(layout.id);
+  const editor = useRoomEditorOptional();
+  // 归属桶键以编辑器会话 context projectId 为正源；独立测试壳无 Provider 时逐字回落 layout.id。
+  const scope = resolveProjectScope(editor?.projectId ?? layout.id);
   const [attempt, setAttempt] = useState(0);
   const [stored, setStored] = useState<{ scope: string; sources: StoredSource[]; form: unknown; error?: string }>();
   const [decoded, setDecoded] = useState<{ scope: string; blob: Blob; url?: string; error?: string }>();
@@ -19,7 +22,7 @@ export function useReferenceImage(layout: RoomLayout): { layer: ReferenceImageLa
     }).catch(() => { if (active) setStored({ scope, sources: [], form: undefined, error: '本机图纸资料读取失败，请重试读取。' }); });
     return () => { active = false; };
   }, [scope, attempt, !!layout.backendSceneV2]);
-  const result = useMemo(() => stored?.scope === scope && !stored.error ? resolveReferenceImage(layout, stored.sources, stored.form) : undefined, [layout, scope, stored]);
+  const result = useMemo(() => stored?.scope === scope && !stored.error ? resolveReferenceImage(layout, stored.sources, stored.form, scope) : undefined, [layout, scope, stored]);
   const source = result?.status === 'ready' ? result.source : undefined;
   useEffect(() => {
     setDecoded(undefined);

@@ -1,5 +1,13 @@
-import { withSourceScopeNotice } from './source-scope-notices';
 import { assertRecoveryCapability, assertRecoveryStorageGrant, localWriteCapabilityGuard, recoveryCapabilitySignal, type LocalWriteCapability, type RecoveryCapability } from './local-write-lease';
+import {
+  LEGACY_LOCAL_SCOPE,
+  resolveProjectScope,
+  SCOPE_MIGRATION_MARKER_PREFIX,
+  SCOPE_READONLY_PREFIX,
+  type KeyValueStorage,
+  type MigrationResult,
+} from './project-scope';
+import { withSourceScopeNotice } from './source-scope-notices';
 
 /** Private image blobs and reconstruction form state live in IndexedDB, never localStorage. */
 export type SourceKind = 'floorplan' | 'photo';
@@ -682,4 +690,190 @@ async function copySourceScopeInternal(previousScope: string, nextScope: string,
     changedSource(nextScope);
     changedSource(`${nextScope}:brief`);
   } finally { db.close(); }
+}
+
+/** 懒迁移可选入参：旧槽 scope 与可注入存储（测试用 Map mock）。 */
+export interface EnsureSourceScopeMigrationOptions {
+  legacyScope?: string;
+  storage?: KeyValueStorage | null;
+}
+
+function sourceMigrationDefaultStorage(): KeyValueStorage | null {
+  if (typeof window === 'undefined') return null;
+  try { return window.localStorage; } catch { return null; }
+}
+
+function sourceMigrationMarkerKey(scope: string): string { return `${SCOPE_MIGRATION_MARKER_PREFIX}${scope}`; }
+function sourceMigrationReadonlyKey(legacyScope: string): string { return `${SCOPE_READONLY_PREFIX}${legacyScope}`; }
+
+/** 旧表单信封里的项目 id；读不出非空字符串字段返回 null（走归一兜底判定）。 */
+function readFormProjectId(form: unknown): string | null {
+  if (!form || typeof form !== 'object' || Array.isArray(form)) return null;
+  const projectId = (form as Record<string, unknown>).projectId;
+  return typeof projectId === 'string' && projectId.trim() ? projectId : null;
+}
+
+/**
+ * IDB sources/forms 族同 scope 读路径懒迁移（切片 1）。
+ *
+ * 与 `copySourceScope`（项目绑定后的显式整包复制）分工不重叠：本原语只在读路径
+ * 兜底——新槽无数据、旧槽属当前项目时，把旧槽 sources/forms/brief 复制到新槽；
+ * 旧槽记录保留只读，不删除、不覆盖、不批量回写。纯层：不接 React、不订阅、不弹 UI。
+ *
+ * 身份判定：
+ * - sources 按 index scope 取旧槽，记录自带 scope 串必须等于旧槽；
+ * - forms 若是对象且含非空字符串 `projectId`，等于目标 scope 才算同 id，不等即
+ *   `different-id`；读不出信封字段的旧表单，只在 `resolveProjectScope(legacyScope)`
+ *   等于目标 scope 时视为同槽，归一不等即隔离，不猜归属；
+ * - brief 无身份字段，跟随 form/sources 的判定结果；复合键 `[namespace,id]` 不纳入本迁移。
+ *
+ * 状态机与 `ensureScopeMigrated` 对齐。Blob 复制留在同一 readwrite 事务内；先写目标、
+ * 读回校验计数与身份通过后，再落 LS marker 与旧桶 readonly；半成品不留 marker，下次
+ * 调用可安全重试。任何 IDB 打开/读写异常回落 `unavailable`，不抛、不阻塞首帧。
+ */
+export async function ensureSourceScopeMigrated(
+  projectId: string | null | undefined,
+  options: EnsureSourceScopeMigrationOptions = {},
+): Promise<MigrationResult> {
+  const store = options.storage ?? sourceMigrationDefaultStorage();
+  if (!store) return { status: 'unavailable', copied: false };
+
+  const targetScope = resolveProjectScope(projectId);
+  const legacyRaw = options.legacyScope ?? LEGACY_LOCAL_SCOPE;
+  const legacyScope = legacyRaw.trim() || LEGACY_LOCAL_SCOPE;
+
+  try {
+    // 幂等：marker 已在，跳过不重复复制。
+    if (store.getItem(sourceMigrationMarkerKey(targetScope)) !== null) {
+      return { status: 'already-migrated', copied: false };
+    }
+
+    const db = await openDatabase();
+    let legacySources: StoredSource[] = [];
+    let legacyForm: unknown;
+    let legacyBrief: unknown;
+    let targetHasData = false;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(['sources', 'forms'], 'readonly');
+        const images = transaction.objectStore('sources');
+        const forms = transaction.objectStore('forms');
+        const legacyImages = images.index('scope').getAll(legacyRaw);
+        const targetImages = images.index('scope').getAll(targetScope);
+        const legacyFormRequest = forms.get(legacyRaw);
+        const legacyBriefRequest = forms.get(`${legacyRaw}:brief`);
+        const targetFormRequest = forms.getKey(targetScope);
+        const targetBriefRequest = forms.getKey(`${targetScope}:brief`);
+        let remaining = 6;
+        const ready = () => {
+          if (--remaining !== 0) return;
+          legacySources = (legacyImages.result as StoredSource[]).filter(source => source.scope === legacyRaw);
+          legacyForm = legacyFormRequest.result;
+          legacyBrief = legacyBriefRequest.result;
+          targetHasData = targetImages.result.length > 0
+            || targetFormRequest.result !== undefined
+            || targetBriefRequest.result !== undefined;
+          resolve();
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('本机资料读取失败。'));
+        for (const request of [legacyImages, targetImages, legacyFormRequest, legacyBriefRequest, targetFormRequest, targetBriefRequest]) {
+          request.onsuccess = ready;
+        }
+      });
+    } finally { db.close(); }
+
+    // 新槽已有数据：以新槽为准，不覆盖、不合并。
+    if (targetHasData) return { status: 'target-has-data', copied: false };
+
+    if (legacySources.length === 0 && legacyForm === undefined && legacyBrief === undefined) {
+      return { status: 'no-legacy', copied: false };
+    }
+
+    // 不同 id：旧草稿属于别的项目，隔离保留，不并入当前项目。
+    const formProjectId = readFormProjectId(legacyForm);
+    const sameId = formProjectId !== null
+      ? formProjectId === targetScope
+      : resolveProjectScope(legacyScope) === targetScope;
+    if (!sameId) return { status: 'different-id', copied: false };
+
+    const nextDb = await openDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = nextDb.transaction(['sources', 'forms'], 'readwrite');
+        const images = transaction.objectStore('sources');
+        const forms = transaction.objectStore('forms');
+        let failure: unknown;
+        const abort = (error: unknown) => { failure = error; try { transaction.abort(); } catch { /* Already finished. */ } };
+        // 写前再核一次目标槽，防并发写入覆盖。
+        const targetImages = images.index('scope').getAll(targetScope);
+        const targetFormRequest = forms.getKey(targetScope);
+        const targetBriefRequest = forms.getKey(`${targetScope}:brief`);
+        let remaining = 3;
+        const ready = () => {
+          try {
+            if (--remaining !== 0) return;
+            if (targetImages.result.length > 0 || targetFormRequest.result !== undefined || targetBriefRequest.result !== undefined) {
+              throw new Error('目标项目已有场地资料或活动需求，已保留原资料，请核对后再复制。');
+            }
+            if (legacySources.some(source => !source.blob)) throw new Error('部分资料只有云端引用，无法复制到新项目。');
+            const identities = new Map(legacySources.map(source => [source.id, crypto.randomUUID()]));
+            let nextForm: Record<string, unknown> | unknown[] | undefined;
+            if (legacyForm !== undefined && legacyForm !== null && typeof legacyForm === 'object') {
+              nextForm = Array.isArray(legacyForm) ? [...legacyForm] : { ...(legacyForm as Record<string, unknown>) };
+            }
+            if (nextForm && !Array.isArray(nextForm)) {
+              for (const key of ['jobId', 'jobBase', 'jobInput', 'jobSources', 'jobMode', 'requestId', 'requestKey']) delete nextForm[key];
+              if (Array.isArray(nextForm.constraints)) {
+                const drafts = nextForm.constraints as Record<string, unknown>[];
+                nextForm.constraints = drafts.map((draft: Record<string, unknown>) => ({
+                  ...draft,
+                  ...(typeof draft.sourceAssetId === 'string' && identities.has(draft.sourceAssetId) ? { sourceAssetId: identities.get(draft.sourceAssetId) } : {}),
+                }));
+              }
+              const registration = nextForm.registration as { sourceId?: string } | undefined;
+              if (registration?.sourceId) nextForm.registration = { ...registration, sourceId: identities.get(registration.sourceId) ?? registration.sourceId };
+            }
+            for (const source of legacySources) {
+              const { assetId, ...local } = source;
+              const copied: StoredSource = { ...local, id: identities.get(source.id)!, scope: targetScope };
+              const write = images.add(copied);
+              write.onerror = () => abort(write.error ?? new Error('本机资料保存失败。'));
+            }
+            if (nextForm !== undefined) {
+              const write = forms.add(nextForm, targetScope);
+              write.onerror = () => abort(write.error ?? new Error('本机资料保存失败。'));
+            }
+            if (legacyBrief !== undefined) {
+              const write = forms.add(legacyBrief, `${targetScope}:brief`);
+              write.onerror = () => abort(write.error ?? new Error('本机资料保存失败。'));
+            }
+          } catch (error) { abort(error); }
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('本机资料复制失败，原资料未改变。'));
+        targetImages.onsuccess = ready;
+        targetFormRequest.onsuccess = ready;
+        targetBriefRequest.onsuccess = ready;
+      });
+    } finally { nextDb.close(); }
+
+    // 读回校验：计数与身份通过后再落 LS marker；校验失败不落 marker，下次可重试。
+    const verifySnapshot = await readSourceScopeSnapshot(targetScope);
+    const verifyBrief = await readSourceRecord<unknown>(`${targetScope}:brief`);
+    const verifyOk = verifySnapshot.sources.length === legacySources.length
+      && verifySnapshot.sources.every(source => source.scope === targetScope)
+      && (legacyForm === undefined || verifySnapshot.form !== undefined)
+      && (legacyBrief === undefined || verifyBrief !== undefined);
+    if (!verifyOk) return { status: 'unavailable', copied: false };
+
+    // 复制成功：落 marker（记旧槽）+ 旧桶只读标记。
+    store.setItem(sourceMigrationMarkerKey(targetScope), legacyRaw);
+    store.setItem(sourceMigrationReadonlyKey(legacyRaw), '1');
+    changedSource(targetScope);
+    changedSource(`${targetScope}:brief`);
+    return { status: 'migrated', copied: true };
+  } catch {
+    return { status: 'unavailable', copied: false };
+  }
 }
