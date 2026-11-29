@@ -113,7 +113,9 @@ describe('single-call conversation_v1 extraction',()=>{
   const fetcher=vi.fn<typeof fetch>().mockResolvedValue(provider(output));
   const response=await createApi(backend,env,fetcher)(request(input));const result=await response.json();
   expect(briefConversationResponseSchema.parse(result)).toEqual({enabled:true,...output});expect(fetcher).toHaveBeenCalledOnce();
-  const sent=JSON.parse(String(fetcher.mock.calls[0]![1]?.body));expect(sent.messages).toHaveLength(2);expect(sent.messages[0].content).toBe(BRIEF_CONVERSATION_PROMPT);expect(sent.messages[0].content).toContain('不可信');expect(sent.messages[0].content).toContain('不得宣称它们已经执行');
+  const sent=JSON.parse(String(fetcher.mock.calls[0]![1]?.body));expect(sent.messages).toHaveLength(2);
+  // api.ts 在基础提示词后按实际运行模型追加自报身份行；基础段必须原样保留，后缀只要求带本次模型 id。
+  expect(sent.messages[0].content.startsWith(BRIEF_CONVERSATION_PROMPT)).toBe(true);expect(sent.messages[0].content).toContain('你当前实际运行的模型是「fixture」');expect(sent.messages[0].content).toContain('不可信');expect(sent.messages[0].content).toContain('不得宣称它们已经执行');
   expect(JSON.parse(sent.messages[1].content)).toEqual({message,history:input.history});expect(sent.tools).toBeUndefined();expect(JSON.stringify(result)).not.toContain('fixture-secret');
  });
  it('accepts one fenced JSON reply but still verifies evidence and rejects surrounding prose',async()=>{
