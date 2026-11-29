@@ -1,6 +1,6 @@
 # 户外全景素材规格清单（Flowith 画布执行）
 
-> 复核基线：HEAD `4006a785`，与 `origin/main` 同步。本清单只定素材规格、Prompt 留档与登记映射；**实际生成提交在 Flowith 网页画布内完成并扣画布积分**，豆包工作侧不调用生图 / 生视频 / 生音频工具（口径见 flowith-canvas-gen 技能）。
+> 复核基线：HEAD `fa5da399`（本地领先 `origin/main`，含 pay 档位片与本文档，待普通推送）。本清单只定素材规格、Prompt 留档与登记映射；**实际生成提交在 Flowith 网页画布内完成并扣画布积分**，豆包工作侧不调用生图 / 生视频 / 生音频工具（口径见 flowith-canvas-gen 技能）。
 >
 > 关联：台账 `docs/evidence/decouple-2026-11-26/residual-ledger-2026-11-28.md` §D；素材真源口径 `docs/01-素材与3D重建.md`。
 
@@ -17,7 +17,7 @@
 
 ## 二、现状盘点（磁盘实测 2026-11-30）
 
-目录：`frontend/public/showcase/assets/generated/scene/`；登记：同目录 `manifest.json`；槽位：`components/room-organizer/lib/shipped-assets.ts`。
+目录：根源 `assets/generated/scene/`；登记：根源 `assets/generated/manifest.json`；槽位：`frontend/components/room-organizer/lib/shipped-assets.ts`。（`frontend/public/showcase/` 为构建镜像，被忽略。）
 
 | slug | 名称 | spz 字节 | preview 字节 | 预览分辨率 | upAxis | worldId | spz sha256 | 当前观感 / prompt |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@
 
 ### 3.4 本轮落盘产物（2026-11-30 HKT，Flowith 画布生成）
 
-落盘目录：`frontend/public/showcase/assets/generated/scene/`（该目录被 `.gitignore` 整体忽略，二进制本地留档、不入库；下列元数据以本文档为准）。三张均无 `.spz` 本体、无 `worldId`（不编造）。
+落盘目录：根源 `assets/generated/scene/`（与旧三件同一份长期留档；`frontend/public/showcase/` 只是 `package-pages.mjs` 每次构建从根源镜像、被 `.gitignore` 忽略的产物侧，不要把留档文件只放镜像侧，构建清理会删掉）。本轮三张是无本体的观感占位，未进 `manifest`/槽位，先本地留档不随包入库（详见 §5.1）。三张均无 `.spz` 本体、无 `worldId`（不编造）。
 
 | slug | 文件 | 字节 | 分辨率 | sha256 | R2 直链 | 观感复核 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -86,14 +86,26 @@
 - 重建通道：视频是全程可用通道；图片素材运行时 1 分钟速死为已知 Aholo bug；创建需带 `x-source: openapi` 头。
 - 本轮不生成、不替换旧 spz；旧包只读兼容，显式另存才迁入（D6-4 口径）。
 
+### 4.1 开源素材调研结论（2026-11-30）
+
+应「点云找开源的」要求做了一轮公开渠道核查，结论是**当前拿不到可直接内置的户外场地 3DGS**：
+
+- **解码能力（已核实）**：前端 `@sparkjsdev/spark@2.4.0` 的 `SplatMesh({url})` 按后缀认格式，支持 `PLY / SPZ / SPLAT / KSPLAT / PCSOGS`；包内另带 `transcodeSpz / writeSpz`，可做 PLY→SPZ 转码。格式不是接入阻塞点。
+- **公开样本分三类，均不满足产品户外观感层要求**：
+  1. **研究数据集**（MipNeRF-360、ScanNet/ScanNet++、HoliCity、Library、SceneSplat++）：多为街景/建筑/室内，许可普遍研究或非商用（NC），体积几十到几百 MB，且不是留出空场的活动场地；
+  2. **物体样本**（Niantic spz 仓库的蜥蜴/浣熊、Nike 鞋、Smithsonian 花瓶、仙人掌）：是单件物体，不是场地；
+  3. **单图/少图重建演示**（Splatt3R 等输出 30–40 MB PLY）：尺度与坐标系不可靠，无米制依据。
+- **许可红线**：仓库格式库的 MIT 许可**不自动覆盖样例素材的版权**；产品展示包内置素材必须可再分发（可再许可），研究 NC 集不能内置。任何下载素材都须在 manifest `source` 或台账记来源、许可与作者，不删除/篡改授权说明（AGENTS §八）。
+- **可落地边界**：开源样本本轮只允许用于**本地解码技术验证**（验证 spark 能解 PLY/SPZ、落位兜底管线可用），不接货架槽位、不随包内置、不入库；正式户外观感层仍走路线乙真采集 + 重建。`dylanebert/3dgs`（HuggingFace，5.93 GB，无 dataset card、许可不明）与 Open3D 教程附带的 MipNeRF-360 garden PLY 均属此类，不登记为内置资产。
+
 ## 五、落盘与登记映射
 
 ### 5.1 文件落位
 
-- 预览图：`frontend/public/showcase/assets/generated/scene/<slug>.panorama.jpg`。
-- 点云：同目录 `<slug>.spz`（路线乙产出后）。
+- 预览图：根源 `assets/generated/scene/<slug>.panorama.jpg`（构建时由 `package-pages.mjs` 镜像到被忽略的 `frontend/public/showcase/`）。
+- 点云：同根源目录 `<slug>.spz`（路线乙产出后）。
 - 旧三件文件不就地覆盖；新件先以中性新 slug 登记，确认后再按迁入口径替换引用。
-- **本轮（2026-11-30）三张预览图只落 `.panorama.jpg`，不落 `.spz`、不编 `worldId`**；该目录整体在 `.gitignore` 内，二进制本地留档不入库。
+- **本轮（2026-11-30）三张预览图只落 `.panorama.jpg`，不落 `.spz`、不编 `worldId`**；根源 `assets/generated/` 是入库位（旧三件在此随仓跟踪），但本轮三张是无本体、未进 `manifest`/槽位的观感占位，先本地留档、不随包入库；待路线乙产出 `.spz` 并登记槽位时，preview 图再与本体成对入库。镜像侧 `showcase/` 始终不入库。
 
 ### 5.2 `manifest.json` 登记字段
 
