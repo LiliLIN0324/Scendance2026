@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 
 import { cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryStorage } from '@/lib/test-support-memory-storage';
 import { saveAvatar, useAvatarPresetsFor } from './account-avatars';
 
 const me = { userId: '10000000-0000-4000-8000-000000000001', displayName: '丽丽', role: 'owner' as const };
 const peer = { userId: '10000000-0000-4000-8000-000000000002', displayName: '终树', role: 'editor' as const };
 
-beforeEach(() => { window.localStorage.clear(); });
-afterEach(() => { cleanup(); window.localStorage.clear(); });
+let mem: MemoryStorage;
+beforeEach(() => {
+  mem = new MemoryStorage();
+  vi.stubGlobal('Storage', MemoryStorage);
+  vi.stubGlobal('localStorage', mem);
+  window.localStorage = mem;
+  mem.clear();
+});
+afterEach(() => { cleanup(); mem?.clear(); });
 
 /**
  * 头像的云端真值是成员行上的 avatar 列（2026-11-29 起）。
