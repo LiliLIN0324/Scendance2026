@@ -4,6 +4,7 @@ import { createContext, useContext, useMemo, type Dispatch, type ReactNode, type
 import type { UseHistoryResult } from '../hooks/use-history';
 import type { LayoutActions } from '../hooks/use-layout-state';
 import type { PlanActions } from '../lib/plan-facility-actions';
+import type { PlanVersionView } from '../lib/plan-version-view';
 import type { SoundCue } from '../lib/sounds';
 import type { FloorLayout, GameMode, RoomLayout, ViewSettings } from '../lib/types';
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
@@ -32,6 +33,10 @@ export interface RoomEditorContextValue {
   // 沿用旧通道，不发明 plan 写入；planRevision 是编辑器内结论失效计数，不进 plan JSON 契约。
   readonly planActions: PlanActions | null;
   readonly planRevision: number;
+
+  // 阶段 1 地基：方案版本信封只读视图。未绑定 plan（legacy 草稿）时为 null；
+  // revision 只认云端回执，编辑器内存失效计数 planRevision 不进本视图、不冒充持久版本。
+  readonly planVersion: PlanVersionView | null;
 
   // View settings
   readonly view: ViewSettings;
@@ -97,6 +102,7 @@ export function RoomEditorProvider({ value, children }: RoomEditorProviderProps)
     value.commitSidecarRef,
     value.planActions,
     value.planRevision,
+    value.planVersion,
     value.view,
     value.setView,
     value.collidingIds,

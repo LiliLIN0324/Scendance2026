@@ -93,7 +93,8 @@ import { nextWalkViewMode, type WalkViewMode as OutdoorWalkViewMode } from './li
 import { requestOutdoorWalkPointerLock } from './lib/walk-engage';
 import { loadAholoSceneSource, storedAholoSceneSource } from './lib/aholo-model-placement';
 import { findAholoAsset } from './lib/aholo-assets';
-import { DEFAULT_OUTDOOR_PROJECT_ID, createStarterOutdoorPlan, saveOutdoorProjectRecord } from './lib/outdoor-project-store';
+import { DEFAULT_OUTDOOR_PROJECT_ID, createStarterOutdoorPlan, readOutdoorProjectRecord, saveOutdoorProjectRecord } from './lib/outdoor-project-store';
+import { versionFromRecord, type PlanVersionView } from './lib/plan-version-view';
 import { discardVenueHandoffPlan, persistVenueHandoffPlan } from './lib/venue-handoff';
 import { isLegacyIndoorDraft, prepareOutdoorSaveAs } from './lib/legacy-indoor-draft';
 import { INITIAL_GROUND_FLOOR, INITIAL_LAYOUT } from './lib/initial-layout';
@@ -1766,6 +1767,13 @@ useEffect(() => {
     },
     [outdoorPlanState, outdoorPlanSlotId],
   );
+  // 阶段 1 地基：绑定 plan 时从本机草稿记录派生只读版本视图；legacy 草稿为 null。
+  // revision 只认云端回执 remoteRevision，内存失效计数 planRevision 不进本视图、不冒充持久版本。
+  const planVersion = useMemo<PlanVersionView | null>(() => {
+    if (!outdoorPlan) return null;
+    const record = outdoorPlanSlotId ? readOutdoorProjectRecord(outdoorPlanSlotId) : null;
+    return versionFromRecord(record);
+  }, [outdoorPlan, outdoorPlanSlotId]);
   // B-1：plan 写入口通道绑定当前全量 plan（ref 持有未按层过滤的整份）；
   // 未绑定 plan（legacy 草稿 / 槽位不匹配）planActions 为 null，沿用旧通道，不发明 plan 写入。
   const planActions = useMemo<PlanActions | null>(() => {
@@ -3445,6 +3453,7 @@ useEffect(() => {
       commitSidecarRef,
       planActions,
       planRevision,
+      planVersion,
       view,
       setView,
       toggle,
@@ -3465,7 +3474,7 @@ useEffect(() => {
     }),
     [
       activeProjectId, layout, activeFloor, activeFloorIndex, actions, outdoorPlan, commitSidecarRef,
-      planActions, planRevision,
+      planActions, planRevision, planVersion,
       view, setView, toggle,
       collidingIds, highlightedIds, catalogQuery, setCatalogQuery,
       recentColors, pushColor, playCue,

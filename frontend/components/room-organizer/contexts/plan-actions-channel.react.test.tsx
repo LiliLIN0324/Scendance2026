@@ -22,6 +22,7 @@ function Probe({ capture }: { capture: (ctx: RoomEditorContextValue) => void }) 
       <span data-testid="has-actions">{ctx.planActions ? 'yes' : 'no'}</span>
       <span data-testid="revision">{ctx.planRevision}</span>
       <span data-testid="facilities">{ctx.outdoorPlan?.facilities.length ?? 0}</span>
+      <span data-testid="version">{ctx.planVersion ? `${ctx.planVersion.revision ?? 'null'}:${ctx.planVersion.dirty}` : 'null'}</span>
     </div>
   );
 }
@@ -67,15 +68,17 @@ describe('planActions / planRevision context 通道（B-1）', () => {
     let captured: RoomEditorContextValue | null = null;
 
     const first = channel.snapshot();
+    const boundVersion = { planId: null, revision: 7, updatedAt: '2026-11-10T06:00:00.000Z', dirty: true };
     render(
       <RoomEditorProvider
-        value={{ outdoorPlan: first.plan, planActions: first.actions, planRevision: first.revision } as unknown as RoomEditorContextValue}
+        value={{ outdoorPlan: first.plan, planActions: first.actions, planRevision: first.revision, planVersion: boundVersion } as unknown as RoomEditorContextValue}
       >
         <Probe capture={(ctx) => { captured = ctx; }} />
       </RoomEditorProvider>,
     );
     expect(screen.getByTestId('has-actions').textContent).toBe('yes');
     expect(screen.getByTestId('revision').textContent).toBe('0');
+    expect(screen.getByTestId('version').textContent).toBe('7:true');
 
     const result = captured!.planActions!.applyFacility({
       kind: 'add',
@@ -88,19 +91,20 @@ describe('planActions / planRevision context 通道（B-1）', () => {
     cleanup();
     render(
       <RoomEditorProvider
-        value={{ outdoorPlan: next.plan, planActions: next.actions, planRevision: next.revision } as unknown as RoomEditorContextValue}
+        value={{ outdoorPlan: next.plan, planActions: next.actions, planRevision: next.revision, planVersion: boundVersion } as unknown as RoomEditorContextValue}
       >
         <Probe capture={() => undefined} />
       </RoomEditorProvider>,
     );
     expect(screen.getByTestId('revision').textContent).toBe('1');
     expect(screen.getByTestId('facilities').textContent).toBe('1');
+    expect(screen.getByTestId('version').textContent).toBe('7:true');
   });
 
   it('legacy 草稿（无 outdoorPlan）：planActions 为 null，revision 透传为 0', () => {
     render(
       <RoomEditorProvider
-        value={{ outdoorPlan: null, planActions: null, planRevision: 0 } as unknown as RoomEditorContextValue}
+        value={{ outdoorPlan: null, planActions: null, planRevision: 0, planVersion: null } as unknown as RoomEditorContextValue}
       >
         <Probe capture={() => undefined} />
       </RoomEditorProvider>,
@@ -108,5 +112,6 @@ describe('planActions / planRevision context 通道（B-1）', () => {
     expect(screen.getByTestId('has-actions').textContent).toBe('no');
     expect(screen.getByTestId('revision').textContent).toBe('0');
     expect(screen.getByTestId('facilities').textContent).toBe('0');
+    expect(screen.getByTestId('version').textContent).toBe('null');
   });
 });
