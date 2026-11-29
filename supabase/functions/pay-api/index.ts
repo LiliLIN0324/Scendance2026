@@ -23,6 +23,7 @@
 // ALIPAY_NOTIFY_URL / ALIPAY_SANDBOX），代码与日志不出现明文密钥。
 // 未配置凭据时自动降级为 mock，并在响应里明确返回 mode=mock，前端必须显示标识。
 import { createClient } from '@supabase/supabase-js';
+import { adminUserIds, isAdminUid, parseBearerToken } from '../_shared/pay-admin.ts';
 
 const cors = {
   'access-control-allow-origin': '*',
@@ -270,16 +271,36 @@ function aichashouEntitlementId(kind: string): string | null {
 }
 
 /**
- * 内部账号豁免：创始成员的 ownerKey 白名单（逗号分隔 env）。
- * 命中后不查爱猹收账本、不产生真实收款与平台消费记录——仅供内部测试便利，
- * 不是「真实用户付费」的数据来源（agent.md：收款方购买自己的商品不算数）。
- * 登录接入后 ownerKey 应为稳定的 user:<uuid>，再把这些键填进 env。
+ * @deprecated 旧设备/ownerKey 白名单。ownerKey 是前端上报的字符串，跟着浏览器
+ * 缓存/设备走且可被构造冒充；内部豁免改由 `AICHASHOU_ADMIN_USER_IDS` 按服务端
+ * 验签的登录 uid 判定。此键仅作过渡期回落，名单清空后整条退役。
  */
 function aichashouAdminKeys(): string[] {
   return (env('AICHASHOU_ADMIN_OWNER_KEYS') ?? '')
     .split(',')
     .map(key => key.trim())
     .filter(Boolean);
+}
+
+/**
+ * 验签当前请求的登录 uid：用 service_role 校验 access token。未带 token、验签
+ * 失败或过期一律返回 null，静默回落普通上游链路，不把未登录用户挡在门外。
+ */
+async function verifiedAdminUid(db: ReturnType<typeof client>, request: Request): Promise<string | null> {
+  const token = parseBearerToken(request.headers.get('authorization'));
+  if (!token) return null;
+  try {
+    const { data, error } = await db.auth.getUser(token);
+    if (error || !data.user) return null;
+    return data.user.id;
+  } catch {
+    return null;
+  }
+}
+
+/** 内部豁免下发的权益快照：额度档近无限，其余永久。 */
+function adminEntitlement(kind: string): Record<string, unknown> {
+  return kind === 'quota' ? { type: 'quota', remaining: 999999 } : { type: 'permanent' };
 }
 
 async function aichashouPost(path: string, payload: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> } | null> {
@@ -552,14 +573,20 @@ Deno.serve(async request => {
       const kind = String(body.kind ?? 'membership');
       const returnUrl = typeof body.returnUrl === 'string' && body.returnUrl.startsWith('https://') ? body.returnUrl : undefined;
       if (!ownerKey) return fail('BAD_REQUEST', 400, '需要 ownerKey', { mode });
-      if (aichashouAdminKeys().includes(ownerKey)) {
-        // 内部豁免：永久 granted（额度则视为近乎无限），不触达爱猹收账本。
+      // 内部豁免：以服务端验签的登录 uid 为准，不触达爱猹收账本、不产生真实收款。
+      const adminUid = await verifiedAdminUid(db, request);
+      if (isAdminUid(adminUid, adminUserIds(env('AICHASHOU_ADMIN_USER_IDS')))) {
         return json({
           provider: 'aichashou',
-          entitlement: {
-            access: 'granted',
-            entitlement: kind === 'quota' ? { type: 'quota', remaining: 999999 } : { type: 'permanent' },
-          },
+          entitlement: { access: 'granted', entitlement: adminEntitlement(kind) },
+          mode,
+        });
+      }
+      // @deprecated 旧 ownerKey 设备键白名单过渡回落，名单清空后移除。
+      if (aichashouAdminKeys().includes(ownerKey)) {
+        return json({
+          provider: 'aichashou',
+          entitlement: { access: 'granted', entitlement: adminEntitlement(kind) },
           mode,
         });
       }
@@ -581,8 +608,13 @@ Deno.serve(async request => {
       const idem = String(body.idempotencyKey ?? '').trim();
       const amount = Math.max(1, Math.min(10, Number(body.amount ?? 1)));
       if (!ownerKey || !idem) return fail('BAD_REQUEST', 400, '需要 ownerKey 与 idempotencyKey', { mode });
+      // 内部豁免：验签 uid 命中即不扣平台账本，返回近乎无限的余额快照。
+      const adminUid = await verifiedAdminUid(db, request);
+      if (isAdminUid(adminUid, adminUserIds(env('AICHASHOU_ADMIN_USER_IDS')))) {
+        return json({ provider: 'aichashou', result: { consumed: amount, entitlement: { type: 'quota', remaining: 999999 } }, mode });
+      }
+      // @deprecated 旧 ownerKey 设备键白名单过渡回落，名单清空后移除。
       if (aichashouAdminKeys().includes(ownerKey)) {
-        // 内部豁免：不扣平台账本，返回近乎无限的余额快照。
         return json({ provider: 'aichashou', result: { consumed: amount, entitlement: { type: 'quota', remaining: 999999 } }, mode });
       }
       if (!aichashouConfigured()) return fail('AICHASHOU_NOT_CONFIGURED', 501, '爱猹收未配置，走支付宝通道', { mode });

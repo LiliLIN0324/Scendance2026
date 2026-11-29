@@ -122,11 +122,23 @@ export interface PayIdentity {
   is_anonymous?: boolean;
 }
 
-let currentIdentity: PayIdentity | null = null;
+/** 取当前登录 access token 的回调；未登录/取不到返回 null。只用于请服务端验签，不下发展示。 */
+export type PayTokenProvider = () => Promise<string | null>;
 
-/** 由 AuthProvider 订阅会话后调用：同步当前登录用户（登出传 null）。 */
-export function registerPayIdentity(user: PayIdentity | null): void {
+let currentIdentity: PayIdentity | null = null;
+let currentTokenProvider: PayTokenProvider | null = null;
+
+/** 由 AuthProvider 订阅会话后调用：同步当前登录用户（登出传 null）与 token 回调。 */
+export function registerPayIdentity(user: PayIdentity | null, tokenProvider?: PayTokenProvider): void {
   currentIdentity = user;
+  currentTokenProvider = tokenProvider ?? null;
+}
+
+/** 组装 Authorization 头：有有效 token 才带 Bearer；未登录/取失败不带，回落匿名链路。 */
+async function authHeaders(): Promise<Record<string, string>> {
+  if (!currentTokenProvider) return {};
+  const token = await currentTokenProvider().catch(() => null);
+  return token ? { authorization: `Bearer ${token}` } : {};
 }
 
 /**
@@ -148,6 +160,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: {
       'content-type': 'application/json',
       ...(init.headers ?? {}),
+      ...(await authHeaders()),
     },
   });
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;

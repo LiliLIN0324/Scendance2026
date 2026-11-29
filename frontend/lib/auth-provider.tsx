@@ -15,7 +15,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
   const started = useRef(false);
   useEffect(() => controller.retain(), [controller]);
   useEffect(() => {
-    const sync = () => registerPayIdentity(controller.getSnapshot().user);
+    const sync = () => registerPayIdentity(controller.getSnapshot().user, () => controller.getAccessToken());
     sync();
     return controller.subscribe(sync);
   }, [controller]);

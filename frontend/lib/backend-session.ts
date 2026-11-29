@@ -482,6 +482,8 @@ export class BackendSession {
   }
 
   getSnapshot = (): BackendSnapshot => this.snapshot;
+  /** 当前登录 access token（临期自动刷新）；未登录返回 null。供支付等同域服务端验签使用。 */
+  getAccessToken = (): Promise<string | null> => this.accessToken();
   /** Synchronous fence for creating an explicitly local-only, non-cloud draft. */
   canCreateUnboundLocalDraft(): boolean {
     const state=this.snapshot;
