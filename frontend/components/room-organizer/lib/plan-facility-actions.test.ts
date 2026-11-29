@@ -139,6 +139,33 @@ describe('facility CRUD（B-1 plan 写入口）', () => {
     expect(plan.facilities).toHaveLength(0);
   });
 
+  it('add：heightM 合法直通；非法高度不落键且不拒收', () => {
+    const plan = freshPlan();
+    const withHeight = addBooth(plan, { x: 5, y: 5 }, { heightM: 1.1 });
+    expect(withHeight.facility.heightM).toBe(1.1);
+
+    const over = applyFacilityAction(plan, {
+      kind: 'add',
+      input: { templateId: 'booth-2x2', position: { x: 6, y: 6 }, heightM: 25 },
+    });
+    expect(over.ok).toBe(true);
+    if (!over.ok) return;
+    expect(over.value.facilities[over.value.facilities.length - 1]!).not.toHaveProperty('heightM');
+
+    const zero = applyFacilityAction(plan, {
+      kind: 'add',
+      input: { templateId: 'booth-2x2', position: { x: 7, y: 7 }, heightM: 0 },
+    });
+    expect(zero.ok).toBe(true);
+    if (!zero.ok) return;
+    expect(zero.value.facilities[zero.value.facilities.length - 1]!).not.toHaveProperty('heightM');
+  });
+
+  it('add：notes 直通进 facility', () => {
+    const { facility } = addBooth(freshPlan(), { x: 5, y: 5 }, { notes: '靠近入口' });
+    expect(facility.notes).toBe('靠近入口');
+  });
+
   it('add：内置模板无动态槽时尺寸仍取模板目录', () => {
     const plan = freshPlan();
     const result = applyFacilityAction(plan, {

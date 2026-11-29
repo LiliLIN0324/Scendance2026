@@ -7405,6 +7405,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const generatedAssetId = modelOverride?.startsWith(GENERATED_LIBRARY_SLUG_PREFIX)
       ? modelOverride.slice(GENERATED_LIBRARY_SLUG_PREFIX.length).trim()
       : '';
+    // 拖拽载荷带的竖向高度（米）：非有限 / ≤0 / 超 20 m 不落键，与 actions 层同口径。
+    const dragHeight = catalog?.height;
+    const heightM = typeof dragHeight === 'number' && Number.isFinite(dragHeight) && dragHeight > 0 && dragHeight <= 20
+      ? dragHeight
+      : undefined;
     // 物料卡落在已有设施上：把它当作「换这个物件的模型」，不叠第二件。
     // 用户从库里拖卡到 3D 已有物件上时，期望看到的就是这一件跟着变；旧数据缺 modelOverride 也在这里补上。
     if (modelOverride) {
@@ -7466,6 +7471,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           ...result.value,
           ...(modelOverride ? { modelOverride } : {}),
           ...(generatedAssetId ? { sourceAssetId: generatedAssetId } : {}),
+          ...(heightM !== undefined ? { heightM } : {}),
           ...activeLevelStamp(),
         },
         current.priceBook,

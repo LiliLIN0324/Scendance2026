@@ -5,6 +5,7 @@ import {
   clearPlanCatalogDrag,
   consumePlanCatalogDrag,
   getPlanCatalogDrag,
+  parsePlanCatalogDrag,
   PLAN_CATALOG_TEXT_PREFIX,
   planCatalogDragFor,
   readPlanCatalogDrag,
@@ -64,5 +65,20 @@ describe('plan-catalog-drag', () => {
     setPlanCatalogDrag(second);
     vi.runAllTimers();
     expect(getPlanCatalogDrag()).toEqual(second);
+  });
+
+  it('height 随载荷序列化/解析往返保留；非有限 / ≤0 不落键', () => {
+    const payload = planCatalogDragFor({ slug: 'stage', name: '舞台', width: 4, depth: 2, height: 1.2 });
+    expect(payload.height).toBe(1.2);
+    const roundTripped = parsePlanCatalogDrag(serializePlanCatalogDrag(payload));
+    expect(roundTripped?.height).toBe(1.2);
+
+    for (const bad of [0, -1, Number.NaN]) {
+      const dropped = planCatalogDragFor({ slug: 'stage', name: '舞台', width: 4, depth: 2, height: bad });
+      expect(dropped).not.toHaveProperty('height');
+      const parsed = parsePlanCatalogDrag(serializePlanCatalogDrag(dropped));
+      expect(parsed).not.toBeNull();
+      expect(parsed).not.toHaveProperty('height');
+    }
   });
 });

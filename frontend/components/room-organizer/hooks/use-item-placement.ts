@@ -24,6 +24,12 @@ function boundedSourceAssetId(value: string | undefined): string | undefined {
   return trimmed.length >= 1 && trimmed.length <= 160 ? trimmed : undefined;
 }
 
+/** 竖向高度落契约：非有限 / ≤0 / 超 20 m 不落键，与 migration boundedHeightM 同口径。 */
+function boundedHeightM(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0 || value > 20) return undefined;
+  return value;
+}
+
 export interface UseItemPlacementParams {
   activeFloor: FloorLayout;
   layout?: RoomLayout;
@@ -184,6 +190,8 @@ export function useItemPlacement({
       const planPosition = framePoint(frame, requested.x, requested.z);
       const color = hexOrUndefined(catalogItem.color);
       const sourceAssetId = boundedSourceAssetId(catalogItem.assetId);
+      const heightM = boundedHeightM(catalogItem.height);
+      const notes = catalogItem.notes?.trim() ? catalogItem.notes.trim() : undefined;
 
       const width = catalogItem.width;
       const depth = catalogItem.depth;
@@ -214,6 +222,8 @@ export function useItemPlacement({
           position: planPosition,
           ...(color ? { color } : {}),
           ...(sourceAssetId ? { sourceAssetId } : {}),
+          ...(heightM !== undefined ? { heightM } : {}),
+          ...(notes !== undefined ? { notes } : {}),
           ...(dynamicTemplate ? { template: dynamicTemplate } : {}),
         },
       });

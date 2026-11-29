@@ -11,6 +11,8 @@ export interface PlanCatalogDrag {
   name: string;
   width: number;
   depth: number;
+  /** 物料竖向高度（米）；缺省/非有限/≤0 不落键，落件时再按契约 0–20 m 复核。 */
+  height?: number;
   /** 设施 templateId；契约上限 64 字符，长 slug 用短哈希，避免截断碰撞。 */
   templateId: string;
 }
@@ -47,7 +49,10 @@ export function parsePlanCatalogDrag(raw: string): PlanCatalogDrag | null {
     if (typeof width !== 'number' || !(width > 0)) return null;
     if (typeof depth !== 'number' || !(depth > 0)) return null;
     if (typeof templateId !== 'string' || !templateId) return null;
-    return { slug, name, width, depth, templateId };
+    const height = typeof value.height === 'number' && Number.isFinite(value.height) && value.height > 0
+      ? value.height
+      : undefined;
+    return { slug, name, width, depth, templateId, ...(height !== undefined ? { height } : {}) };
   } catch {
     return null;
   }
@@ -69,15 +74,21 @@ export function planCatalogDragFor(input: {
   name: string;
   width: number;
   depth: number;
+  /** 物料竖向高度（米）；缺省/非有限/≤0 不落键。 */
+  height?: number;
   /** 卡片左下角图标（OnePlan 贴纸）的 slug；有就沿用同一枚图标，2D 落位不是白框。 */
   stickerSlug?: string;
 }): PlanCatalogDrag {
   const iconTemplate = input.stickerSlug ? `oneplan:icon:${input.stickerSlug}` : '';
+  const height = typeof input.height === 'number' && Number.isFinite(input.height) && input.height > 0
+    ? input.height
+    : undefined;
   return {
     slug: input.slug,
     name: input.name,
     width: input.width,
     depth: input.depth,
+    ...(height !== undefined ? { height } : {}),
     templateId: iconTemplate && iconTemplate.length <= 64 ? iconTemplate : catalogFacilityTemplateId(input.slug),
   };
 }

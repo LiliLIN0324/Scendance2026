@@ -506,6 +506,7 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
       name: card.name,
       width: footprint.width,
       depth: footprint.depth,
+      ...(typeof card.height === 'number' && Number.isFinite(card.height) && card.height > 0 ? { height: card.height } : {}),
     }));
     event.dataTransfer.setData(CATALOG_DRAG_MIME, `generated:${card.id}`);
     event.dataTransfer.effectAllowed = 'copy';
@@ -709,7 +710,7 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
           draggable={!disabled && busy === null}
           onDragStart={event => {
             if (disabled || busy !== null) { event.preventDefault(); return; }
-            const payload = planCatalogDragFor({ slug: model.slug, name, width: model.width, depth: model.depth, ...(sticker ? { stickerSlug: sticker.slug } : {}) });
+            const payload = planCatalogDragFor({ slug: model.slug, name, width: model.width, depth: model.depth, ...(Number.isFinite(model.height) && model.height > 0 ? { height: model.height } : {}), ...(sticker ? { stickerSlug: sticker.slug } : {}) });
             attachPlanCatalogDrag(event.dataTransfer, payload);
             event.dataTransfer.setData(CATALOG_DRAG_MIME, `online:${model.slug}`);
             event.dataTransfer.effectAllowed = 'copy';
@@ -1013,7 +1014,7 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
             draggable={!disabled && busy === null} onDragStart={event => {
               if (disabled || busy !== null) { event.preventDefault(); return; }
               event.dataTransfer.setData(CATALOG_DRAG_MIME, `online:${model.slug}`);
-              const payload = planCatalogDragFor({ slug: model.slug, name, width: model.width, depth: model.depth, ...(sticker ? { stickerSlug: sticker.slug } : {}) });
+              const payload = planCatalogDragFor({ slug: model.slug, name, width: model.width, depth: model.depth, ...(Number.isFinite(model.height) && model.height > 0 ? { height: model.height } : {}), ...(sticker ? { stickerSlug: sticker.slug } : {}) });
               attachPlanCatalogDrag(event.dataTransfer, payload);
               event.dataTransfer.effectAllowed = 'copy';
               const thumb = event.currentTarget.querySelector('.sc-lib-tile-photo img');

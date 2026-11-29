@@ -209,7 +209,7 @@ describe('useItemPlacement — bound plan channel (B-2a)', () => {
 
     expect(channel.applyFacility).toHaveBeenCalledExactlyOnceWith({
       kind: 'add',
-      input: { templateId: 'toilet-2.4x1.2', position: { x: 2, y: -3 }, color: '#375B4B' },
+      input: { templateId: 'toilet-2.4x1.2', position: { x: 2, y: -3 }, color: '#375B4B', heightM: 1 },
     });
     expect(id).toBeTruthy();
     expect(legacyActions.addCatalogItem).not.toHaveBeenCalled();
@@ -257,6 +257,7 @@ describe('useItemPlacement — bound plan channel (B-2a)', () => {
         templateId: 'oneplan:scale:chair',
         position: { x: 1, y: -1 },
         color: '#ffffff',
+        heightM: 1,
         template: { name: '折叠椅', width: 0.6, depth: 0.6 },
       },
     });
@@ -280,6 +281,7 @@ describe('useItemPlacement — bound plan channel (B-2a)', () => {
         templateId: expectedTemplateId,
         position: { x: 2, y: -2 },
         color: '#ffffff',
+        heightM: 1,
         template: { name: '花瓶', width: 0.4, depth: 0.4 },
       },
     });
@@ -299,5 +301,26 @@ describe('useItemPlacement — bound plan channel (B-2a)', () => {
     expect(id).toBe('');
     expect(channel.applyFacility).not.toHaveBeenCalled();
     expect(legacyActions.addCatalogItem).not.toHaveBeenCalled();
+  });
+
+  it('routes catalog height/notes into the add input; invalid height dropped, blank notes omitted', () => {
+    const channel = boundChannel();
+    const { result } = mountBound(channel);
+
+    result.current.placeCatalogItem(
+      makeCatalogItem({ type: 'booth', name: '签到台', width: 2, depth: 1.5, height: 1.8, notes: '  靠近入口  ' }),
+      { x: 1, z: 1 },
+    );
+    expect(channel.applyFacility).toHaveBeenCalledExactlyOnceWith({
+      kind: 'add',
+      input: expect.objectContaining({ heightM: 1.8, notes: '靠近入口' }),
+    });
+
+    result.current.placeCatalogItem(
+      makeCatalogItem({ type: 'booth', name: '高台', width: 2, depth: 1.5, height: 25 }),
+      { x: 2, z: 2 },
+    );
+    const lastCall = channel.applyFacility.mock.calls.at(-1)![0] as unknown as { input: Record<string, unknown> };
+    expect(lastCall.input).not.toHaveProperty('heightM');
   });
 });

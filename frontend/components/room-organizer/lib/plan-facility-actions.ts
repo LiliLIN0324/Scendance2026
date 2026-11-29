@@ -64,6 +64,8 @@ export interface FacilityAddInput {
   notes?: string;
   sourceAssetId?: string;
   modelOverride?: string;
+  /** 物件竖向高度（米）；非有限 / ≤0 / 超 20 m 不落键，与 migration boundedHeightM 同口径。 */
+  heightM?: number;
   /**
    * 物件库动态模板：条目给定名称 / 宽深，不属于内置模板目录。
    * 不传时仍按 `templateId` 走内置目录（语义不变）；尺寸由条目给定，本层不编默认值。
@@ -131,6 +133,12 @@ export interface PlanActions {
 }
 
 /* ---------------- 基础校验（口径全部对齐 zod 契约） ---------------- */
+
+/** 竖向高度落契约：非有限 / ≤0 / 超 20 m 不落键（纯平面件由读取层按 0 兜底），与 migration boundedHeightM 同口径。 */
+function boundedAddHeightM(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0 || value > 20) return undefined;
+  return value;
+}
 
 function pointInRange(pt: PlanPoint): boolean {
   return Number.isFinite(pt.x) && Number.isFinite(pt.y)
@@ -306,6 +314,8 @@ function addFacility(plan: SitePlanData, input: FacilityAddInput): PlanEditResul
   const extras: Partial<PlanFacility> = {};
   if (input.sourceAssetId !== undefined) extras.sourceAssetId = input.sourceAssetId;
   if (input.modelOverride !== undefined) extras.modelOverride = input.modelOverride;
+  const heightM = boundedAddHeightM(input.heightM);
+  if (heightM !== undefined) extras.heightM = heightM;
   const merged: PlanFacility = { ...built.value, ...extras };
   if (!facilityPassesContract(merged)) {
     return { ok: false, issue: invalidIssue('out-of-range', '设施字段未通过契约校验。') };
