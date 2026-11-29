@@ -31,6 +31,8 @@ export interface SubscriptionView {
   periodStart: string | null;
   periodEnd: string | null;
   entitlements: Record<string, unknown> | null;
+  /** 内部永久豁免（无到期日）；为 true 时定价页不出现任何购买入口。 */
+  permanent?: boolean;
 }
 
 export interface CreateOrderResult {
@@ -297,6 +299,7 @@ export function subscriptionFromAccess(
     periodStart: new Date(start).toISOString(),
     periodEnd: chosen.expires_at ? new Date(chosen.expires_at * 1000).toISOString() : null,
     entitlements: null,
+    permanent: chosen.type === 'permanent',
   };
 }
 

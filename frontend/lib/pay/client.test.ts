@@ -136,24 +136,27 @@ describe('subscriptionFromAccess 订阅视图映射', () => {
   const permanent = (type: 'permanent') => ({ access: 'granted' as const, entitlement: { type } });
   const required = () => ({ access: 'purchase_required' as const });
 
-  it('团队永久豁免：团队档、3 席位、无到期日', () => {
+  it('团队永久豁免：团队档、3 席位、无到期日、永久标志置位', () => {
     const sub = subscriptionFromAccess(permanent('permanent'), permanent('permanent'));
     expect(sub.planCode).toBe('team');
     expect(sub.seats).toBe(3);
     expect(sub.periodEnd).toBeNull();
+    expect(sub.permanent).toBe(true);
   });
 
-  it('专业版时长：专业档、1 席位、带到期日', () => {
+  it('专业版时长：专业档、1 席位、带到期日、非永久', () => {
     const sub = subscriptionFromAccess(null, duration('duration'));
     expect(sub.planCode).toBe('pro');
     expect(sub.seats).toBe(1);
     expect(sub.periodEnd).toBeTruthy();
+    expect(sub.permanent).toBeFalsy();
   });
 
-  it('专业版永久豁免：专业档、无到期日', () => {
+  it('专业版永久豁免：专业档、无到期日、永久标志置位', () => {
     const sub = subscriptionFromAccess(null, permanent('permanent'));
     expect(sub.planCode).toBe('pro');
     expect(sub.periodEnd).toBeNull();
+    expect(sub.permanent).toBe(true);
   });
 
   it('团队时长命中时优先于专业版', () => {

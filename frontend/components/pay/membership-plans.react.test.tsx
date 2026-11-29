@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createOrder } from '../../lib/pay/client';
 import { MemoryStorage } from '../../lib/test-support-memory-storage';
 import { MembershipPlans } from './membership-plans';
 
@@ -71,6 +72,18 @@ describe('membership plans', () => {
     // 订单行
     expect(screen.getByText('应付')).toBeTruthy();
     expect(screen.getByText('2 次 / 月')).toBeTruthy();
+  });
+
+  it('团队版当前：专业版是更低档，不出现升级专业版入口', async () => {
+    await createOrder({ sku: 'sub_team_m' });
+    render(<MembershipPlans />);
+    await waitFor(() => expect(screen.getByText(/当前：团队版/)).toBeTruthy());
+
+    const current = screen.getByRole('button', { name: '当前方案' });
+    expect((current as HTMLButtonElement).disabled).toBe(true);
+    // 专业版低于当前团队版：定价页不提供降档购买入口
+    expect(screen.queryByRole('button', { name: '升级专业版' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '升级团队版' })).toBeNull();
   });
 
   it('免费权益之外的项目灰显（—），勾选项带对勾', () => {

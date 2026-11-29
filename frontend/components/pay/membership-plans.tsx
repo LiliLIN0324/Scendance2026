@@ -4,14 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Minus, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
 import {
-  findSubscriptionSku,
-  subscriptionSkuFor,
-  formatYuan,
-  type BillingCycle,
-  type PlanCode,
-  type SubscriptionSku,
-} from '@/lib/pay/skus';
-import {
   createOrder,
   fetchEntitlement,
   getOrder,
@@ -23,6 +15,15 @@ import {
   type PayOrderView,
   type SubscriptionView,
 } from '@/lib/pay/client';
+import {
+  findSubscriptionSku,
+  planCardAction,
+  subscriptionSkuFor,
+  formatYuan,
+  type BillingCycle,
+  type PlanCode,
+  type SubscriptionSku,
+} from '@/lib/pay/skus';
 import './membership-plans.css';
 
 /** 档位卡展示数据：权益与迁移 seed 的 entitlements 一一对应；off 项灰显。 */
@@ -233,6 +234,7 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
   };
 
   const currentPlan = subscription?.planCode ?? 'free';
+  const isPermanent = subscription?.permanent === true;
 
   const order = checkout?.order ?? null;
   const aichashouPurchased = checkout?.purchased === true;
@@ -291,11 +293,10 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
           // 前端团队卡固定展示月付 ¥399。年付档行保留以兼容历史订单，不下发、不展示、不能下单。
           const teamMonthlyOnly = card.plan === 'team';
           const cardCycle = teamMonthlyOnly ? 'monthly' : cycle;
-          const isCurrent = !isEnterprise && card.plan === currentPlan;
+          const action = isEnterprise ? 'none' : planCardAction(card.plan, currentPlan, isPermanent);
           const price = cardCycle === 'yearly' ? card.yearlyCents : card.monthlyCents;
-          const teamBuyable = true;
           const sku =
-            !isEnterprise && !isCurrent && card.plan !== 'free' && teamBuyable
+            action === 'upgrade' && card.plan !== 'free'
               ? subscriptionSkuFor(card.plan, cardCycle)
               : null;
           return (
@@ -333,7 +334,7 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
                 ))}
               </ul>
               {card.footerFact && <p className="mem-card-fact">{card.footerFact}</p>}
-              {sku && (
+              {action === 'upgrade' && sku && (
                 <button type="button" className="mem-cta" disabled={checkout?.busy} onClick={() => buy(sku)}>
                   {checkout?.busy && checkout?.skuCode === sku.code ? (
                     <Loader2 size={15} strokeWidth={1.75} className="mem-spin" />
@@ -343,9 +344,9 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
                   升级{card.name}
                 </button>
               )}
-              {isCurrent && (
+              {action === 'current' && (
                 <button type="button" className="mem-cta mem-cta--ghost" disabled>
-                  当前方案
+                  {isPermanent ? '永久权益' : '当前方案'}
                 </button>
               )}
             </article>

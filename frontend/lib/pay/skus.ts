@@ -78,6 +78,29 @@ export function subscriptionSkuFor(plan: Exclude<PlanCode, 'free'>, cycle: Billi
   return SUB_SKUS.find(sku => sku.planCode === plan && sku.cycle === cycle);
 }
 
+/** 档位由低到高；定价页只允许往更高档升级，更低档不在公开定价页提供入口。 */
+export const PLAN_TIER: Record<PlanCode, number> = { free: 0, pro: 1, team: 2 };
+
+export function planTier(plan: PlanCode): number {
+  return PLAN_TIER[plan] ?? 0;
+}
+
+/**
+ * 一张档位卡相对当前订阅该呈现什么动作：
+ * - `current`：当前所在档，标「当前方案 / 永久权益」，不可再购。
+ * - `upgrade`：比当前高，渲染升级按钮。
+ * - `downgrade`：比当前低，不在定价页提供购买入口（降级走独立审慎流程）。
+ * - `none`：免费基线或永久豁免下的非当前档，不渲染购买按钮。
+ */
+export type PlanAction = 'current' | 'upgrade' | 'downgrade' | 'none';
+
+export function planCardAction(card: PlanCode, current: PlanCode, permanent: boolean): PlanAction {
+  if (card === current) return 'current';
+  if (card === 'free') return 'none';
+  if (permanent) return 'none';
+  return planTier(card) > planTier(current) ? 'upgrade' : 'downgrade';
+}
+
 /** 490 → "¥4.90"；整数分不参与浮点运算。 */
 export function formatYuan(cents: number): string {
   const safe = Math.max(0, Math.round(cents));
