@@ -91,9 +91,14 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
  // timeout / invalid 从不兜底。
  const requested=input.provider;
  const pinned=requested!==undefined&&requested!=='default';
- const first:ChatProviderId=pinned?requested:(resolveActiveProvider(input.env,'brief')??'default');
+ // 产品 opt-in（BAILIAN_PRODUCT_ENABLED='1'）锁定 bailian 槽：配置不全或失败直接
+ // unavailable，不回退 MiniMax/自定义/网关/DeepSeek。与 api.ts brief 链同口径。
+ // openai-next 作为既定默认均衡槽时仍优先；产品锁定只作用于非 openai-next 场景。
+ const productOptIn=input.env('BAILIAN_PRODUCT_ENABLED')==='1';
  const openaiNextDefault=!pinned&&chatProviderConfigured(input.env,'openai-next');
- const rest=(pinned||openaiNextDefault)?[]:CHAT_PROVIDER_IDS.filter(id=>id!=='default'&&id!==first&&id!=='openai-next'&&chatProviderConfigured(input.env,id));
+ const first:ChatProviderId=pinned?requested:(openaiNextDefault?'openai-next':productOptIn?'bailian':(resolveActiveProvider(input.env,'brief')??'default'));
+ const locked=pinned||openaiNextDefault||productOptIn;
+ const rest=locked?[]:CHAT_PROVIDER_IDS.filter(id=>id!=='default'&&id!==first&&id!=='openai-next'&&chatProviderConfigured(input.env,id));
  const candidates=[first,...rest];
  if(input.signal?.aborted){diagnose(first,'cancelled');return fail('provider_error');}
  const attemptOnSlot=async(slot:ChatProviderId,viewEnv:Env):Promise<AssistantChatResult>=>{

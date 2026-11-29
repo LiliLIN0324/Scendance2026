@@ -314,18 +314,24 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         const requestedProvider:ChatProviderId=input.provider??'default';
         const pinnedProvider=requestedProvider!=='default'&&chatProviderConfigured(env,requestedProvider);
         const defaultOpenAINext=requestedProvider==='default'&&chatProviderConfigured(env,'openai-next');
-        const chainViews: Array<Record<string,string>> = [];
-        if(env('BAILIAN_PRODUCT_ENABLED')==='1')chainViews.push({BAILIAN_PRODUCT_ENABLED:'1'});
-        chainViews.push({BAILIAN_PRODUCT_ENABLED:'0'});
-        // 自定义端点也失败（如弱模型证据不匹配）时，显式落到 Tokendance 网关：
-        // chatRequest 只在 AGENT_CHAT_* 全空时才走网关，这里用视图级覆盖强制腾开。
-        if(env('TOKENDANCE_API_KEY'))chainViews.push({
-          BAILIAN_PRODUCT_ENABLED:'0',AGENT_CHAT_PROFILE:'',AGENT_CHAT_BASE_URL:'',AGENT_CHAT_KEY:'',AGENT_CHAT_MODEL:'',
-        });
-        // 最后一级：DeepSeek 官方端点（同时清空网关 key 才会走到）。
-        if(env('DEEPSEEK_API_KEY'))chainViews.push({
-          BAILIAN_PRODUCT_ENABLED:'0',AGENT_CHAT_PROFILE:'',AGENT_CHAT_BASE_URL:'',AGENT_CHAT_KEY:'',AGENT_CHAT_MODEL:'',TOKENDANCE_API_KEY:'',
-        });
+        // 产品 opt-in（BAILIAN_PRODUCT_ENABLED='1'）即锁定产品槽：配置不全或该槽失败
+        // 直接 fail-closed，不再回退旧 AGENT_CHAT/MiniMax、网关或 DeepSeek 官方端点。
+        // 未启用产品槽时，保留原兜底链：AGENT_CHAT_* → Tokendance 网关 → DeepSeek 官方。
+        const productOptIn=env('BAILIAN_PRODUCT_ENABLED')==='1';
+        const chainViews: Array<Record<string,string>> = productOptIn
+          ? [{BAILIAN_PRODUCT_ENABLED:'1'}]
+          : [
+              {BAILIAN_PRODUCT_ENABLED:'0'},
+              // 自定义端点也失败（如弱模型证据不匹配）时，显式落到 Tokendance 网关：
+              // chatRequest 只在 AGENT_CHAT_* 全空时才走网关，这里用视图级覆盖强制腾开。
+              ...(env('TOKENDANCE_API_KEY')?[{
+                BAILIAN_PRODUCT_ENABLED:'0',AGENT_CHAT_PROFILE:'',AGENT_CHAT_BASE_URL:'',AGENT_CHAT_KEY:'',AGENT_CHAT_MODEL:'',
+              }]:[]),
+              // 最后一级：DeepSeek 官方端点（同时清空网关 key 才会走到）。
+              ...(env('DEEPSEEK_API_KEY')?[{
+                BAILIAN_PRODUCT_ENABLED:'0',AGENT_CHAT_PROFILE:'',AGENT_CHAT_BASE_URL:'',AGENT_CHAT_KEY:'',AGENT_CHAT_MODEL:'',TOKENDANCE_API_KEY:'',
+              }]:[]),
+            ];
         const viewEnvFromRecord=(record:Record<string,string>):Env=>(key:string)=>{
           const override=record[key];return override===undefined?env(key):override;
         };

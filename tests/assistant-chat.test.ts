@@ -32,6 +32,15 @@ describe('只读活动聊天',()=>{
   const sent=JSON.parse(String(fetcher.mock.calls[0]![1]?.body));expect(sent).toMatchObject({model:'qwen-example',enable_thinking:false,max_tokens:1024});expect(sent.max_completion_tokens).toBeUndefined();
   delete config.BAILIAN_PRODUCT_KEY;fetcher.mockClear();expect((await answerAssistantChat({...input,enabled:true,env:key=>config[key],fetcher})).status).toBe('unavailable');expect(fetcher).not.toHaveBeenCalled();
  });
+ it('does not retry another slot when the configured product slot returns an upstream error',async()=>{
+  // 产品 opt-in 锁定 bailian 槽：产品槽 400 如实报 provider_error，不回退齐全的旧槽。
+  const config:Record<string,string>={...values,AGENT_CHAT_PROFILE:'minimax',BAILIAN_PRODUCT_ENABLED:'1',BAILIAN_PRODUCT_BASE_URL:'https://dashscope.aliyuncs.com/compatible-mode/v1',BAILIAN_PRODUCT_KEY:'new-fixture',BAILIAN_PRODUCT_MODEL:'qwen-example'};
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('fixture-denied',{status:400}));
+  const result=await answerAssistantChat({...input,enabled:true,env:key=>config[key],fetcher});
+  expect(result.status).toBe('provider_error');
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(fetcher.mock.calls[0]![0]).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions');
+ });
  it('requires authentication and remains disabled without making requests',async()=>{
   const fetcher=vi.fn<typeof fetch>();const api=createApi(backend,()=>undefined,fetcher);
   expect((await api(request(input,false))).status).toBe(401);

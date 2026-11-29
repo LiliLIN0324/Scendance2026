@@ -102,6 +102,15 @@ describe('single-call conversation_v1 extraction',()=>{
   const sent=JSON.parse(String(fetcher.mock.calls[0]![1]?.body));expect(sent).toMatchObject({model:'qwen-example',enable_thinking:false,max_tokens:2048});expect(sent.max_completion_tokens).toBeUndefined();
   delete config.BAILIAN_PRODUCT_KEY;fetcher.mockClear();expect(await (await createApi(backend,key=>config[key],fetcher)(request(input))).json()).toMatchObject({enabled:true,extraction:null,reason:'MODEL_PROVIDER_INCOMPLETE'});expect(fetcher).not.toHaveBeenCalled();
  });
+ it('does not retry the legacy slot when the configured product slot returns an upstream error',async()=>{
+  // 产品 opt-in 锁定产品槽：产品槽 400 如实报产品错误，不回退齐全的旧 AGENT_CHAT 槽。
+  const config:Record<string,string>={...settings,BAILIAN_PRODUCT_ENABLED:'1',BAILIAN_PRODUCT_BASE_URL:'https://dashscope.aliyuncs.com/compatible-mode/v1',BAILIAN_PRODUCT_KEY:'new-fixture',BAILIAN_PRODUCT_MODEL:'qwen-example'};
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('fixture-denied',{status:400}));
+  const result=await (await createApi(backend,key=>config[key],fetcher)(request(input))).json();
+  expect(result).toMatchObject({enabled:true,extraction:null,reason:'PROVIDER_HTTP_ERROR:400'});
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(fetcher.mock.calls[0]![0]).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions');
+ });
  it('is authenticated, disabled by default, and does not bypass configured guard',async()=>{
   const fetcher=vi.fn<typeof fetch>();const api=createApi(backend,()=>undefined,fetcher);
   expect((await api(request(input,false))).status).toBe(401);
