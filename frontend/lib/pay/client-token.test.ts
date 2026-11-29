@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 // 真实通道下，支付请求是否按登录态携带 Authorization；未登录/取不到 token 不带。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MemoryStorage } from '../test-support-memory-storage';
 
 const fetchMock = vi.fn<typeof fetch>();
+let mem: MemoryStorage;
 
 async function loadClient() {
   vi.resetModules();
@@ -17,13 +19,18 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_PAY_API_BASE = 'http://pay.local';
   process.env.NEXT_PUBLIC_PAY_PROVIDER = 'aichashou';
   process.env.NEXT_PUBLIC_PAY_MOCK = '';
+  mem = new MemoryStorage();
+  vi.stubGlobal('Storage', MemoryStorage);
+  vi.stubGlobal('localStorage', mem);
+  window.localStorage = mem;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  window.localStorage.clear();
+  mem.clear();
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  mem?.clear();
   delete process.env.NEXT_PUBLIC_PAY_API_BASE;
   delete process.env.NEXT_PUBLIC_PAY_PROVIDER;
   delete process.env.NEXT_PUBLIC_PAY_MOCK;
