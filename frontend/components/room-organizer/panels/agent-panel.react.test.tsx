@@ -3086,24 +3086,24 @@ describe('T-05 生成完再亮确认 + 座位不够给改方案', () => {
     expect(await screen.findByText(/安全待核/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('SAFETY_CHECKS_UNKNOWN');
   });
-  it.skip('shows the program-verified seating shortfall without expanding model text',async()=>{
+  it('shows the program-verified seating shortfall without expanding model text',async()=>{
     studioMock.connection='项目已连接';
     const preview=cloudPreview() as {proposal:{warnings:Array<{code:string;ids:string[]}>}};
     preview.proposal.warnings=[{code:'SAFETY_CHECKS_UNKNOWN',ids:[]},{code:'SEATING_SHORTFALL:30:24:object_limit',ids:[]}];
     studioMock.generate.mockImplementation(async()=>{studioMock.preview=preview;});
     render(ui({...state.layout,width:12,height:9}));send('30 人，室内 12×9，圆桌');
-    expect(await screen.findByText(/座位还差 6/)).toBeTruthy();
+    expect(await screen.findByText(/尚缺 6 套/)).toBeTruthy();
     expect(screen.getByText(/已触及云场景物件数量上限。要更多位置就腾地方或减人数/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('SEATING_SHORTFALL:30:24');
   });
 
-  it.skip('shows the verified shared desk shortfall in the proposal card',async()=>{
+  it('shows the verified shared desk shortfall in the proposal card',async()=>{
     studioMock.connection='项目已连接';
     const preview=cloudPreview() as {proposal:{warnings:Array<{code:string;ids:string[]}>}};
     preview.proposal.warnings=[{code:'SHARED_SEATING_SHORTFALL:30:24:12:object_limit',ids:[]}];
     studioMock.generate.mockImplementation(async()=>{studioMock.preview=preview;});
     render(ui({...state.layout,width:12,height:9}));send('30 人，室内 12×9，圆桌');
-    expect(await screen.findByText(/座位还差 6/)).toBeTruthy();
+    expect(await screen.findByText(/尚缺 6 人/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('SHARED_SEATING_SHORTFALL');
   });
 
