@@ -34,6 +34,8 @@ import { canonical, sceneHash } from '../../../../supabase/functions/_shared/dom
 import { eventOperationsSchema } from '../../../../supabase/functions/_shared/event-operations-contract';
 import { materialCheckinLedgerSchema, mergeMaterialCheckinLedgers } from '../../../../supabase/functions/_shared/material-checkin-contract';
 import { productionPlanSchema } from '../../../../supabase/functions/_shared/production-plan-contract';
+import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
+import { createStarterOutdoorPlan } from '../lib/outdoor-project-store';
 import { backendSceneToLayout, createMeasuredRoomLayout, layoutToBackendScene } from '../lib/backend-adapter';
 import { buildBriefReference, INITIAL_BRIEF } from '../lib/creative-brief';
 import {initialBriefMemory} from '../lib/brief-agent';
@@ -104,6 +106,7 @@ const proposal: SceneProposal = {
 let controller: BackendSession;
 let snapshot: BackendSnapshot;
 let layout: RoomLayout;
+let testOutdoorPlan: SitePlanData | null = null;
 const prepareProposal=vi.fn<(input:AgentRunInput)=>Promise<SceneProposal>>();
 function runFrom(value:SceneProposal,input?:AgentRunInput):AgentRun {return {id:'60000000-0000-4000-8000-000000000001',projectId,requestId:input?.requestId??'70000000-0000-4000-8000-000000000001',state:'complete',progress:'完成',callCount:1,candidates:[{label:'A',title:'交流区',proposal:value}],evaluation:null,executionMode:'preview',jevEnabled:input?.jevEnabled??false,expiresAt:value.expires_at};}
 const onApply = vi.fn<(next: RoomLayout) => void>();
@@ -144,7 +147,7 @@ function layoutFromElement(element: React.ReactNode): RoomLayout {
   return layoutFromElement(children);
 }
 function editorValue(layoutValue: RoomLayout): RoomEditorContextValue {
-  return { projectId: layoutValue.id ?? LEGACY_LOCAL_SCOPE, layout: layoutValue } as unknown as RoomEditorContextValue;
+  return { projectId: layoutValue.id ?? LEGACY_LOCAL_SCOPE, layout: layoutValue, outdoorPlan: testOutdoorPlan } as unknown as RoomEditorContextValue;
 }
 function renderUI(element: React.ReactElement) {
   const view = testingRender(<RoomEditorProvider value={editorValue(layoutFromElement(element))}>{element}</RoomEditorProvider>);
@@ -2909,6 +2912,7 @@ describe('complete local backup transactions', () => {
   async function mount(briefView: 'brief'|'reference' = 'brief') { const view = renderUI(<Trial briefView={briefView}/>); await waitFor(() => expect(briefState().ready).toBe(true)); return view; }
   beforeEach(() => {
     installBackupLocks(); commit.mockReset();prepare.mockReset().mockImplementation(next=>next);
+    testOutdoorPlan = null;
     vi.mocked(listSourceRecords).mockResolvedValue([]);
     forms = new Map([[`${projectId}:brief`, oldBrief]]);
     sourceRecords = new Map();
@@ -3354,6 +3358,25 @@ describe('complete local backup transactions', () => {
     await act(async()=>{await actions.undoRestore();});
     await act(async()=>{await actions.restoreBackup(checkinFile(undefined));});expect(forms.get(checkinKey())).toEqual(original);
     expect(updateSourceForm).not.toHaveBeenCalled();
+  });
+  it('embeds referenced sidecar records into the backup packet copies',async()=>{
+    const opsRef='33333333-3333-4333-8333-333333333301';
+    const planRef='33333333-3333-4333-8333-333333333302';
+    forms.set(JSON.stringify(['event-operations-record',opsRef]),{id:opsRef,projectId,kind:'operations',savedAt:'2026-11-29T00:00:00.000Z',data:eventOperationsSchema.parse({dataKind:'rehearsal',tasks:[{id:opsRef,title:'签到',phase:'setup'}]})});
+    forms.set(JSON.stringify(['production-plan-record',planRef]),{id:planRef,projectId,kind:'plan',savedAt:'2026-11-29T00:00:00.000Z',data:productionPlanSchema.parse({dataKind:'rehearsal',staffing:[{id:planRef,roleName:'签到岗',headcount:2}]})});
+    testOutdoorPlan={...createStarterOutdoorPlan(),operationsRef:opsRef,planRef};
+    await mount();
+    const backup=parseLocalProjectBackupJson(await actions.prepareBackup());
+    expect(backup.sidecarRecords?.operations?.id).toBe(opsRef);
+    expect(backup.sidecarRecords?.plan?.id).toBe(planRef);
+  });
+  it('omits sidecar packet slots when referenced records are missing',async()=>{
+    const opsRef='33333333-3333-4333-8333-333333333301';
+    const planRef='33333333-3333-4333-8333-333333333302';
+    testOutdoorPlan={...createStarterOutdoorPlan(),operationsRef:opsRef,planRef};
+    await mount();
+    const backup=parseLocalProjectBackupJson(await actions.prepareBackup());
+    expect(backup.sidecarRecords).toBeUndefined();
   });
   it.skipIf(!localRestoreAvailable())('merges V3 facts idempotently and undo removes only this unchanged import',async()=>{
     const original=ledger();forms.set(checkinKey(),original);await mount();

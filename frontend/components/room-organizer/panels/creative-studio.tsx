@@ -16,6 +16,7 @@ import { defaultAttachName } from '../hooks/use-silent-cloud-attach';
 import {localWriteCapabilityGuard,type LocalWriteCapability} from '@/lib/local-write-lease';
 import { validateLocalProjectRestoreCandidate, serializeLocalProjectBackup, serializeLocalProjectBackupV3, serializeLocalProjectBackupV4, injectBackupSidecarDraft, type LocalProjectRestoreCandidate } from '@/lib/local-project-backup';
 import { readSidecarRecord } from '@/lib/sidecar-records';
+import { collectBackupSidecarRecords } from '@/lib/backup-sidecar-collect';
 import { readMaterialCheckins, restoreMaterialCheckinsIfUnchanged } from '@/lib/material-checkin-storage';
 import { decodeSourceDocuments } from '@/lib/source-backup';
 import { readSourceScopeSnapshot, sameSourceScopeSnapshot, readSourceScopeSnapshotV2, sameSourceScopeSnapshotV2, readSourceRecordSnapshot, restoreSourceScopeIfUnchanged, type SourceScopeSnapshot } from '@/lib/source-storage';
@@ -846,19 +847,22 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
       const briefSnapshot={state:'ready' as const,scope:operation.base.scope,brief:saved===undefined?{status:'absent' as const}:{status:'present' as const,value:saved}};
       const ledger=operation.base.layout.id?await readMaterialCheckins(operation.base.scope):undefined;operation.check();
       if(ledger&&!isLocalActivityWorkspace(controller))throw new Error('此项目还有本机点验记录，请切换到对应本地项目后备份，原记录已保留。');
+      // D6-4-2 写侧：按当前 plan 的 ref 收集本机侧车记录冻结副本内嵌进信封；
+      // 缺 ref / 记录缺失 / 损坏的槽位省略，旧整包字段仍随 layout 进备份，不塞空壳、不顶替。
+      const sidecarRecords=outdoorPlan?await collectBackupSidecarRecords(operation.base.scope,{operationsRef:outdoorPlan.operationsRef,planRef:outdoorPlan.planRef}):undefined;operation.check();
       if(options?.includeSourceDocuments){
         if(!operation.base.layout.id)throw new Error('请先保存活动编号，再备份图纸。');
         const documents=await readSourceScopeSnapshot(operation.base.scope);operation.check();
         const text=await serializeLocalProjectBackupV4(operation.base.layout,briefSnapshot,{state:'ready',scope:operation.base.scope,
           materialCheckins:ledger?{status:'present',value:ledger}:{status:'absent'}},documents,
-          { projectId: operation.base.scope });
+          { projectId: operation.base.scope, ...(sidecarRecords ? { sidecarRecords } : {}) });
         const after=await readSourceScopeSnapshot(operation.base.scope);operation.check();
         if(!await sameSourceScopeSnapshot(documents,after))throw new Error('打包期间图纸已有改动，请重新下载。');
         operation.check();return text;
       }
       const text=operation.base.layout.id?serializeLocalProjectBackupV3(operation.base.layout,briefSnapshot,{state:'ready',scope:operation.base.layout.id,
-        materialCheckins:ledger?{status:'present',value:ledger}:{status:'absent'}},{ projectId: operation.base.layout.id! })
-        :serializeLocalProjectBackup(operation.base.layout,briefSnapshot,{ projectId: operation.base.scope });
+        materialCheckins:ledger?{status:'present',value:ledger}:{status:'absent'}},{ projectId: operation.base.layout.id!, ...(sidecarRecords ? { sidecarRecords } : {}) })
+        :serializeLocalProjectBackup(operation.base.layout,briefSnapshot,{ projectId: operation.base.scope, ...(sidecarRecords ? { sidecarRecords } : {}) });
       operation.check();return text;
     } finally {endBackupOperation();}
   }
