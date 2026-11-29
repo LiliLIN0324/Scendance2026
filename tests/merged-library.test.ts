@@ -57,10 +57,17 @@ describe('merged model library', () => {
     const merged = await read('assets/library/merged.json');
     const original = await read('assets/library/online.json');
     expect(libraryResources).toHaveLength(528);
-    for (const [index, old] of original.models.entries()) {
-      expect(libraryResources[index]).toMatchObject({ resourceId: `library:${index}`, assetId: old.assetId });
+    // 本地无云 assetId 的候选件不进注册资源表；资源顺序按 merged 过滤后排列，不能再按在线目录下标对齐。
+    // 旧云资产是否保留，改按 assetId 查回核对。
+    const resourceByAsset = new Map(libraryResources.map(resource => [resource.assetId, resource]));
+    for (const old of original.models) {
+      if (!old.assetId) continue; // 无云 id 的本地/遗留候选件不进注册资源表
+      const resource = resourceByAsset.get(old.assetId);
+      expect(resource, old.slug).toBeDefined();
+      expect(resource!.resourceId).toMatch(/^library:/);
     }
-    expect(libraryResources.map(m => m.assetId)).toEqual(merged.models.filter((m: {blockedReason?: string}) => !m.blockedReason).map((m: {assetId: string}) => m.assetId));
+    const registered = merged.models.filter((m: {assetId?: string; blockedReason?: string}) => m.assetId && !m.blockedReason);
+    expect(libraryResources.map(m => m.assetId)).toEqual(registered.map((m: {assetId: string}) => m.assetId));
     for (const resource of libraryResources) {
       expect(resource.name).toMatch(/[\u4e00-\u9fff]/u);
       expect(resource.category).toMatch(/[\u4e00-\u9fff]/u);
@@ -68,10 +75,10 @@ describe('merged model library', () => {
     expect(JSON.stringify(resourceIndex(libraryResources))).not.toContain('https://');
   });
 
-  it('accounts for all 279 supplied files and every repaired truncation', async () => {
+  it('accounts for all 290 supplied files and every repaired truncation', async () => {
     const source = await read('assets/library/model200.json');
     const merged = await read('assets/library/merged.json');
-    expect(source.models).toHaveLength(279);
+    expect(source.models).toHaveLength(290);
     expect(source.repairs).toHaveLength(24);
     for (const model of source.models) {
       const entry = merged.models.find((m: { sha256: string }) => m.sha256 === model.sha256);
