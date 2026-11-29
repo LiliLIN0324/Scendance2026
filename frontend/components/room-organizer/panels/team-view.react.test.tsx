@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendSession, getBackendConfig } from '@/lib/backend-session';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
-import { saveAvatar } from './account-avatars';
+import { avatarForSeed, saveAvatar } from './account-avatars';
 import { AccountTeamPanel } from './account-team-panel';
 
 const studioId = '50000000-0000-4000-8000-000000000001';
@@ -49,9 +49,10 @@ describe('account team panel', () => {
   it('lists the studio members with emails and the invite flow', async () => {
     await controller.signIn('test@example.com', 'password');
     render(<AccountTeamPanel controller={controller}/>);
-    expect(await screen.findByRole('heading', { name: '成员' })).toBeTruthy();
+    // 卡片标题就是团队名（负责人可点改名）；「成员」只作为列头出现一次。
+    expect(await screen.findByRole('button', { name: '重命名团队幕景' })).toBeTruthy();
     expect(screen.queryByText('团队名称')).toBeNull();
-    expect(screen.getAllByText('成员').length).toBeGreaterThan(1);
+    expect(screen.getAllByText('成员').length).toBe(1);
     expect(screen.getByText('丽丽 · 你')).toBeTruthy();
     expect(screen.getByText('lily@example.com')).toBeTruthy();
     expect(screen.getByText('zhongshu@example.com')).toBeTruthy();
@@ -106,8 +107,10 @@ describe('account team panel', () => {
     const picked = '/assets/avatars/preset/07.svg';
     const mineRow = document.querySelector('.sc-settings-row .sc-settings-avatar') as HTMLElement;
     expect(mineRow.querySelector('img')?.getAttribute('src')).toBe(picked);
-    // 同事选的头像存在他自己的设备上，这里还是字母圆片。
-    expect([...document.querySelectorAll('.sc-settings-row .sc-settings-avatar')][1].textContent).toBe('终');
+    // 同事还没同步过头像：也不再退回「终」字，按他的 userId 派生一只固定动物。
+    const peerAvatar = [...document.querySelectorAll('.sc-settings-row .sc-settings-avatar')][1] as HTMLElement;
+    expect(peerAvatar.querySelector('img')?.getAttribute('src')).toBe(avatarForSeed('user-b').src);
+    expect(peerAvatar.textContent).toBe('');
   });
 
   it('renames the team from the panel header and pushes the new name upstream', async () => {

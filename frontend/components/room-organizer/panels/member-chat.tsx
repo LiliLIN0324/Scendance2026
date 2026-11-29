@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, X } from '@/components/solid-icons';
 import { roleLabel } from '../lib/team-data';
 import { useTeamThread } from '../lib/team-messages';
-import { avatarToneStyle, avatarTonesFor, useAvatarPresetsFor } from './account-avatars';
+import { useAvatarLookup } from './account-avatars';
 import type { TeamSnapshot } from '../lib/team-data';
 import type { BackendSession } from '@/lib/backend-session';
 import type { CSSProperties, FormEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
@@ -36,10 +36,8 @@ export function MemberChat({ controller, team, peerId, onClose, onBack, classNam
 }): JSX.Element {
   const selfId = team.userId;
   const peer = team.members.find(member => member.userId === peerId);
-  const tones = avatarTonesFor(team.members);
-  const presets = useAvatarPresetsFor(team.members, selfId);
-  const tone = tones.get(peerId);
-  const preset = presets.get(peerId);
+  const avatarOf = useAvatarLookup(team.members, selfId);
+  const avatar = avatarOf(peerId);
   const isSelf = peerId === selfId;
   const name = peer?.displayName ?? '团队成员';
   const thread = useTeamThread(controller, team.studioId, peerId, selfId);
@@ -72,8 +70,8 @@ export function MemberChat({ controller, team, peerId, onClose, onBack, classNam
     <header className="sc-person-chat-head" onPointerDown={onHeaderPointerDown}
       style={onHeaderPointerDown ? { cursor: 'grab', touchAction: 'none' } : undefined}>
       {onBack && <button type="button" className="sc-person-chat-close" aria-label="返回消息列表" onClick={onBack}><ArrowLeft size={18}/></button>}
-      <span className={`sc-settings-avatar is-rail${preset ? ' is-image' : ''}`} data-tone={tone?.id} style={avatarToneStyle(tone)} aria-hidden="true">
-        {preset ? <img src={preset.src} alt=""/> : name.slice(0, 1)}
+      <span className="sc-settings-avatar is-rail is-image" aria-hidden="true">
+        <img src={avatar.src} alt=""/>
       </span>
       <h2>{isSelf ? '给自己留话' : `${name} · `}{!isSelf && peer ? <span className="sc-person-chat-role">{roleLabel(peer.role)}</span> : null}</h2>
       <button type="button" className="sc-person-chat-close" aria-label="关闭对话" onClick={onClose}><X size={18}/></button>

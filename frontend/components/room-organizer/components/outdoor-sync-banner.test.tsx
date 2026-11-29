@@ -27,7 +27,7 @@ describe("云端副本状态条", () => {
       />,
     );
     expect(screen.getByTestId("outdoor-sync-banner").textContent).toContain("版本 4");
-    expect(screen.getByTestId("outdoor-sync-banner").textContent).toContain("会覆盖服务器");
+    expect(screen.getByTestId("outdoor-sync-banner").textContent).toContain("另一版会被丢掉");
     fireEvent.click(screen.getByTestId("outdoor-sync-use-mine"));
     fireEvent.click(screen.getByTestId("outdoor-sync-use-remote"));
     expect(onUseMine).toHaveBeenCalledOnce();

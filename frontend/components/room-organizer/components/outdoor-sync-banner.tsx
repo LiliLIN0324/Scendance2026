@@ -70,7 +70,7 @@ export function OutdoorSyncBanner({
         </div>
       ) : null}
       <div>
-        另一台设备已保存这份活动（版本 {conflict.revision}）。以哪一版为准？
+        另一台设备已保存这份活动（版本 {conflict.revision}）。选一版，另一版会被丢掉。
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
         <button
@@ -91,9 +91,6 @@ export function OutdoorSyncBanner({
         >
           用服务器那版
         </button>
-      </div>
-      <div style={{ marginTop: 6, opacity: 0.72 }}>
-        「用我这版」会覆盖服务器；「用服务器那版」会丢掉本机这次改动。
       </div>
     </div>
   );

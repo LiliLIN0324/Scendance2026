@@ -959,12 +959,34 @@ it('closes the account dialog when signing out', async () => {
   const rendered = render(<CloudPanel controller={controller} layout={backendSceneToLayout(scene)} onLoadLayout={vi.fn()} />);
   openProjects(rendered.container);
   expect(document.querySelector('dialog')?.hasAttribute('open')).toBe(true);
-  await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(4));
+  // 打开账户面板会连着读「接口 + 成员 + 私信邮件提醒」，这里只要求那批读请求已落地；
+  // 不按次数钉死，否则每加一条个人偏好都会让「退出登录关窗」这条判断误报。
+  await waitFor(() => expect(mockFetch.mock.calls.length).toBeGreaterThanOrEqual(4));
   queue({});
   openAvatarMenu();
   fireEvent.click(screen.getByRole('menuitem', { name: '退出登录' }));
   await waitFor(() => expect(controller.getSnapshot().user).toBeNull());
   expect(document.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+});
+
+it('turns the direct-message mail reminder off from the account header', async () => {
+  // 按地址路由，不吃队列：偏好读写和项目/成员列表各自拿自己的回包。
+  mockFetch.mockImplementation(async input => {
+    const url = String(input);
+    if (url.includes('/message-mail-preference')) return json({ enabled: true });
+    return json([]);
+  });
+  const rendered = render(<CloudPanel controller={controller} layout={backendSceneToLayout(scene)} onLoadLayout={vi.fn()} />);
+  openProjects(rendered.container);
+  const toggle = await screen.findByRole('button', { name: '开' });
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  mockFetch.mockImplementation(async input => {
+    const url = String(input);
+    if (url.includes('/message-mail-preference')) return json({ enabled: false });
+    return json([]);
+  });
+  fireEvent.click(toggle);
+  await waitFor(() => expect(screen.getByRole('button', { name: '关' }).getAttribute('aria-pressed')).toBe('false'));
 });
 
 it('filters projects by name and studio and clears an empty search', async () => {

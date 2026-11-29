@@ -51,6 +51,7 @@ import { AVATAR_PRESETS, avatarForSeed, loadAvatar, saveAvatar, type AvatarPrese
 import { InfoTip } from './info-tip';
 import { ProjectThumb } from './project-thumb';
 import {OriginalSceneReviewPanel,type OriginalMoveConfirmation} from './original-scene-review-panel';
+import { StudioMark } from './studio-mark';
 import type {LocalWriteCapability} from '@/lib/local-write-lease';
 import type {ActivitySessionToken} from '../lib/activity-session-epoch';
 import type { DisplayUnit, RoomLayout } from '../lib/types';
@@ -333,6 +334,25 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [accountOpen, controller, studioId, userId]);
+
+  // 头像远端真值回读之后：邮件提醒开关也要跟着账号回读一次。
+  // 默认开（null = 还没读到），读到失败就停在 null，不假装已开。
+  const [mailReminder, setMailReminder] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!accountOpen || !userId) return undefined;
+    let alive = true;
+    void controller.getMessageMailPreference().then(pref => { if (alive) setMailReminder(pref.enabled !== false); })
+      .catch(() => { if (alive) setMailReminder(null); });
+    return () => { alive = false; };
+  }, [accountOpen, controller, userId]);
+  /** 私信邮件提醒：先改本机显示再落库；没存上就翻回去并说一句，不留假状态。 */
+  async function toggleMailReminder(): Promise<void> {
+    if (mailReminder === null) return;
+    const next = !mailReminder;
+    setMailReminder(next);
+    try { await controller.saveMessageMailPreference(next); }
+    catch { setMailReminder(!next); showNotice('邮件提醒没存上，稍后再试。'); }
+  }
 
   /** 选头像：先落本机（选择器立即显形），再写到当前团队的成员行；没有团队时只留本机。 */
   async function chooseAvatar(item: AvatarPreset): Promise<void> {
@@ -1298,7 +1318,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       const isActive = studio.id === studioId;
       return <li key={studio.id}><button type="button" className="sc-account-team" aria-label={studio.name} aria-pressed={isActive} title={studio.name} onClick={() => {
         openStudioProjects(studio.id);
-      }}><span className="sc-account-team-mark" aria-hidden="true">{studio.name.slice(0, 1).toUpperCase()}</span><span className="sc-account-team-name">{studio.name}</span><span className="sc-account-team-role" aria-hidden="true">{studioRoleLabel(studio.role)}</span></button></li>;
+      }}><StudioMark teamId={studio.id}/><span className="sc-account-team-name">{studio.name}</span><span className="sc-account-team-role" aria-hidden="true">{studioRoleLabel(studio.role)}</span></button></li>;
     })}</ul>}
     {!teamFormOpen && <button type="button" className="sc-account-team-create" disabled={busy} onClick={() => setTeamFormOpen(true)}>＋ 新建团队</button>}
     {teamFormOpen && <form className="sc-account-team-form" aria-label="新建团队" onSubmit={event => { event.preventDefault(); void run(createTeam); }}>
@@ -1390,6 +1410,10 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           {AVATAR_PRESETS.map(item => <button key={item.id} type="button" title={item.name} aria-label={item.name} aria-pressed={avatar.id === item.id} onClick={() => { void chooseAvatar(item); }}><img src={item.src} alt=""/></button>)}
         </div>}
         {avatarSyncFailed ? <p className="sc-account-footnote" role="status">{avatarSyncFailed}</p> : null}
+        {cloud.user && mailReminder !== null ? <div className="sc-account-mail">
+          <span>邮件提醒</span>
+          <button type="button" aria-pressed={mailReminder} onClick={() => { void toggleMailReminder(); }}>{mailReminder ? '开' : '关'}</button>
+        </div> : null}
         {/* 未登录时浮窗整块是 AuthCard，这里不再放第二套登录入口。 */}
       </div>
       <nav className="sc-account-nav" aria-label="账户分区">
@@ -1637,6 +1661,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           <button type="button" className="sc-account-icon-btn" disabled={busy || !archive.transport} aria-label="补传队列" title="补传所有未完成的归档" onClick={() => void run(async () => { await archive.retry(); showNotice('补传已执行；状态见下方队列。'); })}><RefreshCw size={15}/></button>
         </div></div>
         {!cloud.user ? <p className="sc-account-empty">登录后查看云端归档。</p> : <>
+          <div className="sc-archive-status">
           {archive.unavailableMessage && <p className="sc-account-footnote" role="status">{archive.unavailableMessage}</p>}
           {archive.capabilities && <p className="sc-account-footnote" role="status">
             {archive.capabilities.superAdmin
@@ -1644,7 +1669,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
               : '归档通道已接通：本账号按普通私有范围归档。'}
           </p>}
           {archive.capabilityError && <p className="sc-account-footnote" role="status">{archive.capabilityError}</p>}
-          <p className="sc-account-footnote" role="status">
+          <p className={`sc-account-footnote${saveStatusState.stage === 'conflict' ? ' is-warn' : saveStatusState.stage === 'failed' ? ' is-error' : ''}`} role="status">
             {saveStatusState.stage === 'cloud-saved' && saveStatusState.cloudConfirmedAt
               ? `最近云端确认：${saveStatusState.cloudRevision !== null ? `v${saveStatusState.cloudRevision} · ` : ''}${new Date(saveStatusState.cloudConfirmedAt).toLocaleString()}`
               : saveStatusState.stage === 'conflict'
@@ -1653,12 +1678,16 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
                   ? `云端最近一次同步失败：${saveStatusState.failure ?? ''}`
                   : '云端还没有确认过这个项目的版本。'}
           </p>
+          </div>
           {archive.transport && <>
-            <section aria-label="补传队列">
-              <div className="sc-account-section-heading"><div className="sc-account-section-title"><h4>补传队列</h4><span className="sc-note">进度与失败原因在这里；刷新/重开后队列继续，原文件保留在本机。</span></div></div>
-              <p className="sc-account-footnote" role="status">
-                {archive.draining ? '正在补传…' : '队列空闲'}
-                {` · 待补传 ${archive.counts.pending} · 失败 ${archive.counts.failed} · 需原文件 ${archive.counts.needsFile} · 已归档 ${archive.counts.uploaded}`}
+            <section aria-label="补传队列" className="sc-archive-card">
+              <div className="sc-archive-card-bar"><div className="sc-account-section-title"><h4>补传队列</h4><span className="sc-note">进度与失败原因在这里；刷新/重开后队列继续，原文件保留在本机。</span></div></div>
+              <p className="sc-archive-metrics" role="status">
+                <span className={`sc-archive-metric${archive.draining ? ' is-live' : ''}`}>{archive.draining ? '正在补传…' : '队列空闲'}</span>
+                <span className="sc-archive-metric">待补传 <b>{archive.counts.pending}</b></span>
+                <span className="sc-archive-metric">失败 <b>{archive.counts.failed}</b></span>
+                <span className="sc-archive-metric">需原文件 <b>{archive.counts.needsFile}</b></span>
+                <span className="sc-archive-metric">已归档 <b>{archive.counts.uploaded}</b></span>
               </p>
               {archive.jobs.length === 0 ? <p className="sc-account-empty">队列为空，上传后留底可查。</p> : <ul className="sc-trash-list">
                 {archive.jobs.slice(0, 8).map(job => <li key={job.key} className="sc-trash-item">
@@ -1705,7 +1734,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
 
               {inventoryView.items.length === 0 ? (
                 <p className="sc-account-empty is-bare">{inventory ? '本机没有待盘点的素材记录。' : '正在盘点…'}</p>
-              ) : INVENTORY_GROUPS.map(group => {
+              ) : <div className="sc-archive-groups">{INVENTORY_GROUPS.map(group => {
                 const groupItems = inventoryView.items.filter(item => item.type === group.type);
                 if (groupItems.length === 0) {
                   return (
@@ -1742,25 +1771,33 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
                     )}
                   </section>
                 );
-              })}
-              <button type="button" className="sc-button" disabled={busy || !archive.scope || !inventory || inventory.summary.pending === 0}
+              })}</div>}
+              <div className="sc-archive-actions">
+              <button type="button" className="sc-button is-primary" disabled={busy || !archive.scope || !inventory || inventory.summary.pending === 0}
                 onClick={() => void run(async () => {
                   if (!archive.scope || !inventory) return;
                   const queued = await enqueuePendingInventoryItems(inventory, archive.scope, async input => { await archive.enqueueAholoAsset(input.localId); });
                   await archive.refresh();
                   showNotice(queued > 0 ? `已把 ${queued} 项加入补传队列。` : '没有可补传的本机原件；需要原文件的项已在清单里列出。');
                 })}>补传本机素材</button>
-              <div className="sc-account-section-heading"><div className="sc-account-section-title"><h4>依赖清单</h4><span className="sc-note">完整保存 = 场景 + 户外 + 资料图的原文件都在云端可授权访问。</span></div></div>
+              </div>
+            </section>
+            <section aria-label="依赖清单" className="sc-archive-card">
+              <div className="sc-archive-card-bar">
+              <div className="sc-account-section-title"><h4>依赖清单</h4><span className="sc-note">完整保存 = 场景 + 户外 + 资料图的原文件都在云端可授权访问。</span></div>
+              <div className="sc-archive-actions">
               <button type="button" className="sc-button" disabled={busy} onClick={() => void run(async () => { await checkCurrentManifest(); })}>核对当前依赖</button>
-              <button type="button" className="sc-button" disabled={busy} onClick={() => void run(async () => {
+              <button type="button" className="sc-button is-primary" disabled={busy} onClick={() => void run(async () => {
                 const outcome = await saveCompleteArchive();
                 if (outcome === 'saved') showNotice('完整归档已保存；服务器已确认版本与依赖数量。');
                 else if (outcome === 'failed') showNotice('完整归档保存失败；原因见下方状态。');
               })}>保存完整归档</button>
+              </div>
+              </div>
               {manifestNote && <p className="sc-account-footnote" role="status">{manifestNote}</p>}
             </section>
-            <section aria-label="云端资产">
-              <div className="sc-account-section-heading"><div className="sc-account-section-title"><h4>云端资产</h4><span className="sc-note">未放进任何项目的原文件也能在这里找回；地址按权限临时换取。</span></div></div>
+            <section aria-label="云端资产" className="sc-archive-card">
+              <div className="sc-archive-card-bar"><div className="sc-account-section-title"><h4>云端资产</h4><span className="sc-note">未放进任何项目的原文件也能在这里找回；地址按权限临时换取。</span></div></div>
               {cloudAssetsError && <p className="sc-account-error" role="alert">{cloudAssetsError}</p>}
               {cloudAssets === null && !cloudAssetsError ? <p className="sc-account-empty">云端资产列表未读取。</p> : null}
               {cloudAssets?.length === 0 && <p className="sc-account-empty">云端还没有归档资产。</p>}
@@ -1775,16 +1812,18 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
                 </li>)}
               </ul>}
             </section>
-            <section aria-label="完整项目">
-              <div className="sc-account-section-heading"><div className="sc-account-section-title"><h4>完整项目核对与恢复</h4><span className="sc-note">完整归档由服务器确认依赖数量与版本；恢复只换画布，不绑编辑权。</span></div></div>
-              {!resolveCompleteProjectTransport(controller) ? <p className="sc-account-footnote" role="status">完整项目归档接口未接入（后端契约未部署）；不能显示虚假的完整保存状态。</p> : <>
-                {cloud.project ? <div>
+            <section aria-label="完整项目" className="sc-archive-card">
+              <div className="sc-archive-card-bar">
+                <div className="sc-account-section-title"><h4>完整项目核对与恢复</h4><span className="sc-note">完整归档由服务器确认依赖数量与版本；恢复只换画布，不绑编辑权。</span></div>
+                {resolveCompleteProjectTransport(controller) && cloud.project ? <div className="sc-archive-actions">
                   <button type="button" className="sc-button" disabled={busy} onClick={() => void run(async () => { await verifyCompleteProject(); })}>核对完整归档</button>
                   <button type="button" className="sc-button" disabled={busy} onClick={() => void restoreCompleteProject()}>恢复到画布</button>
-                </div> : <p className="sc-account-empty">打开云端项目后可核对归档。</p>}
-                {completeInfo && <p className="sc-account-footnote" role="status">{`服务器确认：v${completeInfo.revision} · 依赖 ${completeInfo.dependencyCount} 项 · ${new Date(completeInfo.confirmedAt).toLocaleString()}`}</p>}
-                {completeError && <p className="sc-account-error" role="alert">{completeError}</p>}
-              </>}
+                </div> : null}
+              </div>
+              {!resolveCompleteProjectTransport(controller) && <p className="sc-account-footnote" role="status">完整项目归档接口未接入（后端契约未部署）；不能显示虚假的完整保存状态。</p>}
+              {resolveCompleteProjectTransport(controller) && !cloud.project && <p className="sc-account-empty">打开云端项目后可核对归档。</p>}
+              {resolveCompleteProjectTransport(controller) && completeInfo && <p className="sc-account-footnote" role="status">{`服务器确认：v${completeInfo.revision} · 依赖 ${completeInfo.dependencyCount} 项 · ${new Date(completeInfo.confirmedAt).toLocaleString()}`}</p>}
+              {resolveCompleteProjectTransport(controller) && completeError && <p className="sc-account-error" role="alert">{completeError}</p>}
             </section>
           </>}
         </>}

@@ -21,6 +21,7 @@ import {
   type StudioSettings,
 } from '../../../../supabase/functions/_shared/plan-editor';
 import { isValidTimeZone } from '../../../lib/event-profile';
+import { compressedLogoUrl } from '../lib/logo-image';
 import type { PlanQuote } from '../../../../supabase/functions/_shared/site-plan';
 import type { DisplayUnit, RoomLayout } from '../lib/types';
 
@@ -97,6 +98,55 @@ function Row({
   );
 }
 
+/** 默认态是文本，点开才变控件（2026-11-29 用户拍板 B 方案）。Enter 与失焦提交，Esc 丢弃。 */
+function InlineText({ ariaLabel, value, onCommit }: {
+  ariaLabel: string;
+  value: string;
+  onCommit: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [buffer, setBuffer] = useState(value);
+  if (!editing) {
+    return <button type="button" className={`sc-inline-value${value ? '' : ' is-empty'}`} aria-label={ariaLabel} onClick={() => { setBuffer(value); setEditing(true); }}>{value || '未填'}</button>;
+  }
+  const finish = () => {
+    setEditing(false);
+    onCommit(buffer.trim());
+  };
+  return <input aria-label={ariaLabel} type="text" autoFocus value={buffer} onChange={event => setBuffer(event.target.value)} onKeyDown={event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finish();
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setBuffer(value);
+      setEditing(false);
+    }
+  }} onBlur={finish} />;
+}
+
+/** 选项类字段同一套行为：文本态显示已解析结果，点开才出现下拉。 */
+function InlineSelect({ ariaLabel, display, empty, value, options, onCommit }: {
+  ariaLabel: string;
+  display: string;
+  empty: boolean;
+  value: string;
+  options: { value: string; label: string }[];
+  onCommit: (value: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    return <button type="button" className={`sc-inline-value${empty ? ' is-empty' : ''}`} aria-label={ariaLabel} onClick={() => setEditing(true)}>{display}</button>;
+  }
+  return <select aria-label={ariaLabel} autoFocus value={value} onChange={event => {
+    setEditing(false);
+    onCommit(event.target.value);
+  }} onBlur={() => setEditing(false)}>
+    {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select>;
+}
+
 export function SettingsPage({
   preferences,
   onPreferenceChange,
@@ -168,12 +218,25 @@ export function SettingsPage({
   const contact = resolveSetting(planContact, studioSettings?.quoteContact, '', 'team');
   const currency = resolveSetting(planCurrency, studioSettings?.currency, 'CNY' as CurrencyCode, 'team');
   const logo = resolveSetting(planLogo, studioSettings?.logoUrl, '', 'team');
+  const currencyLabel = CURRENCY_OPTIONS.find(option => option.value === currency.value)?.label ?? currency.value;
 
   const timeZoneValue = plan.timeZone && isValidTimeZone(plan.timeZone) ? plan.timeZone : undefined;
   const timeZone = resolveSetting(timeZoneValue, undefined, DEFAULT_PLAN_TIME_ZONE, 'personal');
   const zones = TIME_ZONES.includes(timeZone.value) ? TIME_ZONES : [timeZone.value, ...TIME_ZONES];
-  /** 报价抬头里标志超 60KB 等写不进去的回执，挂在报价抬头组下面。 */
+  /** 标志读不进来的回执，挂在报价抬头组下面。 */
   const [quoteMessage, setQuoteMessage] = useState('');
+  const planFileRef = useRef<HTMLInputElement>(null);
+
+  /** 标志按显示尺寸压缩后再写入本方案：与团队那条线共用同一个压缩。 */
+  const applyPlanLogo = async (file: File) => {
+    const url = await compressedLogoUrl(file);
+    if (!url) {
+      setQuoteMessage('图片没读进来，换 PNG 或 JPG。');
+      return;
+    }
+    setQuoteMessage('');
+    writeQuote({ logoUrl: url });
+  };
 
   const navButton = (id: SettingsPane, label: string, icon: ReactNode) => (
     <button type="button" aria-pressed={pane === id} onClick={() => setPane(id)}>{icon}{label}</button>
@@ -281,47 +344,52 @@ export function SettingsPage({
             <NumberRow title="摊位间距" source={plan.boothSpacingM !== undefined ? 'plan' : 'builtin'} detail="米。沿通道方向，相邻摊位之间的空隙。" value={plan.boothSpacingM ?? DEFAULT_BOOTH_SPACING_M} min={0} max={5} step={0.1} onChange={value => patchPlan({ boothSpacingM: value })} onReset={plan.boothSpacingM !== undefined ? () => clearPlan('boothSpacingM') : undefined} />
           </div>
           <p className="sc-settings-kicker">报价抬头</p>
-          <div className="sc-settings-group">
-            <Row title="公司名" source={company.source} detail={company.value ? company.value : '还没有公司名。'} action={company.source === 'plan' ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['companyName'])}>跟随团队</button> : null}>
-              <input aria-label="本方案公司名" value={plan.quote?.companyName ?? ''} placeholder={studioSettings?.companyName || '本方案覆盖'} onChange={event => {
-                const value = event.target.value.trim();
-                if (value) writeQuote({ companyName: value });
-                else writeQuote({}, ['companyName']);
-              }} />
-            </Row>
-            <Row title="报价人" source={contact.source} detail={contact.value ? contact.value : '还没有报价人。'} action={contact.source === 'plan' ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['contact'])}>跟随团队</button> : null}>
-              <input aria-label="本方案报价人" value={plan.quote?.contact ?? ''} placeholder={studioSettings?.quoteContact || '本方案覆盖'} onChange={event => {
-                const value = event.target.value.trim();
-                if (value) writeQuote({ contact: value });
-                else writeQuote({}, ['contact']);
-              }} />
-            </Row>
-            <Row title="货币" source={currency.source} detail="新报价单和这份方案的金额符号。" action={plan.quote?.currency ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['currency'])}>跟随团队</button> : null}>
-              <select aria-label="本方案货币" value={plan.quote?.currency ?? ''} onChange={event => {
-                const value = event.target.value as CurrencyCode | '';
-                if (value) writeQuote({ currency: value });
-                else writeQuote({}, ['currency']);
-              }}>
-                <option value="">跟随团队{studioSettings?.currency ? `（${studioSettings.currency}）` : ''}</option>
-                {CURRENCY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </Row>
-            <Row title="标志" source={logo.source} detail={logo.value ? '已有标志，会印在报价单上。' : '还没有标志。'} action={plan.quote?.logoUrl ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['logoUrl'])}>跟随团队</button> : null}>
-              <input aria-label="本方案标志" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+          <div className="sc-settings-group sc-inline-grid">
+            <div className="sc-settings-row">
+              <span className="sc-settings-row-main">
+                <strong>公司名<SourceBadge source={company.source} /></strong>
+                <InlineText ariaLabel="本方案公司名" value={company.value} onCommit={next => {
+                  if (next) writeQuote({ companyName: next });
+                  else writeQuote({}, ['companyName']);
+                }} />
+                {company.source === 'plan' ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['companyName'])}>跟随团队</button> : null}
+              </span>
+            </div>
+            <div className="sc-settings-row">
+              <span className="sc-settings-row-main">
+                <strong>报价人<SourceBadge source={contact.source} /></strong>
+                <InlineText ariaLabel="本方案报价人" value={contact.value} onCommit={next => {
+                  if (next) writeQuote({ contact: next });
+                  else writeQuote({}, ['contact']);
+                }} />
+                {contact.source === 'plan' ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['contact'])}>跟随团队</button> : null}
+              </span>
+            </div>
+            <div className="sc-settings-row">
+              <span className="sc-settings-row-main">
+                <strong>货币<SourceBadge source={currency.source} /></strong>
+                <InlineSelect ariaLabel="本方案货币" display={currencyLabel} empty={!plan.quote?.currency} value={plan.quote?.currency ?? ''} options={[{ value: '', label: `跟随团队（${currency.value}）` }, ...CURRENCY_OPTIONS]} onCommit={next => {
+                  if (next) writeQuote({ currency: next as CurrencyCode });
+                  else writeQuote({}, ['currency']);
+                }} />
+                {plan.quote?.currency ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['currency'])}>跟随团队</button> : null}
+              </span>
+            </div>
+            <div className="sc-settings-row is-wide">
+              <span className="sc-settings-row-main">
+                <strong>标志<SourceBadge source={logo.source} /></strong>
+                <span className="sc-inline-logo">
+                  {logo.value ? <img src={logo.value} alt="本方案标志" /> : <span className="sc-inline-logo-empty" aria-hidden="true" />}
+                  <button type="button" className="sc-settings-outline" aria-label="上传本方案标志" onClick={() => planFileRef.current?.click()}>{logo.value ? '替换' : '上传'}</button>
+                  {plan.quote?.logoUrl ? <button type="button" className="sc-settings-outline" onClick={() => writeQuote({}, ['logoUrl'])}>跟随团队</button> : null}
+                </span>
+              </span>
+              <input ref={planFileRef} className="sc-inline-file" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
                 const file = event.target.files?.[0];
-                if (!file) return;
-                if (file.size > 60_000) {
-                  setQuoteMessage('标志需要小于 60KB。');
-                  return;
-                }
-                const reader = new FileReader();
-                reader.onload = () => {
-                  const url = typeof reader.result === 'string' ? reader.result : '';
-                  if (url.startsWith('data:image/')) writeQuote({ logoUrl: url });
-                };
-                reader.readAsDataURL(file);
+                event.target.value = '';
+                if (file) void applyPlanLogo(file);
               }} />
-            </Row>
+            </div>
           </div>
           {quoteMessage ? <p className="sc-account-error" role="alert">{quoteMessage}</p> : null}
           </> : null}

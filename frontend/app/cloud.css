@@ -210,6 +210,14 @@
 .sc-cloud-dialog button.sc-account-team{display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:6px 8px;border:1px solid transparent;border-radius:2px;background:none;box-shadow:none;color:var(--sc-muted);font-size:12px;font-weight:400;text-align:left;white-space:nowrap;transition:background var(--dur-1) var(--ease-spec),color var(--dur-1) var(--ease-spec)}
 .sc-cloud-dialog button.sc-account-team[aria-pressed=true]{background:transparent;border-color:transparent;color:var(--sc-ink);font-weight:500;box-shadow:inset 2px 0 0 var(--wk-green)}
 .sc-account-team-mark{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:3px;background:var(--wk-plane-deep);color:var(--wk-muted);font-size:10px;font-weight:600;line-height:1}
+/* 团队标记（2026-11-29）：几何图形 + 按团队 id 派生的双色；底色与线色由 studio-mark.tsx 内联给，
+   这里只管摆放，不再和名字字号打交道。 */
+.sc-studio-mark{border-radius:4px;font-size:0;line-height:0}
+.sc-studio-mark svg{display:block;width:12px;height:12px}
+/* 账户菜单里的「邮件提醒 开/关」：一行值，点击切换，不是设置页那种长表单。 */
+.sc-account-mail{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--sc-muted)}
+.sc-cloud-dialog .sc-account-mail button{border:1px solid var(--wk-hair);border-radius:6px;background:var(--wk-plane);color:var(--wk-ink);padding:1px 9px;font:inherit;font-size:11px;line-height:1.7;cursor:pointer}
+.sc-cloud-dialog .sc-account-mail button[aria-pressed=true]{border-color:color-mix(in srgb,#4A7C59 42%,var(--wk-hair));color:#3E6B4B}
 .sc-account-team-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 2026-11-18：项目页标题旁带当前团队名，改完名这一行跟着变。 */
 .sc-account-team-current{margin-left:2px;padding:1px 6px;border-radius:2px;background:var(--wk-plane-deep);color:var(--wk-muted);font-size:11px;font-weight:400;line-height:1.6}
@@ -303,6 +311,31 @@
 .sc-settings-row-actions select,.sc-settings-row-actions input[type="number"],.sc-settings-row-actions input[type="text"],.sc-settings-row input:not([type="checkbox"]):not([type="file"]),.sc-settings-row select{height:32px;min-width:0;max-width:180px;padding:0 8px;border:1px solid var(--wk-hair);border-radius:8px;background:var(--wk-paper);color:var(--wk-ink);font-size:12px}
 .sc-settings-row{flex-wrap:wrap}
 .sc-settings-row-actions{flex-wrap:wrap;justify-content:flex-end}
+/* 2026-11-29：团队默认与本方案报价抬头共用的内联行（用户拍板 B 方案）。
+   原先是每个字段一行「标签 / 11px 提示 / 控件」三层竖叠，7 个字段吃掉约 1000px；
+   这里 label 左、值右、行高 44px，默认值写进值本身，点一下才变输入框。 */
+.sc-inline-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;padding:2px 8px 6px}
+.sc-inline-grid>.sc-settings-row{min-height:44px;padding:4px 6px;border-top:0;flex-wrap:nowrap;gap:8px}
+.sc-inline-grid>.sc-settings-row.is-wide{grid-column:1/-1}
+.sc-inline-grid .sc-settings-row-main{display:flex;align-items:center;gap:8px}
+.sc-inline-grid .sc-settings-row-main strong{display:inline-flex;align-items:center;gap:4px;flex:none;min-width:56px;font-size:12px;font-weight:600;color:var(--sc-muted)}
+/* 基础选择器是 `.sc-cloud-dialog button`（特异性 0,1,1），会把值渲染成「禁用输入框」：
+   带边框、纸底、9px 12px 内边距。这里统一挂到 .sc-inline-grid 下（0,2,0）才压得住。
+   值默认贴着内容宽（flex:0 1 auto），看起来是文本而不是输入框；悬停才显底色。 */
+.sc-inline-grid .sc-inline-value{display:block;flex:0 1 auto;min-width:0;max-width:100%;height:28px;padding:0 6px;border:1px solid transparent;border-radius:6px;background:none;box-shadow:none;color:var(--wk-ink);font-family:inherit;font-size:12px;line-height:26px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
+.sc-inline-grid .sc-inline-value:hover:not(:disabled){background:var(--wk-plane);border-color:var(--wk-hair)}
+.sc-inline-grid .sc-inline-value:focus-visible{outline:2px solid var(--wk-ink);outline-offset:1px}
+.sc-inline-grid .sc-inline-value:disabled{cursor:default;opacity:1;color:var(--wk-ink);background:none;border-color:transparent}
+.sc-inline-grid .sc-inline-value.is-empty{color:var(--sc-muted)}
+.sc-inline-grid .sc-settings-row input[type="text"],.sc-inline-grid .sc-settings-row input[type="number"],.sc-inline-grid .sc-settings-row select{flex:1;width:auto;min-width:0;max-width:none;height:28px;padding:0 6px;font-size:12px}
+.sc-inline-logo{display:flex;align-items:center;flex:1;min-width:0;gap:8px}
+.sc-inline-logo img,.sc-inline-logo-empty{display:block;flex:none;width:28px;height:28px;border-radius:6px;object-fit:contain;background:var(--wk-plane);box-shadow:inset 0 0 0 1px var(--wk-hair)}
+.sc-inline-file{display:none}
+.sc-inline-actions{justify-content:flex-end}
+/* 分区标签删掉后（2026-11-29 用户要求），默认值卡片自己撑出与成员名单的间距；
+   否则两张卡片会挨在一起，看起来是一块。数值对齐下方 .sc-team-danger 的 18px。 */
+.sc-team-defaults{margin-top:18px}
+@media(max-width:700px){.sc-inline-grid{grid-template-columns:minmax(0,1fr)}}
 .sc-cloud-dialog .sc-account-prefs-nav button{display:flex;width:100%;margin:0;padding:7px 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-soft,#55585F);font-size:13px;font-weight:500;text-align:left}
 .sc-cloud-dialog .sc-account-prefs-nav button[aria-pressed=true]{background:var(--plane,#F4F5F7);color:var(--ink,#141416);font-weight:600}
 .sc-account-prefs-main h3{margin:0 0 16px;font-size:16px;font-weight:600;letter-spacing:-.01em}
@@ -390,8 +423,9 @@
   .sc-shortcut-coach-head{padding-bottom:10px}
 }
 .sc-shortcut-empty button{height:28px;padding:0 10px;border:1px solid var(--wk-hair);border-radius:7px;background:var(--wk-plane);color:var(--wk-ink);font:inherit;font-size:11px;cursor:pointer}
-/* 首字母圆片：每人一档颜色，由账号 ID 分出来，取色见 AVATAR_TONES；没分到色就还是灰片。 */
-.sc-settings-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--sc-avatar-bg, var(--wk-plane-deep));font-size:12px;font-weight:600;color:var(--sc-avatar-ink, var(--wk-ink))}
+/* 头像圆片：里面固定是一张动物头像（.is-image）。底色与字号只给占位态用——
+   团队还没加载完时的「…」；首字母方案 2026-11-29 用户要求撤掉，不再回退成文字。 */
+.sc-settings-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--wk-plane-deep);font-size:12px;font-weight:600;color:var(--wk-ink)}
 /* 消息列表行用同一颗圆片，只按窄轨的尺度收一档。 */
 .sc-settings-avatar.is-rail{width:28px;height:28px;font-size:11px}
 /* 本人在这台设备上选过的头像：图直接铺满同一颗圆片，所以消息列表、成员表、对话顶栏和左下角是同一张脸。 */
@@ -530,50 +564,137 @@ body.is-theme-dark .sc-file-more > summary {
 .sc-about-copy small{color:var(--sc-muted);font-size:11px}
 
 /* ================================================================
-   归档面板 · 本机存量盘点（分组 + 状态徽章 + 概览计数）
+   归档面板 · 视觉层级（2026-11-29 补写）
+   问题清单（改前实测，见 .temp/archive-visual/before.png）：
+   1. h4/h5 被 Tailwind preflight 重置成「继承字号 + 无外边距」，补传队列、
+      依赖清单、云端资产、完整项目四个小标题与正文同号同重，层级消失；
+   2. .sc-trash-list / .sc-trash-item 在整仓没有任何规则（最近删除、补传队列、
+      云端资产三处都在用），列表行按默认流排，名称、元信息、按钮挤成一行；
+   3. 分组只有图标 + 一条发丝线，没有卡片面；空分组各占约 150px 居中留白，
+      六个分组连成一片，读不出归属；
+   4. 动作按钮是 flex 列的直接子项，被拉成整行宽，看起来像输入框。
+   处理：补字号层级、卡片面、行内三栏、动作行右对齐；文案一字不动。
    状态口径：私有归档 / 公共库副本 / 活动副本 / 仅本机 / 缺件失败；
    内置示例（replica- 伪 id）单列子组，不计入个人归档计数。
    ================================================================ */
-.sc-archive-section{display:flex;flex-direction:column;gap:14px;margin-top:16px}
-.sc-archive-overview{border:1px solid var(--wk-hair);border-radius:var(--r-md);padding:14px 16px;background:var(--wk-paper)}
-.sc-archive-overview-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.sc-archive-overview-head h4{margin:0;font-size:15px;font-weight:600}
-.sc-archive-range{flex:none;font-size:11px;color:var(--sc-muted);border:1px solid var(--wk-hair);border-radius:999px;padding:3px 10px}
-.sc-archive-overview .sc-note{margin:6px 0 10px}
-.sc-archive-progress{display:flex;height:8px;border-radius:999px;background:var(--wk-plane);overflow:hidden;gap:2px}
-.sc-archive-progress i{display:block;height:100%;border-radius:999px}
+
+/* ① 字号层级：preflight 之后 h4/h5 没有尺寸，这里按面板尺度重新落值 */
+.sc-account-body h4{margin:0;font-size:13px;font-weight:600;line-height:1.5;letter-spacing:-.01em;color:var(--sc-ink)}
+.sc-account-body h5{margin:0;font-size:12px;font-weight:600;line-height:1.5;color:var(--sc-ink)}
+
+/* 状态条：通道 / 冲突 / 最近确认原本是三四个同重正文段，收进一块浅底，
+   和下面的卡片拉开距离；冲突与失败沿用语义色，其余保持 muted。 */
+.sc-archive-status{display:grid;gap:3px;margin:12px 0 4px;padding:9px 12px;border:1px solid var(--sc-line);border-radius:10px;background:var(--wk-plane)}
+.sc-archive-status p,.sc-archive-status p.sc-account-footnote{margin:0;padding:0;background:none;border:0;font-size:11.5px;line-height:1.65;color:var(--sc-muted)}
+.sc-archive-status p.is-warn,.sc-archive-status p.sc-account-footnote.is-warn{color:var(--warn,#96651F)}
+.sc-archive-status p.is-error,.sc-archive-status p.sc-account-footnote.is-error{color:var(--err,#B4443C)}
+
+/* ② 卡片面：一个分区一张卡，标题在上、说明在下，说明不再与标题抢同一行 */
+.sc-archive-section{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.sc-archive-card{display:flex;flex-direction:column;gap:10px;margin-top:16px;padding:14px 16px;border:1px solid var(--sc-line);border-radius:12px;background:var(--wk-paper)}
+/* 卡头：标题与说明竖排，动作靠右上；窄屏动作换成整行 */
+.sc-archive-card-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 12px;flex-wrap:wrap}
+.sc-archive-card-bar .sc-account-section-title{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.sc-archive-card-bar .sc-note{margin:0;font-size:11px;line-height:1.6;color:var(--sc-muted)}
+.sc-archive-card-bar .sc-archive-actions{flex:none;margin-left:auto}
+
+/* 计数行：四个数字从一句流水话变成可扫的小胶囊，数字单列加粗 */
+.sc-archive-card .sc-archive-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;font-size:11px;line-height:1.5;color:var(--sc-muted);font-variant-numeric:tabular-nums}
+.sc-archive-metric{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid var(--sc-line);border-radius:999px;background:var(--wk-paper);white-space:nowrap}
+.sc-archive-metric b{font-weight:600;color:var(--sc-ink)}
+.sc-archive-metric.is-live{border-color:color-mix(in srgb,var(--wk-green) 45%,var(--sc-line));color:var(--wk-green-deep)}
+
+/* ③ 列表行（补 .sc-trash-list/.sc-trash-item 从未写过的规则）：
+   名称与元信息左对齐成一列，状态/按钮右对齐成一列。 */
+.sc-trash-list{list-style:none;display:flex;flex-direction:column;margin:0;padding:0}
+.sc-trash-item{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--sc-line)}
+.sc-trash-item:first-child{border-top:0}
+.sc-trash-item>span{display:grid;gap:2px;flex:1;min-width:0}
+.sc-trash-item strong{font-size:13px;font-weight:500;line-height:1.45;color:var(--sc-ink);overflow-wrap:anywhere}
+.sc-trash-item small{font-size:11px;line-height:1.5;color:var(--sc-muted);font-variant-numeric:tabular-nums}
+.sc-trash-item>button,.sc-trash-item>.sc-button{flex:none;height:28px;padding:0 10px;border:1px solid var(--sc-line);border-radius:8px;background:var(--wk-paper);color:var(--sc-ink);box-shadow:none;font-size:11.5px;font-weight:500;white-space:nowrap}
+.sc-trash-item>button:hover:not(:disabled),.sc-trash-item>.sc-button:hover:not(:disabled){background:var(--wk-plane);border-color:var(--wk-ink)}
+.sc-account-trash{display:flex;flex-direction:column;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid var(--sc-line)}
+
+/* 空状态在卡片里只留一行，不再撑成整块居中留白 */
+.sc-archive-card .sc-account-empty,.sc-archive-groups .sc-account-empty{margin:0;padding:11px 12px;text-align:left;border:0;border-radius:8px;background:var(--wk-plane);color:var(--sc-muted);font-size:11.5px;line-height:1.6}
+
+/* ④ 动作行：按钮回到右对齐的一行，宽高按内容，不再拉满 */
+.sc-archive-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.sc-archive-actions .sc-button{flex:none;width:auto;height:30px;padding:0 12px;border:1px solid var(--sc-line);border-radius:8px;background:var(--wk-paper);color:var(--sc-ink);box-shadow:none;font-size:11.5px;font-weight:500;white-space:nowrap}
+.sc-archive-actions .sc-button:hover:not(:disabled){background:var(--wk-plane);border-color:var(--wk-ink)}
+.sc-archive-actions .sc-button.is-primary{background:var(--sc-ink);border-color:var(--sc-ink);color:var(--wk-paper)}
+.sc-archive-actions .sc-button.is-primary:hover:not(:disabled){background:var(--wk-ink);border-color:var(--wk-ink);opacity:.92}
+/* 禁用态：深色主按钮不能在不可用时仍是黑的，统一落回浅底灰字 */
+.sc-archive-actions .sc-button:disabled,.sc-archive-actions .sc-button.is-primary:disabled{background:var(--wk-plane);border-color:var(--sc-line);color:var(--faint);cursor:not-allowed;opacity:1}
+.sc-archive-card>p.sc-account-footnote{margin:0;font-size:11.5px;line-height:1.6;color:var(--sc-muted)}
+
+/* 概览卡：标题 + 范围徽章一行，进度条加高，图例变胶囊 */
+.sc-archive-overview{display:flex;flex-direction:column;gap:9px;padding:14px 16px;border:1px solid var(--sc-line);border-radius:12px;background:var(--wk-paper)}
+.sc-archive-overview-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sc-archive-overview-head h4{font-size:14px;font-weight:600}
+.sc-archive-range{flex:none;padding:2px 9px;border:1px solid var(--sc-line);border-radius:999px;color:var(--sc-muted);font-size:10.5px;line-height:1.6}
+.sc-archive-overview .sc-note{margin:0;font-size:11px;line-height:1.6}
+.sc-archive-progress{display:flex;gap:2px;height:10px;border-radius:999px;background:var(--wk-plane);overflow:hidden}
+.sc-archive-progress i{display:block;height:100%}
 .sc-archive-progress .seg-private{background:var(--green,#4A7C59)}
 .sc-archive-progress .seg-public{background:var(--faint,#A6AAB2)}
 .sc-archive-progress .seg-activity{background:var(--info,#3A6EA5)}
 .sc-archive-progress .seg-local{background:var(--warn,#96651F)}
-.sc-archive-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:11px;color:var(--sc-muted)}
-.legend-dot{display:inline-flex;align-items:center;gap:5px}
-.legend-dot b{width:8px;height:8px;border-radius:999px;display:inline-block}
+.sc-archive-legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:0;font-size:11px;color:var(--sc-muted)}
+.legend-dot{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border:1px solid var(--sc-line);border-radius:999px;background:var(--wk-paper);white-space:nowrap;font-variant-numeric:tabular-nums}
+.legend-dot b{width:7px;height:7px;border-radius:2px;display:inline-block}
 .legend-dot b.seg-private{background:var(--green,#4A7C59)}
 .legend-dot b.seg-public{background:var(--faint,#A6AAB2)}
 .legend-dot b.seg-activity{background:var(--info,#3A6EA5)}
 .legend-dot b.seg-local{background:var(--warn,#96651F)}
 
-.sc-archive-group{display:flex;flex-direction:column}
-.sc-archive-group-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
-.sc-archive-group-icon{width:26px;height:26px;border-radius:8px;background:var(--wk-plane);display:grid;place-items:center;color:var(--sc-muted);flex:none}
-.sc-archive-group-head h5{margin:0;font-size:12px;font-weight:600}
+/* 分组：六类收进同一张卡，组间一条发丝线；组头 + 行列表，空组只留一行 */
+.sc-archive-groups{border:1px solid var(--sc-line);border-radius:12px;background:var(--wk-paper);overflow:hidden}
+.sc-archive-group{display:flex;flex-direction:column;padding:10px 16px 6px;border-top:1px solid var(--sc-line)}
+.sc-archive-group:first-child{border-top:0}
+.sc-archive-group-head{display:flex;align-items:center;gap:8px;padding:2px 0 4px}
+.sc-archive-group-icon{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;background:var(--wk-plane);color:var(--sc-muted)}
+.sc-archive-group-head h5{font-size:12px}
 .sc-archive-count{margin-left:auto;color:var(--sc-muted);font-size:11px;font-variant-numeric:tabular-nums}
-.sc-archive-sub-head{margin:10px 0 2px;font-size:11px;color:var(--sc-muted)}
-.sc-archive-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.sc-archive-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--wk-hair)}
-.sc-archive-row:last-child{border-bottom:0}
-.sc-archive-row-icon{width:26px;height:26px;border-radius:8px;background:var(--wk-plane);display:grid;place-items:center;color:var(--sc-muted);flex:none}
-.sc-archive-row-main{min-width:0;flex:1}
-.sc-archive-row-main strong{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}
-.sc-archive-row-main small{color:var(--sc-muted);font-size:11px}
-.sc-archive-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
-.sc-archive-hint{font-size:11px;color:var(--sc-muted)}
+.sc-archive-sub-head{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--sc-line);font-size:10.5px;letter-spacing:.04em;color:var(--sc-muted)}
+.sc-archive-rows{list-style:none;display:flex;flex-direction:column;margin:0;padding:0}
+.sc-archive-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--wk-hair-soft)}
+.sc-archive-rows>.sc-archive-row:first-child{border-top:0}
+.sc-archive-row-icon{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:6px;background:var(--wk-plane);color:var(--sc-muted)}
+.sc-archive-row-main{flex:1;min-width:0}
+.sc-archive-row-main strong{display:block;font-size:12.5px;font-weight:500;line-height:1.45;color:var(--sc-ink);overflow-wrap:anywhere}
+.sc-archive-row-main small{display:block;font-size:11px;line-height:1.5;color:var(--sc-muted);font-variant-numeric:tabular-nums}
+.sc-archive-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.sc-archive-hint{font-size:10.5px;line-height:1.5;color:var(--sc-muted);text-align:right}
+.sc-archive-group .sc-account-empty{margin:0 0 6px;padding:0;border:0;background:none;text-align:left;font-size:11px;line-height:1.6;color:var(--sc-muted)}
 
-.sc-archive-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;border-radius:999px;padding:3px 10px;white-space:nowrap}
+/* 状态徽章：同尺寸、同基线，颜色只表语义 */
+.sc-archive-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:10.5px;line-height:1.6;white-space:nowrap}
 .sc-archive-badge-private{background:color-mix(in srgb,var(--green,#4A7C59) 14%,var(--wk-paper));color:var(--green-deep,#35624A)}
 .sc-archive-badge-public{background:var(--wk-plane);color:var(--sc-muted)}
 .sc-archive-badge-activity{background:color-mix(in srgb,var(--info,#3A6EA5) 13%,var(--wk-paper));color:var(--info,#3A6EA5)}
 .sc-archive-badge-local{background:color-mix(in srgb,var(--warn,#96651F) 14%,var(--wk-paper));color:var(--warn,#96651F)}
 .sc-archive-badge-error{background:color-mix(in srgb,var(--err,#B4443C) 12%,var(--wk-paper));color:var(--err,#B4443C)}
-.sc-archive-badge-demo{display:inline-flex;font-size:11px;border:1px dashed var(--wk-hair);border-radius:999px;padding:3px 10px;color:var(--sc-muted);white-space:nowrap}
+.sc-archive-badge-demo{display:inline-flex;padding:2px 8px;border:1px dashed var(--sc-line);border-radius:999px;color:var(--sc-muted);font-size:10.5px;line-height:1.6;white-space:nowrap}
+
+/* 窄屏：行内三栏折成两行，状态落到名称下面，动作按钮等分 */
+@media(max-width:640px){
+  .sc-archive-card,.sc-archive-overview{padding:12px}
+  .sc-archive-group{padding:10px 12px 4px}
+  .sc-archive-row{flex-wrap:wrap;row-gap:4px}
+  .sc-archive-row-side{flex-direction:row;align-items:center;gap:8px;width:100%;justify-content:flex-start}
+  .sc-archive-hint{text-align:left}
+  .sc-trash-item{flex-wrap:wrap;row-gap:6px}
+  .sc-trash-item>button,.sc-trash-item>.sc-button{margin-left:auto}
+  .sc-archive-actions{justify-content:stretch}
+  .sc-archive-actions .sc-button{flex:1 1 auto}
+  .sc-archive-card-bar .sc-archive-actions{width:100%;margin-left:0}
+}
+
+/* 暗色：卡片面与发丝线随 L1 token 走，仅把浅底灰胶囊换成更深一档 */
+body.is-theme-dark .sc-archive-status,
+body.is-theme-dark .sc-archive-metric,
+body.is-theme-dark .legend-dot{background:var(--wk-plane)}
+body.is-theme-dark .sc-archive-card .sc-account-empty,
+body.is-theme-dark .sc-archive-groups .sc-account-empty{background:var(--wk-plane-deep)}
