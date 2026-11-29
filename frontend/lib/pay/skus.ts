@@ -62,13 +62,15 @@ export interface SubscriptionSku {
   cycle: BillingCycle;
   amountCents: number;
   periodMonths: number;
+  /** 是否仍在售；下架档保留行兼容历史订单，不下发、不展示、不能下单。 */
+  active?: boolean;
 }
 
 export const SUB_SKUS: SubscriptionSku[] = [
   { code: 'sub_pro_m', planCode: 'pro', cycle: 'monthly', amountCents: 9900, periodMonths: 1 },
-  { code: 'sub_pro_y', planCode: 'pro', cycle: 'yearly', amountCents: 99900, periodMonths: 12 },
+  { code: 'sub_pro_y', planCode: 'pro', cycle: 'yearly', amountCents: 79900, periodMonths: 12 },
   { code: 'sub_team_m', planCode: 'team', cycle: 'monthly', amountCents: 39900, periodMonths: 1 },
-  { code: 'sub_team_y', planCode: 'team', cycle: 'yearly', amountCents: 399900, periodMonths: 12 },
+  { code: 'sub_team_y', planCode: 'team', cycle: 'yearly', amountCents: 399900, periodMonths: 12, active: false },
 ];
 
 /** 档位 → 当前周期对应订阅 SKU；免费版没有下单 code。 */

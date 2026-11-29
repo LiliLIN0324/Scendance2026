@@ -27,9 +27,10 @@ describe('membership plans', () => {
     render(<MembershipPlans />);
     await waitFor(() => expect(screen.getByText(/当前：免费版/)).toBeTruthy());
 
-    expect(screen.getByText('¥999.00')).toBeTruthy();
-    expect(screen.getByText(/月均 ¥83\.25，按年一次付清/)).toBeTruthy();
-    expect(screen.getByText('¥3999.00')).toBeTruthy();
+    expect(screen.getByText('¥799.00')).toBeTruthy();
+    expect(screen.getByText(/月均 ¥66\.58，按年一次付清/)).toBeTruthy();
+    // 团队年付超限已下架：年态下团队卡强制月付，¥3,999 不出现
+    expect(screen.queryByText('¥3999.00')).toBeNull();
 
     // 免费版：当前方案（禁用），没有升级按钮
     const current = screen.getByRole('button', { name: '当前方案' });
@@ -39,6 +40,9 @@ describe('membership plans', () => {
     // 企业版只列权益与线下事实句，不渲染下单按钮
     expect(screen.queryByRole('button', { name: '升级企业版' })).toBeNull();
     expect(screen.getByText('线下合同，不进线上支付。')).toBeTruthy();
+    // 企业版价格暂未定：价格位显示面议，不出现固定报价
+    expect(screen.getByText('面议')).toBeTruthy();
+    expect(screen.queryByText('¥12,800')).toBeNull();
   });
 
   it('切到按月：月价出现，年付月均行消失', async () => {

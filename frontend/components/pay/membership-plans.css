@@ -114,6 +114,7 @@
 
 /* 周期切换动效：价格与副行 120ms 淡入上移；key 挂在元素上触发。 */
 .mem-swap {
+  opacity: 1;
   animation: mem-swap var(--dur-1, 120ms) var(--ease-spec, cubic-bezier(.2, 0, 0, 1));
 }
 
@@ -121,6 +122,10 @@
   from {
     opacity: 0;
     transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

@@ -60,7 +60,7 @@ const PLAN_CARDS: PlanCard[] = [
     tagline: '1 个席位，个人做方案长期用。',
     recommended: true,
     monthlyCents: 9900,
-    yearlyCents: 99900,
+    yearlyCents: 79900,
     features: [
       ['方案数不限', true],
       ['1080p 导出（去水印）', true],
@@ -74,7 +74,7 @@ const PLAN_CARDS: PlanCard[] = [
     name: '团队版',
     tagline: '3 个席位起步，团队改同一份方案。',
     monthlyCents: 39900,
-    yearlyCents: 399900,
+    yearlyCents: null,
     features: [
       ['3 个席位，增席 ¥99 / 席 / 月', true],
       ['8 次标准重建 / 月', true],
@@ -88,7 +88,7 @@ const PLAN_CARDS: PlanCard[] = [
     name: '企业版',
     tagline: '10 个席位起步，执行团队整包交付。',
     monthlyCents: null,
-    yearlyCents: 1280000,
+    yearlyCents: null,
     features: [
       ['10 个席位', true],
       ['4K 导出（去水印）', true],
@@ -288,9 +288,9 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
           const isEnterprise = card.plan === 'free' && card.monthlyCents === null;
           // 弹窗（OnePlan 式）只放免费锚点 + 两个可购档；企业版留在 /pricing 全页。
           if (isEnterprise && variant === 'modal') return null;
-          // 爱猹收单档 ¥1,000 上限：团队版年付（¥3,999）超限，通道上固定月付 ¥399，
-          // 年付等公司主体直连（pay_skus 原价保留）或平台提额后再恢复。
-          const teamMonthlyOnly = payProvider === 'aichashou' && card.plan === 'team';
+          // 团队版年付（¥3,999）超单档 ¥998 上限，本轮已下架（active=false）；
+          // 前端团队卡固定展示月付 ¥399。年付档行保留以兼容历史订单，不下发、不展示、不能下单。
+          const teamMonthlyOnly = card.plan === 'team';
           const cardCycle = teamMonthlyOnly ? 'monthly' : cycle;
           const isCurrent = !isEnterprise && card.plan === currentPlan;
           const price = cardCycle === 'yearly' ? card.yearlyCents : card.monthlyCents;
@@ -310,10 +310,7 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
               </header>
               <div className="mem-price">
                 {isEnterprise ? (
-                  <>
-                    <b>¥12,800</b>
-                    <i>/年起</i>
-                  </>
+                  <b>面议</b>
                 ) : (
                   <>
                     <b key={cardCycle} className="mem-swap">{formatYuan(price ?? 0)}</b>

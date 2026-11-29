@@ -71,7 +71,7 @@ describe('pay client mock 订阅', () => {
     expect(created.order.planCode).toBe('pro');
     expect(created.order.periodMonths).toBe(12);
     expect(created.order.timesPurchased).toBe(0);
-    expect(created.order.amountCents).toBe(99900);
+    expect(created.order.amountCents).toBe(79900);
     expect(created.subscription?.planCode).toBe('pro');
     expect(created.subscription?.seats).toBe(1);
     expect(created.subscription?.periodEnd).toBeTruthy();
