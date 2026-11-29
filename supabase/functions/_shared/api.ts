@@ -37,6 +37,8 @@ import type { Backend } from './backend.ts';
 const name=z.string().trim().min(1).max(120);
 const displayName=z.string().trim().min(1).max(80);
 const messageBody=z.string().trim().min(1).max(2000);
+/** 头像只收预设 id，不收 URL：预设是仓库里的静态 svg，存 URL 会让别人指向本机路径。 */
+const avatarId=z.string().trim().toLowerCase().regex(/^[0-9a-z_-]{1,32}$/);
 const projectBody=(body:unknown,id:string)=>({...z.record(z.string(),z.unknown()).parse(body),projectId:uuid.parse(id)});
 
 /** 留痕永不反向影响对话：默认开，CONVERSATION_TRACE=0 时整体关闭。 */
@@ -499,6 +501,11 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
           if(method==='PUT') {
             const input=z.strictObject({displayName}).parse(await json());
             return respond(await backend.scene(actor,'studios.members.put',{...input,studioId,userId}));
+          }
+          // 头像只由本人改（编辑成员也要能换）：PATCH /studios/:id/members/:userId { avatar: '01'…'10' | null }
+          if(method==='PATCH') {
+            const input=z.strictObject({avatar:avatarId.nullable()}).parse(await json());
+            return respond(await backend.scene(actor,'studios.members.avatar',{...input,studioId,userId}));
           }
           if(method==='DELETE') return respond(await backend.scene(actor,'studios.members.remove',{studioId,userId}));
         }

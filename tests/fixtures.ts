@@ -39,7 +39,7 @@ export async function database(dataDir?: string, options?:{excludeMigrations?:re
   }
   await db.query("insert into auth.users(id,email) values ($1,'owner@example.test'),($2,'editor@example.test'),($3,'outsider@example.test') on conflict (id) do update set email=excluded.email",[owner,editor,outsider]);
   await db.query('insert into scene_private.studios(id,name) values ($1,$2) on conflict do nothing',[studio,'Test studio']);
-  await db.query("insert into scene_private.members values ($1,$2,'owner','Owner'),($1,$3,'editor','Editor') on conflict do nothing",[studio,owner,editor]);
+  await db.query("insert into scene_private.members(studio_id,user_id,role,display_name) values ($1,$2,'owner','Owner'),($1,$3,'editor','Editor') on conflict do nothing",[studio,owner,editor]);
   // 本地联调用官方通知样例：全平台广播，owner/editor/outsider 登录都能看到；真实通知由服务端写入。
   await db.query(
     `insert into scene_private.official_notifications(id,kind,title,body) values

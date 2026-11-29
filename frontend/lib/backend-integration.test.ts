@@ -171,7 +171,7 @@ describe('frontend session → HTTP API → migrated PostgreSQL', () => {
     });
     const otherStudio = crypto.randomUUID();
     await server.db.query('insert into scene_private.studios(id,name) values($1,$2)', [otherStudio, 'Independent studio']);
-    await server.db.query("insert into scene_private.members values($1,$2,'owner','Other owner')", [otherStudio, editor]);
+    await server.db.query("insert into scene_private.members(studio_id,user_id,role,display_name) values($1,$2,'owner','Other owner')", [otherStudio, editor]);
     const a = await login(1);
     const authorized = await a.authorizeAsset(record.id);
     expect(new Uint8Array(await (await fetch(authorized.url)).arrayBuffer())).toEqual(bytes);

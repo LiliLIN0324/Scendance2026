@@ -24,7 +24,7 @@ import { resolveProjectScope } from '@/lib/project-scope';
 import { readProjectCache } from '@/lib/project-cache';
 import { captureStageCover } from '@/lib/stage-cover';
 import { readActivityCovers, saveActivityCover } from '@/lib/activity-cover';
-import { emptyProjectScene, consumeSelfAttachedProject, preferredStudio, rememberStudio } from '@/lib/workspace-api';
+import { emptyProjectScene, consumeSelfAttachedProject, listMembers, preferredStudio, rememberStudio, setMemberAvatar } from '@/lib/workspace-api';
 import type { Scene } from '../../../../supabase/functions/_shared/domain';
 import {projectUnverifiedScene} from '../../../../supabase/functions/_shared/scene-text-projection';
 import { assetCloudLabel, cloudAssetIdMap, prepareLayoutAssetsForCloud, useAssetCloudRecords, setAssetCloudScope } from '../lib/asset-cloud';
@@ -46,6 +46,7 @@ import { copyAssistantScope } from '../lib/assistant-scope-registry';
 import { projectSessionScope } from '../lib/project-session-scope';
 import { copyOutdoorProjectRecord } from '../lib/outdoor-project-store';
 import { TeamSection } from './team-section';
+import { notifyTeamChanged } from '../lib/team-data';
 import { AVATAR_PRESETS, avatarForSeed, loadAvatar, saveAvatar, type AvatarPreset } from './account-avatars';
 import { InfoTip } from './info-tip';
 import { ProjectThumb } from './project-thumb';
@@ -232,6 +233,8 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   /** 选择器宽 236px，比左栏（188px、overflow:auto）宽，绝对定位会被裁掉最后一列，所以按视口坐标固定定位。 */
   const [avatarPickerPos, setAvatarPickerPos] = useState<{ left: number; top: number } | null>(null);
+  /** 头像写云端失败时的那一句：只在本机生效这件事得说出来，不能让人以为同事已经看见了。 */
+  const [avatarSyncFailed, setAvatarSyncFailed] = useState('');
   const avatarPickerAnchorRef = useRef<HTMLButtonElement>(null);
   // 2026-11-18 用户：「团队也应该可以任意新建团队」——后端 POST /studios 早就支持，补上左栏入口。
   const [teamFormOpen, setTeamFormOpen] = useState(false);
@@ -312,6 +315,39 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
 
   const userId = cloud.user?.id;
   useEffect(() => { setAvatar(loadAvatar(userId)); setAvatarPickerOpen(false); }, [userId]);
+
+  /**
+   * 头像的云端真值在 (studio_id,user_id) 的成员行上，本机只留一份垫底。
+   * 换设备或清了浏览器存储后，打开账户面板按当前团队回读一次，
+   * 免得同事看到「鹦鹉」而自己这边还是派生的「兔子」。
+   */
+  useEffect(() => {
+    if (!accountOpen || !userId || !studioId) return undefined;
+    let alive = true;
+    void listMembers(controller, studioId).then(members => {
+      if (!alive) return;
+      const preset = AVATAR_PRESETS.find(item => item.id === members.find(member => member.userId === userId)?.avatar);
+      if (!preset) return;
+      setAvatar(preset);
+      saveAvatar(userId, preset.id);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [accountOpen, controller, studioId, userId]);
+
+  /** 选头像：先落本机（选择器立即显形），再写到当前团队的成员行；没有团队时只留本机。 */
+  async function chooseAvatar(item: AvatarPreset): Promise<void> {
+    setAvatar(item);
+    saveAvatar(userId, item.id);
+    setAvatarPickerOpen(false);
+    setAvatarSyncFailed('');
+    if (!userId || !studioId) return;
+    try {
+      await setMemberAvatar(controller, studioId, userId, item.id);
+      notifyTeamChanged();
+    } catch {
+      setAvatarSyncFailed('头像没同步到团队，只在本机生效。');
+    }
+  }
   const studioProjects = useMemo(
     () => projects.filter(project => project.studio_id === studioId && (!sceneConnection || project.id !== cloud.project?.id)),
     [projects, studioId, sceneConnection, cloud.project?.id],
@@ -1351,8 +1387,9 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         </div>
         {avatarPickerOpen && cloud.user && <div className="sc-account-avatar-picker" style={avatarPickerPos ? { position: 'fixed', left: avatarPickerPos.left, top: avatarPickerPos.top } : undefined} role="group" aria-label="预设头像">
           <span className="sc-account-avatar-picker-title">选择头像</span>
-          {AVATAR_PRESETS.map(item => <button key={item.id} type="button" title={item.name} aria-label={item.name} aria-pressed={avatar.id === item.id} onClick={() => { setAvatar(item); saveAvatar(userId, item.id); setAvatarPickerOpen(false); }}><img src={item.src} alt=""/></button>)}
+          {AVATAR_PRESETS.map(item => <button key={item.id} type="button" title={item.name} aria-label={item.name} aria-pressed={avatar.id === item.id} onClick={() => { void chooseAvatar(item); }}><img src={item.src} alt=""/></button>)}
         </div>}
+        {avatarSyncFailed ? <p className="sc-account-footnote" role="status">{avatarSyncFailed}</p> : null}
         {/* 未登录时浮窗整块是 AuthCard，这里不再放第二套登录入口。 */}
       </div>
       <nav className="sc-account-nav" aria-label="账户分区">

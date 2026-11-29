@@ -14,7 +14,7 @@ describe('published assets reach every registered user', { timeout: 60_000 }, ()
     f = await database();
     await f.db.query("insert into auth.users(id,email) values($1,'peer@example.test') on conflict do nothing",[peer]);
     await f.db.query('insert into scene_private.studios(id,name) values($1,$2) on conflict do nothing',[peerStudio,'Peer studio']);
-    await f.db.query("insert into scene_private.members values($1,$2,'owner','Peer') on conflict do nothing",[peerStudio,peer]);
+    await f.db.query("insert into scene_private.members(studio_id,user_id,role,display_name) values($1,$2,'owner','Peer') on conflict do nothing",[peerStudio,peer]);
   }, 60_000);
   afterAll(async () => { await f?.db.close(); });
 

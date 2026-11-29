@@ -96,13 +96,16 @@ export function saveAvatar(userId: string | null | undefined, id: string): void 
 
 const avatarListeners = new Set<() => void>();
 
+/** 成员行只需要 userId 与云端头像 id；其余字段（名字、角色）不参与取图。 */
+export interface AvatarSource { userId: string; avatar?: string | null }
+
 /**
- * 头像选完存在这台设备的 localStorage 里，所以本机只认得出「我自己」那一张：
- * 凡是我自己的圆片都跟着它换，别的人还没存过，只能继续用字母圆片。
- * 要让同事选的头像在两台设备上都一致，得把这张选择放进云端成员表。
- * 选一次要左轨、成员表、对话顶栏同时换脸，所以订阅存储变化，不等刷新。
+ * 取图顺序：成员行上的云端头像 → 本机 localStorage（只可能是自己）→ 按 userId 派生（只给自己）。
+ * 云端那张是 2026-11-29 起成员表的 avatar 列：同事换头像后，我这边的左轨、成员表、对话顶栏一起换。
+ * 还没同步过的同事仍显示字母圆片——派生图只给本人，免得把别人也画成一只随机动物。
+ * 本机这一张留着是给「刚点完、云端还没回写」那一下垫底；订阅存储变化，所以不等刷新。
  */
-export function useAvatarPresetsFor(members: readonly { userId: string }[], currentUserId: string | null | undefined): Map<string, AvatarPreset> {
+export function useAvatarPresetsFor(members: readonly AvatarSource[], currentUserId: string | null | undefined): Map<string, AvatarPreset> {
   const subscribe = useCallback((listener: () => void) => {
     avatarListeners.add(listener);
     return () => { avatarListeners.delete(listener); };
@@ -112,8 +115,14 @@ export function useAvatarPresetsFor(members: readonly { userId: string }[], curr
     try { return window.localStorage.getItem(STORAGE_PREFIX + (currentUserId || 'guest')); } catch { return null; }
   }, () => null);
   return useMemo(() => {
-    if (!currentUserId) return new Map();
-    const mine = AVATAR_PRESETS.find(item => item.id === stored) ?? avatarForSeed(currentUserId);
-    return new Map(members.filter(member => member.userId === currentUserId).map(member => [member.userId, mine]));
+    const presets = new Map<string, AvatarPreset>();
+    for (const member of members) {
+      const remote = AVATAR_PRESETS.find(item => item.id === member.avatar);
+      if (remote) presets.set(member.userId, remote);
+    }
+    if (currentUserId && members.some(member => member.userId === currentUserId) && !presets.has(currentUserId)) {
+      presets.set(currentUserId, AVATAR_PRESETS.find(item => item.id === stored) ?? avatarForSeed(currentUserId));
+    }
+    return presets;
   }, [members, currentUserId, stored]);
 }

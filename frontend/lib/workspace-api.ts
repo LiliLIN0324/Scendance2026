@@ -1,7 +1,8 @@
 import { sceneSchema, type Scene } from '../../supabase/functions/_shared/domain';
 import type { BackendSession, Studio, ProjectSummary } from './backend-session';
 
-export interface StudioMember { userId: string; role: 'owner' | 'editor'; displayName: string; email?: string }
+/** avatar 是预设 id（'01'…'10'），不是 URL；null 表示还没选过，界面按 userId 派生。 */
+export interface StudioMember { userId: string; role: 'owner' | 'editor'; displayName: string; email?: string; avatar?: string | null }
 
 /** 一块能改尺寸的空地：新项目的默认壳体与编辑器「空白场地」共用这三个米数，真实尺寸留给对话①。 */
 export const BLANK_VENUE_SIZE = { width: 12, depth: 8, height: 3 } as const;
@@ -13,6 +14,11 @@ export function emptyProjectScene(): Scene {
 
 export function listMembers(controller: BackendSession, studioId: string): Promise<StudioMember[]> {
   return controller.businessRequest(`/studios/${encodeURIComponent(studioId)}/members`);
+}
+
+/** 只改自己的头像：服务端按 actor 与路径 userId 比对，不一致报 403。 */
+export function setMemberAvatar(controller: BackendSession, studioId: string, userId: string, avatar: string | null): Promise<{ userId: string; avatar: string | null }> {
+  return controller.businessRequest(`/studios/${encodeURIComponent(studioId)}/members/${encodeURIComponent(userId)}`, 'PATCH', { avatar });
 }
 
 export function listStudioProjects(controller: BackendSession, studioId: string): Promise<ProjectSummary[]> {

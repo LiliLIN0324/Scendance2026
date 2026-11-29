@@ -21,7 +21,7 @@ it.skipIf(process.env.RUN_ISOLATED_POSTGRES_TESTS!=='1')('checks annotation prev
   docker(['exec',name,'createdb','-U','postgres','annotationtest']);
   psql('create schema if not exists auth; create table if not exists auth.users(id uuid primary key,email text); create schema if not exists storage; create table if not exists storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]); grant usage on schema auth,public to service_role; grant select on auth.users to service_role;');
   for(const file of readdirSync(migrations).filter(f=>f.endsWith('.sql')&&f!==guard).sort())psql(readFileSync(new URL(file,migrations),'utf8'));
-  psql(`insert into auth.users(id) values ('${actor}'); insert into scene_private.studios(id,name) values ('${studio}','fixture'); insert into scene_private.members values ('${studio}','${actor}','owner','fixture');`);
+  psql(`insert into auth.users(id) values ('${actor}'); insert into scene_private.studios(id,name) values ('${studio}','fixture'); insert into scene_private.members(studio_id,user_id,role,display_name) values ('${studio}','${actor}','owner','fixture');`);
   const make=(n:number,annotated:boolean)=>{
    const project=`30000000-0000-4000-8000-${String(n).padStart(12,'0')}`,task=`50000000-0000-4000-8000-${String(n).padStart(12,'0')}`,request=`70000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
    const context={brief:'',acceptedDecisions:[],recentMessages:[],...(annotated?{annotationObservation:{status:'unavailable'}}:{})};

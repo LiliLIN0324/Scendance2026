@@ -22,7 +22,7 @@ describe('registered public model library through existing scene API',{timeout:1
     await f.db.query('delete from scene_private.members where user_id=$1',[editor]);
     const other='20000000-0000-4000-8000-000000000002';
     await f.db.query('insert into scene_private.studios(id,name) values($1,$2)',[other,'Other studio']);
-    await f.db.query("insert into scene_private.members values($1,$2,'owner','Other owner')",[other,editor]);
+    await f.db.query("insert into scene_private.members(studio_id,user_id,role,display_name) values($1,$2,'owner','Other owner')",[other,editor]);
     const api=createApi(f.backend,()=>undefined);
     const response=await api(new Request(`https://api.test/assets/${assetId}/url`,{method:'POST',headers:{authorization:`Bearer ${editor}`}}));
     expect(response.status).toBe(200);expect(await response.json()).toMatchObject({id:assetId,format:'glb',expiresIn:300});

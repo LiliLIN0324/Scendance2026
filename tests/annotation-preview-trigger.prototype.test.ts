@@ -14,7 +14,7 @@ async function databaseBeforeAnnotation(excludeEntryGuard=false){
  for(const file of readdirSync(migrationDir).filter(name=>name.endsWith('.sql')&&name!==migration&&(!excludeEntryGuard||name!=='20261109010000_scene_rpc_entry_guard.sql')).sort())await db.exec(readFileSync(new URL(file,migrationDir),'utf8'));
  await db.query("insert into auth.users(id,email) values ($1,'owner@example.test'),($2,'outsider@example.test')",[owner,outsider]);
  await db.query('insert into scene_private.studios(id,name) values ($1,$2)',[studio,'Fixture studio']);
- await db.query("insert into scene_private.members values ($1,$2,'owner','Owner')",[studio,owner]);
+ await db.query("insert into scene_private.members(studio_id,user_id,role,display_name) values ($1,$2,'owner','Owner')",[studio,owner]);
  const call=(fn:string)=>async(actor:string,action:string,data:Record<string,unknown>={})=>{
   try{return (await db.transaction(async tx=>{await tx.exec('set local role service_role');return tx.query<{result:any}>(`select public.${fn}($1,$2,$3::jsonb) as result`,[actor,action,JSON.stringify(data)]);})).rows[0]!.result;}
   catch(error){const code=(error as Error).message;if(/^[A-Z_]+$/.test(code))throw new ApiError(code,409);throw error;}

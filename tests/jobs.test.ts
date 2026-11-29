@@ -119,7 +119,7 @@ describe('generation queue, idempotency, fencing and budget',()=>{
     const without=await f.rpc(owner,'projects.create',{studioId:studio,name:'No saved asset',scene:scene()});
     const otherStudio=crypto.randomUUID();
     await f.db.query('insert into scene_private.studios(id,name) values($1,$2)',[otherStudio,'Other fixture']);
-    await f.db.query("insert into scene_private.members values($1,$2,'owner','Owner')",[otherStudio,owner]);
+    await f.db.query("insert into scene_private.members(studio_id,user_id,role,display_name) values($1,$2,'owner','Owner')",[otherStudio,owner]);
     const formerMemberProject=await f.rpc(owner,'projects.create',{studioId:otherStudio,name:'Former member',scene:withAsset});
     await f.db.query('delete from scene_private.members where studio_id=$1 and user_id=$2',[otherStudio,owner]);
     await expect(f.jobs(outsider,'jobs.added',{id:job.id,projectId:target.id})).rejects.toThrow('ASSET_NOT_IN_SAVED_SCENE');
