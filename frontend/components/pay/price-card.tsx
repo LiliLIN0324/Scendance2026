@@ -6,7 +6,6 @@ import QRCode from 'qrcode';
 import { PAY_SKUS, formatYuan, type SkuCode } from '@/lib/pay/skus';
 import {
   createOrder,
-  deviceOwnerKey,
   fetchEntitlement,
   getOrder,
   isMockMode,
@@ -123,7 +122,7 @@ export function PriceCard({ compact = false }: { compact?: boolean }) {
         }
         throw new Error(entitlement.reason?.message ?? '支付暂不可用，请稍后再试');
       }
-      const result = await createOrder({ sku, ownerKey: deviceOwnerKey() });
+      const result = await createOrder({ sku });
       setOrder(result.order);
       setMode(result.mode);
       setPayUrl(result.payUrl ?? result.qrCode ?? '');

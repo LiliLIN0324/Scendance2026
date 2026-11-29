@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createBackendSession, type BackendSession } from './backend-session';
+import { registerPayIdentity } from './pay/client';
 
 const AuthContext = createContext<{ controller: BackendSession; ready: boolean; error: string } | null>(null);
 
@@ -13,6 +14,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): JSX.E
   const router = useRouter();
   const started = useRef(false);
   useEffect(() => controller.retain(), [controller]);
+  useEffect(() => {
+    const sync = () => registerPayIdentity(controller.getSnapshot().user);
+    sync();
+    return controller.subscribe(sync);
+  }, [controller]);
   useEffect(() => {
     if (started.current) return;
     started.current = true;

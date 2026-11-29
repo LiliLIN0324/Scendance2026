@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { consume, createOrder, getOrder, getSubscription, release } from './client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { consume, createOrder, getOrder, getSubscription, registerPayIdentity, release, resolveOwnerKey, subscriptionFromAccess } from './client';
 import { MemoryStorage } from '../test-support-memory-storage';
 
 /**
@@ -101,5 +101,71 @@ describe('pay client mock 订阅', () => {
     expect(subscription.planCode).toBe('free');
     expect(subscription.seats).toBe(1);
     expect(subscription.periodEnd).toBeNull();
+  });
+});
+
+describe('pay client 归属身份', () => {
+  afterEach(() => registerPayIdentity(null));
+
+  it('真实登录用户用 user:<id>，不依赖浏览器设备键', () => {
+    registerPayIdentity({ id: 'u-123' });
+    expect(resolveOwnerKey()).toBe('user:u-123');
+  });
+
+  it('匿名访客回落浏览器设备键', () => {
+    registerPayIdentity({ id: 'anon-9', is_anonymous: true });
+    expect(resolveOwnerKey()).toMatch(/^anon:web-/);
+  });
+
+  it('未登录（登出传 null）回落设备键', () => {
+    registerPayIdentity(null);
+    expect(resolveOwnerKey()).toMatch(/^anon:web-/);
+  });
+
+  it('显式传入的 ownerKey 优先于注册身份', () => {
+    registerPayIdentity({ id: 'u-123' });
+    expect(resolveOwnerKey('explicit-key')).toBe('explicit-key');
+  });
+});
+
+describe('subscriptionFromAccess 订阅视图映射', () => {
+  const duration = (type: 'duration') => ({
+    access: 'granted' as const,
+    entitlement: { type, starts_at: 1700000000, expires_at: 1702592000 },
+  });
+  const permanent = (type: 'permanent') => ({ access: 'granted' as const, entitlement: { type } });
+  const required = () => ({ access: 'purchase_required' as const });
+
+  it('团队永久豁免：团队档、3 席位、无到期日', () => {
+    const sub = subscriptionFromAccess(permanent('permanent'), permanent('permanent'));
+    expect(sub.planCode).toBe('team');
+    expect(sub.seats).toBe(3);
+    expect(sub.periodEnd).toBeNull();
+  });
+
+  it('专业版时长：专业档、1 席位、带到期日', () => {
+    const sub = subscriptionFromAccess(null, duration('duration'));
+    expect(sub.planCode).toBe('pro');
+    expect(sub.seats).toBe(1);
+    expect(sub.periodEnd).toBeTruthy();
+  });
+
+  it('专业版永久豁免：专业档、无到期日', () => {
+    const sub = subscriptionFromAccess(null, permanent('permanent'));
+    expect(sub.planCode).toBe('pro');
+    expect(sub.periodEnd).toBeNull();
+  });
+
+  it('团队时长命中时优先于专业版', () => {
+    const sub = subscriptionFromAccess(duration('duration'), duration('duration'));
+    expect(sub.planCode).toBe('team');
+    expect(sub.seats).toBe(3);
+  });
+
+  it('都未购买时回落免费基线', () => {
+    const sub = subscriptionFromAccess(required(), required());
+    expect(sub.planCode).toBe('free');
+    expect(sub.seats).toBe(1);
+    expect(sub.periodEnd).toBeNull();
   });
 });

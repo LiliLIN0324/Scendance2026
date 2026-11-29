@@ -116,6 +116,31 @@ export function deviceOwnerKey(): string {
   return value;
 }
 
+/** 应用根部注入的当前登录身份；支付归属优先用稳定账号，未登录回落设备键。 */
+export interface PayIdentity {
+  id: string;
+  is_anonymous?: boolean;
+}
+
+let currentIdentity: PayIdentity | null = null;
+
+/** 由 AuthProvider 订阅会话后调用：同步当前登录用户（登出传 null）。 */
+export function registerPayIdentity(user: PayIdentity | null): void {
+  currentIdentity = user;
+}
+
+/**
+ * 支付归属键：真实登录用户用 `user:<id>`（换浏览器不丢）；
+ * 匿名访客或未登录回落浏览器设备键。显式传入的 ownerKey 始终优先。
+ */
+export function resolveOwnerKey(explicit?: string): string {
+  if (explicit) return explicit;
+  if (currentIdentity && !currentIdentity.is_anonymous && currentIdentity.id) {
+    return `user:${currentIdentity.id}`;
+  }
+  return deviceOwnerKey();
+}
+
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!API_BASE) throw new PayError('PAY_NOT_CONFIGURED', '未配置 NEXT_PUBLIC_PAY_API_BASE');
   const response = await fetch(`${API_BASE}${path}`, {
@@ -157,7 +182,7 @@ function saveMockConsumptions(list: MockConsumption[]) {
 }
 
 export async function createOrder(input: { sku: OrderSkuCode; ownerKey?: string }): Promise<CreateOrderResult> {
-  const ownerKey = input.ownerKey ?? deviceOwnerKey();
+  const ownerKey = input.ownerKey ?? resolveOwnerKey();
   if (isMockMode()) {
     const subSku = findSubscriptionSku(input.sku);
     const now = new Date();
@@ -233,40 +258,50 @@ function mockSubscriptionFromOrders(): SubscriptionView {
 }
 
 /** 当前订阅与权益；免费/过期由后端 pay_subscription_for 统一判定，前端不自拼。 */
+/**
+ * 把爱猹收 access 结果映射成订阅视图：duration 有起止，permanent（内部豁免）无到期；
+ * team 命中优先展示团队版。纯函数，便于单测，不触达网络。
+ */
+export function subscriptionFromAccess(
+  team: AccessResult | null,
+  pro: AccessResult | null,
+): SubscriptionView {
+  const granted = (result: AccessResult | null) =>
+    result && result.access === 'granted'
+      && (result.entitlement?.type === 'duration' || result.entitlement?.type === 'permanent')
+      ? result.entitlement
+      : null;
+  const teamEnt = granted(team);
+  const proEnt = granted(pro);
+  const chosen = teamEnt ?? proEnt;
+  if (!chosen) {
+    return { planCode: 'free', seats: 1, periodStart: null, periodEnd: null, entitlements: null };
+  }
+  const start = chosen.starts_at ? chosen.starts_at * 1000 : Date.now();
+  return {
+    planCode: teamEnt ? 'team' : 'pro',
+    seats: teamEnt ? 3 : 1,
+    periodStart: new Date(start).toISOString(),
+    periodEnd: chosen.expires_at ? new Date(chosen.expires_at * 1000).toISOString() : null,
+    entitlements: null,
+  };
+}
+
 export async function getSubscription(ownerKey?: string): Promise<{ subscription: SubscriptionView; mode: PayMode }> {
   if (isMockMode()) {
     return { subscription: mockSubscriptionFromOrders(), mode: 'mock' };
   }
   if (payProvider === 'aichashou') {
-    // 爱猹收通道：会员权益由平台托管，access 的 duration 起止映射成订阅视图。
-    // 专业版与团队版是两个权益；team granted 时优先展示团队版。
-    const owner = ownerKey ?? deviceOwnerKey();
+    // 爱猹收通道：会员权益由平台托管，access 结果经 subscriptionFromAccess 映射成订阅视图。
+    const owner = ownerKey ?? resolveOwnerKey();
     const pro = await fetchEntitlement('membership', owner);
     const team = await fetchEntitlement('team', owner).catch(() => null);
-    const pick = (result: { entitlement: AccessResult } | null) =>
-      result && result.entitlement.access === 'granted' && result.entitlement.entitlement?.type === 'duration'
-        ? result.entitlement.entitlement
-        : null;
-    const teamEnt = pick(team);
-    const proEnt = pick(pro);
-    const chosen = teamEnt ?? proEnt;
-    if (chosen?.expires_at) {
-      const plan = teamEnt ? 'team' : 'pro';
-      const start = chosen.starts_at ? chosen.starts_at * 1000 : Date.now();
-      return {
-        subscription: {
-          planCode: plan,
-          seats: teamEnt ? 3 : 1,
-          periodStart: new Date(start).toISOString(),
-          periodEnd: new Date(chosen.expires_at * 1000).toISOString(),
-          entitlements: null,
-        },
-        mode: 'live',
-      };
-    }
-    return { subscription: { planCode: 'free', seats: 1, periodStart: null, periodEnd: null, entitlements: null }, mode: 'live' };
+    return {
+      subscription: subscriptionFromAccess(team?.entitlement ?? null, pro?.entitlement ?? null),
+      mode: 'live',
+    };
   }
-  const owner = ownerKey ?? deviceOwnerKey();
+  const owner = ownerKey ?? resolveOwnerKey();
   return api<{ subscription: SubscriptionView; mode: PayMode }>('/pay/subscription', {
     method: 'POST',
     body: JSON.stringify({ ownerKey: owner }),
@@ -282,7 +317,7 @@ export async function fetchEntitlement(
   kind: 'membership' | 'team' | 'quota',
   ownerKey?: string,
 ): Promise<{ entitlement: AccessResult; mode: PayMode }> {
-  const owner = ownerKey ?? deviceOwnerKey();
+  const owner = ownerKey ?? resolveOwnerKey();
   const result = await api<{ provider: string; entitlement: AccessResult; mode: PayMode }>('/pay/aichashou/access', {
     method: 'POST',
     body: JSON.stringify({ ownerKey: owner, kind }),
@@ -296,7 +331,7 @@ async function consumeQuotaViaAichashou(
   idempotencyKey: string,
   ownerKey?: string,
 ): Promise<{ remaining: number }> {
-  const owner = ownerKey ?? deviceOwnerKey();
+  const owner = ownerKey ?? resolveOwnerKey();
   const result = await api<{ result: { consumed?: number; entitlement?: { remaining?: number } } }>('/pay/aichashou/consume', {
     method: 'POST',
     body: JSON.stringify({ ownerKey: owner, amount, idempotencyKey }),
@@ -326,7 +361,7 @@ export async function consume(input: {
   attempt?: number;
   times?: number;
 }): Promise<{ idempotencyKey: string; remaining: number; state: string; mode: PayMode }> {
-  const ownerKey = input.ownerKey ?? deviceOwnerKey();
+  const ownerKey = input.ownerKey ?? resolveOwnerKey();
   const attempt = Math.max(1, Math.floor(input.attempt ?? 1));
   const times = Math.max(1, Math.min(10, input.times ?? 1));
   const idempotencyKey = `scan:${ownerKey}:${input.jobId}:${attempt}`;
