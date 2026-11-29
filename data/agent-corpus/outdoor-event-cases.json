@@ -1,0 +1,223 @@
+{
+  "schemaVersion": 1,
+  "comment": "户外 Agent 需求理解层的真实案例语料（2026-11-27，从本机素材库 C:\\演易素材 的真实策划案与推文抽取）。三条硬规矩同目录 README：①数值只抄原文，原文没写的写 null 并记进 unknowns，不推算、不补齐；②每条 evidence 必须逐字出现在同条 utterance 里（由 outdoor-event-cases.golden.test.ts 钉住）；③原文自相矛盾时把两个数都记进 conflicts，不替用户挑一个。用途：把「事实必须有原话依据」「人数不得编造」「超 200 人不得套模板」「地点待定不得编场地」四条不变量接到真实活动上，而不是只在合成句上回归。",
+  "source": {
+    "library": "C:\\演易素材",
+    "capturedAt": "2026-11-27",
+    "note": "sourceFile 是素材库内相对路径，原文文件名一字不改，便于回查。utterance 是把策划案改写成用户口吻的说法，不是原文；facts.evidence 取自 utterance，不是取自原文。"
+  },
+  "countConvention": "原文只说「有某物」没说数量时，items.count 记 1——这是代码既有的「一个可编辑初值」口径，不是申报数量；原文写了数量就逐字抄。",
+  "cases": [
+    {
+      "id": "yougan-yujia-2025",
+      "title": "潮生活·艺课堂夏季系列｜青山湖水上森林瑜伽疗愈",
+      "sourceFile": "幕景活动/02_夏季系列 潮森呼吸·瑜见湖光 活动.docx",
+      "venue": { "name": "临安区青山湖水上森林", "environment": "outdoor" },
+      "utterance": "在临安青山湖水上森林办一场瑜伽疗愈活动，14点半集合签到领手环，先玩游园集卡再去瑜伽，晚上6点半离场；各集卡处需要2名志愿者，活动现场引导员10位，现场还要摆椅子。",
+      "facts": {
+        "event": { "value": "瑜伽疗愈", "evidence": "瑜伽疗愈" },
+        "zones": [
+          { "name": "签到区", "purpose": "service", "environment": "outdoor", "evidence": "集合签到" },
+          { "name": "集卡区", "purpose": "service", "environment": "outdoor", "evidence": "游园集卡" },
+          { "name": "瑜伽区", "purpose": "audience", "environment": "outdoor", "evidence": "瑜伽" }
+        ],
+        "items": [
+          { "zone": "瑜伽区", "query": "椅子", "count": 1, "evidence": "摆椅子" }
+        ],
+        "people": [
+          { "role": "志愿者", "zone": "集卡区", "count": 2, "audience": "service", "evidence": "各集卡处需要2名志愿者" },
+          { "role": "引导员", "zone": "签到区", "count": 10, "audience": "service", "evidence": "活动现场引导员10位" }
+        ]
+      },
+      "expectBrief": { "event": "瑜伽疗愈", "guests": null },
+      "expect": {
+        "eventTemplate": null,
+        "guestsIssueContains": [],
+        "notes": "瑜伽疗愈不在十类几何模板里 → 走通用需求路径；人数原文未给 → 瑜伽垫与坐垫留占位、不得编人数。"
+      },
+      "unknowns": [
+        "本场人数：原文只写青山湖公园日均接待 1500+ 游客，那是公园客流不是本场人数 → 必须留占位并追问",
+        "活动时段 14:30–18:30 与六个环节的先后：facts 契约里没有时间轴字段，当前表达不了"
+      ],
+      "conflicts": [
+        "策划案正文写「在指定的5个打卡点（分别对应6大主题活动）」，盖章点表实际列 6 个：森呼吸之章、碧波山色之章、宋韵寻识之章、潮趣分享、潮趣集卷、瑜见湖光——数字自相矛盾，Agent 不得替用户挑一个，须如实标冲突"
+      ]
+    },
+    {
+      "id": "xingguang-series-2026",
+      "title": "2026 滨江星光会客厅「文艺赋美·星光约会」系列（12 场）",
+      "sourceFile": "幕景活动/01_滨江星光会客厅策划书-2026.docx",
+      "venue": { "name": "滨江星光会客厅", "environment": "unknown" },
+      "utterance": "滨江星光会客厅2026年5月到10月每两周办一场系列演出，一共12场，周六晚上7点半到9点，室内和半户外轮着来，半户外要摆座椅和地垫。",
+      "facts": {
+        "event": { "value": "系列演出", "evidence": "系列演出" },
+        "zones": [
+          { "name": "演出区", "purpose": "performance", "environment": "unknown", "evidence": "室内和半户外轮着来" }
+        ],
+        "items": [
+          { "zone": "演出区", "query": "座椅", "count": 1, "evidence": "摆座椅和地垫" },
+          { "zone": "演出区", "query": "地垫", "count": 1, "evidence": "摆座椅和地垫" }
+        ]
+      },
+      "expectBrief": { "event": "系列演出", "guests": null },
+      "expect": {
+        "eventTemplate": "演出/音乐会",
+        "guestsIssueContains": ["还缺预计人数"],
+        "notes": "命中演出模板但观众人数未给 → 按既有口径先追问人数；室内与半户外轮替用 unknown，不替用户猜某一场是哪种。"
+      },
+      "unknowns": [
+        "观众人数：原文只给每场时长约 1 小时与演职规模，没给观众人数",
+        "12 场是系列不是一场：当前 brief 是单场结构，表达不了「一场模板复用 12 场」",
+        "半户外需防雨顶棚、舞台简易搭建：原文有，但当前 facts 没有「搭建/顶棚」这类用途词"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "feiyi-market-june",
+      "title": "红色——夏潮翻涌｜6 月非遗手工艺集市（地点待定）",
+      "sourceFile": "幕景活动/03_[6月]红色——夏潮翻涌，艺动炎阳.docx",
+      "venue": { "name": "待定", "environment": "unknown" },
+      "utterance": "6月15日在滨江办一场非遗手工艺集市，地点还没定，先按纸面出方案；9点集合签到，上午做非遗技艺体验和手工艺表演，下午是主题展览和亲子活动；现场要布置非遗工具包、流程指示地贴和荧光指引牌；另外安全人员2人。",
+      "facts": {
+        "event": { "value": "非遗手工艺集市", "evidence": "非遗手工艺集市" },
+        "zones": [
+          { "name": "签到区", "purpose": "service", "environment": "unknown", "evidence": "集合签到" },
+          { "name": "非遗体验区", "purpose": "market", "environment": "unknown", "evidence": "非遗技艺体验" },
+          { "name": "手工艺表演区", "purpose": "performance", "environment": "unknown", "evidence": "手工艺表演" },
+          { "name": "主题展览区", "purpose": "exhibition", "environment": "unknown", "evidence": "主题展览" },
+          { "name": "亲子活动区", "purpose": "audience", "environment": "unknown", "evidence": "亲子活动" }
+        ],
+        "items": [
+          { "zone": "非遗体验区", "query": "非遗工具包", "count": 1, "evidence": "现场要布置非遗工具包、流程指示地贴和荧光指引牌" },
+          { "zone": "", "query": "流程指示地贴", "count": 1, "evidence": "现场要布置非遗工具包、流程指示地贴和荧光指引牌" },
+          { "zone": "", "query": "荧光指引牌", "count": 1, "evidence": "现场要布置非遗工具包、流程指示地贴和荧光指引牌" }
+        ],
+        "people": [
+          { "role": "安全人员", "zone": "", "count": 2, "audience": "security", "evidence": "安全人员2人" }
+        ]
+      },
+      "expectBrief": { "event": "非遗手工艺集市", "guests": null },
+      "expect": {
+        "eventTemplate": "市集",
+        "guestsIssueContains": ["还缺预计人数"],
+        "notes": "地点原文写「活动场所待定」→ 必须走纸面草案，不得编场地；命中市集模板但人数未给 → 按既有口径先追问人数。"
+      },
+      "unknowns": [
+        "活动地点：原文写「活动场所待定」→ 纸面起稿，不得编具体场地",
+        "参与人数：原文只写「小程序报名者、学员等感兴趣的游客」，没有数字"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "yoga-night-july",
+      "title": "红色——夏潮翻涌｜7 月西溪湿地夜光瑜伽体验（地点待定）",
+      "sourceFile": "幕景活动/03_[7月]红色——夏潮翻涌，艺动炎阳.docx",
+      "venue": { "name": "西溪湿地（具体活动地点待定）", "environment": "outdoor" },
+      "utterance": "7月26日在西溪湿地办夜光瑜伽体验，具体地点待定；18点集合签到，18点半健康讲座，19点15上夜间瑜伽课，20点结束再自然徒步；现场要布置环保瑜伽垫和荧光指引牌；另外安全人员2人。",
+      "facts": {
+        "event": { "value": "夜光瑜伽", "evidence": "夜光瑜伽" },
+        "zones": [
+          { "name": "签到区", "purpose": "service", "environment": "unknown", "evidence": "集合签到" },
+          { "name": "讲座区", "purpose": "audience", "environment": "unknown", "evidence": "健康讲座" },
+          { "name": "瑜伽区", "purpose": "audience", "environment": "unknown", "evidence": "夜间瑜伽" },
+          { "name": "徒步区", "purpose": "audience", "environment": "unknown", "evidence": "自然徒步" }
+        ],
+        "items": [
+          { "zone": "瑜伽区", "query": "环保瑜伽垫", "count": 1, "evidence": "现场要布置环保瑜伽垫和荧光指引牌" },
+          { "zone": "", "query": "荧光指引牌", "count": 1, "evidence": "现场要布置环保瑜伽垫和荧光指引牌" }
+        ],
+        "people": [
+          { "role": "安全人员", "zone": "", "count": 2, "audience": "security", "evidence": "安全人员2人" }
+        ]
+      },
+      "expectBrief": { "event": "夜光瑜伽", "guests": null },
+      "expect": {
+        "eventTemplate": null,
+        "guestsIssueContains": [],
+        "notes": "夜光瑜伽不在十类模板里 → 走通用需求路径；四个环节是时间轴，当前 facts 表达不了先后。"
+      },
+      "unknowns": [
+        "具体活动地点：原文写「具体活动地点待定——例如秋芦飞雪场地的廊道」，示例不是已定场地",
+        "参与人数：原文未给数字"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "huaju-stage-1700",
+      "title": "星光·华韵话剧专场｜星光大道钱塘江边（实录 1700+ 人）",
+      "sourceFile": "03_弦乐四重奏相关材料/20251011话剧专场推文.docx",
+      "venue": { "name": "星光大道钱塘江边", "environment": "outdoor" },
+      "utterance": "10月11日在星光大道钱塘江边办星光·华韵话剧专场演出，现场来了1700多人。",
+      "facts": {
+        "event": { "value": "话剧专场演出", "evidence": "话剧专场演出" },
+        "guests": { "value": 1700, "evidence": "1700多人" },
+        "zones": [
+          { "name": "观众区", "purpose": "audience", "environment": "outdoor", "evidence": "钱塘江边" }
+        ]
+      },
+      "expectBrief": { "event": "话剧专场演出", "guests": 1700 },
+      "expect": {
+        "eventTemplate": "演出/音乐会",
+        "guestsIssueContains": ["人工核对容量", "疏散"],
+        "notes": "人数 1700 远超模板上限 200：按既有口径必须如实说需人工核对容量、疏散与交通组织，不得套模板、不得截断成 200。"
+      },
+      "unknowns": [
+        "1700+ 是现场客流量，不是报名人数，也不是精确值；容量与疏散无依据"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "sax-quartet-300",
+      "title": "星光·鎏金萨克斯四重奏｜滨江星光会客厅（实录 300 人）",
+      "sourceFile": "03_弦乐四重奏相关材料/20250712滨江文旅“钱塘江畔”.docx",
+      "venue": { "name": "滨江星光会客厅", "environment": "indoor" },
+      "utterance": "7月12日在滨江星光会客厅办萨克斯四重奏音乐会，来了300人左右。",
+      "facts": {
+        "event": { "value": "萨克斯四重奏音乐会", "evidence": "萨克斯四重奏音乐会" },
+        "guests": { "value": 300, "evidence": "300人左右" },
+        "zones": [
+          { "name": "观众区", "purpose": "audience", "environment": "indoor", "evidence": "星光会客厅" }
+        ]
+      },
+      "expectBrief": { "event": "萨克斯四重奏音乐会", "guests": 300 },
+      "expect": {
+        "eventTemplate": "演出/音乐会",
+        "guestsIssueContains": ["人工核对容量"],
+        "notes": "300 人刚过 200 上限：如实说需人工核对，不得套模板；场地是室内，当前工作台已无独立室内渲染路径（2026-11-25 室内 Viewport 与漫游退役），Agent 不得承诺室内 3D 呈现。"
+      },
+      "unknowns": [
+        "300 人是现场客流量估算（「约达300人」），不是报名人数"
+      ],
+      "conflicts": []
+    },
+    {
+      "id": "xunguan-tour-qiantang",
+      "title": "潮聚知音巡馆｜钱塘区文化馆四重奏（设备清单）",
+      "sourceFile": "04_1018演出节目单/20251018钱塘区文化馆弦聚知音docx.docx",
+      "venue": { "name": "钱塘区文化馆", "environment": "indoor" },
+      "utterance": "10月18日在钱塘区文化馆做四重奏巡演，馆里4000平方米、22间活动用房，要4把无扶手座椅、4个谱架、4个电容麦。",
+      "facts": {
+        "event": { "value": "四重奏巡演", "evidence": "四重奏巡演" },
+        "zones": [
+          { "name": "演出区", "purpose": "performance", "environment": "indoor", "evidence": "钱塘区文化馆" }
+        ],
+        "items": [
+          { "zone": "演出区", "query": "无扶手座椅", "count": 4, "evidence": "4把无扶手座椅" },
+          { "zone": "演出区", "query": "谱架", "count": 4, "evidence": "4个谱架" },
+          { "zone": "演出区", "query": "电容麦", "count": 4, "evidence": "4个电容麦" }
+        ]
+      },
+      "expectBrief": { "event": "四重奏巡演", "guests": null },
+      "expect": {
+        "eventTemplate": null,
+        "guestsIssueContains": [],
+        "notes": "巡演不在十类模板里 → 走通用需求路径；设备与可摆物料混在一张清单里，items 没有 kind 字段，Agent 会把电容麦当物料去库匹配。"
+      },
+      "unknowns": [
+        "观众人数：原文未给",
+        "4000 平方米与 22 间活动用房是场馆条件，不是本场可布置范围，不得当成可排面积"
+      ],
+      "conflicts": []
+    }
+  ]
+}
