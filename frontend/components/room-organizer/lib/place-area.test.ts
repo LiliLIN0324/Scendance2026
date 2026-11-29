@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryStorage } from '@/lib/test-support-memory-storage';
 import { fetchPlaceShape, parseAreaPayload, placeAreaUrl, searchAreas } from './place-area';
 
-/** Map 版 Storage 不需要；这里只测纯解析与带 mock fetch 的网络层。 */
+// jsdom 在本机 Node 运行时下 localStorage 是实验占位、不可写；轮廓缓存用例依赖可写存储，
+// 按 #45 基座注入内存 Storage（其余纯解析与 mock fetch 用例不受影响）。
+beforeEach(() => {
+  const mem = new MemoryStorage();
+  vi.stubGlobal('Storage', MemoryStorage);
+  vi.stubGlobal('localStorage', mem);
+  window.localStorage = mem;
+  localStorage.clear();
+});
 
 describe('parseAreaPayload（行政区选区解析）', () => {
   it('正常载荷 → PlaceArea（bounds 缺省时由多边形兜底）', () => {
