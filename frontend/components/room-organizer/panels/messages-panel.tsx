@@ -12,7 +12,7 @@ import { ArrowLeft, Inbox, X } from '@/components/solid-icons';
 import { useOfficialNotices } from '../lib/official-notices';
 import { roleLabel, type TeamSnapshot } from '../lib/team-data';
 import { useTeamUnread } from '../lib/team-messages';
-import { avatarToneStyle, avatarTonesFor, useAvatarPresetsFor } from './account-avatars';
+import { useAvatarLookup } from './account-avatars';
 import { MemberChat } from './member-chat';
 import type { BackendSession } from '@/lib/backend-session';
 import { safeOfficialLink, type OfficialNotice, type OfficialNoticeKind } from '@/lib/workspace-api';
@@ -51,8 +51,7 @@ export function MessagesPanel({ controller, team, onClose, className, style, onH
   const [view, setView] = useState<MessagesView>({ kind: 'list' });
   const unread = useTeamUnread(controller, team.studioId, team.userId);
   const official = useOfficialNotices(controller, team.userId);
-  const tones = avatarTonesFor(team.members);
-  const presets = useAvatarPresetsFor(team.members, team.userId);
+  const avatarOf = useAvatarLookup(team.members, team.userId);
 
   const closeHeader = (
     <button type="button" className="sc-person-chat-close" aria-label="关闭消息面板" onClick={onClose}><X size={18}/></button>
@@ -92,8 +91,7 @@ export function MessagesPanel({ controller, team, onClose, className, style, onH
           <p className="sc-messages-hint">还没有团队成员。</p>
         )}
         {team.members.map(member => {
-          const tone = tones.get(member.userId);
-          const preset = presets.get(member.userId);
+          const avatar = avatarOf(member.userId);
           const pending = unread.get(member.userId) ?? 0;
           const isSelf = member.userId === team.userId;
           return <button
@@ -103,8 +101,8 @@ export function MessagesPanel({ controller, team, onClose, className, style, onH
             aria-label={`${isSelf ? '给自己留话' : `和 ${member.displayName} 的对话`}${pending ? `，${pending} 条未读` : ''}`}
             onClick={() => setView({ kind: 'thread', peerId: member.userId })}
           >
-            <span className={`sc-settings-avatar is-rail${preset ? ' is-image' : ''}`} data-tone={tone?.id} style={avatarToneStyle(tone)} aria-hidden="true">
-              {preset ? <img src={preset.src} alt=""/> : member.displayName.slice(0, 1)}
+            <span className="sc-settings-avatar is-rail is-image" aria-hidden="true">
+              <img src={avatar.src} alt=""/>
             </span>
             <span className="sc-message-row-body">
               <strong>{member.displayName}</strong>

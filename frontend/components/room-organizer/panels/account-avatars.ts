@@ -1,16 +1,9 @@
-import { useCallback, useMemo, useSyncExternalStore, type CSSProperties } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export interface AvatarPreset {
   id: string;
   name: string;
   src: string;
-}
-
-export interface AvatarTone {
-  id: string;
-  name: string;
-  bg: string;
-  ink: string;
 }
 
 /** 统一规格：256×256 圆形底色 + 圆内动物脸，纯矢量（Kenney Animal Pack，CC0 1.0）。
@@ -28,20 +21,6 @@ export const AVATAR_PRESETS: AvatarPreset[] = [
   { id: '10', name: '小蛇', src: '/assets/avatars/preset/10.svg' },
 ];
 
-/** 首字母圆片的十档色，沿用原十档人物插画的衣服配色；沙金太亮，字用墨色，其余用纸白。 */
-export const AVATAR_TONES: AvatarTone[] = [
-  { id: '01', name: '陶土', bg: '#B25B44', ink: '#FFFFFF' },
-  { id: '02', name: '雾蓝', bg: '#46657A', ink: '#FFFFFF' },
-  { id: '03', name: '沙金', bg: '#C29C5C', ink: '#141416' },
-  { id: '04', name: '石墨', bg: '#3D4148', ink: '#FFFFFF' },
-  { id: '05', name: '梅子', bg: '#8A5F72', ink: '#FFFFFF' },
-  { id: '06', name: '橄榄', bg: '#6D7252', ink: '#FFFFFF' },
-  { id: '07', name: '砖红', bg: '#9C4A3C', ink: '#FFFFFF' },
-  { id: '08', name: '松烟', bg: '#39434A', ink: '#FFFFFF' },
-  { id: '09', name: '赭石', bg: '#A66E3F', ink: '#FFFFFF' },
-  { id: '10', name: '麦色', bg: '#7A6045', ink: '#FFFFFF' },
-];
-
 const STORAGE_PREFIX = 'scendance.avatar.v1:';
 
 function seedHash(seed: string): number {
@@ -52,29 +31,6 @@ function seedHash(seed: string): number {
 
 export function avatarForSeed(seed: string): AvatarPreset {
   return AVATAR_PRESETS[seedHash(seed) % AVATAR_PRESETS.length];
-}
-
-/**
- * 按账号 ID 分档，所以同一个人换设备、刷新都不会变；同团队撞色时按名单顺序顺延到下一档，
- * 名单顺序由云端固定，因此左轨和成员表算出来的必然是同一套。
- */
-export function avatarTonesFor(members: readonly { userId: string }[]): Map<string, AvatarTone> {
-  const taken = new Set<string>();
-  const tones = new Map<string, AvatarTone>();
-  for (const member of members) {
-    let index = seedHash(member.userId) % AVATAR_TONES.length;
-    for (let step = 0; step < AVATAR_TONES.length; step += 1) {
-      if (!taken.has(AVATAR_TONES[index].id)) break;
-      index = (index + 1) % AVATAR_TONES.length;
-    }
-    taken.add(AVATAR_TONES[index].id);
-    tones.set(member.userId, AVATAR_TONES[index]);
-  }
-  return tones;
-}
-
-export function avatarToneStyle(tone: AvatarTone | undefined): CSSProperties | undefined {
-  return tone ? { '--sc-avatar-bg': tone.bg, '--sc-avatar-ink': tone.ink } as CSSProperties : undefined;
 }
 
 export function loadAvatar(userId: string | null | undefined): AvatarPreset {
@@ -100,12 +56,16 @@ const avatarListeners = new Set<() => void>();
 export interface AvatarSource { userId: string; avatar?: string | null }
 
 /**
- * 取图顺序：成员行上的云端头像 → 本机 localStorage（只可能是自己）→ 按 userId 派生（只给自己）。
- * 云端那张是 2026-11-29 起成员表的 avatar 列：同事换头像后，我这边的左轨、成员表、对话顶栏一起换。
- * 还没同步过的同事仍显示字母圆片——派生图只给本人，免得把别人也画成一只随机动物。
- * 本机这一张留着是给「刚点完、云端还没回写」那一下垫底；订阅存储变化，所以不等刷新。
+ * 取图顺序：成员行上的云端头像 → 本机这一份（只可能是自己）→ 按 userId 派生。
+ *
+ * 2026-11-29 用户：「我整个项目都没有名字的设计了」——不再用首字母圆片兜底。
+ * 没同步过头像的同事按账号 ID 派生一只固定动物，所以同一个人在左轨、成员表、
+ * 消息列表、对话顶栏、换一台设备看到的都是同一张脸，也永远不会退化成文字。
  */
-export function useAvatarPresetsFor(members: readonly AvatarSource[], currentUserId: string | null | undefined): Map<string, AvatarPreset> {
+export function useAvatarLookup(
+  members: readonly AvatarSource[],
+  currentUserId: string | null | undefined,
+): (userId: string) => AvatarPreset {
   const subscribe = useCallback((listener: () => void) => {
     avatarListeners.add(listener);
     return () => { avatarListeners.delete(listener); };
@@ -114,15 +74,18 @@ export function useAvatarPresetsFor(members: readonly AvatarSource[], currentUse
     if (typeof window === 'undefined') return null;
     try { return window.localStorage.getItem(STORAGE_PREFIX + (currentUserId || 'guest')); } catch { return null; }
   }, () => null);
-  return useMemo(() => {
-    const presets = new Map<string, AvatarPreset>();
+  const presets = useMemo(() => {
+    const map = new Map<string, AvatarPreset>();
     for (const member of members) {
       const remote = AVATAR_PRESETS.find(item => item.id === member.avatar);
-      if (remote) presets.set(member.userId, remote);
+      if (remote) { map.set(member.userId, remote); continue; }
+      if (member.userId === currentUserId) {
+        const local = AVATAR_PRESETS.find(item => item.id === stored);
+        if (local) { map.set(member.userId, local); continue; }
+      }
+      map.set(member.userId, avatarForSeed(member.userId));
     }
-    if (currentUserId && members.some(member => member.userId === currentUserId) && !presets.has(currentUserId)) {
-      presets.set(currentUserId, AVATAR_PRESETS.find(item => item.id === stored) ?? avatarForSeed(currentUserId));
-    }
-    return presets;
+    return map;
   }, [members, currentUserId, stored]);
+  return useCallback((userId: string) => presets.get(userId) ?? avatarForSeed(userId), [presets]);
 }

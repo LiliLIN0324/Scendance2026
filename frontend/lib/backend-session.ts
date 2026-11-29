@@ -988,6 +988,15 @@ export class BackendSession {
   async savePreferences(prefs: AccountPreferences): Promise<AccountPreferences> {
     return this.businessRequest<AccountPreferences>("/preferences", "PATCH", prefs);
   }
+  /** 私信邮件提醒：别人的私信会不会抄一封到这个账号的邮箱。默认开。
+   *  辅助读：拿不到就走默认（开），不把一条偏好并进项目错误。 */
+  async getMessageMailPreference(): Promise<{ enabled: boolean }> {
+    return this.auxRequest<{ enabled: boolean }>("/message-mail-preference", "GET");
+  }
+  /** 回写邮件提醒开关；迁移未部署时后端报 SERVICE_NOT_CONFIGURED，由调用方提示。 */
+  async saveMessageMailPreference(enabled: boolean): Promise<{ enabled: boolean }> {
+    return this.businessRequest<{ enabled: boolean }>("/message-mail-preference", "PATCH", { enabled });
+  }
   /** 工作室默认（报价抬头、新建方案的单位和通道）。未登录时由调用方停在本机个人偏好。
    *  辅助读：工作室默认拿不到不该污染会话 error。 */
   async getStudioSettings(studioId: string): Promise<StudioSettings> {

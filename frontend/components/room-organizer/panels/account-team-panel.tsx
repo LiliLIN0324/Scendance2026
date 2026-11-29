@@ -4,7 +4,7 @@ import { KeyRound, RefreshCw, Trash2, UserPlus } from '@/components/solid-icons'
 import { useState, type ReactNode } from 'react';
 import { backendFailureText, type BackendSession } from '@/lib/backend-session';
 import { notifyTeamChanged, useTeam } from '../lib/team-data';
-import { avatarToneStyle, avatarTonesFor, useAvatarPresetsFor } from './account-avatars';
+import { useAvatarLookup } from './account-avatars';
 import { InfoTip } from './info-tip';
 
 /**
@@ -25,8 +25,7 @@ export function AccountTeamPanel({ controller, studioId, onStudioRenamed }: { co
   const [draftName, setDraftName] = useState('');
 
   const isOwner = team.members.some(member => member.userId === team.userId && member.role === 'owner');
-  const tones = avatarTonesFor(team.members);
-  const presets = useAvatarPresetsFor(team.members, team.userId);
+  const avatarOf = useAvatarLookup(team.members, team.userId);
   const studioPath = (suffix = '') => `/studios/${encodeURIComponent(team.studioId)}${suffix}`;
 
   function say(text: string, isError = false): void {
@@ -76,9 +75,9 @@ export function AccountTeamPanel({ controller, studioId, onStudioRenamed }: { co
       : <button type="button" className="sc-settings-title-name" aria-label={`重命名团队${team.teamName}`} onClick={() => { setDraftName(team.teamName); setRenaming(true); }}>{team.teamName}</button>}
     notice={notice} alert={noticeError} busy={busy} onRefresh={team.refresh} {...(isOwner ? { onInvite: () => setInviteOpen(open => !open) } : {})} inviteOpen={inviteOpen}>
     <div className="sc-settings-columns" aria-hidden="true"><span>成员</span><span>角色</span></div>
-    {team.members.map(member => { const tone = tones.get(member.userId); const preset = presets.get(member.userId); return <div className="sc-settings-row" key={member.userId}>
-      <span className={`sc-settings-avatar is-rail${preset ? ' is-image' : ''}`} data-tone={tone?.id} style={avatarToneStyle(tone)} aria-hidden="true">
-        {preset ? <img src={preset.src} alt=""/> : member.displayName.slice(0, 1)}
+    {team.members.map(member => { const avatar = avatarOf(member.userId); return <div className="sc-settings-row" key={member.userId}>
+      <span className="sc-settings-avatar is-rail is-image" aria-hidden="true">
+        <img src={avatar.src} alt=""/>
       </span>
       <div className="sc-settings-row-main">
         <strong>{member.displayName}{member.userId === team.userId ? ' · 你' : ''}</strong>
@@ -123,7 +122,7 @@ function TeamFrame({ title, notice, alert = false, busy, onRefresh, onInvite, in
         {onInvite && <button className="sc-settings-outline" type="button" aria-expanded={inviteOpen} onClick={onInvite}>邀请</button>}
       </div>
     </header>
-    <div className="sc-settings-group">{title ? <h4 className="sc-settings-group-title">成员</h4> : null}{children}</div>
+    <div className="sc-settings-group">{children}</div>
     {notice && <p className={alert ? 'sc-account-error' : 'sc-account-footnote'} role={alert ? 'alert' : 'status'}>{notice}</p>}
   </section>;
 }

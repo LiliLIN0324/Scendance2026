@@ -210,6 +210,14 @@
 .sc-cloud-dialog button.sc-account-team{display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:6px 8px;border:1px solid transparent;border-radius:2px;background:none;box-shadow:none;color:var(--sc-muted);font-size:12px;font-weight:400;text-align:left;white-space:nowrap;transition:background var(--dur-1) var(--ease-spec),color var(--dur-1) var(--ease-spec)}
 .sc-cloud-dialog button.sc-account-team[aria-pressed=true]{background:transparent;border-color:transparent;color:var(--sc-ink);font-weight:500;box-shadow:inset 2px 0 0 var(--wk-green)}
 .sc-account-team-mark{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:3px;background:var(--wk-plane-deep);color:var(--wk-muted);font-size:10px;font-weight:600;line-height:1}
+/* 团队标记（2026-11-29）：几何图形 + 按团队 id 派生的双色；底色与线色由 studio-mark.tsx 内联给，
+   这里只管摆放，不再和名字字号打交道。 */
+.sc-studio-mark{border-radius:4px;font-size:0;line-height:0}
+.sc-studio-mark svg{display:block;width:12px;height:12px}
+/* 账户菜单里的「邮件提醒 开/关」：一行值，点击切换，不是设置页那种长表单。 */
+.sc-account-mail{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--sc-muted)}
+.sc-cloud-dialog .sc-account-mail button{border:1px solid var(--wk-hair);border-radius:6px;background:var(--wk-plane);color:var(--wk-ink);padding:1px 9px;font:inherit;font-size:11px;line-height:1.7;cursor:pointer}
+.sc-cloud-dialog .sc-account-mail button[aria-pressed=true]{border-color:color-mix(in srgb,#4A7C59 42%,var(--wk-hair));color:#3E6B4B}
 .sc-account-team-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 2026-11-18：项目页标题旁带当前团队名，改完名这一行跟着变。 */
 .sc-account-team-current{margin-left:2px;padding:1px 6px;border-radius:2px;background:var(--wk-plane-deep);color:var(--wk-muted);font-size:11px;font-weight:400;line-height:1.6}
@@ -303,6 +311,31 @@
 .sc-settings-row-actions select,.sc-settings-row-actions input[type="number"],.sc-settings-row-actions input[type="text"],.sc-settings-row input:not([type="checkbox"]):not([type="file"]),.sc-settings-row select{height:32px;min-width:0;max-width:180px;padding:0 8px;border:1px solid var(--wk-hair);border-radius:8px;background:var(--wk-paper);color:var(--wk-ink);font-size:12px}
 .sc-settings-row{flex-wrap:wrap}
 .sc-settings-row-actions{flex-wrap:wrap;justify-content:flex-end}
+/* 2026-11-29：团队默认与本方案报价抬头共用的内联行（用户拍板 B 方案）。
+   原先是每个字段一行「标签 / 11px 提示 / 控件」三层竖叠，7 个字段吃掉约 1000px；
+   这里 label 左、值右、行高 44px，默认值写进值本身，点一下才变输入框。 */
+.sc-inline-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;padding:2px 8px 6px}
+.sc-inline-grid>.sc-settings-row{min-height:44px;padding:4px 6px;border-top:0;flex-wrap:nowrap;gap:8px}
+.sc-inline-grid>.sc-settings-row.is-wide{grid-column:1/-1}
+.sc-inline-grid .sc-settings-row-main{display:flex;align-items:center;gap:8px}
+.sc-inline-grid .sc-settings-row-main strong{display:inline-flex;align-items:center;gap:4px;flex:none;min-width:56px;font-size:12px;font-weight:600;color:var(--sc-muted)}
+/* 基础选择器是 `.sc-cloud-dialog button`（特异性 0,1,1），会把值渲染成「禁用输入框」：
+   带边框、纸底、9px 12px 内边距。这里统一挂到 .sc-inline-grid 下（0,2,0）才压得住。
+   值默认贴着内容宽（flex:0 1 auto），看起来是文本而不是输入框；悬停才显底色。 */
+.sc-inline-grid .sc-inline-value{display:block;flex:0 1 auto;min-width:0;max-width:100%;height:28px;padding:0 6px;border:1px solid transparent;border-radius:6px;background:none;box-shadow:none;color:var(--wk-ink);font-family:inherit;font-size:12px;line-height:26px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
+.sc-inline-grid .sc-inline-value:hover:not(:disabled){background:var(--wk-plane);border-color:var(--wk-hair)}
+.sc-inline-grid .sc-inline-value:focus-visible{outline:2px solid var(--wk-ink);outline-offset:1px}
+.sc-inline-grid .sc-inline-value:disabled{cursor:default;opacity:1;color:var(--wk-ink);background:none;border-color:transparent}
+.sc-inline-grid .sc-inline-value.is-empty{color:var(--sc-muted)}
+.sc-inline-grid .sc-settings-row input[type="text"],.sc-inline-grid .sc-settings-row input[type="number"],.sc-inline-grid .sc-settings-row select{flex:1;width:auto;min-width:0;max-width:none;height:28px;padding:0 6px;font-size:12px}
+.sc-inline-logo{display:flex;align-items:center;flex:1;min-width:0;gap:8px}
+.sc-inline-logo img,.sc-inline-logo-empty{display:block;flex:none;width:28px;height:28px;border-radius:6px;object-fit:contain;background:var(--wk-plane);box-shadow:inset 0 0 0 1px var(--wk-hair)}
+.sc-inline-file{display:none}
+.sc-inline-actions{justify-content:flex-end}
+/* 分区标签删掉后（2026-11-29 用户要求），默认值卡片自己撑出与成员名单的间距；
+   否则两张卡片会挨在一起，看起来是一块。数值对齐下方 .sc-team-danger 的 18px。 */
+.sc-team-defaults{margin-top:18px}
+@media(max-width:700px){.sc-inline-grid{grid-template-columns:minmax(0,1fr)}}
 .sc-cloud-dialog .sc-account-prefs-nav button{display:flex;width:100%;margin:0;padding:7px 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-soft,#55585F);font-size:13px;font-weight:500;text-align:left}
 .sc-cloud-dialog .sc-account-prefs-nav button[aria-pressed=true]{background:var(--plane,#F4F5F7);color:var(--ink,#141416);font-weight:600}
 .sc-account-prefs-main h3{margin:0 0 16px;font-size:16px;font-weight:600;letter-spacing:-.01em}
@@ -390,8 +423,9 @@
   .sc-shortcut-coach-head{padding-bottom:10px}
 }
 .sc-shortcut-empty button{height:28px;padding:0 10px;border:1px solid var(--wk-hair);border-radius:7px;background:var(--wk-plane);color:var(--wk-ink);font:inherit;font-size:11px;cursor:pointer}
-/* 首字母圆片：每人一档颜色，由账号 ID 分出来，取色见 AVATAR_TONES；没分到色就还是灰片。 */
-.sc-settings-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--sc-avatar-bg, var(--wk-plane-deep));font-size:12px;font-weight:600;color:var(--sc-avatar-ink, var(--wk-ink))}
+/* 头像圆片：里面固定是一张动物头像（.is-image）。底色与字号只给占位态用——
+   团队还没加载完时的「…」；首字母方案 2026-11-29 用户要求撤掉，不再回退成文字。 */
+.sc-settings-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--wk-plane-deep);font-size:12px;font-weight:600;color:var(--wk-ink)}
 /* 消息列表行用同一颗圆片，只按窄轨的尺度收一档。 */
 .sc-settings-avatar.is-rail{width:28px;height:28px;font-size:11px}
 /* 本人在这台设备上选过的头像：图直接铺满同一颗圆片，所以消息列表、成员表、对话顶栏和左下角是同一张脸。 */

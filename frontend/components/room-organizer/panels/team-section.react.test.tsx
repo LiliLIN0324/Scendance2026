@@ -74,15 +74,25 @@ describe('account dialog team section', () => {
   it('lists members and editable team defaults for the owner, saving through the given callback', async () => {
     const { onSave } = await renderSection();
     expect(await screen.findByText('丽丽 · 你')).toBeTruthy();
-    const input = screen.getByLabelText('团队公司名') as HTMLInputElement;
-    expect(input.disabled).toBe(false);
+    const input0 = screen.getByLabelText('公司名') as HTMLButtonElement;
+    // 默认态是文本，点一下才变输入框（B 方案）。
+    expect(input0.disabled).toBe(false);
+    expect(input0.textContent).toBe('拾光活动');
+    fireEvent.click(input0);
+    const input = screen.getByLabelText('公司名') as HTMLInputElement;
     expect(input.value).toBe('拾光活动');
     fireEvent.change(input, { target: { value: '拾光二组' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // Enter 只把值提交进草稿，不直接落库；落库仍然是「保存」。
+    expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ companyName: '拾光二组' }));
-    expect(await screen.findByText('已写入团队默认。已有方案不追溯。')).toBeTruthy();
-    // 保存成功后草稿清空，输入框回到服务端值。
-    await waitFor(() => expect((screen.getByLabelText('团队公司名') as HTMLInputElement).value).toBe('拾光活动'));
+    expect(await screen.findByText('已保存，旧方案不变。')).toBeTruthy();
+    // 位置断言：行内不再常驻「未设置」，也不再把 kicker 的事实句重复一遍。
+    expect(screen.queryByText('未设置')).toBeNull();
+    expect(screen.queryByText('只影响之后的新报价和新方案。')).toBeNull();
+    // 保存成功后草稿清空，值回到服务端文本。
+    await waitFor(() => expect(screen.getByLabelText('公司名').textContent).toBe('拾光活动'));
   });
 
   it('shows defaults read-only to editors and hides invite and delete', async () => {
@@ -97,11 +107,40 @@ describe('account dialog team section', () => {
     }));
     await renderSection({ owner: false });
     expect(await screen.findByText('终树 · 你')).toBeTruthy();
-    expect((screen.getByLabelText('团队公司名') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText('你能查看团队默认。只有负责人能修改。')).toBeTruthy();
+    expect((screen.getByLabelText('公司名') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('只读：负责人能改。')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '邀请' })).toBeNull();
     expect(screen.queryByRole('button', { name: /删除团队/ })).toBeNull();
     expect(screen.getByRole('heading', { name: '幕景' })).toBeTruthy();
+  });
+
+  it('keeps an edit in the draft until save, and Esc drops just that field', async () => {
+    const { onSave } = await renderSection();
+    await screen.findByText('丽丽 · 你');
+    // 空值显示占位文本，不是空按钮。
+    expect(screen.getByLabelText('报价人').textContent).toBe('未填');
+
+    fireEvent.click(screen.getByLabelText('报价人'));
+    fireEvent.change(screen.getByLabelText('报价人'), { target: { value: '临时值' } });
+    fireEvent.keyDown(screen.getByLabelText('报价人'), { key: 'Escape' });
+    expect(screen.getByLabelText('报价人').textContent).toBe('未填');
+
+    fireEvent.click(screen.getByLabelText('报价人'));
+    fireEvent.change(screen.getByLabelText('报价人'), { target: { value: '终树' } });
+    fireEvent.keyDown(screen.getByLabelText('报价人'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ quoteContact: '终树' }));
+  });
+
+  it('keeps 保存 disabled until something is edited', async () => {
+    await renderSection();
+    await screen.findByText('丽丽 · 你');
+    const save = screen.getByRole('button', { name: '保存' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('公司名'));
+    fireEvent.change(screen.getByLabelText('公司名'), { target: { value: '拾光二组' } });
+    fireEvent.keyDown(screen.getByLabelText('公司名'), { key: 'Enter' });
+    expect(save.disabled).toBe(false);
   });
 
   it('deletes the team from the danger zone only after confirm', async () => {
@@ -118,8 +157,8 @@ describe('account dialog team section', () => {
 
   it('explains why defaults are unavailable before login and renders no rows', async () => {
     await renderSection({ signedIn: false, signIn: false, studioStatus: 'signed-out' });
-    expect(await screen.findByText('登录后才能读写团队默认。')).toBeTruthy();
-    expect(screen.queryByLabelText('团队公司名')).toBeNull();
+    expect(await screen.findByText('登录后可读写。')).toBeTruthy();
+    expect(screen.queryByLabelText('公司名')).toBeNull();
     // 成员区照旧解释登录前置。
     expect(screen.getByText('登录后才能看到团队成员。')).toBeTruthy();
   });

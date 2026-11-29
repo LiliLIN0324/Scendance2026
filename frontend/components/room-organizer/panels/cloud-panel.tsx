@@ -51,6 +51,7 @@ import { AVATAR_PRESETS, avatarForSeed, loadAvatar, saveAvatar, type AvatarPrese
 import { InfoTip } from './info-tip';
 import { ProjectThumb } from './project-thumb';
 import {OriginalSceneReviewPanel,type OriginalMoveConfirmation} from './original-scene-review-panel';
+import { StudioMark } from './studio-mark';
 import type {LocalWriteCapability} from '@/lib/local-write-lease';
 import type {ActivitySessionToken} from '../lib/activity-session-epoch';
 import type { DisplayUnit, RoomLayout } from '../lib/types';
@@ -333,6 +334,25 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [accountOpen, controller, studioId, userId]);
+
+  // 头像远端真值回读之后：邮件提醒开关也要跟着账号回读一次。
+  // 默认开（null = 还没读到），读到失败就停在 null，不假装已开。
+  const [mailReminder, setMailReminder] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!accountOpen || !userId) return undefined;
+    let alive = true;
+    void controller.getMessageMailPreference().then(pref => { if (alive) setMailReminder(pref.enabled !== false); })
+      .catch(() => { if (alive) setMailReminder(null); });
+    return () => { alive = false; };
+  }, [accountOpen, controller, userId]);
+  /** 私信邮件提醒：先改本机显示再落库；没存上就翻回去并说一句，不留假状态。 */
+  async function toggleMailReminder(): Promise<void> {
+    if (mailReminder === null) return;
+    const next = !mailReminder;
+    setMailReminder(next);
+    try { await controller.saveMessageMailPreference(next); }
+    catch { setMailReminder(!next); showNotice('邮件提醒没存上，稍后再试。'); }
+  }
 
   /** 选头像：先落本机（选择器立即显形），再写到当前团队的成员行；没有团队时只留本机。 */
   async function chooseAvatar(item: AvatarPreset): Promise<void> {
@@ -1298,7 +1318,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       const isActive = studio.id === studioId;
       return <li key={studio.id}><button type="button" className="sc-account-team" aria-label={studio.name} aria-pressed={isActive} title={studio.name} onClick={() => {
         openStudioProjects(studio.id);
-      }}><span className="sc-account-team-mark" aria-hidden="true">{studio.name.slice(0, 1).toUpperCase()}</span><span className="sc-account-team-name">{studio.name}</span><span className="sc-account-team-role" aria-hidden="true">{studioRoleLabel(studio.role)}</span></button></li>;
+      }}><StudioMark teamId={studio.id}/><span className="sc-account-team-name">{studio.name}</span><span className="sc-account-team-role" aria-hidden="true">{studioRoleLabel(studio.role)}</span></button></li>;
     })}</ul>}
     {!teamFormOpen && <button type="button" className="sc-account-team-create" disabled={busy} onClick={() => setTeamFormOpen(true)}>＋ 新建团队</button>}
     {teamFormOpen && <form className="sc-account-team-form" aria-label="新建团队" onSubmit={event => { event.preventDefault(); void run(createTeam); }}>
@@ -1390,6 +1410,10 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           {AVATAR_PRESETS.map(item => <button key={item.id} type="button" title={item.name} aria-label={item.name} aria-pressed={avatar.id === item.id} onClick={() => { void chooseAvatar(item); }}><img src={item.src} alt=""/></button>)}
         </div>}
         {avatarSyncFailed ? <p className="sc-account-footnote" role="status">{avatarSyncFailed}</p> : null}
+        {cloud.user && mailReminder !== null ? <div className="sc-account-mail">
+          <span>邮件提醒</span>
+          <button type="button" aria-pressed={mailReminder} onClick={() => { void toggleMailReminder(); }}>{mailReminder ? '开' : '关'}</button>
+        </div> : null}
         {/* 未登录时浮窗整块是 AuthCard，这里不再放第二套登录入口。 */}
       </div>
       <nav className="sc-account-nav" aria-label="账户分区">

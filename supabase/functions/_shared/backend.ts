@@ -36,6 +36,8 @@ export interface Backend {
   createUploadUrl?(path:string):Promise<{url:string;token:string}>;
   /** 写完私信/已读后给相关用户推一条 Realtime 信号；失败只记日志，不影响主流程。 */
   notify?(userId:string,event:SignalEvent,payload:Record<string,unknown>):Promise<void>;
+  /** 私信邮件提醒的个人开关（public.message_mail_rpc）；迁移未部署时不存在。 */
+  mailPreference?: Rpc;
 }
 function rpc(client: SupabaseClient,name:string): Rpc {
   return async(actor,action,data={})=>{
@@ -70,6 +72,7 @@ function buildBackend(env:Env):Backend {
     async user(token) { const {data,error}=await client.auth.getUser(token); if(error||!data.user) throw new ApiError('UNAUTHENTICATED',401); return data.user.id; },
     scene:(actor,action,data)=>(action.startsWith('studios.')?studios:scene)(actor,action,data),cloud:rpc(client,'cloud_storage_rpc'),jobs:rpc(client,'job_rpc'),reconstruction:rpc(client,'reconstruction_rpc'),originalSceneReview:rpc(client,'original_scene_review_rpc'),agent:(actor,action,data)=>(['note','take_notes','checkpoint','finish'].includes(action)?guardedAgent:agent)(actor,action,data),agentGuardReady:guardedAgent,agentEvents:rpc(client,'agent_run_events_rpc'),conversation:rpc(client,'conversation_rpc'),
     notify:(userId,event,payload)=>publishUserSignal(url,serviceKey,userId,event,payload),
+    mailPreference:rpc(client,'message_mail_rpc'),
     async upload(path,bytes,mime) {
       const {error}=await client.storage.from('scene-assets').upload(path,new Uint8Array(bytes),{contentType:mime,upsert:false});
       // Retry after a worker crash reuses a content-addressed immutable path.

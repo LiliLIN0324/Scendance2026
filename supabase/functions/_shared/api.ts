@@ -32,6 +32,7 @@ import { generationCapabilities } from './generation-contract.ts';
 import { createMaterialVariant, prepareMaterialVariant, readAssetMaterials } from './material-variants.ts';
 import { fetchJson, readBounded, required, reserveCost, type Env, type Fetcher } from './http.ts';
 import { handleCloudRequest } from './cloud-storage.ts';
+import { mailTeamMessage } from './message-mail.ts';
 import type { Backend } from './backend.ts';
 
 const name=z.string().trim().min(1).max(120);
@@ -422,6 +423,14 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         const input=preferencePatchSchema.parse(await json());
         return respond(await backend.scene(actor,'preferences.put',input));
       }
+      // 私信邮件提醒的个人开关（2026-11-29）：独立 RPC，不进 preferences 白名单。
+      // 迁移未部署时 backend.mailPreference 不存在，这里明确报 503，不假装成「已开」。
+      if(path==='/message-mail-preference' && (method==='GET'||method==='PATCH')) {
+        if(!backend.mailPreference) throw new ApiError('SERVICE_NOT_CONFIGURED',503);
+        if(method==='GET') return respond(await backend.mailPreference(actor,'message-mail.get',{}));
+        const input=z.strictObject({enabled:z.boolean()}).parse(await json());
+        return respond(await backend.mailPreference(actor,'message-mail.put',input));
+      }
       // 官方通知：平台广播的只读列表 / 未读数 / 已读回执，不经过工作室成员门禁。
       const notices=path.match(/^\/notices(\/(unread|read))?$/);
       if(notices){
@@ -533,6 +542,12 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
           if(actor && backend.notify) {
             const signal={studioId,fromUserId:actor,toUserId:input.peerId,messageId:sent.id};
             await Promise.all([backend.notify(actor,'message',signal),backend.notify(input.peerId,'message',signal)]);
+          }
+          // 邮件只是提醒，不是第二个收件箱：缺 MESSAGE_MAIL_* 凭据时整体跳过，
+          // 发不出去也不影响这次发送（正文照旧只从带鉴权的接口拉）。
+          if(actor) {
+            const mail=mailTeamMessage({backend,env,fetcher},{studioId,fromUserId:actor,toUserId:input.peerId,body:input.body});
+            if(waitUntil) waitUntil(mail); else await mail;
           }
           return respond(sent,201);
         }

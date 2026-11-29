@@ -2,7 +2,7 @@
 
 import { roleLabel, type TeamSnapshot } from '../lib/team-data';
 import { useTeamUnread } from '../lib/team-messages';
-import { avatarToneStyle, avatarTonesFor, useAvatarPresetsFor } from './account-avatars';
+import { useAvatarLookup } from './account-avatars';
 import type { BackendSession } from '@/lib/backend-session';
 
 /**
@@ -17,8 +17,7 @@ export function RailTeamBlock({ controller, team, onOpenChat, onOpenTeam }: {
   onOpenChat(member: TeamSnapshot['members'][number]): void;
   onOpenTeam(): void;
 }): JSX.Element {
-  const tones = avatarTonesFor(team.members);
-  const presets = useAvatarPresetsFor(team.members, team.userId);
+  const avatarOf = useAvatarLookup(team.members, team.userId);
   const unread = useTeamUnread(controller, team.studioId, team.userId);
   const summary = !team.userId ? '登录后查看团队成员'
     : team.error ? team.error
@@ -26,7 +25,7 @@ export function RailTeamBlock({ controller, team, onOpenChat, onOpenTeam }: {
     : !team.teamName ? '团队加载中…'
     : `${team.teamName} · ${team.members.length} 位成员`;
   return <nav className="sc-rail-team" aria-label="团队成员">
-    {team.members.map(member => { const tone = tones.get(member.userId); const preset = presets.get(member.userId); const pending = unread.get(member.userId) ?? 0;
+    {team.members.map(member => { const avatar = avatarOf(member.userId); const pending = unread.get(member.userId) ?? 0;
       const isSelf = member.userId === team.userId;
       return <button
       key={member.userId}
@@ -36,8 +35,8 @@ export function RailTeamBlock({ controller, team, onOpenChat, onOpenTeam }: {
       aria-label={`${isSelf ? '给自己留话' : `给 ${member.displayName} 发消息`}${pending ? `，${pending} 条未读` : ''}`}
       onClick={() => onOpenChat(member)}
     >
-      <span className={`sc-settings-avatar is-rail${preset ? ' is-image' : ''}`} data-tone={tone?.id} style={avatarToneStyle(tone)} aria-hidden="true">
-        {preset ? <img src={preset.src} alt=""/> : member.displayName.slice(0, 1)}
+      <span className="sc-settings-avatar is-rail is-image" aria-hidden="true">
+        <img src={avatar.src} alt=""/>
       </span>
       {pending > 0 && <span className="sc-rail-member-badge" aria-hidden="true">{pending > 9 ? '9+' : pending}</span>}
     </button>; })}
