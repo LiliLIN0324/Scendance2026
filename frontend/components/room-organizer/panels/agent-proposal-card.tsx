@@ -170,6 +170,7 @@ export function ProposalCard({ plan, cloudBusy, recovering, inventoryBlocked, in
       {plan.seatingReview?.status==='unknown' && <p className="ap-note" role="status">桌椅配套关系尚未核验，不能只按椅子数量认定座位充足；请检查桌椅对应关系。</p>}
       {plan.localDraftDetails?.map(line=><p className="ap-note" key={line}>{line}</p>)}
       {plan.seatWarning && <p className="ap-note">{plan.seatWarning}</p>}
+      {plan.seatingShortfall && <p className="ap-note" role="status">{plan.seatingShortfall}</p>}
       {plan.seatCeilingNote && <p className="ap-note" role="status">{plan.seatCeilingNote}</p>}
       {plan.annotationWarning && <p className="ap-note" role="status">{plan.annotationWarning}</p>}
       {plan.functionalWarnings?.map(message => <p className="ap-note" key={message}>{message}</p>)}

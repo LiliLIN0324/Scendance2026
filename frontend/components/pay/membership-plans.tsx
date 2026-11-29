@@ -13,7 +13,6 @@ import {
 } from '@/lib/pay/skus';
 import {
   createOrder,
-  deviceOwnerKey,
   fetchEntitlement,
   getOrder,
   getSubscription,
@@ -217,7 +216,7 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
         }
         throw new Error(entitlement.reason?.message ?? '支付暂不可用，请稍后再试');
       }
-      const result = await createOrder({ sku: sku.code, ownerKey: deviceOwnerKey() });
+      const result = await createOrder({ sku: sku.code });
       setCheckout(state =>
         state ? { ...state, order: result.order, mode: result.mode, subscription: result.subscription ?? null } : state,
       );
