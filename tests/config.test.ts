@@ -28,7 +28,8 @@ describe('offline backend configuration preflight',()=>{
     expect(check({...core,...old,...product,BAILIAN_PRODUCT_ENABLED:'0',BAILIAN_PRODUCT_KEY:''}).status).toBe(0);
     expect(check({...core,...old,...product,BAILIAN_PRODUCT_ENABLED:'maybe'}).status).toBe(1);
     const reused=check({...core,...product,BAILIAN_PRODUCT_KEY:core.GENERATION_WORKER_SECRET});expect(reused.status).toBe(1);expect(reused.output).not.toContain(core.GENERATION_WORKER_SECRET);
-  });
+  // 约 7 次 spawnSync 起 Node 子进程，全量并行负载下累计超默认 5s 墙钟；断言不变，仅放宽本用例超时。
+  },15000);
   it('rejects incomplete or unknown chat profiles even when a legacy fallback exists',()=>{
     for(const overrides of [
       {AGENT_CHAT_PROFILE:'bailian-qwen'},
