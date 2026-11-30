@@ -8,6 +8,11 @@ const weddingNotes = [
   { id: "R27", name: "金溪山庄", title: "杭州备婚 |🔥杭州金溪山庄婚礼场地分享", author: "婚礼闺蜜（酒店版）", area: "杭州|西湖景区", noteId: "685b99a60000000017036a45" },
 ] as const;
 
+/**
+ * 预取快捷方式：命中就先把网页调研拉回来，让首轮上下文里就有来源。
+ * **它不再是联网的唯一入口**——模型可以在工具循环里自己调用 `search_web` /
+ * `fetch_page`；正则没命中不再等于「永远不联网」，只是不提前预取。
+ */
 export function isVenueResearchRequest(message: string): boolean {
   return /搜|找|推荐|建议|调研|比较|选址|了解/u.test(message)
     && (/场地|地点|酒店|宾馆|饭店/u.test(message)
@@ -80,8 +85,12 @@ export async function researchVenues(
 export function venueResearchContext(research: VenueResearch): unknown {
   const omitLinks = (text: string) => text.replace(/(?:https?:\/\/|www\.)\S+/gi, '[来源链接见资料卡]');
   return { ...research, web: research.web ? { status: research.web.status, searchedAt: research.web.searchedAt,
+    ...(research.web.missingEvidence?.length ? { missingEvidence: research.web.missingEvidence } : {}),
     sources: research.web.sources.slice(0, 4).map(source => ({ id: source.id, title: omitLinks(source.title).slice(0, 80),
-      contentStatus: source.contentStatus, excerpt: omitLinks(source.excerpt || source.snippet).slice(0, 420) })) } : undefined };
+      contentStatus: source.contentStatus, excerpt: omitLinks(source.excerpt || source.snippet).slice(0, 420),
+      ...(source.publishedAt ? { publishedAt: source.publishedAt } : {}),
+      ...(source.sourceType ? { sourceType: source.sourceType } : {}),
+      ...(source.claims?.length ? { claims: source.claims.map(claim => ({ key: claim.key, value: claim.value, sourceId: claim.sourceId, status: claim.status })) } : {}) })) } : undefined };
 }
 
 /** URL 保留在可点验的回复中，不塞进禁止链接的聊天请求历史。 */

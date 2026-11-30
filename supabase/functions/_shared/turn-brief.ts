@@ -25,6 +25,8 @@ const TOOL_KINDS: Record<string, ToolKind> = {
   inspect_zone: 'read',
   search_resources: 'read',
   search_places: 'read',
+  search_web: 'read',
+  fetch_page: 'read',
   inspect_materials: 'read',
   get_bom: 'read',
   find_free_areas: 'probe',

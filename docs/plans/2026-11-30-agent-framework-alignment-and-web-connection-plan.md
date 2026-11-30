@@ -98,7 +98,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | §3 六条删除 | 2/6 | #1 闯关卡仍在（`.../panels/outdoor-workflow-card.tsx:562-573/601-620/739`）、#6 固定推荐芯片仍在（`.../panels/outdoor-task-card.tsx:58`，硬编码 13 处） |
 | §3 八张新增卡 | 3 齐 / 5 半 | **人员与座次 MISSING**；场地推荐、场地范围、方案预览 EXISTS |
 | §4.1 事实+附件 | PARTIAL | 正文真提取在 `.../lib/agent-documents.ts:37`（逐页/段/行溯源）；但确认状态不可达 |
-| §4.2 联网调研 | PARTIAL | 产品自有端点已实现（`functions/api/venue-research.ts:48/57-59`），但**不在工具循环里**，且本机 `TAVILY_API_KEY` 两处 `.env` 均为空 ⇒ 运行期恒 `not-configured` |
+| §4.2 联网调研 | PARTIAL → **工具循环已接入** | 保留产品端点预取（`functions/api/venue-research.ts`），并新增 `search_web` / `fetch_page` 进模型工具循环（`_shared/agent-web-search.ts`）。仍缺：本机 `TAVILY_API_KEY` 为空 ⇒ 运行期 `not-configured`；工具结果的来源未回传前端（见 §4 P1 落地结果）。 |
 | §4.3 自动边界 | PARTIAL | 四类分层依据 + 自动提案 + 水/水道排除有；入口/建筑/树/不可用区未找到，分时复用未找到 |
 | §4.4 人员/物料/动线 | PARTIAL（「人」这半 VIOLATED） | 见 §3 缺口 1 |
 | §5 T0–T8 | T0 达成；T1/T2/T3/T4/T6 PARTIAL；**T5/T8 NOT STARTED**；T7 已取消 | — |
@@ -114,7 +114,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 ## 3. 差距清单（按影响排序）
 
 1. **个人级名册与座次不存在**（框架 §4.4 / §5-T5 / §8#4）。只有桌数级 `_shared/agent-contract.ts:12/22` 与程序化人群；模型自陈见 `_shared/outdoor-agent-response-contract.ts:182`。T5、§4.4、§8#4 全部挂在这一条上。
-2. **联网不在工具循环里**（§2#2 / §4.2 / §8#6 的一半）。21 个工具无一联网检索（`_shared/agent-runner.ts:91-110`，我已复核）；触发与否由 `frontend/components/room-organizer/lib/venue-research.ts:11-17` 的正则决定；正则外的话术永远走不到联网。
+2. **联网不在工具循环里**（§2#2 / §4.2 / §8#6 的一半）。21 个工具无一联网检索（`_shared/agent-runner.ts:91-110`，我已复核）；触发与否由 `frontend/components/room-organizer/lib/venue-research.ts:11-17` 的正则决定；正则外的话术永远走不到联网。→ **P1 已补上工具循环（`search_web`/`fetch_page`），正则降为预取快捷方式**；剩余缺口是「工具结果的来源要回传前端」（无 wire 位）。
 3. **双真值 12 处 legacy 回落**（§2#1）。交付清单与计数读不同的数据结构，且没有任何条目负责发现不一致。
 4. **有确认状态的事实存储不可达**（§4.1）。`venue-facts-panel.tsx` 未挂载，生产只剩失效门 `.../lib/venue-fact-epoch.ts`。
 5. **应用自己注入硬编码推荐**（§2#2 / §4.2 的自相矛盾）。提示词严禁凭记忆写场地名（`_shared/outdoor-agent-response-contract.ts:180`），但应用注入 6 家固定场地（`.../lib/wedding-venue-catalog.ts:123` → `.../lib/outdoor-agent-understanding.ts:168`）与 3 条固定小红书笔记（`.../lib/venue-research.ts:5-9`）。
@@ -170,6 +170,27 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | P1-8 | 预算与降级：每回合 3 / 每 run 8 / 服务端日上限；三态 `not-configured` / `unavailable` / `empty` 一律保留本地路径并给 `missingEvidence`，超限降级不报错 |
 | P1-9 | 前端宿主：扩 `frontend/components/room-organizer/panels/agent-research-sources.tsx`；新建候选比较卡 `agent-venue-candidates.tsx` |
 | P1-10 | 测试：照 `tests/agent-place-search.test.ts` 四个 it 骨架加 8 条（未配置不发请求且 `fetcher` 未被调用、空结果不编造、robots/MIME/超字节拒绝、去重、实体不串、结构上无匹配率字段）；扩 `tests/venue-web-research.test.ts`；跑 `check:edge` + 根/前端 test + typecheck |
+
+### P1 落地结果（2026-11-30）
+
+| 编号 | 实际改动 | 验收 |
+|---|---|---|
+| P1-1 | 新增 `_shared/web-evidence.ts`（URL 归一化/实体键/逐条取证，纯函数）与 `_shared/agent-web-search.ts`（工具契约+预算+受限抓取） | `deno check` 两文件 + 四入口 exit 0 |
+| P1-2/3 | `search_web`（2–120 字、禁 URL/控制符）；`fetch_page` 只认 `W{n}`（服务端映射回 URL），robots 取不到即拒、PDF/非文本/超 500KB/超 8s/重定向一律拒 | `tests/agent-web-search.test.ts` 12 条全过 |
+| P1-4 | `agent-runner.ts` 十处：import、schemas、descriptions、summarizeToolArgs、progressLabels、phaseOfTool、webReady+offered、二次闸门、分派、回执净化 | `tests/agent-web-loop.test.ts` 3 条（可见性/降级/不泄漏）全过 |
+| P1-5 | `isVenueResearchRequest` 降为「预取快捷方式」，注释写明正则外仍可由模型工具循环联网 | — |
+| P1-6 | 回执先 `JSON.stringify` 再剥外链；删 `entityKey`；notice 标注「不可信数据」 | 模型可见副本不含域名/密钥（断言） |
+| P1-7 | tracking 参数先删再去重；同实体只留首条；四类 claim 各自 `sourceId`；**schema 无匹配率字段**，排序只给 `rankReason`（可回指或 `local-only`） | 单测按结构断言 |
+| P1-8 | 每轮 3 / 每 run 8（`WEB_SEARCH_MAX_PER_TURN`、`WEB_SEARCH_MAX_QUERIES_PER_RUN`），超限返回 `budget-exhausted` 不抛错；三态保留本地路径并给 `missingEvidence` | 单测覆盖预算用尽 |
+| P1-9 | `agent-research-sources.tsx` 扩：`publishedAt`/`sourceType`/逐条 claim（`未取证`）/`missingEvidence`；Pages 端点同步填同形字段 | 前端 `venue-web-research` + `outdoor-agent-venue-research` 8 条全过 |
+| P1-10 | 新增 15 条单测 | 根 typecheck / 前端 typecheck / `check:edge` 均 0 |
+
+**未做（写清原因）**：
+- **候选比较卡 `agent-venue-candidates.tsx` 未新建**：后端工具结果的来源目前只回给模型，没有 wire 字段带回前端；先建一张没数据的卡等于假 UI。需要 `_shared/agent-contract.ts` 加可选 `researchSources` 并打通前端（需人 review）。
+- **服务端日上限/持久缓存**：按审计 §4.5 保守建议，本版只做同轮/同 run 内存计数，不引入迁移或 KV。
+- **DNS rebinding 防护**：只校验字面 host（沿用既有口径并在代码里写明）。
+- **隐私项未定**：`researchVenues` 仍把用户消息前 160 字出网，脱敏方案待人拍板。
+- 真实检索未验证：本机 `TAVILY_API_KEY` 为空，`tests/venue-research-live.test.ts` 恒 skipped。
 
 **隐私项（需人拍板）**：`frontend/components/room-organizer/lib/venue-research.ts:64` 现在把用户消息前 160 字原样出网，P1 落地前需评估脱敏。
 

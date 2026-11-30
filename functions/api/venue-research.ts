@@ -1,4 +1,9 @@
 /** Product-side public web research. No model-generated search results. */
+import {
+  claimsFromSource, entityKeyOf, missingEvidenceOf, normalizeResearchUrl, sourceTypeOf,
+  type WebClaim, type WebClaimKey, type WebSourceType,
+} from '../../supabase/functions/_shared/web-evidence.ts';
+
 export interface VenueWebSource {
   id: string;
   title: string;
@@ -6,25 +11,25 @@ export interface VenueWebSource {
   snippet: string;
   excerpt: string;
   contentStatus: 'read' | 'snippet-only';
+  /** 来源标注的发布时间；未知即 null（与「我什么时候查的」分开）。 */
+  publishedAt?: string | null;
+  sourceType?: WebSourceType;
+  /** 酒店整体与其草坪是两个实体，不互相搬运容量。 */
+  entityKey?: string;
+  claims?: WebClaim[];
 }
 export interface VenueWebResearch {
   status: 'ok' | 'empty' | 'unavailable' | 'not-configured';
   query: string;
   searchedAt: string;
   sources: VenueWebSource[];
+  /** 四类必需证据里仍未取证的项；UI 必须显示「未取证」，不得留空或推断。 */
+  missingEvidence?: WebClaimKey[];
 }
 
+/** 唯一口径来自 `_shared/web-evidence.ts`；只允许 https，比旧实现更严。 */
 export function publicResearchUrl(raw: string): string | null {
-  try {
-    const url = new URL(raw);
-    const host = url.hostname.toLowerCase();
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port
-      || !host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':')
-      || /(?:^|\.)(?:localhost|local|internal|test|example|invalid)$/.test(host)
-      || /(?:token|secret|password|signature|api[_-]?key)/i.test(url.search)) return null;
-    url.hash = '';
-    return url.href;
-  } catch { return null; }
+  return normalizeResearchUrl(raw);
 }
 
 async function boundedText(response: Response, maxBytes: number): Promise<string> {
@@ -68,13 +73,20 @@ export async function handleVenueResearch(request: Request, env: VenueResearchEn
       const raw = typeof item.raw_content === 'string' ? item.raw_content.trim() : '';
       const clean = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
       const lines = raw.split(/\n+/).filter((line: string) => /草坪|婚礼|婚宴|户外|场地|面积|容纳|仪式|宴会/.test(line));
-      result.sources.push({ id: `W${result.sources.length + 1}`, title: clean(item.title).slice(0, 140), url,
+      const publishedAt = typeof item.published_date === 'string' && !Number.isNaN(Date.parse(item.published_date))
+        ? new Date(item.published_date).toISOString().slice(0, 10) : null;
+      const id = `W${result.sources.length + 1}`;
+      const evidence = clean(raw || (typeof item.content === 'string' ? item.content : ''));
+      result.sources.push({ id, title: clean(item.title).slice(0, 140), url,
         snippet: typeof item.content === 'string' ? clean(item.content).slice(0, 700) : '',
         excerpt: clean(lines.length ? lines.slice(0, 10).join('\n') : raw).slice(0, 1400),
-        contentStatus: raw.length > 30 ? 'read' : 'snippet-only' });
+        contentStatus: raw.length > 30 ? 'read' : 'snippet-only',
+        publishedAt, sourceType: sourceTypeOf(new URL(url).hostname), entityKey: entityKeyOf(url),
+        claims: claimsFromSource(id, evidence, publishedAt) });
       if (result.sources.length === 5) break;
     }
     result.status = result.sources.length ? 'ok' : 'empty';
+    result.missingEvidence = missingEvidenceOf(result.sources.map(source => source.claims ?? []));
   } catch { result.status = 'unavailable'; }
   return Response.json(result, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }

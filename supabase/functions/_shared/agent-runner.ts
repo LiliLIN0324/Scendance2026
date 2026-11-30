@@ -25,6 +25,7 @@ import { readUserAttendance, type UserAttendance } from './user-attendance.ts';
 import {readPreserveExisting,type UserPreserve} from './user-preserve.ts';
 import { mergeLocalSeatingSpecs } from './local-seating-specs.ts';
 import {agentPlaceSearchEnabled,agentPlaceSearchSchema,searchAgentPlaces} from './agent-place-search.ts';
+import {agentFetchPageSchema,agentWebSearchEnabled,agentWebSearchSchema,createWebRunState,fetchAgentPage,modelSafeWebResult,searchAgentWeb,type WebPageResult,type WebSearchResult} from './agent-web-search.ts';
 import { generationCapabilities } from './generation-contract.ts';
 import { AGENT_PHASES, advancePhase, phaseIndex, phaseLabel, progressLine, type AgentPhase } from './agent-progress.ts';
 import { matchRecipes, renderRecipes } from './agent-recipes.ts';
@@ -89,7 +90,7 @@ const planSubmitItemSchema=z.strictObject({
 // Models nevertheless receive the actual candidate alternatives instead of an unconstrained item.
 const submitToolSchema=z.strictObject({candidates:z.array(z.union([validatedCandidateSchema,preparedCandidateSchema,candidateSchema])).min(1).max(3)});
 const schemas={
-  get_scene:z.strictObject({}),search_resources:z.strictObject({query:z.string().max(120)}),search_places:agentPlaceSearchSchema,
+  get_scene:z.strictObject({}),search_resources:z.strictObject({query:z.string().max(120)}),search_places:agentPlaceSearchSchema,search_web:agentWebSearchSchema,fetch_page:agentFetchPageSchema,
   inspect_zone:z.strictObject({x1:z.number(),z1:z.number(),x2:z.number(),z2:z.number()}),
   prepare_seating_candidate:deskChairLayoutSchema,
   prepare_shared_seating_candidate:sharedDeskLayoutSchema,
@@ -109,6 +110,8 @@ const schemas={
   submit_plan_candidates:z.strictObject({candidates:z.array(planSubmitItemSchema).min(1).max(3)}),
 };
 const descriptions:Record<keyof typeof schemas,string>={get_scene:'读取本次未保存草稿和选中物件。',search_resources:'检索有授权的公共/个人数字模型；空字符串列出目录。返回模型资源引用和标称米制尺寸，不代表实物库存或供应。',search_places:'联网查询高德地点名称和坐标。输入地点关键词而非网址，返回来源、时间和地点；不能证明场地可租、容量、价格或档期，也不是场地平面图。',
+  search_web:'检索公开网页。输入检索词而非网址；返回网页内容，不是已核验事实：页面可能过期，容纳能力/承租/价格/档期必须逐条引用来源编号（W1、W2…），没有来源就不要给结论，也不要给匹配率。',
+  fetch_page:'读取 search_web 已返回的某条来源正文，只能按来源编号（如 W3）引用，不能填网址。只读正文摘录；页面可能过期、可能是登录墙，拿不到就按搜索摘要使用并标注。',
   inspect_zone:'读一块矩形场地：返回按米格画的局部平面（墙#、门窗=、柱子O、物件首字母、出入口E）以及该范围内的墙、洞口、柱子、物件（含 id 与坐标）。局部要改之前先看它，不要凭想象推断现状。',
   prepare_seating_candidate:'在本次原场景上试算一人一桌一椅组团，不删除已有物件、不写画布。须明确给数量、桌椅尺寸、间距与边界留距；这些是本次假设，不是库存或规范。返回 requested、placed、shortfall 和缺口原因；有候选时返回本次运行有效的 preparedId，调用 submit_candidates 时用 {preparedId} 提交。不能声称缺口已满足；出口、通行、消防和现场等仍需核验。用户未明确选择时只能作为标明假设的探索方案。',
   prepare_shared_seating_candidate:'仅当 context.seatingAllocation 是经核实的用户明确要求 shared_desk 且 peoplePerDesk 为 2 时，按人数试排每桌两把独立椅子。输入人数、桌椅尺寸、椅间净距、桌椅间距、行列间距与边界留距；返回实际人数、桌数、缺口、假设与运行内 preparedId。保留原场景，仅供预览，不代表实际库存或安全。',
@@ -128,7 +131,8 @@ function summarizeToolArgs(name:string, raw:string):string|null{
   const shortId=(v:unknown)=>typeof v==='string'?(v.length>8?`${v.slice(0,8)}…`:v):undefined;
   let picked:Record<string,unknown>={};
   switch(name){
-    case 'search_resources':case 'search_places':picked={query:typeof args.query==='string'?args.query.slice(0,40):undefined};break;
+    case 'search_resources':case 'search_places':case 'search_web':picked={query:typeof args.query==='string'?args.query.slice(0,40):undefined};break;
+    case 'fetch_page':picked={sourceId:typeof args.sourceId==='string'?args.sourceId.slice(0,8):undefined};break;
     case 'inspect_zone':picked={x1:round(args.x1),z1:round(args.z1),x2:round(args.x2),z2:round(args.z2)};break;
     case 'find_free_areas':picked={width:round(args.width),depth:round(args.depth),clearance:round(args.clearance)};break;
     case 'prepare_seating_candidate':case 'prepare_shared_seating_candidate':picked={count:typeof args.count==='number'?args.count:undefined};break;
@@ -164,14 +168,14 @@ const candidateValidationCoverage={status:'partial' as const,
     {id:'seating_allocation',status:'unknown' as const,note:'普通候选尚未独立验证每桌人数及桌椅配对。'},
     {id:'seating_specs',status:'unknown' as const,note:'普通候选尚未逐项核对选用的桌椅规格及其来源。'},
   ]};
-const progressLabels:Record<keyof typeof schemas,string>={get_scene:'正在读取当前场景',search_resources:'正在检索模型资源',search_places:'正在查询地点',
+const progressLabels:Record<keyof typeof schemas,string>={get_scene:'正在读取当前场景',search_resources:'正在检索模型资源',search_places:'正在查询地点',search_web:'正在检索网页',fetch_page:'正在读取网页正文',
   inspect_zone:'正在读取局部平面',find_free_areas:'正在搜索可落点',prepare_seating_candidate:'正在试排课桌椅',prepare_shared_seating_candidate:'正在试排双人课桌椅',
   create_parametric_model:'正在创建参数化模型',inspect_materials:'正在读取模型材质',customize_material:'正在创建材质副本',validate_candidate:'正在检查方案',submit_candidates:'正在整理候选方案',get_bom:'正在统计物料清单',start_lux3d_model:'正在准备模型生成需求',
   get_outdoor_plan:'正在读取户外平面',prepare_plan_zones:'正在试算新增分区',prepare_plan_facilities:'正在试算新增设施',prepare_plan_routes:'正在试算新增动线',prepare_plan_workers:'正在试算新增人员点位',validate_plan_candidate:'正在检查户外方案',submit_plan_candidates:'正在整理户外候选方案'};
 // 每个工具落在四段工作的哪一段。键是 schemas 的完整键集合，所以新增工具不填这一项
 // 会直接编译不过——阶段归属不能默默退回「看现状」。
 const phaseOfTool:Record<keyof typeof schemas,AgentPhase>={
-  get_scene:'survey',inspect_zone:'survey',search_resources:'survey',search_places:'survey',inspect_materials:'survey',get_bom:'survey',
+  get_scene:'survey',inspect_zone:'survey',search_resources:'survey',search_places:'survey',search_web:'survey',fetch_page:'survey',inspect_materials:'survey',get_bom:'survey',
   find_free_areas:'locate',prepare_seating_candidate:'locate',prepare_shared_seating_candidate:'locate',create_parametric_model:'locate',start_lux3d_model:'locate',
   validate_candidate:'compose',customize_material:'compose',submit_candidates:'deliver',
   get_outdoor_plan:'survey',prepare_plan_zones:'locate',prepare_plan_facilities:'locate',prepare_plan_routes:'locate',prepare_plan_workers:'locate',
@@ -586,6 +590,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       catch(error){if(error instanceof ApiError&&error.code==='BILLING_NOT_CONFIGURED')return false;throw error;}
     })();
     const placeReady=agentPlaceSearchEnabled(env);
+    // 网页检索只在显式开关 + key 都在位时进入工具清单；否则模型根本看不到它。
+    const webReady=agentWebSearchEnabled(env);
+    const webState=createWebRunState();
     // 界面上的主标题是阶段，不是轮数：`第 2/4 阶段 · 定落点 · 第 3/6 轮`。
     let phase:AgentPhase=persistedPhase??'survey';
     // 工具轨迹：只记「用什么工具、碰了哪块地方、成没成」，判打转用，不进模型上下文原文。
@@ -699,6 +706,8 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       // Consume notes before the next model request and rebind all constraints.
       await consumeSteering();
       await call('step',{progress:progressLine(phase,turn,6),phase});
+      // 每轮重置「本轮检索次数」；整趟的上限由 webState.run 自己记着。
+      webState.turn=0;
       // 三道闸：轮次用尽 / 时间不够再跑一轮 / 在同一处打转。后两道来自工坊实测——
       // 只看轮次时，模型能把单轮里的「再查一次」拖到 deadline，用户什么也拿不到。
       const remainingSec=(deadline-now())/1000;
@@ -713,6 +722,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       const offered=available.filter(t=>{
         const name=t.function.name;
         if(name==='search_places'&&!placeReady)return false;
+        if((name==='search_web'||name==='fetch_page')&&!webReady)return false;
         // 户外工具只在请求附带户外 planObservation 时暴露；室内流工具清单保持不变。
         if(outdoorToolNames.has(name)&&!outdoorObservation)return false;
         if(forceSubmit&&!forceSubmitAllowed.has(name))return false;
@@ -808,6 +818,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
           if(!(name in schemas))throw new ApiError('UNKNOWN_TOOL',422);
           if(!offered.some(candidate=>candidate.function.name===name))throw new ApiError('UNKNOWN_TOOL',422);
           if(name==='search_places'&&!placeReady)throw new ApiError('UNKNOWN_TOOL',422);
+          if((name==='search_web'||name==='fetch_page')&&!webReady)throw new ApiError('UNKNOWN_TOOL',422);
           const args=schemas[name].parse(JSON.parse(tool.function.arguments));
           fingerprint=canonical({name,args});
           const receipt=receipts.get(tool.id);
@@ -899,6 +910,8 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               result={accepted:accepted.length,...(errors.length?{errors}:{}),notice:AGENT_PLAN_OBSERVATION_NOTICE};
             }
             else if(name==='search_places')result=await searchAgentPlaces(env,args,fetcher);
+            else if(name==='search_web')result=await searchAgentWeb(env,args,webState,fetcher);
+            else if(name==='fetch_page')result=await fetchAgentPage(env,args,webState,fetcher);
             else if(name==='search_resources') {
               const query=(args as z.infer<typeof schemas.search_resources>).query.toLowerCase();
               const matches=query?resources.filter(r=>`${r.name} ${r.category} ${r.resourceId} ${r.assetId}`.toLowerCase().includes(query)):resources;
@@ -1125,7 +1138,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
             hint:code==='ANNOTATION_READ_REQUIRED'?errorHints.ANNOTATION_READ_REQUIRED:`这个调用已经用同样的参数失败 ${repeats} 次：不要再试第三次。换落点、换尺寸或换工具，或者直接用 submit_candidates 提交现有可用结果并说明这条限制。`};
         }
         if(observedTool)observe({tool:observedTool,stage:'finished',...agentEventOutcome(observedTool,result,expectedCandidates),durationMs:Math.max(0,now()-(toolStartedAt.get(tool.id)??now()))});
-        const content=JSON.stringify(result);
+        const content=JSON.stringify(tool.function.name==='search_web'||tool.function.name==='fetch_page'
+          ?modelSafeWebResult(result as WebSearchResult|WebPageResult)
+          :result);
         // 轨迹：只留判打转要用的三件事（工具、目标、成没成）。失败同时记错误码，
         // 下一轮简报据此提醒「不要用同样参数再试一次」。
         const failure=result&&typeof result==='object'&&'code' in result?String((result as {code:unknown}).code):

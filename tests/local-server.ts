@@ -16,7 +16,7 @@ export const testAccounts = [
   { id: outsider, email: 'outsider@scendance.test', password: 'local-integration-only' },
 ];
 export const testPublicKey = 'sb_publishable_local_integration_only';
-const traceTools=new Set(['get_scene','search_resources','search_places','inspect_zone','find_free_areas','prepare_seating_candidate','prepare_shared_seating_candidate','inspect_materials','get_bom','validate_candidate','submit_candidates','create_parametric_model','customize_material','start_lux3d_model']);
+const traceTools=new Set(['get_scene','search_resources','search_places','search_web','fetch_page','inspect_zone','find_free_areas','prepare_seating_candidate','prepare_shared_seating_candidate','inspect_materials','get_bom','validate_candidate','submit_candidates','create_parametric_model','customize_material','start_lux3d_model']);
 const traceErrors=new Set(['AGENT_TOOL_CALL_CONFLICT','CANDIDATE_GEOMETRY_CONFLICT','DIMENSION_CONFLICT','INVALID_MATERIAL_TARGET','INVALID_SELECTION','INVALID_TOOL_INPUT','PLACE_SEARCH_FAILED','PLACE_SEARCH_UNAVAILABLE','PREPARED_CANDIDATE_NOT_FOUND','RESOURCE_NOT_FOUND','SEATING_ALLOCATION_CONFLICT','SEATING_ALLOCATION_UNCONFIRMED','SEATING_SPEC_CONFLICT','SEATING_SPEC_UNCONFIRMED','SEATING_ATTEMPTS_EXHAUSTED','SEATING_RESULT_INVALID','UNKNOWN_TOOL','VALIDATED_CANDIDATE_NOT_FOUND']);
 /** Project-owned fixture only: never expose arguments, model text or provider response. */
 type LocalAgentTraceEntry={tool:string;outcome:'succeeded'|'failed'|'unknown';errorCode?:string};
