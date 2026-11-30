@@ -4168,26 +4168,6 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
  */
 const FAILED_STATES: readonly AgentState[] = ['generateFailed', 'dimsInvalid', 'nonImageRejected', 'fileUnsupported', 'fileTooLarge', 'fileReadFailed'];
 
-/** Bingo形象对应的状态。点头像或这行字，回到这一态该做的事。 */
-export function bingoHeaderStatus(agent: AgentValue, mode: WorkbenchMode): { text: string; tone: 'idle' | 'busy' | 'ask' | 'ok' | 'warn'; hint: string } {
-  if (mode === 'review') return { text: '评审', tone: 'ask', hint: '钉在画布上，对话还在' };
-  if (mode === 'delivery') return { text: '执行', tone: 'idle', hint: '回到输入' };
-  if (mode !== 'layout') return { text: '空闲', tone: 'idle', hint: '回到输入' };
-  const s = agent.state;
-  if (s === 'generating') return { text: '生成中', tone: 'busy', hint: '看进度' };
-  if (s === 'generatePaused') return { text: '先停着', tone: 'ask', hint: '接着摆或撤回' };
-  if (FAILED_STATES.includes(s)) {
-    return { text: '没出成', tone: 'warn', hint: '看原因' };
-  }
-  if (s === 'planProposed') {
-    const issue = agent.proposal?.blocked || (agent.proposal?.review && agent.proposal.overlapCount > 0);
-    return issue ? { text: '发现问题', tone: 'warn', hint: '看这版' } : { text: '等你确认', tone: 'ask', hint: '去确认布置' };
-  }
-  if (s === 'planReady' || s === 'planEdited') {
-    return agent.overlapCount > 0 ? { text: '发现问题', tone: 'warn', hint: '看这一版' } : { text: '已出方案', tone: 'ok', hint: '看这一版' };
-  }
-  return { text: '空闲', tone: 'idle', hint: '回到输入' };
-}
 
 export type BriefTool = { id: string; label: string; hint: string; icon: ReactNode; group?: 'venue' | 'docs'; onOpen(): void };
 
