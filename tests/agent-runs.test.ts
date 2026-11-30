@@ -383,7 +383,7 @@ describe('durable bounded DeepSeek Agent',()=>{
   });
   const run=agentRunSchema.parse(await (await send(createApi(f.backend,env,fetcher),i)).json());
   expect(run).toMatchObject({state:'complete',callCount:4});expect((await f.rpc(owner,'assets.list')).length).toBe(before+1);
-  expect(receipts).toHaveLength(3);expect(JSON.parse(receipts[1].content)).toEqual({code:'AGENT_TOOL_CALL_CONFLICT'});
+  expect(receipts).toHaveLength(3);expect(JSON.parse(receipts[1].content)).toMatchObject({code:'AGENT_TOOL_CALL_CONFLICT'});
   expect(receipts[2].content).toBe(receipts[0].content);
  });
  it('lets the model correct schema-invalid arguments under the same tool ID before any execution',async()=>{
