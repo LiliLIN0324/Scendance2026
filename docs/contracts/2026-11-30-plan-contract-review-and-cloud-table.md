@@ -1,6 +1,6 @@
 # Plan 契约评审 R1–R6 与云端子资源表需求
 
-> 复核基线：HEAD `4006a785`，与 `origin/main` 同步（ahead 0 / behind 0）。本文只整理代码实测现状与供人工 review 的决定项；**不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI**。行号以当前工作树为准。
+> 复核基线：HEAD `b5bc9be9`，与 `origin/main` 同步（ahead 0 / behind 0），2026-11-30 复核。本文只整理代码实测现状与供人工 review 的决定项；**不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI**。行号以当前工作树为准。
 >
 > 关联台账：`docs/evidence/decouple-2026-11-26/residual-ledger-2026-11-28.md` §B（R1–R6）、§E（解锁顺序）。
 
@@ -108,6 +108,7 @@
 
 - `sceneZoneSchema` 多边形形状（`domain.ts` L143–160）。
 - D6-1 三可选字段：`scan / operationsRef / planRef`。
+- facility 五可选字段：`heightM / locked / groupId / shape / finish`（`site-plan.ts` L139–147）。
 
 复核点：线上旧数据不带新字段能否照常解析；新字段缺省读取层兜底口径是否与本地一致。
 
@@ -169,7 +170,9 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 
 ## 六、稳定红待拍板项 · 第一性原理推荐口径（2026-11-30）
 
-> 来源：`root-test-f26.log` 后端全量 51 failed，其中 29 例为并行负载 flake（串行已证绿，见台账 F26），6 簇 22 例为稳定红。下表逐条给推荐口径；**这些改动落在 DB 函数迁移或 Edge `_shared` 运行时对外行为，属硬闸门，本地未改生产码 / 迁移 / shared zod，亦未部署**。review 放行后按推荐落码并补回环测试。
+> 来源：`root-test-f26.log` 后端全量 51 failed，其中 29 例为并行负载 flake（串行已证绿，见台账 F26），6 簇 22 例为稳定红。下表逐条给推荐口径；**这些改动落在 DB 函数迁移或 Edge `_shared` 运行时对外行为，属硬闸门**。review 放行后按推荐落码并补回环测试。
+>
+> 复核进度（2026-11-30）：**6.2 已由远端提交 `09a6d929` 落地**（迁移 `20261130120000_outdoor_history_text_project_id.sql` + `tests/outdoor-card-history.test.ts`），本地定向 8/8 绿；未应用到线上库、未部署 Pages。其余 5 簇（6.1 / 6.3 / 6.4 / 6.5 / 6.6，共 19 例）仍在闸门内，本地未改生产码 / 迁移 / shared zod，亦未部署。
 
 ### 6.1 AI_BUSY 锁范围（agent-events 11 + agent-guard-readiness 4，共 15 例）
 
@@ -178,12 +181,12 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **闸门归属**：DB 函数 + advisory 键改动，走迁移 review；不在本地改 SQL。
 - **回归测试要点**：同 owner 跨两项目各开 run 均 202；同项目重复提交仍 429；超时/终态释放口径不变。
 
-### 6.2 户外引导卡历史 projectId 类型（outdoor-card-history 3 例）
+### 6.2 户外引导卡历史 projectId 类型（outdoor-card-history 3 例）· 已落地待上线复核
 
-- **现状**：`outdoor_card_history.project_id` 列为 `text`，但分发器 `20261120150000_project_visibility.sql` L80 **无条件** `v_pid := (p_data->>'projectId')::uuid`，且在 L81 action 白名单判断之前 cast；text 短标识（如 `'p1'`）在 cast 阶段报 `22P02 invalid input syntax for type uuid`，动作白名单还没来得及豁免。
-- **第一性原理推荐**：项目标识在户外历史/草稿线是 text 槽。cast 之前先按 action 白名单分流——text 标识槽动作（history put/get、草稿等）走 text 路径，不参与 uuid 解析；uuid 项目动作再 cast。备选是把户外线标识统一收为 uuid，代价是迁旧数据，推荐前者（兼容旧包、改动面小）。
-- **闸门归属**：DB 函数契约，review 后在迁移层处理。
-- **回归测试要点**：text 标识动作读写回读正常；uuid 项目动作成员/权限校验不变；坏记录与空 projectId 仍被拒。
+- **病根（旧迁移）**：`outdoor_card_history.project_id` 列为 `text`，但旧分发器 `20261120150000_project_visibility.sql` L80 **无条件** `v_pid := (p_data->>'projectId')::uuid`，且在 L81 action 白名单判断之前 cast；text 短标识在 cast 阶段报 `22P02 invalid input syntax for type uuid`，动作白名单还没来得及豁免。
+- **落地实现**（`09a6d929`，迁移 `supabase/migrations/20261130120000_outdoor_history_text_project_id.sql`）：采用推荐的前者口径——cast 收进 `v_writes / v_reads` 动作白名单，仅白名单内动作做 `::uuid` + `can_read_project` / `can_edit_project` 预检；text 标识槽动作（history put/get、草稿等）原样 `return public.scene_rpc_before_project_visibility(...)`，不参与 uuid 解析。白名单清单与旧迁移 L38–46 逐字一致，未漏云项目动作；`projects.set_visibility` 仍单独 cast。备选「统一收 uuid 迁旧数据」未采用。
+- **本地复核**：`tests/outdoor-card-history.test.ts` 覆盖三类文本槽（`project:draft`、`project:house-…`、`project:<uuid>`）的 get 空列表、put 回读、outsider 隔离、未登录 UNAUTHENTICATED；定向 `outdoor-card-history` + `project-visibility` 2 文件 8/8 绿。
+- **剩余闸门事项**：迁移未应用到线上库、Pages 未部署；上线前复核线上旧文本槽记录读取正常、uuid 项目成员/权限校验不变、坏记录与空 projectId 仍被拒。
 
 ### 6.3 末轮失败错误码归类（agent-runs 1 例）
 
@@ -194,10 +197,14 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 
 ### 6.4 改道人数回传（agent-steering 1 例）
 
-- **现状**：用户在运行中追加「人数改为 40 人」，第二轮 `prepare_shared_seating_candidate` 按 40 出方案，但 tool 结果回传里 `requestedPeople` 为 `undefined`，测试期望 40；旧人数仍被座位口径锁住。
-- **第一性原理推荐**：改道注入的明确人数应进入座位计算，并在该 tool 结果里回传 `requestedPeople`（以最新备注人数为准，覆盖初始需求人数）；座位规格随新人数重算，不被旧人数锁死。
+- **现状（2026-11-30 静态探针分层定位）**：用户在运行中追加「人数改为 40 人」，第二轮 `prepare_shared_seating_candidate` 工具入参 `count:40`；测试（`agent-steering.test.ts` L94–107）从 `messages` 取最后一条 `tool` 消息，断言 `requestedPeople === 40` 且不产 `SEATING_HEADCOUNT_CONFLICT`，实测最后一条 tool 消息 `requestedPeople` 为 `undefined`（L106 `expected undefined to be 40`）。
+  - 底层工具无误：`planSharedDesks` 返回 `requestedPeople = input.count`，`agent-shared-seating-tool.test.ts` L19 已绿（count 30 → requestedPeople 30）。
+  - runner 座位分支：shared `prepare_shared_seating_candidate` 在 `agent-runner.ts` L992 赋值 `requestedPeople:plan.requestedPeople`；单人桌 `prepare_seating_candidate` 在 L955 用的是另一字段名 `requested`（两分支字段名不统一，记为隐患）。
+  - 回执序列：每轮工具结果统一在 L1142 回写 `tool` 消息；`submit_candidates` 分支 L1085 把 `result` 覆盖为 `{accepted, ranking, unvalidated}` 候选接受汇总，**不含人数**。若 submit 在 seating 之后执行，最后一条 `tool` 消息就是 submit 回执，自然读不到 `requestedPeople`。
+  - 待运行时坐实两点：① seating 那轮是否执行成功并把结果入列（还是被 steering replan 丢弃）；② 最后一条 `tool` 消息是否即 submit 回执。
+- **第一性原理推荐**：人数是试排工具的产物，submit 回执是候选接受汇总，职责应分离——`requestedPeople` 由 seating 工具结果承载；测试按 `tool_call_id` 定位 seating 那条结果，而非取 `at(-1)`。若产品需要在最终回执里带出最新试排人数，再在 submit 汇总回带摘要，并统一两分支字段名（`requested` / `requestedPeople`）。改道注入的明确人数进入座位计算、覆盖初始人数，座位规格随新人数重算，不被旧人数锁死。
 - **闸门归属**：Edge runner / 座位工具运行时，review 后改。
-- **回归测试要点**：改道后 `requestedPeople=40`、不产 `SEATING_HEADCOUNT_CONFLICT`；未追加人数的用例回传初始人数不变。
+- **回归测试要点**：改道后 seating 结果 `requestedPeople=40`、不产 `SEATING_HEADCOUNT_CONFLICT`；未追加人数的用例回传初始人数不变；两分支人数字段名口径统一。
 
 ### 6.5 brief 提取 provider 回落通道（brief-extract-api 1 例）
 
