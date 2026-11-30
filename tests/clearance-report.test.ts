@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sceneSchema, type Scene } from '../supabase/functions/_shared/domain.ts';
-import { clearanceReport, polygonGap } from '../supabase/functions/_shared/clearance-report.ts';
+import { boundaryGap, clearanceReport, polygonGap } from '../supabase/functions/_shared/clearance-report.ts';
 import { footprint } from '../supabase/functions/_shared/structural-geometry.ts';
 
 const id = (n: number) => `94000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -71,5 +71,13 @@ describe('净距报告', () => {
     const overlap = footprint({ position: { x: 1, z: 0 }, size: { width: 2, depth: 2, height: 0.75 }, rotation: 0 });
     expect(polygonGap(a, near)).toBe(1);
     expect(polygonGap(a, overlap)).toBe(0);
+  });
+
+  it('边界净距：内部物件量到最近边线，越界报 0', () => {
+    const boundary = [{ x: -6, z: -5 }, { x: 6, z: -5 }, { x: 6, z: 5 }, { x: -6, z: 5 }];
+    const inner = [{ x: -1, z: -1 }, { x: 1, z: -1 }, { x: 1, z: 1 }, { x: -1, z: 1 }];
+    const outside = [{ x: 7, z: -1 }, { x: 8, z: -1 }, { x: 8, z: 1 }, { x: 7, z: 1 }];
+    expect(boundaryGap(inner, boundary)).toBe(4);
+    expect(boundaryGap(outside, boundary)).toBe(0);
   });
 });

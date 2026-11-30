@@ -6,10 +6,15 @@ import {
   boundingRadius,
   footprintArea,
   hasCollisions,
+  itemCountByCategory,
+  itemFullyOutside,
   itemInBounds,
+  isLowProfile,
+  isTabletopType,
   itemsOverlap,
   rotatedHalfExtents,
   snapToGrid,
+  totalCost,
 } from './geometry';
 
 describe('boundingRadius', () => {
@@ -261,5 +266,50 @@ describe('footprintArea (#164)', () => {
     ];
     expect(footprintArea(garden)).toBe(0);
     expect(footprintArea([...garden, makeItem({ width: 2, depth: 1 })])).toBeCloseTo(2, 10);
+  });
+});
+
+describe('low-profile / tabletop 类型判定', () => {
+  it('高度在阈值内（含边界）按低垫处理，高出则否', () => {
+    expect(isLowProfile({ height: 0.02 })).toBe(true);
+    expect(isLowProfile({ height: 0.05 })).toBe(true);
+    expect(isLowProfile({ height: 0.5 })).toBe(false);
+  });
+
+  it('桌面小件类型命中清单，座椅与未知类型不命中', () => {
+    expect(isTabletopType('lamp')).toBe(true);
+    expect(isTabletopType('plant')).toBe(true);
+    expect(isTabletopType('chair')).toBe(false);
+    expect(isTabletopType('no-such-type')).toBe(false);
+  });
+});
+
+describe('成本与分类计数', () => {
+  it('总价累加 price，缺 price 按 0 回落，空清单为 0', () => {
+    expect(totalCost([makeItem({ price: 100 }), makeItem({ price: 50 }), makeItem()])).toBe(150);
+    expect(totalCost([])).toBe(0);
+  });
+
+  it('按 category 分组计数，缺 category 归入 uncategorized', () => {
+    const counts = itemCountByCategory([
+      makeItem({ category: 'seating' }),
+      makeItem({ category: 'seating' }),
+      makeItem({ category: 'tables' }),
+      makeItem(),
+    ]);
+    expect(counts.get('seating')).toBe(2);
+    expect(counts.get('tables')).toBe(1);
+    expect(counts.get('uncategorized')).toBe(1);
+  });
+});
+
+describe('itemFullyOutside 旋转 AABB 越界判定', () => {
+  it('完全越出房间矩形返回 true', () => {
+    expect(itemFullyOutside(makeItem({ position: { x: 5, z: 0 }, width: 2, depth: 2 }), 8, 8)).toBe(true);
+  });
+
+  it('在室内或无摆放位置时不判为越界', () => {
+    expect(itemFullyOutside(makeItem({ position: { x: 1, z: 1 }, width: 2, depth: 2 }), 8, 8)).toBe(false);
+    expect(itemFullyOutside(makeUnplacedItem(), 8, 8)).toBe(false);
   });
 });

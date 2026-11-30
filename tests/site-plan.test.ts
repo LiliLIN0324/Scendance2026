@@ -4,6 +4,7 @@ import {
   planZoneSemanticLabels,
   planRouteLengthM,
   planRingAreaM2,
+  routeCarrier,
   sitePlanDataSchema,
   sitePlanHash,
   sitePlanSnapshotSchema,
@@ -566,5 +567,18 @@ describe('site plan refs and scan（D6-1 顶层可选引用字段）', () => {
     expect(sitePlanDataSchema.safeParse({ ...base, scan: { assetId: 'x'.repeat(161) } }).success).toBe(false);
     expect(sitePlanDataSchema.safeParse({ ...base, scan: { assetId: 'a', name: 'x'.repeat(81) } }).success).toBe(false);
     expect(sitePlanDataSchema.safeParse({ ...base, scan: { assetId: 'a', url: 'https://x' } }).success).toBe(false);
+  });
+});
+
+describe('routeCarrier：载体单一决策点', () => {
+  it('显式 carrier 优先于 kind 推断', () => {
+    expect(routeCarrier({ carrier: 'trolley', kind: 'vehicle' })).toBe('trolley');
+    expect(routeCarrier({ carrier: 'mixed', kind: 'pedestrian' })).toBe('mixed');
+  });
+
+  it('缺 carrier 时按 kind 推断：车辆、后勤混合、其余人行', () => {
+    expect(routeCarrier({ kind: 'vehicle' })).toBe('vehicle');
+    expect(routeCarrier({ kind: 'service' })).toBe('mixed');
+    expect(routeCarrier({ kind: 'pedestrian' })).toBe('walk');
   });
 });

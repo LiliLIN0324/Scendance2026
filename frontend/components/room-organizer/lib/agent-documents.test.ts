@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
 import { strToU8, zipSync } from 'fflate';
-import { agentDocumentContext, extractAgentDocument, parseDelimitedRows, readAgentDocuments, rememberAgentDocuments } from './agent-documents';
+import { agentDocumentContext, extractAgentDocument, isAgentDocument, parseDelimitedRows, readAgentDocuments, rememberAgentDocuments } from './agent-documents';
 
 let mem: MemoryStorage;
 beforeEach(() => {
@@ -49,5 +49,19 @@ describe('聊天资料读取和来源', () => {
   it('坏格式明确失败，不导入伪造的空资料', async () => {
     await expect(extractAgentDocument(file('名单.xlsx', strToU8('not a zip')))).rejects.toThrow();
     expect(() => parseDelimitedRows('"未闭合')).toThrow('引号未闭合');
+  });
+});
+
+describe('isAgentDocument 资料扩展名白名单', () => {
+  it('五类文档扩展名命中（大小写不敏感）', () => {
+    for (const name of ['a.pdf', 'b.docx', 'c.xlsx', 'd.csv', 'e.TXT', 'f.PDF']) {
+      expect(isAgentDocument({ name })).toBe(true);
+    }
+  });
+
+  it('图片、无扩展名与近似后缀不命中', () => {
+    for (const name of ['a.jpg', 'b.png', 'c', 'd.pdfx', 'e.doc']) {
+      expect(isAgentDocument({ name })).toBe(false);
+    }
   });
 });

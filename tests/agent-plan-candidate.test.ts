@@ -9,8 +9,10 @@ import {
   addPlanZones,
   buildPlanCandidate,
   createStarterOutdoorPlan,
+  facilityTemplateSize,
   findFacilityTemplate,
   isAllowedFacilityTemplate,
+  oneplanFallbackName,
   planCandidateUncovered,
   agentPlanCandidateSchema,
 } from '../supabase/functions/_shared/plan-candidate.ts';
@@ -40,6 +42,20 @@ describe('户外 planCandidate 契约与内存工作副本（#46-1）', () => {
     expect(findFacilityTemplate('booth-2x2')?.name).toBe('市集摊位');
     expect(findFacilityTemplate('pack:fairs:duck-pond-booth')).toBeNull();
     expect(findFacilityTemplate('does-not-exist')).toBeNull();
+  });
+
+  it('模板占地取表内宽深；未知条目回落通用占位且不共享常量引用', () => {
+    expect(facilityTemplateSize('booth-2x2')).toEqual({ width: 2, depth: 2 });
+    expect(facilityTemplateSize('no-such-template')).toEqual({ width: 1.5, depth: 1.5 });
+    expect(facilityTemplateSize('no-such-template')).not.toBe(facilityTemplateSize('other-unknown'));
+  });
+
+  it('oneplan 条目可读名把 slug 连字符转空格；内置与 pack 前缀回落 null', () => {
+    const sample = ONEPLAN_PLACEABLE_TEMPLATE_IDS[0]!;
+    const parsed = parseOneplanTemplateId(sample)!;
+    expect(oneplanFallbackName(sample)).toBe(parsed.slug.replace(/-/g, ' ').trim() || parsed.slug);
+    expect(oneplanFallbackName('booth-2x2')).toBeNull();
+    expect(oneplanFallbackName('pack:fairs:duck-pond-booth')).toBeNull();
   });
 
   it('oneplan 白名单与 manifest 可放置条目一致；内置模板仍兼容，未知/包条目拒绝', () => {

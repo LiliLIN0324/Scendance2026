@@ -11,6 +11,7 @@ import {
   recentPlaces,
   rememberPlace,
   searchPlaces,
+  simplifyPlaceQuery,
   usesLocalPlaceProxy,
   PLACE_RECENT_STORAGE,
   type PlaceSuggestion,
@@ -296,5 +297,19 @@ describe('最近选过的地点', () => {
     expect(recentPlaces()).toEqual([]);
     window.localStorage.setItem(PLACE_RECENT_STORAGE, JSON.stringify([{ id: 'x', name: '', lng: 'bad', lat: 1 }]));
     expect(recentPlaces()).toEqual([]);
+  });
+});
+
+describe('simplifyPlaceQuery 口语句兜底清洗', () => {
+  it('剥掉口语与通用尾巴，留下可检索的城市 + 类目词', () => {
+    expect(simplifyPlaceQuery('杭州适合婚礼的地点')).toBe('杭州 婚礼');
+  });
+
+  it('没有可剥的口语词时返回空串，不改动原句', () => {
+    expect(simplifyPlaceQuery('湖滨银泰in77')).toBe('');
+  });
+
+  it('清洗后不足两个字符返回空串', () => {
+    expect(simplifyPlaceQuery('找几个')).toBe('');
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ArchiveQueue, type ArchiveJob, type ArchiveScope, type ArchiveStore, type ArchiveUpload } from './archive-queue';
+import { ArchiveQueue, archiveKey, sameArchiveScope, type ArchiveJob, type ArchiveScope, type ArchiveStore, type ArchiveUpload } from './archive-queue';
 
 const SCOPE: ArchiveScope = { userId: 'user-1', studioId: 'studio-1' };
 const OTHER_SCOPE: ArchiveScope = { userId: 'user-2', studioId: 'studio-2' };
@@ -173,5 +173,24 @@ describe('archive queue drain', () => {
     await queue.enqueue({ scope: SCOPE, localId: 'a', name: 'a.glb', kind: 'model', bytes: 8 });
     expect(listener).toHaveBeenCalled();
     unsubscribe();
+  });
+});
+
+describe('archiveKey / sameArchiveScope 范围键判定', () => {
+  it('键由账号、工作室（省略为空串）与本机编号组成', () => {
+    expect(archiveKey(SCOPE, 'local-1')).toBe(JSON.stringify(['user-1', 'studio-1', 'local-1']));
+    expect(archiveKey({ userId: 'user-1' }, 'local-1')).toBe(JSON.stringify(['user-1', '', 'local-1']));
+  });
+
+  it('缺少账号或本机编号时抛错，不生成残缺键', () => {
+    expect(() => archiveKey({ userId: '' }, 'local-1')).toThrow();
+    expect(() => archiveKey(SCOPE, '')).toThrow();
+  });
+
+  it('同账号同工作室（studioId 省略与空串归一）视为同范围', () => {
+    expect(sameArchiveScope(SCOPE, { userId: 'user-1', studioId: 'studio-1' })).toBe(true);
+    expect(sameArchiveScope({ userId: 'user-1' }, { userId: 'user-1', studioId: '' })).toBe(true);
+    expect(sameArchiveScope(SCOPE, OTHER_SCOPE)).toBe(false);
+    expect(sameArchiveScope({ userId: 'user-1', studioId: 's1' }, { userId: 'user-1', studioId: 's2' })).toBe(false);
   });
 });

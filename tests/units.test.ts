@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {detectPlanUnit,explainUnitFit,isPlausiblePlanScale,normalizeRecognizedUnits,parseLength,scaleRecognizedScene,unitFromText,METRE_BANDS,PLAN_UNITS,PLAUSIBLE_PLAN_SCALE,type ScaleSample} from '../supabase/functions/_shared/units.ts';
+import {collectRecognizedSamples,detectPlanUnit,explainUnitFit,isPlausiblePlanScale,normalizeRecognizedUnits,parseLength,scaleRecognizedScene,unitFromText,METRE_BANDS,PLAN_UNITS,PLAUSIBLE_PLAN_SCALE,type ScaleSample} from '../supabase/functions/_shared/units.ts';
 import {sceneV2Schema} from '../supabase/functions/_shared/domain.ts';
 
 const p=(x:number,z:number)=>({x,z});
@@ -122,5 +122,33 @@ describe('recognised payload normalisation',()=>{
   it('passes through anything it cannot prove',()=>{
     for(const input of [null,{},{scene:null},{scene:{schemaVersion:1}},{scene:{schemaVersion:2,venue:{width:12000,shape:'rectangle',entrances:[]}}}])
       expect(normalizeRecognizedUnits(input).report.applied).toBe(false);
+  });
+});
+
+describe('collectRecognizedSamples：从场景记录采集各类尺度样本，过滤非正与缺失',()=>{
+  it('venue 宽深、墙长/厚/高、开洞与尺寸标注各归其类',()=>{
+    const scene:Record<string,unknown>={
+      venue:{width:12,depth:8},
+      structure:{
+        walls:[{start:{x:0,z:0},end:{x:12,z:0},thickness:0.2,height:3}],
+        openings:[{width:1,height:2}],
+      },
+      dimensions:[{valueMeters:5,kind:'width'},{valueMeters:3,kind:'height'}],
+    };
+    const byKind=(kind:ScaleSample['kind'])=>collectRecognizedSamples(scene).filter(s=>s.kind===kind).map(s=>s.value);
+    expect(byKind('plan')).toEqual([12,8,5]);
+    expect(byKind('wall')).toEqual([12]);
+    expect(byKind('thickness')).toEqual([0.2]);
+    expect(byKind('height')).toEqual([3,2,3]);
+  });
+
+  it('非正数、缺失字段与坏坐标不入样本',()=>{
+    const scene:Record<string,unknown>={
+      venue:{width:0,depth:-1},
+      structure:{walls:[{start:{x:0,z:0},end:{x:'bad',z:0},thickness:0,height:3}],openings:[{}]},
+      dimensions:[{valueMeters:0,kind:'plan'}],
+    };
+    const values=collectRecognizedSamples(scene).map(s=>s.value);
+    expect(values).toEqual([3]);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ResolvedBriefTurn } from '@/lib/agent-resolver';
-import { initialBriefMemory, parseBriefTurn } from './brief-agent';
-import { incompleteUpdateForOutcome, resolvedTurnOutcome, sofaOnlyUnhandled } from './agent-turn-outcome';
+import { initialBriefMemory, parseBriefTurn, type BriefMemory } from './brief-agent';
+import { incompleteUpdateForOutcome, resolvedTurnOutcome, samePersistedHeadcount, sofaOnlyUnhandled } from './agent-turn-outcome';
 
 const context = { venueUp:false, scaleTyped:false, hasBase:false, command:null } as const;
 function turn(): ResolvedBriefTurn {
@@ -98,5 +98,30 @@ describe('model turn outcome', () => {
     const unanswered=resolvedTurnOutcome(result,initialBriefMemory(),false,'30人');
     expect(unanswered).toEqual({kind:'unresolved',reason:'unhandled_question'});
     expect(incompleteUpdateForOutcome(unanswered)).toBe('preserve');
+  });
+});
+
+describe('samePersistedHeadcount 持久人数比对', () => {
+  const mem = (overrides: Partial<BriefMemory>): BriefMemory => ({ ...initialBriefMemory(), ...overrides });
+
+  it('actual 缺失直接判不等', () => {
+    expect(samePersistedHeadcount(null, mem({ headcount: 80 }))).toBe(false);
+  });
+
+  it('人数或强度模式不一致判不等', () => {
+    expect(samePersistedHeadcount(mem({ headcount: 80 }), mem({ headcount: 70 }))).toBe(false);
+    expect(samePersistedHeadcount(mem({ headcount: 80, headcountMode: 'must' }), mem({ headcount: 80, headcountMode: 'prefer' }))).toBe(false);
+  });
+
+  it('人数/强度一致且待核人数事实一致才相等（requiresRestatement 缺省归一为 true）', () => {
+    const a = mem({ headcount: 80, headcountMode: 'must', pendingBasicFacts: [{ key: 'headcount', value: '80人' }] });
+    const b = mem({ headcount: 80, headcountMode: 'must', pendingBasicFacts: [{ key: 'headcount', value: '80人', requiresRestatement: true }] });
+    expect(samePersistedHeadcount(a, b)).toBe(true);
+  });
+
+  it('待核人数事实值不同判不等', () => {
+    const a = mem({ headcount: 80, pendingBasicFacts: [{ key: 'headcount', value: '80人' }] });
+    const b = mem({ headcount: 80, pendingBasicFacts: [{ key: 'headcount', value: '70人' }] });
+    expect(samePersistedHeadcount(a, b)).toBe(false);
   });
 });
