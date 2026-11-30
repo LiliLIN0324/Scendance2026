@@ -1,6 +1,8 @@
 # Plan 契约评审 R1–R6 与云端子资源表需求
 
-> 复核基线：HEAD `b5bc9be9`，与 `origin/main` 同步（ahead 0 / behind 0），2026-11-30 复核。本文只整理代码实测现状与供人工 review 的决定项；**不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI**。行号以当前工作树为准。
+> 复核基线：HEAD `9740c313`，与 `origin/main` 同步（ahead 0 / behind 0），2026-11-30 复核。本文只整理代码实测现状与供人工 review 的决定项；**不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI**。行号以当前工作树为准。
+>
+> review 状态（2026-11-30）：R1–R6 与 6.1 / 6.3 / 6.4 / 6.5 / 6.6 共 11 条已逐条拍板放行，结论见各条目「review 结论」；6.2 已由 `09a6d929` 落地、待上线复核。闸门内生产码 / 迁移 / shared zod 本轮未改，待 DB / Edge review 放行后按推荐口径落码并补回环测试。
 >
 > 关联台账：`docs/evidence/decouple-2026-11-26/residual-ledger-2026-11-28.md` §B（R1–R6）、§E（解锁顺序）。
 
@@ -29,6 +31,8 @@
 - 旧 `Scene.objects` 是否定为只读 legacy 线：新业务事实只写 plan facilities，不向旧线回填槽位。
 - 旧线读取侧（提案 / 快照对比 / 归档旧包）回落路径维持现状只读，不做字段升级。
 
+**review 结论（2026-11-30）**：✅ 放行——旧 `Scene.objects` 定为只读 legacy 线，新业务事实只写 plan facilities，不向旧线回填槽位；旧线读取侧回落路径维持只读，不做字段升级映射。
+
 ### R2 分区写侧形状：plan polygon 与旧 Scene 矩形
 
 **现状（实测）**
@@ -44,6 +48,8 @@
 - 旧矩形读侧兼容保留到哪个版本；写侧是否在 Edge / 前端统一产出 polygon。
 - boundary ↔ legacy 多边形映射的误差与兜底口径（空环 / 缺角不反解矩形）。
 
+**review 结论（2026-11-30）**：✅ 放行——写侧统一产出 polygon，旧矩形只读兼容，不把 polygon 反解成矩形；空环 / 缺角不兜底反解。旧矩形读侧兼容保留到哪个版本，留待发布节奏排期再定。
+
 ### R3 `/outdoor-plans` 入参 plan 未跑窄校验
 
 **现状（实测）**
@@ -58,6 +64,8 @@
 - 入库前 Edge 是否跑 `sitePlanDataSchema` 窄校验；入参收窄到 `data` 还是完整 `sitePlanSnapshotSchema` 信封。
 - 校验失败返回 422 还是落库后标记待核；旧包无 schemaVersion 的兼容口径。
 
+**review 结论（2026-11-30）**：✅ 放行，取向 A——入库前 Edge 跑 `sitePlanDataSchema` 窄校验，非法 plan 返回 422 拒收、不落库；入参收 plan 本体 `data`，快照信封由 Edge 侧组装；旧包无 `schemaVersion` 走只读兼容回落，不强行升级。
+
 ### R4 归档 manifest outdoor 槽为 opaque record
 
 **现状（实测）**
@@ -71,6 +79,8 @@
 
 - outdoor 槽是否套 `sitePlanSnapshotSchema`（或其 `data` 子集）；旧归档包只读兼容期。
 - 分享长链剥离变体 ref、只带几何 + 摘要数字标签的口径（C2 / D6-4）是否在归档侧落同一份护栏。
+
+**review 结论（2026-11-30）**：✅ 放行——outdoor 槽套 `sitePlanSnapshotSchema`（或其 `data` 子集）结构护栏；旧归档包只读兼容、不强行升级；分享长链剥离变体 ref 的口径在归档侧落同一份护栏。
 
 ### R5 旧 projects.scene 与 outdoor_plans.plan 分表，无同事务一致性
 
@@ -88,6 +98,8 @@
 - 旧 `projects.scene` 行的只读兼容、显式另存迁入、不自动拆包不覆盖（D6-4 口径）在 DB 侧如何兜底。
 - revision 计数归属：plan 与旧 scene 是否共用一套版本号，还是 plan 子资源独立单调计数。
 
+**review 结论（2026-11-30）**：✅ 放行，取向 A——独立 plan 子表 + `projectId` 外键；plan 子资源 revision 独立单调递增，不与旧 `projects.scene` 共用版本号；旧 `scene` 行只读兼容、显式另存才迁入、不自动拆包不覆盖。表名/列名/索引与迁移时机仍待 DB review 落迁移脚本。
+
 ### R6 generation / reconstruction worker 无独立 plan zod
 
 **现状（实测）**
@@ -101,6 +113,8 @@
 
 - 两 worker 是否复用 `sitePlanDataSchema` 做产出校验；还是为 worker 定义独立子集 schema。
 - 校验失败的重试 / 降级口径（fail-closed，不静默落残缺 plan）。
+
+**review 结论（2026-11-30）**：✅ 放行——两 worker 复用同一份 `sitePlanDataSchema` 做产出校验，不为 worker 另起独立子集；校验失败 fail-closed，不静默回写残缺 plan，走重试 / 降级路径。
 
 ## 三、已落未发布 schema（部署前复核）
 
@@ -179,6 +193,7 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **现状**：`20261003200000_agent_runs.sql` L48 行锁判定 `where owner_id=p_actor and state in ('queued','running') and deadline>clock_timestamp()`，**不带 `project_id`**；L39 `pg_advisory_xact_lock` 键也是 `'agent-owner:'||p_actor` 全局。同一 owner 在不同活动上各开一个 run，后一个被 429 `AI_BUSY` 连锁挡回。
 - **第一性原理推荐**：一次 agent run 是「为某个活动场地出方案」的作业，并发隔离边界应是**活动（项目）**，不是账号。锁条件与 advisory 键都改为 `(owner_id, project_id)` 二元：同一用户在不同活动上可并行各自一个 run；同一活动内仍只允许一个活跃 run。
 - **闸门归属**：DB 函数 + advisory 键改动，走迁移 review；不在本地改 SQL。
+- **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——锁条件与 advisory 键改为 `(owner_id, project_id)` 二元。待 DB 迁移落地后按回归要点补回环测试（同 owner 跨两项目各开 run 均 202；同项目重复提交仍 429；超时/终态释放口径不变）。
 - **回归测试要点**：同 owner 跨两项目各开 run 均 202；同项目重复提交仍 429；超时/终态释放口径不变。
 
 ### 6.2 户外引导卡历史 projectId 类型（outdoor-card-history 3 例）· 已落地待上线复核
@@ -193,6 +208,7 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **现状**：`_shared/agent-runner.ts` L646 `finishCandidates` 零候选时 `throw lastError ?? new ApiError('AGENT_NO_VALID_CANDIDATE',422)`；整批工具参数无效耗尽 6 轮时 L785 置 `lastError=INVALID_TOOL_INPUT`，优先抛工具输入码。测试终态期望 `AGENT_NO_VALID_CANDIDATE`（state failed / callCount 6 / candidates 0 均符合，仅 errorCode 不符）。
 - **第一性原理推荐**：对外终态应表达**最终结果**——没形成任何有效方案即 `AGENT_NO_VALID_CANDIDATE`；`INVALID_TOOL_INPUT` 属过程层工具错误，降级为 event trace / hint 明细保留，不顶到终态回执码。前端按终态码分流（无方案 vs 参数错），过程明细已在事件流可查。
 - **闸门归属**：Edge 运行时回执码（函数契约回执），review 放行后改；不擅自把旧断言改成匹配现役 `INVALID_TOOL_INPUT`。
+- **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——终态优先 `AGENT_NO_VALID_CANDIDATE`，`INVALID_TOOL_INPUT` 降级事件流明细。待 Edge 落地后补回环测试（零候选末轮回无候选方案；事件流仍可查末轮工具错误码；可修复中途错误路径不变）。
 - **回归测试要点**：零候选末轮回 `AGENT_NO_VALID_CANDIDATE`；事件流里仍能查到末轮工具错误码；参数可修复的中途错误路径不变。
 
 ### 6.4 改道人数回传（agent-steering 1 例）
@@ -204,6 +220,7 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
   - 待运行时坐实两点：① seating 那轮是否执行成功并把结果入列（还是被 steering replan 丢弃）；② 最后一条 `tool` 消息是否即 submit 回执。
 - **第一性原理推荐**：人数是试排工具的产物，submit 回执是候选接受汇总，职责应分离——`requestedPeople` 由 seating 工具结果承载；测试按 `tool_call_id` 定位 seating 那条结果，而非取 `at(-1)`。若产品需要在最终回执里带出最新试排人数，再在 submit 汇总回带摘要，并统一两分支字段名（`requested` / `requestedPeople`）。改道注入的明确人数进入座位计算、覆盖初始人数，座位规格随新人数重算，不被旧人数锁死。
 - **闸门归属**：Edge runner / 座位工具运行时，review 后改。
+- **review 结论（2026-11-30）**：✅ 放行，取向 A——`requestedPeople` 由 seating 工具结果承载，测试按 `tool_call_id` 定位 seating 那条结果（不取 `at(-1)`），submit 回执不带人数摘要；`requested` / `requestedPeople` 两分支字段名统一列为 follow-up，若日后产品要最终回执带人数再走 B 取向（汇总回带 + 字段名统一）。待 Edge 落地后补回环测试（改道后 seating 结果 `requestedPeople=40`、不产冲突；未追加人数用例回传初始人数不变）。
 - **回归测试要点**：改道后 seating 结果 `requestedPeople=40`、不产 `SEATING_HEADCOUNT_CONFLICT`；未追加人数的用例回传初始人数不变；两分支人数字段名口径统一。
 
 ### 6.5 brief 提取 provider 回落通道（brief-extract-api 1 例）
@@ -211,6 +228,7 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **现状**：`_shared/providers.ts` `chatRequest` L228–236，custom 配置走到尾部仍无条件回落旧 Tokendance 网关（`CHAT_API_KEY_ENV`）或 DeepSeek 官方（`DEEPSEEK_API_KEY`）。测试仅给 `AGENT_CHAT_BASE_URL` + `TOKENDANCE_API_KEY`、未配齐百炼键，期望报 `MODEL_PROVIDER_INCOMPLETE` 且 fetcher 0 调用，实际回落旧网关调了 1 次。
 - **第一性原理推荐**：brief 用途按 2026-11-11 定档只走百炼；`purpose==='brief'` 下移除旧网关 / 官方通道回落链，配置不齐直接 `MODEL_PROVIDER_INCOMPLETE` fail-closed，不打任何供应商。agent 用途的网关/官方回落是否保留另行评估（不在本切片）。
 - **闸门归属**：Edge provider 路由运行时，review 后改；与已定档「产品 opt-in 槽锁定、不回落旧通道」（台账 B 口径）一致。
+- **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——`purpose==='brief'` 移除旧网关/官方回落链，配置不齐 fail-closed `MODEL_PROVIDER_INCOMPLETE`、fetcher 0 调用；agent 用途回落不在本切片评估。待 Edge 落地后补回环测试（brief 不齐 0 调用且报错；百炼配齐路径不变；agent 用途行为不被本切片改动）。
 - **回归测试要点**：brief 配置不齐 fetcher 0 调用、回执 `MODEL_PROVIDER_INCOMPLETE`；百炼配齐路径不变；agent 用途回落行为不被本切片改动。
 
 ### 6.6 重建私有图片人工确认状态（reconstruction 1 例）
@@ -218,4 +236,5 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **现状**：`_shared/reconstruction.ts` L204 catch 把任何异常归为 `failed`；识别出带待核问题的私有图片场景时，流程在到 L183 `needs_review` 分支前抛错，被 catch 成 `failed`。测试期望 `needs_review`（人工确认前置，非流程失败）。
 - **第一性原理推荐**：识别结果待人工核对（`reviewIssues` 非空、单位存疑、结构冲突等）落 `needs_review`；只有真实执行异常、结构非法、未知素材等不可恢复问题才落 `failed`。待核不是失败，不阻断后续人工确认。
 - **闸门归属**：Edge worker 运行时状态归类，review 后改；先探针定位是哪一步抛错被误捕为 failed，再区分「待核」与「真失败」。
+- **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——`reviewIssues` 非空/单位存疑/结构冲突落 `needs_review`；仅真实执行异常、结构非法、未知素材落 `failed`。待 Edge 落地后先探针定位误捕点，再补回环测试（私有图识别 `needs_review`、proposal null、candidate 保留 detected 件；真非法结构仍 failed；已确认场景 ready 路径不变）。
 - **回归测试要点**：私有图片识别结果 `needs_review`、proposal 为 null、candidate 保留 detected 件；真非法结构仍 `failed`；已确认场景 → ready 路径不变。
