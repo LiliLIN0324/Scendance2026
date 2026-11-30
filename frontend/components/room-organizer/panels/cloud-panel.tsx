@@ -8,6 +8,7 @@ import { AuthCard } from '@/components/intro/auth-card';
 import { SettingsPage, type SettingsPane, type SettingsPreferences } from '@/components/room-organizer/panels/settings-page';
 import { useAppearanceOptional } from '../contexts/appearance-context';
 import { useRoomEditorOptional } from '../contexts/room-editor-context';
+import { APPEARANCE_LABELS, APPEARANCE_MODE_ORDER } from '../lib/appearance';
 import { AccountMenu, openShortcutCoach } from '@/components/room-organizer/panels/account-menu';
 import type { FeedbackPlanContext } from '@/components/room-organizer/panels/feedback-dialog';
 import { rememberStudioSettings } from '../lib/studio-settings-cache';
@@ -51,6 +52,7 @@ import { AVATAR_PRESETS, avatarForSeed, loadAvatar, saveAvatar, type AvatarPrese
 import { InfoTip } from './info-tip';
 import { ProjectThumb } from './project-thumb';
 import {OriginalSceneReviewPanel,type OriginalMoveConfirmation} from './original-scene-review-panel';
+import { MobileSheetGrip, isMobileSheetViewport, useMobileSheetExclusive, useMobileSheetPresence } from './mobile-sheet';
 import { StudioMark } from './studio-mark';
 import type {LocalWriteCapability} from '@/lib/local-write-lease';
 import type {ActivitySessionToken} from '../lib/activity-session-epoch';
@@ -64,6 +66,18 @@ export function closeDialogOnBackdrop(event: MouseEvent<HTMLDialogElement>): voi
   const inside = event.clientX >= box.left && event.clientX <= box.right
     && event.clientY >= box.top && event.clientY <= box.bottom;
   if (!inside) event.currentTarget.close();
+}
+
+/**
+ * 打开账户 dialog 的唯一入口。
+ * 窄屏走 `show()`（非模态）：账户中心是「向上占屏 2/3 的拉动框」，不是弹窗——
+ * 不用 showModal 才不会锁焦点、不会压住底部一级条（否则点别的格子换不了框）。
+ * 桌面仍是 `showModal()`，行为一个字没改。
+ */
+function showAccountDialog(dialog: HTMLDialogElement | null): void {
+  if (!dialog || dialog.open) return;
+  if (isMobileSheetViewport()) dialog.show();
+  else dialog.showModal();
 }
 
 type AccountSection = 'projects' | 'assets' | 'team' | 'archive' | 'settings';
@@ -275,6 +289,17 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   },[controller,localWriteCapability,originalReview,originalReviewCurrent]);
   const previewRequested = useRef(new Set<string>());
   const [accountOpen, setAccountOpen] = useState(false);
+  // 窄屏上拉框：账户中心与左栏卡、帮助共用同一枚「向上占屏 2/3 的拉动框」。
+  // 三态 / 拖拽 / 点按 / 互斥都在 panels/mobile-sheet.tsx，几何与动效在 panels/mobile-shell.css；
+  // 这里只把三态挂到 dialog 上，并在手机上把「关」改成先播退场再关原生 dialog。
+  const accountSheetPhase = useMobileSheetPresence(accountOpen);
+  const closeAccountSheet = useCallback(() => { setAccountOpen(false); }, []);
+  useMobileSheetExclusive('account', accountOpen && isMobileSheetViewport(), closeAccountSheet);
+  useEffect(() => {
+    if (accountSheetPhase !== 'closed') return;
+    // 退场动效播完才真正 close()：提前关会把最后一帧硬切。桌面的 modal 不经这里（早就 close 了）。
+    if (dialog.current?.open && isMobileSheetViewport()) dialog.current.close();
+  }, [accountSheetPhase]);
   // 显式要登录（?login=1、团队/设置在未登录时）才出登录卡。点「所有方案」只看本机草稿。
   const [authPrompt, setAuthPrompt] = useState(false);
   // 团队默认在团队分区与设置的本方案报价抬头都要用：两处进弹窗都加载。
@@ -410,10 +435,10 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     if (controller.getSnapshot().user) return;
     dialog.current?.querySelector<HTMLInputElement>('#sc-auth-email')?.focus();
   };
-  useEffect(()=>{const openLogin=()=>{loginRequested.current=true;setAuthPrompt(true);setSection('projects');setAccountOpen(true);if(!dialog.current?.open)dialog.current?.showModal();focusAuthEmail();};window.addEventListener('scendance:request-account-login',openLogin);return()=>window.removeEventListener('scendance:request-account-login',openLogin);},[]);
+  useEffect(()=>{const openLogin=()=>{loginRequested.current=true;setAuthPrompt(true);setSection('projects');setAccountOpen(true);showAccountDialog(dialog.current);focusAuthEmail();};window.addEventListener('scendance:request-account-login',openLogin);return()=>window.removeEventListener('scendance:request-account-login',openLogin);},[]);
   // 被抢权后的接手入口（creative-studio 的 lease-lost 提示广播）：开「所有方案」卡片墙接手编辑。
   // 独立 /projects 项目页已于 2026-11-22 删除，收进这张卡墙；事件模式沿用上面的登录引导。
-  useEffect(()=>{const openProjectsWall=()=>{setSection('projects');setAccountOpen(true);if(!dialog.current?.open)dialog.current?.showModal();focusAuthEmail();};window.addEventListener('scendance:open-account-projects',openProjectsWall);return()=>window.removeEventListener('scendance:open-account-projects',openProjectsWall);},[]);
+  useEffect(()=>{const openProjectsWall=()=>{setSection('projects');setAccountOpen(true);showAccountDialog(dialog.current);focusAuthEmail();};window.addEventListener('scendance:open-account-projects',openProjectsWall);return()=>window.removeEventListener('scendance:open-account-projects',openProjectsWall);},[]);
 
   useEffect(() => {
     setProjects([]); setTrash([]); setTrashOpen(false); setStudios([]); setStudioId(''); setQuery(''); setProjectsLoaded(false); setSection('projects'); setMenuOpen(false);
@@ -421,7 +446,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     if (!userId) {
       openedRequest.current = ''; showNotice(''); setLoadingProjects(false);
       // 会话从「未恢复」变成「匿名」也会走这里；?login=1 要求开着登录浮窗，别把它关掉。
-      if (!loginRequested.current) { setAccountOpen(false); dialog.current?.close(); }
+      if (!loginRequested.current) { setAccountOpen(false); if (!isMobileSheetViewport()) dialog.current?.close(); }
       return;
     }
     let cancelled = false;
@@ -445,14 +470,14 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         setAuthPrompt(true);
         setSection('projects');
         setAccountOpen(true);
-        if (!dialog.current?.open) dialog.current?.showModal();
+        showAccountDialog(dialog.current);
         focusAuthEmail();
         return;
       }
       setMenuOpen(false);
       setSection('team');
       setAccountOpen(true);
-      if (!dialog.current?.open) dialog.current?.showModal();
+      showAccountDialog(dialog.current);
       return;
     }
     if (openRequest.section === 'settings') {
@@ -460,7 +485,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         setAuthPrompt(true);
         setSection('projects');
         setAccountOpen(true);
-        if (!dialog.current?.open) dialog.current?.showModal();
+        showAccountDialog(dialog.current);
         focusAuthEmail();
         return;
       }
@@ -468,12 +493,12 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       setSettingsPaneRequest(current => ({ serial: current.serial + 1, pane: 'personal' }));
       setSection('settings');
       setAccountOpen(true);
-      if (!dialog.current?.open) dialog.current?.showModal();
+      showAccountDialog(dialog.current);
       return;
     }
     setSection(openRequest.section === 'assets' ? 'assets' : openRequest.section === 'archive' ? 'archive' : 'projects');
     setMenuOpen(false);
-    if (!dialog.current?.open) { setAccountOpen(true); dialog.current?.showModal(); focusAuthEmail(); }
+    { setAccountOpen(true); showAccountDialog(dialog.current); focusAuthEmail(); }
   }, [openRequest, controller]);
   useEffect(() => {
     if (!localHandoff && fingerprint && fingerprint !== lastObserved.current) {
@@ -503,7 +528,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     setAuthPrompt(true);
     setSection('projects');
     setAccountOpen(true);
-    if (!dialog.current?.open) dialog.current?.showModal();
+    showAccountDialog(dialog.current);
   }, []);
   /** 登录成功后浮窗就地变账户中心；带 ?next 才跳转，否则只清掉 login 标记。 */
   function handleAuthenticated(): void {
@@ -773,7 +798,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           if (!confirmReplace()) return;
           await acquireCurrentEdit(openingFrom);
         }
-        setAccountOpen(false); dialog.current?.close();
+        closeAccountDialog();
       });
       return;
     }
@@ -812,7 +837,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         catch{throw new Error(`${error instanceof Error?error.message:'画布未替换。'} 云端编辑权未能确认释放，请核对后重试。`);}
         throw error;
       }
-      setAccountOpen(false); dialog.current?.close();
+      closeAccountDialog();
     });
   }
   function editingBlocked(project: ProjectSummary, current: boolean): boolean {
@@ -956,7 +981,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     // 动作在账户浮窗里执行：用户看得见成功或失败原因，不装作没发生。
     setSection('projects');
     setMenuOpen(false);
-    if (!dialog.current?.open) { setAccountOpen(true); dialog.current?.showModal(); }
+    { setAccountOpen(true); showAccountDialog(dialog.current); }
     void run(() => runPublishRecovery(action));
   };
   useEffect(() => {
@@ -1339,12 +1364,17 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     </form>}
   </nav>;
 
+  /** 收起账户中心：窄屏先播退场动效（phase → closing → closed），桌面直接关原生 dialog。 */
+  function closeAccountDialog(): void {
+    if (dialog.current?.open && isMobileSheetViewport()) { closeAccountSheet(); return; }
+    dialog.current?.close();
+  }
   function openAccountSection(next: AccountSection): void {
     setMenuOpen(false);
     if (next === 'projects') setAuthPrompt(false);
     setSection(next);
     setAccountOpen(true);
-    if (!dialog.current?.open) dialog.current?.showModal();
+    showAccountDialog(dialog.current);
     focusAuthEmail();
   }
   function openSettings(pane: SettingsPane): void {
@@ -1352,7 +1382,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     setSettingsPaneRequest(current => ({ serial: current.serial + 1, pane }));
     setSection('settings');
     setAccountOpen(true);
-    if (!dialog.current?.open) dialog.current?.showModal();
+    showAccountDialog(dialog.current);
   }
   function signOutFromMenu(): void {
     void run(async () => {
@@ -1364,12 +1394,17 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       setSavedFingerprint(null);
       setMenuOpen(false);
       setSection('projects');
-      dialog.current?.close();
+      closeAccountDialog();
     });
   }
 
   return <>
-    <button ref={triggerRef ?? avatarButtonRef} className="sc-cloud-trigger" type="button" aria-label="账户菜单" title="账户" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}>
+    <button ref={triggerRef ?? avatarButtonRef} className="sc-cloud-trigger" type="button" aria-label="账户菜单" title="账户" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => {
+      // 窄屏：与底部栏其余每一格一致，直接推开「向上占屏 2/3 的拉动框」；
+      // 头像短菜单只是桌面把同一批入口收在一处的浮层，手机上不经过它。
+      if (isMobileSheetViewport()) { openAccountSection('projects'); return; }
+      setMenuOpen(open => !open);
+    }}>
       <span className="sc-account-trigger-avatar" aria-hidden="true"><img src={avatar.src} alt=""/></span>
     </button>
     <AccountMenu
@@ -1390,10 +1425,15 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       {...(planContext ? { plan: planContext } : {})}
       {...(onCapturePlan ? { onCapturePlan } : {})}
     />
-    {typeof document === 'undefined' ? null : createPortal(<dialog ref={dialog} className={`sc-cloud-dialog sc-account-dialog${showAccountShell ? '' : ' is-auth'}`} aria-labelledby={cloud.user && section === 'team' ? 'sc-team-title' : cloud.user && section === 'settings' ? 'sc-settings-title' : 'cloud-title'} onClose={() => { setAccountOpen(false); onClose?.(); }} onClick={closeDialogOnBackdrop} onKeyDown={event => event.stopPropagation()}>
+    {typeof document === 'undefined' ? null : createPortal(<>
+    {/* 窄屏共用遮罩：只盖住框以上的区域，底部一级条仍然可点（点别的格子直接换框）。 */}
+    {accountSheetPhase !== 'closed' && <div className="sc-mobile-sheet-scrim" data-mobile-sheet-scrim={accountSheetPhase} aria-hidden="true" onPointerDown={closeAccountDialog} />}
+    <dialog ref={dialog} data-mobile-sheet={accountSheetPhase} className={`sc-cloud-dialog sc-account-dialog${showAccountShell ? '' : ' is-auth'}`} aria-labelledby={cloud.user && section === 'team' ? 'sc-team-title' : cloud.user && section === 'settings' ? 'sc-settings-title' : 'cloud-title'} onClose={() => { const wasOpen = accountOpen; setAccountOpen(false); if (wasOpen) onClose?.(); }} onClick={closeDialogOnBackdrop} onKeyDown={event => event.stopPropagation()}>
+      {/* 窄屏抓手：下拉或点按收起；桌面这段在 CSS 里是 display:none，不进焦点顺序。 */}
+      <MobileSheetGrip phase={accountSheetPhase} onDismiss={closeAccountDialog} />
       {showAccountShell ? <div className="sc-account-scroll">
       <h2 id="cloud-title" className="sc-account-title-hidden">账户中心</h2>
-      <button className="sc-cloud-close sc-account-close-float" type="button" aria-label="关闭账户面板" autoFocus onClick={() => dialog.current?.close()}><X size={18}/></button>
+      <button className="sc-cloud-close sc-account-close-float" type="button" aria-label="关闭账户面板" autoFocus onClick={closeAccountDialog}><X size={18}/></button>
       <div className="sc-account-shell">
       <aside className="sc-account-side" aria-label="账户与团队">
       <div className="sc-account-studio">
@@ -1435,6 +1475,16 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         <button type="button" aria-pressed={section === 'settings'} onClick={() => openSettings('personal')}><Settings size={15} aria-hidden="true"/>设置</button>
       </nav>
       {teamNav}
+      {/* 窄屏专属（桌面 CSS 隐藏）：底部栏「账户」在手机上直接推开本框，不经头像短菜单，
+          原先只在短菜单里的「外观 / 退出登录」收到这里，保证手机上仍可达。 */}
+      <div className="sc-account-sheet-foot">
+        {appearance && <div className="sc-account-appearance" role="group" aria-label="外观">
+          {APPEARANCE_MODE_ORDER.map(mode => (
+            <button key={mode} type="button" aria-pressed={appearance.mode === mode} onClick={() => appearance.setMode(mode)}>{APPEARANCE_LABELS[mode]}</button>
+          ))}
+        </div>}
+        {cloud.user && <button type="button" className="sc-account-sheet-signout" disabled={busy} onClick={signOutFromMenu}><UserRound size={15} aria-hidden="true"/>退出登录</button>}
+      </div>
       </aside>
       <div className="sc-account-main">
       <div className="sc-account-body">
@@ -1568,7 +1618,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
               // 场地出发：由工作台的 VenuePicker 统一接管（空白 / 地图 / 复刻 / 现有项目）。
               // 独立渲染（无 VenuePicker 监听）时保留旧的“当前画布另存”兜底。
               const request = new CustomEvent('scendance:start-new-project', { cancelable: true });
-              if (!window.dispatchEvent(request)) { setAccountOpen(false); dialog.current?.close(); return; }
+              if (!window.dispatchEvent(request)) { closeAccountDialog(); return; }
               void run(async () => {
               const current = layoutRef.current;
               if(projectedCreation.current&&sameRecoveryFormValue(projectedCreation.current.base,current)){showNotice(`云端项目已创建（编号 ${projectedCreation.current.projectId}），目前仅供只读核对；本机草稿未替换，请先核对原项目。`);return;}
@@ -1887,9 +1937,10 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       </div> : <>
         <h2 id="cloud-title" className="sc-account-title-hidden">账户中心</h2>
         {/* 2026-11-14 修复：未登录弹层的 autoFocus 原本落在关闭钮上，按回车=直接关弹层；焦点改由 AuthCard 的邮箱框接管。 */}
-        <button className="sc-cloud-close sc-account-close-float" type="button" aria-label="关闭账户面板" onClick={() => dialog.current?.close()}><X size={18}/></button>
+        <button className="sc-cloud-close sc-account-close-float" type="button" aria-label="关闭账户面板" onClick={closeAccountDialog}><X size={18}/></button>
         <AuthCard controller={controller} onAuthenticated={handleAuthenticated} />
       </>}
-    </dialog>, document.body)}
+    </dialog>
+    </>, document.body)}
   </>;
 }

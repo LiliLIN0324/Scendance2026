@@ -350,3 +350,17 @@ body.is-theme-dark .sc-help-go:not(.is-secondary):hover {
   background: var(--ink);
   filter: brightness(.94);
 }
+
+/* ── 窄屏（docs/67 两档制：只准 768 / 480）──────────────────────────────────
+   2026-11-30 用户指令：手机底部栏每个入口都统一成「向上占屏 2/3 的拉动框」，
+   不是全屏也不是弹窗。帮助中心走同一枚框，几何与进出场动效的唯一真源在
+   room-organizer/panels/mobile-shell.css 的 [data-mobile-sheet]，这里只做两件
+   框架管不到的事：把整屏底色让给共用遮罩、给底部一级条让位。 */
+@media (max-width: 768px) {
+  /* 桌面这层 32% 的整屏底色在手机上会既压暗底部一级条、又挡住它的点按；
+     手机上改由 .sc-mobile-sheet-scrim 负责（只盖框以上的区域）。 */
+  .sc-help-backdrop {
+    background: none;
+    inset: 0 0 var(--sc-sheet-bottom, 84px) 0;
+  }
+}

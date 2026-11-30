@@ -180,6 +180,9 @@
 .sc-team-danger .sc-settings-outline{color:var(--err);border-color:color-mix(in srgb,#b4413a 38%,var(--wk-hair,#E4E4E7))}
 .sc-team-danger .sc-settings-outline:hover:not([disabled]){background:color-mix(in srgb,#b4413a 8%,var(--wk-paper,#fff))}
 .sc-account-side-links{display:grid;gap:2px;margin-top:auto;padding-top:12px}
+/* 窄屏专属的账户侧栏脚注（外观 / 退出登录）：桌面头像短菜单已有同样入口，这里不重复出现。 */
+.sc-account-sheet-foot{display:none}
+
 .sc-cloud-dialog .sc-account-side-links button{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:7px 8px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--sc-muted);font-size:12px;font-weight:500;text-align:left}
 .sc-cloud-dialog .sc-account-side-links button[aria-pressed=true]{background:var(--wk-plane);color:var(--sc-ink);font-weight:600}
 .sc-cloud-dialog .sc-account-side-links button:hover{color:var(--sc-ink)}
@@ -714,3 +717,63 @@ body.is-theme-dark .sc-archive-groups .sc-account-empty{background:var(--wk-plan
    （--green-deep 浅色是 #35624A，直接换会改浅色档观感），所以浅色保留字面量，
    只在暗色覆盖文字色，借用随 L1 一起翻转的 --wk-green-deep（暗色 #93C7A3）。 */
 body.is-theme-dark .sc-cloud-dialog .sc-account-mail button[aria-pressed=true]{color:var(--wk-green-deep)}
+
+/* ── 窄屏上拉框：账户中心（2026-11-30 用户指令，docs/67 §四.1）───────────────
+   手机底部栏的每一格都推开同一种框：从底边往上滑出、占屏 2/3、落在一级条上方，
+   抓手往下拖或点一下收起。几何、三态与拖拽的唯一真源在
+   room-organizer/panels/mobile-shell.css 的 [data-mobile-sheet]；这里只补框架
+   管不到的内部分配：抓手下面整段可滚、侧栏压成横滚胶囊、关闭钮住进抓手带。 */
+@media (max-width: 768px) {
+  /* 抓手是 dialog 的直接子元素（44px 固定），剩余高度全给内容 */
+  .sc-account-dialog[data-mobile-sheet] > .sc-account-scroll { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-shell {
+    flex: 1 1 auto; min-height: 0; gap: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-main { min-height: 0; padding-bottom: 0; }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-body { overflow-y: auto; padding: 12px 14px 16px; }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-side {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 0 14px 10px; overflow: visible;
+    border-bottom: 1px solid var(--sc-line);
+  }
+  /* 分区与团队改成一行横滚胶囊：竖排会把 2/3 的高度吃掉一半 */
+  .sc-account-dialog[data-mobile-sheet] .sc-account-nav,
+  .sc-account-dialog[data-mobile-sheet] .sc-account-teams ul {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-nav::-webkit-scrollbar,
+  .sc-account-dialog[data-mobile-sheet] .sc-account-teams ul::-webkit-scrollbar { display: none; }
+  .sc-cloud-dialog.sc-account-dialog[data-mobile-sheet] .sc-account-nav button {
+    flex: 0 0 auto; width: auto; justify-content: center;
+    padding: 7px 10px; border: 1px solid var(--wk-hair); border-radius: 999px;
+    white-space: nowrap;
+  }
+  /* 邮件提醒原来落在 studio 两列网格的第二行首列（32px），手机上只剩「邮…」；
+     整行铺满、文案与开关各占一头。 */
+  .sc-account-dialog[data-mobile-sheet] .sc-account-mail { grid-column: 1 / -1; justify-content: space-between; white-space: nowrap; }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-teams { margin-top: 0; }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-teams-label { margin: 0; padding: 0 2px; }
+  /* 桌面浮在内容上的关闭钮，手机上住进 44px 抓手带右侧 */
+  .sc-account-dialog[data-mobile-sheet] .sc-account-close-float {
+    top: 0; right: 4px; width: 44px; height: 44px; padding: 0;
+    display: grid; place-items: center;
+  }
+  /* 抓手别被 .sc-cloud-dialog button 的底色/圆角盖掉 */
+  .sc-cloud-dialog button.sc-mobile-grip { background: none; border: 0; border-radius: 0; box-shadow: none; }
+  .sc-cloud-dialog button.sc-mobile-grip:not(:disabled):active { transform: none; }
+  /* 侧栏脚注：外观三选 + 退出登录，桌面隐藏、手机才有 */
+  .sc-account-sheet-foot { display: grid; gap: 4px; flex: 0 0 auto; }
+  .sc-account-appearance { display: flex; gap: 4px; }
+  .sc-cloud-dialog .sc-account-appearance button {
+    flex: 1 1 0; justify-content: center;
+    padding: 7px 8px; border: 1px solid var(--wk-hair); border-radius: 999px;
+    font-size: 12px;
+  }
+  .sc-cloud-dialog .sc-account-appearance button[aria-pressed='true'] { background: var(--wk-ink); border-color: var(--wk-ink); color: var(--wk-paper); }
+  .sc-cloud-dialog button.sc-account-sheet-signout { justify-content: center; padding: 8px; color: var(--sc-muted); }
+  /* 未登录时整块是登录卡：卡片自己滚，框仍是 2/3 */
+  .sc-account-dialog.is-auth[data-mobile-sheet] { display: flex; flex-direction: column; }
+  .sc-account-dialog.is-auth[data-mobile-sheet] .sc-auth-card { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+}

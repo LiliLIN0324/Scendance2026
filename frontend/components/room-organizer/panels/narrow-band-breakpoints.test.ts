@@ -69,11 +69,16 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(menu).toContain('min-width: 0 !important');
   });
 
-  it('户外高德编排：右上 share→图层→缩放一族、右下胶囊壳、对话全屏（图1/图2/图3）', () => {
+  it('户外高德编排：右上 share→图层→缩放一族、右下胶囊壳、对话改上拉框（图1/图2/图3）', () => {
     expect(css).toContain('.oc-gm-zoom');
     expect(css).toContain('position: fixed !important');
     expect(css).toContain('.oc-layer-dock');
-    expect(css).toContain(':has(> .sc-left-column > .sc-agent-panel) > .sc-left-column');
+    // 2026-11-30 用户指令：对话卡不再全屏（原图2 特例删除），与其它底部入口共用同一枚
+    // 「向上占屏 2/3 的拉动框」。这里按位置钉住：特例没了、框架与 2/3 高度在。
+    expect(css).not.toContain(':has(> .sc-left-column > .sc-agent-panel) > .sc-left-column');
+    expect(css).toContain('--sc-sheet-h: 66.667dvh');
+    expect(css).toContain("[data-mobile-sheet='closed'] { display: none !important; }");
+    expect(css).toContain('.sc-mobile-grip');
     const gmaps = narrowBlock(css, 768, '.oc-cluster.oc-br.oc-gmaps');
     expect(gmaps).toContain('border-radius: 22px');
     expect(gmaps).toContain('background: var(--wk-paper)');

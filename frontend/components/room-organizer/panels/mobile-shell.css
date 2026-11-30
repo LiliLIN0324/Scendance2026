@@ -10,6 +10,9 @@
 .sc-mobile-agent-entry,
 .sc-mobile-dock { display: none; }
 
+/* 上拉框抓手：几何与动效在下面的 ≤768 块里，桌面一律不渲染这枚把手。 */
+.sc-mobile-grip { display: none; }
+
 /* “拍场”只在手机弹层里占一格；桌面左轨恢复四格（品牌 + 三个 agent 钮），这里默认收起。
    它是链接而不是按钮，去掉默认下划线，其余沿用 sc-rail-tool。 */
 .sc-rail-capture { color: inherit; }
@@ -159,11 +162,92 @@
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass { width: 44px !important; height: 44px !important; }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass > svg { width: 100%; height: 100%; }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-divider { display: none !important; }
-  /* 图2：对话卡全屏化（业务卡仍是底部 sheet）。 */
-  .sc-workbench .is-docked-layout.is-mode-rail.has-left-column:has(> .sc-left-column > .sc-agent-panel) > .sc-left-column {
-    inset: 0 !important; height: auto !important; max-height: none !important;
-    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  /* ── 上拉框（sheet）：窄屏唯一的「向上占屏 2/3 的拉动框」形态 ─────────────
+     窄屏上每一个底部栏入口推开的面板都是同一种框，共用这一份几何与动效，
+     靠同一个 data-mobile-sheet 属性挂上来：
+       · 左栏卡片（对话 / 拍摄 / 消息 / 素材 / 规划）——本文件
+       · 帮助中心 —— onboarding.css 的 .sc-help-panel
+       · 账户与设置 —— cloud.css 的 .sc-account-dialog
+     宿主只管内容与开关；三态（open/closing/closed）、拖拽、点按、互斥
+     都由 panels/mobile-sheet.tsx 提供，宿主不得自己再写一套。 */
+  :root {
+    --sc-sheet-h: 66.667dvh;   /* 2/3 屏：既不是全屏，也不是贴底小条 */
+    --sc-sheet-gap: 8px;
+    --sc-sheet-dock: calc(76px + env(safe-area-inset-bottom, 0px));
+    --sc-sheet-bottom: calc(var(--sc-sheet-dock) + var(--sc-sheet-gap));
+    --sc-sheet-radius: 18px;
+    --sc-sheet-z: 79;
+    --sc-sheet-in: 320ms cubic-bezier(.22, 1, .36, 1);
+    --sc-sheet-out: 220ms cubic-bezier(.4, 0, 1, 1);
   }
+
+  [data-mobile-sheet] {
+    position: fixed !important;
+    inset: auto var(--sc-sheet-gap) var(--sc-sheet-bottom) var(--sc-sheet-gap) !important;
+    width: auto !important; max-width: none !important;
+    height: var(--sc-sheet-h) !important; max-height: none !important; min-height: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    z-index: var(--sc-sheet-z);
+    border: 1px solid var(--wk-hair) !important;
+    border-radius: var(--sc-sheet-radius) !important;
+    background: var(--wk-paper) !important;
+    box-shadow: 0 16px 44px rgb(20 20 22 / 20%) !important;
+    transform: translateY(var(--sc-sheet-drag, 0px));
+    transition: transform var(--sc-sheet-out);
+    /* 单独提层：否则与 WebGL 画布共层时，抽屉上方的画布会漏出一块底色 */
+    will-change: transform;
+    overscroll-behavior: contain;
+  }
+  /* 三态：open → closing（留在 DOM 里把「落下去」播完）→ closed（不占位） */
+  [data-mobile-sheet='closed'] { display: none !important; }
+  [data-mobile-sheet='open'] { animation: sc-mobile-sheet-in var(--sc-sheet-in); }
+  [data-mobile-sheet='closing'] {
+    animation: sc-mobile-sheet-out var(--sc-sheet-out) both;
+    pointer-events: none;
+  }
+  /* 跟手时不能有过渡，否则拖拽会带出橡皮筋的拖影 */
+  [data-mobile-sheet][data-sheet-dragging='true'] { transition: none !important; animation: none; }
+  @keyframes sc-mobile-sheet-in {
+    from { transform: translateY(100%); opacity: .6; }
+  }
+  @keyframes sc-mobile-sheet-out {
+    to { transform: translateY(100%); opacity: .6; }
+  }
+
+  /* 抓手：44px 触屏目标，视觉只有一条 36×4 的横杠；往下拖或点一下都收起。 */
+  .sc-mobile-grip {
+    position: relative;
+    display: flex; flex: 0 0 auto; align-items: center; justify-content: center;
+    width: 100%; height: 44px; min-height: 44px; padding: 0; margin: 0;
+    background: transparent; border: 0;
+    touch-action: none;
+    cursor: grab;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sc-mobile-grip::before {
+    content: ''; position: absolute; top: 9px; left: 50%; transform: translateX(-50%);
+    width: 36px; height: 4px; border-radius: 999px; background: var(--hair-strong);
+  }
+  .sc-mobile-grip:active { cursor: grabbing; }
+  .sc-mobile-grip:focus-visible { outline: 2px solid var(--ink); outline-offset: -6px; }
+
+  /* 遮罩只管框以上的区域：底部一级条仍然可点，点别的格子直接换框。 */
+  .sc-mobile-sheet-scrim {
+    position: fixed; inset: 0 var(--sc-sheet-gap) var(--sc-sheet-bottom);
+    z-index: calc(var(--sc-sheet-z) - 1);
+    background: color-mix(in srgb, var(--ink) 22%, transparent);
+    opacity: 0; pointer-events: none;
+  }
+  .sc-mobile-sheet-scrim[data-mobile-sheet-scrim='open'] {
+    animation: sc-mobile-scrim-in 180ms ease both;
+    pointer-events: auto;
+  }
+  .sc-mobile-sheet-scrim[data-mobile-sheet-scrim='closing'] {
+    animation: sc-mobile-scrim-out var(--sc-sheet-out) ease both;
+  }
+  @keyframes sc-mobile-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes sc-mobile-scrim-out { from { opacity: 1; } to { opacity: 0; } }
   /* 手机只留一行：隐藏分隔线、收紧间距，给右侧控制列让出位置。 */
   .sc-workbench .sc-tool-column .oc-dock .oc-cluster.oc-bb {
     gap: 2px; padding: 4px 0 4px 4px;
@@ -282,20 +366,16 @@
     width: 44px !important; height: 44px !important; min-width: 44px; min-height: 44px; padding: 0;
   }
 
-  /* ── 对话抽屉：展开态为全高 72vh 的底部卡；收起态由 .sc-mobile-dock 承接 ── */
-  .sc-workbench .is-docked-layout.is-mode-rail > .sc-left-column {
-    display: none !important;
-    position: fixed !important;
-    inset: auto 8px calc(var(--sc-mobile-bottom) + 8px) 8px !important;
-    width: auto !important; max-width: none !important; height: min(72vh, 620px);
-    z-index: 79; overflow: hidden;
-    border: 1px solid var(--wk-hair); border-radius: 18px;
-    background: var(--wk-paper);
-    box-shadow: 0 16px 44px rgb(20 20 22 / 20%);
-    /* 单独提层：否则与 WebGL 画布共层时，抽屉上方的画布会漏出一块底色 */
-    will-change: transform;
+  /* ── 左栏卡片：展开态走统一的上拉框形态（几何见本文件顶部的 [data-mobile-sheet]）──
+     收起态不再由「贴底输入胶囊」承接，那枚胶囊在手机早已退役。 */
+  .sc-workbench .is-docked-layout.is-mode-rail > .sc-left-column[data-mobile-sheet='open'],
+  .sc-workbench .is-docked-layout.is-mode-rail > .sc-left-column[data-mobile-sheet='closing'] {
+    display: flex !important; flex-direction: column !important;
   }
-  .sc-workbench .is-docked-layout.is-mode-rail.has-left-column > .sc-left-column { display: flex !important; }
+  /* 抓手占 44px，剩余高度整段留给当前那张卡 */
+  .sc-workbench .is-docked-layout.is-mode-rail > .sc-left-column[data-mobile-sheet] > *:not(.sc-mobile-grip) {
+    flex: 1 1 auto !important; min-height: 0 !important;
+  }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-left-drawer,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-agent-panel {
     border: 0 !important; border-radius: 0 !important; width: 100% !important;

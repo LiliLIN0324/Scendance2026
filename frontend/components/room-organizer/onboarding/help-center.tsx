@@ -12,6 +12,7 @@
 
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { MobileSheetGrip, isMobileSheetViewport, useMobileSheetExclusive, useMobileSheetPresence } from '../panels/mobile-sheet';
 import {
   tourSummary,
   type OnboardingSignals,
@@ -35,6 +36,8 @@ const TOPIC_TOURS = TOUR_SCRIPTS.filter(script => script.id.startsWith('topic-')
 
 export function HelpCenter({ open, state, signals, onClose, onStart, onShortcuts }: HelpCenterProps): JSX.Element | null {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  // 窄屏：帮助中心与左栏卡、账户共用同一枚「向上占屏 2/3 的拉动框」（几何见 panels/mobile-shell.css）。
+  const phase = useMobileSheetPresence(open);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -49,19 +52,33 @@ export function HelpCenter({ open, state, signals, onClose, onStart, onShortcuts
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, onClose]);
 
-  if (!open || typeof document === 'undefined') return null;
+  // 一个时刻只留一个上拉框；只在手机壳里互斥，桌面同时开着左栏卡与帮助是常态。
+  useMobileSheetExclusive('help', open && isMobileSheetViewport(), onClose);
+
+  // 退场动效播完（phase 变 closed）之前不能卸载，否则最后一帧会硬切。
+  if (phase === 'closed' || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="sc-help-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <>
+      {/* 手机才有样式的共用遮罩：只盖住框以上的区域，底部一级条仍然可点（点别的格子直接换框）。 */}
       <div
-        ref={panelRef}
-        className="sc-help-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sc-help-title"
-        tabIndex={-1}
-        data-testid="help-center"
-      >
+        className="sc-mobile-sheet-scrim"
+        data-mobile-sheet-scrim={phase}
+        aria-hidden="true"
+        onPointerDown={onClose}
+      />
+      <div className="sc-help-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+        <div
+          ref={panelRef}
+          className="sc-help-panel"
+          data-mobile-sheet={phase}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sc-help-title"
+          tabIndex={-1}
+          data-testid="help-center"
+        >
+          <MobileSheetGrip phase={phase} onDismiss={onClose} />
         <header className="sc-help-head">
           <strong id="sc-help-title">帮助与上手</strong>
           <button type="button" className="sc-help-close" aria-label="关闭帮助" onClick={onClose}>×</button>
@@ -123,7 +140,8 @@ export function HelpCenter({ open, state, signals, onClose, onStart, onShortcuts
           <a href="/guide/capture" target="_blank" rel="noopener noreferrer">场地拍摄要求</a>
         </footer>
       </div>
-    </div>,
+      </div>
+    </>,
     document.body,
   );
 }

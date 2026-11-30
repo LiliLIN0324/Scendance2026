@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
 import {
@@ -171,7 +171,7 @@ describe('OnboardingHost（2026-11-20 全局引导）', () => {
     expect(stepOfReel()).toBe('placed');
   });
 
-  it('delegates the shortcuts entry to the existing coach instead of duplicating it', () => {
+  it('delegates the shortcuts entry to the existing coach instead of duplicating it', async () => {
     setup();
     const seen: string[] = [];
     const listener = (event: Event) => seen.push(event.type);
@@ -180,7 +180,9 @@ describe('OnboardingHost（2026-11-20 全局引导）', () => {
     openHelp();
     fireEvent.click(screen.getByRole('button', { name: '键盘快捷键' }));
     expect(seen).toEqual(['scendance:open-shortcut-coach']);
-    expect(screen.queryByTestId('help-center')).toBeNull();
+    // 2026-11-30 起帮助中心也是窄屏上拉框：关闭先播 220ms 退场，面板不瞬间卸载。
+    expect(screen.queryByTestId('help-center')?.getAttribute('data-mobile-sheet')).toBe('closing');
+    await waitFor(() => expect(screen.queryByTestId('help-center')).toBeNull());
 
     window.removeEventListener('scendance:open-shortcut-coach', listener);
   });

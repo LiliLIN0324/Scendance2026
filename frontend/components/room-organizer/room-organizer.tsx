@@ -13,6 +13,7 @@ import {bindPendingCandidateRegistry,createPendingCandidateRegistry} from './lib
 import { openGenerationSheet } from './lib/generation-sheet';
 import { getGenerationSheetState, subscribeGenerationSheet, closeGenerationSheet } from './lib/generation-sheet';
 import { GenerationSheetHost } from './panels/generation-sheet';
+import { MobileSheetGrip, isMobileSheetViewport, useMobileSheetExclusive, useMobileSheetPresence } from './panels/mobile-sheet';
 import { HelpRailButton, OnboardingHost } from './onboarding/onboarding-host';
 import { createBackendSession, SceneApiError, type BackendSession } from '@/lib/backend-session';
 import { hasRequestedCloudProject, isLocalActivityWorkspace } from '@/lib/geometry-workbench';
@@ -2552,6 +2553,22 @@ useEffect(() => {
   useEffect(() => {
     if (columnExpanded) setMobileRailOpen(false);
   }, [columnExpanded]);
+  // 窄屏上拉框：左栏这张卡与「帮助」「账户」共用同一套形态与开关三态，
+  // 见到 panels/mobile-sheet.tsx。这里只负责把三态挂到 DOM 上、以及收栏。
+  const leftSheetPhase = useMobileSheetPresence(columnExpanded);
+  const closeLeftSheet = useCallback(() => {
+    // 收栏 = 把当前占着左栏的那张卡各自收掉，与「点同一格收起」同义；顺序无关，各自只认自己的开关。
+    closeGenerationSheet();
+    setCapturePanel(value => (value === 'open' ? 'hidden' : value));
+    setChatPeerId(null);
+    setMessagesOpen(false);
+    setMobileRailOpen(false);
+    hideBusinessCard();
+    if (outdoorPanel !== null) closeAssetBrowser();
+    if (agentPanelOpen && !generationOpen && !captureOpen) closeBingo();
+  }, [closeGenerationSheet, hideBusinessCard, closeAssetBrowser, closeBingo, outdoorPanel, agentPanelOpen, generationOpen, captureOpen]);
+  // 互斥只在手机壳里生效：桌面同时开着左栏卡与账户/帮助是常态，不该互相顶掉。
+  useMobileSheetExclusive('rail', columnExpanded && isMobileSheetViewport(), closeLeftSheet);
   // GeoGround 左下「比例尺+指北针」随相机更新（挂点仿 use-scene-effects cutaway effect，
   // 公式同户外 3D 渲染循环；两处都是「北 = -z」口径）。接管态由 OutdoorPlan3D 自带的
   // 罗盘簇出示（同款共享组件），这里不渲染避免双份。
@@ -4729,7 +4746,12 @@ useEffect(() => {
               是同一处入口的两枚按钮（都进拍摄/创作卡），且它用的是自绘描边相机，与左轨
               字形族不一致。拍摄场地入口只留：助理菜单 → 创作（手机）、左轨创作（桌面）、
               空间面板「真实场地」空态按钮。 */}
-          <div id="workbench-nav-column" ref={leftStackColumnRef} className={`sc-left-column${sidebarCollapsed ? '' : ' has-tool'}${dockColumnOccupied ? '' : ' is-empty-dock'}${leftStackDragging && leftStackDockHover ? ' is-dock-hover' : ''}`}>
+          {/* 窄屏上拉框的遮罩：只盖住框以上的区域，底部一级条仍然可点（点别的格子直接换框）。 */}
+          {leftSheetPhase !== 'closed' && (
+            <div className="sc-mobile-sheet-scrim" data-mobile-sheet-scrim={leftSheetPhase} aria-hidden="true" onPointerDown={closeLeftSheet} />
+          )}
+          <div id="workbench-nav-column" ref={leftStackColumnRef} data-mobile-sheet={leftSheetPhase} className={`sc-left-column${sidebarCollapsed ? '' : ' has-tool'}${dockColumnOccupied ? '' : ' is-empty-dock'}${leftStackDragging && leftStackDockHover ? ' is-dock-hover' : ''}`}>
+          <MobileSheetGrip phase={leftSheetPhase} onDismiss={closeLeftSheet} />
           {leftStackDragging && leftStackDockHover && !dockColumnOccupied && <div className="sc-dock-ghost" aria-hidden="true">放回左栏</div>}
           {/* 2026-11-15 统一生成面板：左栏卡片（同拍摄场地/户外规划），不是弹窗。
               2026-11-19：接入左栏双卡堆栈——与户外规划同开时各占一半，可拖分隔条/换序/抓成小窗。 */}

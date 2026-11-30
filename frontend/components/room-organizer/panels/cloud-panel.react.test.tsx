@@ -120,6 +120,8 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', mockFetch);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+  // 窄屏走非模态 show()（2/3 上拉框）；jsdom 没实现它，按规范补上同名同效的桩。
+  Object.defineProperty(HTMLDialogElement.prototype, 'show', { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', ''); } });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open'); } });
   controller = new BackendSession(getBackendConfig({ url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' }));
   vi.mocked(createBackendSession).mockReturnValue(controller);
@@ -1463,3 +1465,58 @@ describe('B1：云卡回读失效隔离', () => {
 });
 
 it('Agent鉴权引导打开既有账户登录浮窗，不换页或使用访客身份',()=>{const anonymous=new BackendSession(getBackendConfig({url:'https://example.supabase.co',anonKey:'sb_publishable_test'}));const load=vi.fn();render(<CloudPanel controller={anonymous} layout={backendSceneToLayout(scene)} onLoadLayout={load}/>);act(()=>window.dispatchEvent(new Event('scendance:request-account-login')));expect(document.querySelector('dialog')?.hasAttribute('open')).toBe(true);expect(screen.getByRole('button',{name:'登录并进入工作台'})).toBeTruthy();expect(push).not.toHaveBeenCalled();expect(load).not.toHaveBeenCalled();expect(anonymous.getSnapshot().user).toBeNull();anonymous.dispose();});
+
+describe('窄屏 · 账户中心与底部栏其余每一格走同一枚上拉框（2026-11-30）', () => {
+  /** 只回答窄屏那一问；其余媒体查询照旧不匹配。 */
+  const narrowMedia = (query: string): MediaQueryList => ({
+    matches: query.includes('max-width: 768px'),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }) as MediaQueryList;
+
+  it('点「账户」直接推开 2/3 框：非模态、不经头像短菜单、带抓手与遮罩', async () => {
+    vi.stubGlobal('matchMedia', narrowMedia);
+    queue([other]);
+    queue([{ id: studioId, name: '工作室', role: 'owner', displayName: 'A' }]);
+    render(<CloudPanel controller={controller} layout={backendSceneToLayout(scene, { projectId, name: original.name })} onLoadLayout={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '账户菜单' }));
+
+    const dialog = document.querySelector('dialog.sc-account-dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('data-mobile-sheet')).toBe('open');
+    // 不经短菜单：手机上这一格与其余每一格一样，一次点按就到位。
+    expect(screen.queryByRole('menu', { name: '账户菜单' })).toBeNull();
+    // 抓手与只盖框以上区域的遮罩都在；遮罩不覆盖底部一级条。
+    expect(screen.getByRole('button', { name: '收起面板' })).toBeTruthy();
+    expect(document.querySelector('.sc-mobile-sheet-scrim')?.getAttribute('data-mobile-sheet-scrim')).toBe('open');
+  });
+
+  it('点抓手先播退场（closing）再关原生 dialog', async () => {
+    vi.stubGlobal('matchMedia', narrowMedia);
+    queue([other]);
+    queue([{ id: studioId, name: '工作室', role: 'owner', displayName: 'A' }]);
+    render(<CloudPanel controller={controller} layout={backendSceneToLayout(scene, { projectId, name: original.name })} onLoadLayout={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '账户菜单' }));
+    const dialog = document.querySelector('dialog.sc-account-dialog') as HTMLDialogElement;
+
+    fireEvent.click(screen.getByRole('button', { name: '收起面板' }));
+    expect(dialog.getAttribute('data-mobile-sheet')).toBe('closing');
+    expect(dialog.open).toBe(true);
+    await waitFor(() => expect(dialog.getAttribute('data-mobile-sheet')).toBe('closed'), { timeout: 2000 });
+    expect(dialog.open).toBe(false);
+  });
+
+  it('桌面不受影响：仍是模态短菜单，dialog 不打开', () => {
+    render(<CloudPanel controller={controller} layout={backendSceneToLayout(scene, { projectId, name: original.name })} onLoadLayout={vi.fn()} />);
+    openAvatarMenu();
+    expect(screen.getByRole('menu', { name: '账户菜单' })).toBeTruthy();
+    expect(document.querySelector('dialog.sc-account-dialog')?.hasAttribute('open')).toBe(false);
+  });
+});
