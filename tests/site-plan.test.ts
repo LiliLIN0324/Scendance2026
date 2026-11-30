@@ -185,6 +185,20 @@ describe('site plan contract', () => {
     expect(sitePlanDataSchema.safeParse(unknown).success).toBe(false);
   });
 
+  it('accepts out-of-Hangzhou global coordinates and rejects out-of-range lng/lat', () => {
+    const remote = samplePlan();
+    remote.anchor = { ...remote.anchor, lng: 119.79, lat: 28.65 }; // 浙西南异地，非杭州围栏
+    expect(sitePlanDataSchema.safeParse(remote).success).toBe(true);
+
+    const badLng = samplePlan();
+    badLng.anchor = { ...badLng.anchor, lng: 181 };
+    expect(sitePlanDataSchema.safeParse(badLng).success).toBe(false);
+
+    const badLat = samplePlan();
+    badLat.anchor = { ...badLat.anchor, lat: -91 };
+    expect(sitePlanDataSchema.safeParse(badLat).success).toBe(false);
+  });
+
   it('allows an empty boundary (2026-11-11 零边界起步：新草稿未画边界) and still rejects oversized rings', () => {
     const empty = samplePlan();
     (empty as { boundary: unknown }).boundary = [];
@@ -428,6 +442,45 @@ describe('site plan price book and quote (2026-11-17)', () => {
     expect(sitePlanDataSchema.safeParse({ ...plan, priceBook: { ['x'.repeat(161)]: 10 } }).success).toBe(false);
     expect(sitePlanDataSchema.safeParse({ ...plan, quote: { client: '' } }).success).toBe(false);
     expect(sitePlanDataSchema.safeParse({ ...plan, quote: { projectName: 'x'.repeat(121) } }).success).toBe(false);
+  });
+});
+
+describe('site plan facility 档2/3 可选字段（2026-11-27）', () => {
+  const facilityWith = (extra: Record<string, unknown>) => {
+    const plan = samplePlan();
+    return { ...plan, facilities: [{ ...plan.facilities[0], ...extra }] };
+  };
+
+  it('旧方案不带 heightM/locked/groupId/shape/finish，解析成功且不虚构字段', () => {
+    const legacy = sitePlanDataSchema.parse(samplePlan());
+    const f = legacy.facilities[0];
+    expect(f.heightM).toBeUndefined();
+    expect(f.locked).toBeUndefined();
+    expect(f.groupId).toBeUndefined();
+    expect(f.shape).toBeUndefined();
+    expect(f.finish).toBeUndefined();
+  });
+
+  it('五字段往返保留', () => {
+    const restored = sitePlanDataSchema.parse(
+      JSON.parse(JSON.stringify(facilityWith({ heightM: 1.2, locked: true, groupId: 'A', shape: 'round', finish: 'linen' }))),
+    );
+    const f = restored.facilities[0];
+    expect(f.heightM).toBeCloseTo(1.2, 9);
+    expect(f.locked).toBe(true);
+    expect(f.groupId).toBe('A');
+    expect(f.shape).toBe('round');
+    expect(f.finish).toBe('linen');
+  });
+
+  it('拒绝越界高度、非布尔锁定、空/超长分组号与非法枚举', () => {
+    expect(sitePlanDataSchema.safeParse(facilityWith({ heightM: -1 })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ heightM: 21 })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ locked: 'yes' })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ groupId: '' })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ groupId: 'x'.repeat(61) })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ shape: 'square' })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ finish: 'wood' })).success).toBe(false);
   });
 });
 
