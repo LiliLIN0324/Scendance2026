@@ -42,9 +42,8 @@ async function serve(api: (request: Request) => Promise<Response>): Promise<stri
 }
 
 beforeAll(async () => {
-  // PGlite 未编译 pg_trgm，place_shapes 的 trigram 索引建不了（与私信链路无关）；
-  // 按 pay-subscription.test.ts 的既有先例排除那一份，其余迁移（含本功能）照常执行。
-  handle = await database(undefined, { excludeMigrations: ['20261112191350_create_place_shapes_hangzhou.sql'] });
+  // 夹具已加载 contrib pg_trgm，place_shapes 的 trigram 索引可在本地建立，无需再排除该迁移。
+  handle = await database();
 }, 120_000);
 
 afterAll(async () => {

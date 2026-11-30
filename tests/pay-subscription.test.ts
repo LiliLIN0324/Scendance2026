@@ -4,10 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { database } from './fixtures';
 
-// PGlite 未编译 pg_trgm：place_shapes 的 trigram 索引无法在本地夹具建立，
-// 这份是按线上实况重建的迁移（与订阅链路无关），按既有原型测试的先例排除。
-const fixture = () =>
-  database(undefined, { excludeMigrations: ['20261112191350_create_place_shapes_hangzhou.sql'] });
+// 夹具已加载 contrib pg_trgm，place_shapes 的 trigram 索引可在本地建立；
+// 该迁移与订阅链路无关，但不再需要排除。
+const fixture = () => database();
 
 const OWNER = 'anon:web-sub-test';
 

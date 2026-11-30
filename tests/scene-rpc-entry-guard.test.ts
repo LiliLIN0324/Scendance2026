@@ -3,6 +3,7 @@ import {database,owner,outsider,scene,session,studio} from './fixtures.ts';
 import {agentRunRequestSchema} from '../supabase/functions/_shared/agent-contract.ts';
 import {sceneHash} from '../supabase/functions/_shared/domain.ts';
 import {PGlite} from '@electric-sql/pglite';
+import {pg_trgm} from '@electric-sql/pglite/contrib/pg_trgm';
 import {readFileSync,readdirSync} from 'node:fs';
 
 const internal=['scene_rpc_before_agent_unguarded','scene_rpc_before_parametric','scene_rpc_before_material_variants','scene_rpc_before_studio_delete','scene_rpc_before_project_delete','scene_rpc_legacy'] as const;
@@ -46,9 +47,11 @@ it.each([
  ['service_role','scene_rpc_before_project_delete'],['service_role','scene_rpc_legacy'],
  ['anon','scene_rpc_legacy'],['authenticated','scene_rpc_legacy'],
 ] as const)('atomically refuses %s inherited access to %s without revoking unknown roles',async (role,inherited)=>{
- const db=new PGlite(),dir=new URL('../supabase/migrations/',import.meta.url),guard='20261109010000_scene_rpc_entry_guard.sql';
+ const db=await PGlite.create(undefined,{extensions:{pg_trgm}}),dir=new URL('../supabase/migrations/',import.meta.url),guard='20261109010000_scene_rpc_entry_guard.sql';
  try{
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key,email text); grant usage on schema auth,public to service_role; grant select on auth.users to service_role; grant usage on schema public to anon,authenticated; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);');
+  await db.exec('create extension if not exists pg_trgm');
+  await db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$`);
   // The annotation migration depends on this guard and must not be installed
   // while testing this guard's own preflight against an earlier schema.
   for(const file of readdirSync(dir).filter(name=>name.endsWith('.sql')&&name!==guard&&name!=='20261109160000_annotation_preview_guard.sql').sort())await db.exec(readFileSync(new URL(file,dir),'utf8'));

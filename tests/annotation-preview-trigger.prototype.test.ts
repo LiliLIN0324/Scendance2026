@@ -1,6 +1,7 @@
 import {readFileSync,readdirSync} from 'node:fs';
 import {afterAll,beforeAll,describe,expect,it} from 'vitest';
 import {PGlite} from '@electric-sql/pglite';
+import {pg_trgm} from '@electric-sql/pglite/contrib/pg_trgm';
 import {owner,outsider,session,scene,studio} from './fixtures.ts';
 import {agentRunRequestSchema} from '../supabase/functions/_shared/agent-contract.ts';
 import {ApiError,sceneHash} from '../supabase/functions/_shared/domain.ts';
@@ -9,8 +10,10 @@ const migration='20261109160000_annotation_preview_guard.sql';
 const migrationDir=new URL('../supabase/migrations/',import.meta.url);
 const migrationSql=()=>readFileSync(new URL(migration,migrationDir),'utf8');
 async function databaseBeforeAnnotation(excludeEntryGuard=false){
- const db=new PGlite();
+ const db=await PGlite.create(undefined,{extensions:{pg_trgm}});
  await db.exec('create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key,email text); grant usage on schema auth,public to service_role; grant select on auth.users to service_role; grant usage on schema public to anon,authenticated; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);');
+ await db.exec('create extension if not exists pg_trgm');
+ await db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$`);
  for(const file of readdirSync(migrationDir).filter(name=>name.endsWith('.sql')&&name!==migration&&(!excludeEntryGuard||name!=='20261109010000_scene_rpc_entry_guard.sql')).sort())await db.exec(readFileSync(new URL(file,migrationDir),'utf8'));
  await db.query("insert into auth.users(id,email) values ($1,'owner@example.test'),($2,'outsider@example.test')",[owner,outsider]);
  await db.query('insert into scene_private.studios(id,name) values ($1,$2)',[studio,'Fixture studio']);

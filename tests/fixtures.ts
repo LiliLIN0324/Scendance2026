@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { sceneSchema, type Scene } from '../supabase/functions/_shared/domain.ts';
 import type { Backend, Rpc } from '../supabase/functions/_shared/backend.ts';
 import { ApiError } from '../supabase/functions/_shared/domain.ts';
@@ -13,7 +14,8 @@ export const session='30000000-0000-4000-8000-000000000001';
 export function scene():Scene {return sceneSchema.parse({schemaVersion:1,venue:{shape:'rectangle',width:12,depth:10,height:3,entrances:[]},objects:[],camera:'overview',lighting:'neutral'});}
 export function chair(notes='') {return {id:crypto.randomUUID(),materialId:'chair' as const,position:{x:3,z:3},rotation:0,size:{width:0.5,depth:0.5,height:0.85},color:'#ffffff',locked:false,notes};}
 export async function database(dataDir?: string, options?:{excludeMigrations?:readonly string[]}) {
-  const db=new PGlite(dataDir);
+  // 走 PGlite.create 而非 new PGlite：contrib 扩展的 bundle 只在 create 初始化路径解压进 WASM 文件系统。
+  const db=await PGlite.create(dataDir ?? undefined,{extensions:{pg_trgm}});
   const initialized = await db.query<{ present: boolean }>("select to_regnamespace('auth') is not null as present");
   if (!initialized.rows[0].present) await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create table auth.users(id uuid primary key);
@@ -25,6 +27,9 @@ export async function database(dataDir?: string, options?:{excludeMigrations?:re
   // 真实 Supabase 里 auth.uid() 是内置函数；迁移可能拿它做列默认值，本地夹具要跟着有这个函数。
   await db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$`);
   await db.exec('create table if not exists public.local_fixture_migrations(name text primary key, checksum text not null)');
+  // 线上 pg_trgm 是项目级启用扩展（仓库迁移不代建，见 20261112191350 注释）；本地夹具用 contrib 扩展补上，
+  // 否则 place_shapes 的 gin_trgm_ops 索引在 PGlite 引导时级联失败。仅测试基座，不写真实 DB 迁移。
+  await db.exec('create extension if not exists pg_trgm');
   const migrations = new URL('../supabase/migrations/', import.meta.url);
   for(const file of readdirSync(migrations).filter(f=>f.endsWith('.sql')&&!options?.excludeMigrations?.includes(f)).sort()) {
     const sql = readFileSync(new URL(file,migrations),'utf8');
