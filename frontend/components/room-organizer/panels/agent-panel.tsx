@@ -4603,11 +4603,18 @@ outdoorSendQueueRef.current = outdoorSendQueue;
   // 并把这句话发进新会话（对齐 VS Code chat）。openSession 的绑定在 provider effect 里完成，
   // 同一次事件里 send 仍会落到旧会话——所以先记账，等 canForward 为真（绑定完成）再补发。
   const pendingFreshSendRef = useRef<{ text: string } | null>(null);
+  // P3-E3：历史整层接管时记下的待补发句子必须有时限——绑定一直不成立就永远不发，也不留痕。
+  const pendingFreshSendTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (pendingFreshSendTimerRef.current !== null) window.clearTimeout(pendingFreshSendTimerRef.current); }, []);
+  // P3-E1：发送被拦下时不再静默 return——在输入框下方留一行条件状态回执（AGENTS.md §九 允许的状态回执）。
+  const [sendBlockedNote, setSendBlockedNote] = useState<string | null>(null);
   const submitComposer = (): void => {
     // 2026-11-18：登录卡只拦模型类需求；白名单内的确定性本地命令照发（与 composerEnabled 同口径）。
     // composer 作用域拿不到原始 memory，priorEvent 传 null：锁定态下要求句子自带活动类型+人数。
-    if (loginBlocked && !matchesLocalOutdoorCommand(draft.trim(), null)) return;
-    if (!agent.isSessionCurrent() || agent.isUnderstanding(draft)) return;
+    if (loginBlocked && !matchesLocalOutdoorCommand(draft.trim(), null)) { setSendBlockedNote('没发送：登录后才能用 Agent。'); return; }
+    if (!agent.isSessionCurrent()) { setSendBlockedNote('没发送：当前会话已切换，再说一次。'); return; }
+    if (agent.isUnderstanding(draft)) { setSendBlockedNote('没发送：上一条还在处理。'); return; }
+    setSendBlockedNote(null);
     // 云端布局运行中：Enter 不是新指令，是「为下一步添加备注」——塞进运行账本，
     // 由工作线程在下一轮思考前取走（creative-studio deliverSteerNotes）。可撤回。
   if (runState.scope === 'layout' && runState.isRunning) {
@@ -4631,6 +4638,15 @@ outdoorSendQueueRef.current = outdoorSendQueue;
       if (created?.verifiedFresh) agent.acceptFreshSession(created.id);
       setShowHistory(false);
       pendingFreshSendRef.current = { text: draft };
+      // P3-E3：8 秒内拿不到可发送的会话就把原话退回草稿，不静默吞掉。
+      pendingFreshSendTimerRef.current = window.setTimeout(() => {
+        const pending = pendingFreshSendRef.current;
+        pendingFreshSendTimerRef.current = null;
+        if (!pending) return;
+        pendingFreshSendRef.current = null;
+        if (!(volatileComposerDrafts.get(draftKey) ?? '').trim()) setDraft(pending.text);
+        setSendBlockedNote('没发送：会话没能就绪，原话已退回输入框。');
+      }, 8000);
       setDraft('');
       inputRef.current?.focus();
       return;
@@ -4643,25 +4659,32 @@ outdoorSendQueueRef.current = outdoorSendQueue;
     if (!pending) return;
     if (!agent.canForward(pending.text)) {
       // 活动已切换等异常：放弃补发，避免把话发进不可核对的会话。
-      if (!agent.isSessionCurrent()) pendingFreshSendRef.current = null;
+      if (!agent.isSessionCurrent()) {
+        pendingFreshSendRef.current = null;
+        if (pendingFreshSendTimerRef.current !== null) { window.clearTimeout(pendingFreshSendTimerRef.current); pendingFreshSendTimerRef.current = null; }
+      }
       return;
     }
   pendingFreshSendRef.current = null;
+  if (pendingFreshSendTimerRef.current !== null) { window.clearTimeout(pendingFreshSendTimerRef.current); pendingFreshSendTimerRef.current = null; }
   void agent.send(pending.text);
 }, [agent]);
-// 2026-11-21 docs/50 I1-lite：户外任务结束后自动按序发出排队指令（600ms 轮询，任务不忙才发）。
+// P3-R8：队列不再 600ms 轮询——改成状态驱动，任务一空闲立刻发；一次只发一条，避免并发 job 互踢。
+// 原来 loginBlocked 为真时轮询空转到天荒地老，队列既不发也不回执。
+const [queueFlushTick, setQueueFlushTick] = useState(0);
+const queueInFlightRef = useRef(false);
+// 同一条登录闸：此处早于下方 loginBlocked 声明，依赖数组里不能直接用那个绑定（TDZ）。
+const queueLoginBlocked = agent.outdoorWorkflow.loginRequired && !agent.outdoorWorkflow.loginSatisfied;
 useEffect(() => {
-  if (!outdoorSendQueue.length) return undefined;
-  const timer = setInterval(() => {
-    if (agent.outdoorWorkflow.busy || agent.understanding || loginBlocked || !agent.isSessionCurrent()) return;
-    const first = outdoorSendQueueRef.current[0];
-    if (!first) return;
-    outdoorSendQueueRef.current = outdoorSendQueueRef.current.slice(1);
-    setOutdoorSendQueue(outdoorSendQueueRef.current);
-    void agent.send(first);
-  }, 600);
-  return () => clearInterval(timer);
-}, [outdoorSendQueue.length, agent]);
+  if (queueInFlightRef.current) return;
+  if (agent.outdoorWorkflow.busy || agent.understanding || queueLoginBlocked || !agent.isSessionCurrent()) return;
+  const next = outdoorSendQueueRef.current[0];
+  if (!next) return;
+  queueInFlightRef.current = true;
+  outdoorSendQueueRef.current = outdoorSendQueueRef.current.slice(1);
+  setOutdoorSendQueue(outdoorSendQueueRef.current);
+  void Promise.resolve(agent.send(next)).finally(() => { queueInFlightRef.current = false; setQueueFlushTick(tick => tick + 1); });
+}, [outdoorSendQueue.length, agent.outdoorWorkflow.busy, agent.understanding, queueLoginBlocked, queueFlushTick, agent]);
   // 2026-11-14 用户指令：历史列表四态——已读(无点)/错误(红点)/未读(蓝点)/进行中(绿点)。
   // 未读=本机 seen 时间戳晚于会话最后更新；切走的会话补记 seen，避免自己刚看过的内容亮蓝。
   const resolveSessionStatus = (session: { id: string; updatedAt: number }): SessionStatus => {
@@ -4909,6 +4932,19 @@ useEffect(() => {
     setShowHistory(false);
   }, [assistantSessions.activeId]);
 
+  // P3-D4：流线提案卡有两个挂载位（桥接态独立渲染 / 非桥接态嵌在任务卡里），
+  // 决策回调只写一份，避免两处逐字重复后走样。
+  const routeConfirmNode = agent.routeProposal && !agent.venuePick ? (
+    <RouteConfirmCard
+      summary={agent.routeProposal.summary}
+      routes={agent.routeProposal.routes.length}
+      busy={agent.routeBusy}
+      onConfirm={() => { recordAgentDecision({ kind: 'approved', label: '流线提案' }); agent.confirmRouteProposal(); }}
+      onDismiss={() => { recordAgentDecision({ kind: 'rejected', label: '流线提案' }); agent.dismissRouteProposal(); }}
+      onCancelTask={() => agent.stopOutdoorTask()}
+    />
+  ) : null;
+
   return <aside id="agent-panel" className={`sc-agent-panel${className ? ` ${className}` : ''}`} style={style} data-state={activity ? (mode === 'layout' ? agent.state : mode) : activeAgent} data-venue-io={agent.venueIO} aria-label={meta.name} tabIndex={-1}>
     {floatBar}
     <header className="ap-head ap-session-head" data-tone={headStatus?.tone} onPointerDown={onHeaderPointerDown}>
@@ -5001,14 +5037,7 @@ useEffect(() => {
       {!waitingOutdoorReply && outdoorWorkflowCard}
       {!outdoorWorkflowCard && !bingo && agent.outdoorBridgeReady && agent.venuePick && <OutdoorThoughtRecord thought={agent.outdoorWorkflow.thought} request={requestShownInChat ? null : agent.outdoorWorkflow.thoughtRequest} elapsedMs={agent.outdoorWorkflow.thoughtMs} />}
       {/* V-2d 流线提案确认卡（桥接模式）：旧任务卡只在非桥接态渲染，桥接态给一张独立确认卡。 */}
-      {agent.outdoorBridgeReady && !agent.venuePick && agent.routeProposal && <RouteConfirmCard
-        summary={agent.routeProposal.summary}
-        routes={agent.routeProposal.routes.length}
-        busy={agent.routeBusy}
-        onConfirm={() => { recordAgentDecision({ kind: 'approved', label: '流线提案' }); agent.confirmRouteProposal(); }}
-        onDismiss={() => { recordAgentDecision({ kind: 'rejected', label: '流线提案' }); agent.dismissRouteProposal(); }}
-        onCancelTask={() => agent.stopOutdoorTask()}
-      />}
+      {agent.outdoorBridgeReady && routeConfirmNode}
       {agent.outdoorTask && (!agent.outdoorBridgeReady||agent.venuePick) && <OutdoorTaskCard task={agent.outdoorTask} historical={outdoorTaskHistorical}
         canStop={Boolean(agent.venuePick?.loading || agent.venuePick?.picking || agent.routeBusy || agent.flowSimActive)}
         onInspectFacility={agent.inspectOutdoorFacility} onStop={agent.stopOutdoorTask} onPrefill={text => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()); }}>
@@ -5021,14 +5050,7 @@ useEffect(() => {
         onDismiss={() => { recordAgentDecision({ kind: 'rejected', label: '场地候选' }); agent.dismissVenuePick(); }}
       />}
       {/* V-2d 流线提案确认卡：虚线预览在画布，应用才写入（可撤销）。 */}
-      {!agent.venuePick && agent.routeProposal && <RouteConfirmCard
-        summary={agent.routeProposal.summary}
-        routes={agent.routeProposal.routes.length}
-        busy={agent.routeBusy}
-        onConfirm={() => { recordAgentDecision({ kind: 'approved', label: '流线提案' }); agent.confirmRouteProposal(); }}
-        onDismiss={() => { recordAgentDecision({ kind: 'rejected', label: '流线提案' }); agent.dismissRouteProposal(); }}
-        onCancelTask={() => agent.stopOutdoorTask()}
-      />}
+      {routeConfirmNode}
       {/* V-3 区域提案确认卡：虚线分区+物料幽灵在画布，应用才写入（可撤销）。 */}
       {!agent.venuePick && !agent.routeProposal && agent.zoneProposal && <ZoneConfirmCard
         proposal={agent.zoneProposal}
@@ -5224,7 +5246,8 @@ useEffect(() => {
         }}/>
         {/* 2026-11-21 文案纪律：输入框下方只放条件性状态行（排队 / 没存上 / 结果未知）。
             常驻免责已按用户否决删除，见 AGENTS.md 第九节；别再换句话加回来。 */}
-        {outdoorSendQueue.length>0&&<p role="status" className="ap-field-note">已排队 {outdoorSendQueue.length} 条，当前任务结束后自动发送。</p>}
+        {outdoorSendQueue.length>0&&<p role="status" className="ap-field-note">{loginBlocked ? `已排队 ${outdoorSendQueue.length} 条，登录后自动发送。` : `已排队 ${outdoorSendQueue.length} 条，当前任务结束后自动发送。`}</p>}
+        {sendBlockedNote&&<p role="status" className="ap-field-note">{sendBlockedNote}</p>}
         {agent.generationQueued>0&&<p role="status" className="ap-field-note">排队 {agent.generationQueued} 条，按顺序处理中。</p>}
         {agent.retryUncertain && <div role="alert" className="ap-field-alert"><p>上次结果未知，可能还在计费。再发可能重复收费。</p><button type="button" onClick={agent.confirmUncertainRetry}>确认再次发送</button><button type="button" onClick={agent.dismissUncertainRetry}>暂不发送</button></div>}
         {agent.sessionSaveFailed && <p role="status" className="ap-field-note">本机没存上，内容还在页面上。</p>}
