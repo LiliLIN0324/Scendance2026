@@ -6,6 +6,7 @@ import {
   openingAxes,
   planBounds,
   planContentBounds,
+  planExportUnsupportedReason,
   splitPlanItems,
   unplacedPlanItems,
   type PlacedItem,
@@ -105,5 +106,25 @@ describe('planContentBounds / planBounds：内容角撑展并按边距扩边', (
     const sheet = planBounds(layout, floor, 1);
     expect(round6(sheet.maxX)).toBe(8);
     expect(round6(sheet.minX)).toBe(-5);
+  });
+});
+
+describe('planExportUnsupportedReason：多边形场地与复杂结构拦截平面图导出', () => {
+  it('a plain rectangular venue with no structure is exportable', () => {
+    expect(planExportUnsupportedReason(makeLayout())).toBeNull();
+  });
+
+  it('flags a polygon venue from either backend venue view', () => {
+    const fromVenue = { ...makeLayout(), backendVenue: { shape: 'polygon' } } as unknown as ReturnType<typeof makeLayout>;
+    expect(planExportUnsupportedReason(fromVenue)).toContain('多边形');
+    const fromScene = { ...makeLayout(), backendSceneV2: { venue: { shape: 'polygon' } } } as unknown as ReturnType<typeof makeLayout>;
+    expect(planExportUnsupportedReason(fromScene)).toContain('多边形');
+  });
+
+  it('flags a complex venue structure or an item carrying a glb node', () => {
+    const withStructure = { ...makeLayout(), backendSceneV2: { venue: { shape: 'rectangle' }, structure: { walls: [] } } } as unknown as ReturnType<typeof makeLayout>;
+    expect(planExportUnsupportedReason(withStructure)).toContain('复杂场馆或结构');
+    const withNode = makeLayout({ floors: [makeFloor({ items: [makeItem({ id: 'node', glbNode: 'node-1' })] })] });
+    expect(planExportUnsupportedReason(withNode)).toContain('复杂场馆或结构');
   });
 });

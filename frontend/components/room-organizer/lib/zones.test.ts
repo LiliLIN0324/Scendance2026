@@ -6,6 +6,7 @@ import {
   ZONE_COLORS,
   clampZoneRect,
   defaultZoneName,
+  hydrateRoomZone,
   isRoomZone,
   isZoneRect,
   itemsInZone,
@@ -133,5 +134,31 @@ describe('zone defaults (#155)', () => {
     const moved = { ...bedroom, polygon: bedroom.polygon.map((point, index) => index === 0 ? { x: point.x + 0.1, z: point.z } : point) };
     expect(sameZone(bedroom, moved)).toBe(false);
     expect(sameZone(bedroom, { ...bedroom, zoneType:'reserved' })).toBe(false);
+  });
+});
+
+describe('hydrateRoomZone：多边形直配，矩形回落成环，两者都非法返回 null', () => {
+  const poly = [{ x: -4, z: -3 }, { x: -1, z: -3 }, { x: -1, z: -0.5 }, { x: -4, z: -0.5 }];
+
+  it('keeps a valid polygon and omits zoneType when absent', () => {
+    const zone = hydrateRoomZone({ id: 'z1', name: 'A', color: '#3b82f6', polygon: poly });
+    expect(zone).not.toBeNull();
+    expect(zone!.polygon).toEqual(poly);
+    expect(zone!).not.toHaveProperty('zoneType');
+  });
+
+  it('carries through an explicit zoneType', () => {
+    const zone = hydrateRoomZone({ id: 'z1', name: 'A', color: '#3b82f6', zoneType: 'reserved', polygon: poly });
+    expect(zone!.zoneType).toBe('reserved');
+  });
+
+  it('falls back to rect-to-ring when only a rectangle is given', () => {
+    const zone = hydrateRoomZone({ id: 'z2', name: 'B', color: '#10b981', x: -4, z: -3, w: 3, d: 2.5 });
+    expect(zone!.polygon).toEqual(rectToZoneRing({ x: -4, z: -3, w: 3, d: 2.5 })!);
+  });
+
+  it('returns null for neither a polygon nor a valid rectangle', () => {
+    expect(hydrateRoomZone({ id: 'z3', name: 'C', color: '#ef4444', polygon: 'nope' })).toBeNull();
+    expect(hydrateRoomZone({ id: 'z3', name: 'C', color: '#ef4444', x: -4, z: -3, w: 3 })).toBeNull();
   });
 });

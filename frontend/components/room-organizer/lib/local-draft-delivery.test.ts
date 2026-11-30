@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLocalProjectBackupJson } from '@/lib/local-project-backup';
 import { makeFloor, makeItem, makeLayout, makeZone } from './__testfixtures__/fixtures';
-import { localDraftDeliveryJson, localDraftMaterialsCsv, LOCAL_DRAFT_FORMAT } from './local-draft-delivery';
+import { localDraftDeliveryJson, localDraftMaterialsCsv, LOCAL_DRAFT_FORMAT, redactDeliveryValue } from './local-draft-delivery';
 import { backendSceneToLayout, createMeasuredRoomLayout } from './backend-adapter';
 import { extractPlanSizeFacts } from '@/lib/plan-size-facts';
 import { sceneSchema, type SceneV2 } from '../../../../supabase/functions/_shared/domain';
@@ -165,5 +165,46 @@ describe('local draft delivery', () => {
     const layout=localLayout();
     expect(()=>parseLocalProjectBackupJson(localDraftDeliveryJson(layout))).toThrow('不支持此备份文件格式');
     expect(parseLocalProjectBackupJson(JSON.stringify(layout)).source).toBe('legacy-layout');
+  });
+});
+
+describe('redactDeliveryValue（导出脱敏护栏）', () => {
+  it('普通字符串 / 数字 / 布尔 / null 原样保留，不计剔除', () => {
+    const { value, removed } = redactDeliveryValue({ a: '公开说明', b: 3, c: true, d: null });
+    expect(value).toEqual({ a: '公开说明', b: 3, c: true, d: null });
+    expect(removed).toBe(0);
+  });
+
+  it('私密链接隐藏并计数；私有字段整键剔除', () => {
+    const withSecret = redactDeliveryValue({ notes: 'https://example.test/docs?token=secret', glbUrl: 'https://x/a.glb', name: '椅子' });
+    expect(withSecret.value).toEqual({ notes: '[私密链接或凭据已隐藏]', name: '椅子' });
+    expect(withSecret.removed).toBe(2);
+  });
+
+  it('evidenceUrls 逐条过滤私密链接，公开资料保留', () => {
+    const { value, removed } = redactDeliveryValue({ evidenceUrls: ['https://example.test/docs', 'https://example.test/a.png'] });
+    expect((value as { evidenceUrls: string[] }).evidenceUrls).toEqual(['https://example.test/docs']);
+    expect(removed).toBe(1);
+  });
+
+  it('非有限数字抛错，不静默变成 null', () => {
+    expect(() => redactDeliveryValue({ x: Number.NaN })).toThrow('无效数字');
+    expect(() => redactDeliveryValue({ x: Number.POSITIVE_INFINITY })).toThrow('无效数字');
+  });
+
+  it('循环引用的对象与数组都抛错', () => {
+    const obj: Record<string, unknown> = { a: 1 };
+    obj.self = obj;
+    expect(() => redactDeliveryValue(obj)).toThrow('循环引用');
+    const arr: unknown[] = [];
+    arr.push(arr);
+    expect(() => redactDeliveryValue(arr)).toThrow('循环引用');
+  });
+
+  it('函数 / symbol / bigint 与非纯对象原型抛错，不进入导出', () => {
+    expect(() => redactDeliveryValue({ f: () => 1 })).toThrow('无法保存');
+    expect(() => redactDeliveryValue({ s: Symbol('x') })).toThrow('无法保存');
+    expect(() => redactDeliveryValue({ n: 1n })).toThrow('无法保存');
+    expect(() => redactDeliveryValue(Object.create(Date.prototype))).toThrow('不支持的内容');
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeItem, makeLayout, makeZone, makeFloor } from './__testfixtures__/fixtures';
-import { formatVariantSummaryLine, summarizeVariant, variantHasReference } from './variant-summary';
+import { formatVariantSummaryLine, summarizeVariant, variantHasReference, buildVariantSaveMeta } from './variant-summary';
 import type { DesignVariant, RoomLayout, VariantSummary } from './types';
+import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import type { EventOperations } from '../../../../supabase/functions/_shared/event-operations-contract';
 import type { ProductionPlan } from '../../../../supabase/functions/_shared/production-plan-contract';
 import type { EventProfile } from '../../../lib/event-profile';
@@ -129,5 +130,34 @@ describe('variantHasReference', () => {
     expect(variantHasReference({ planRef: 'plan-1' })).toBe(true);
     expect(variantHasReference({ scan: { assetId: 'scan-1' } })).toBe(true);
     expect(variantHasReference({ operationsRef: 'op-1' })).toBe(true);
+  });
+});
+
+describe('buildVariantSaveMeta', () => {
+  it('returns undefined when plan is null or undefined, so no dangling ref is attached', () => {
+    expect(buildVariantSaveMeta(layoutWith(), null)).toBeUndefined();
+    expect(buildVariantSaveMeta(layoutWith(), undefined)).toBeUndefined();
+  });
+
+  it('carries only the frozen summary when the bound plan has no refs or scan identity', () => {
+    const meta = buildVariantSaveMeta(layoutWith(), {} as unknown as SitePlanData);
+    expect(meta?.operationsRef).toBeUndefined();
+    expect(meta?.planRef).toBeUndefined();
+    expect(meta?.scan).toBeUndefined();
+    expect(meta?.summary?.itemCount).toBe(0);
+  });
+
+  it('mounts operations ref, plan ref and scan identity together with the frozen summary', () => {
+    const plan = { operationsRef: 'op-1', planRef: 'plan-1', scan: { assetId: 'scan-1' } } as unknown as SitePlanData;
+    const meta = buildVariantSaveMeta(layoutWith({
+      floors: [makeFloor({ items: [makeItem({ name: '椅子 A' })] })],
+    }), plan);
+    expect(meta).toMatchObject({ operationsRef: 'op-1', planRef: 'plan-1', scan: { assetId: 'scan-1' } });
+    expect(meta?.summary?.itemCount).toBe(1);
+  });
+
+  it('does not mount an empty ref string', () => {
+    const meta = buildVariantSaveMeta(layoutWith(), { operationsRef: '', planRef: undefined, scan: undefined } as unknown as SitePlanData);
+    expect(meta?.operationsRef).toBeUndefined();
   });
 });

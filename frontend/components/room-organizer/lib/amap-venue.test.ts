@@ -22,6 +22,7 @@ import {
   orientMapShellNorthUp,
   metersPerDegreeLng,
   METERS_PER_DEGREE_LAT,
+  satelliteZoomForMeters,
 } from './amap-venue';
 import { INITIAL_LAYOUT } from './initial-layout';
 import { outdoorGroundSize } from './site';
@@ -484,5 +485,20 @@ describe('satellite ground backfill', () => {
     expect(patch?.floorPlanImage?.startsWith('data:image/svg')).toBe(true);
     expect(patch?.mapGroundPolygon).toBeUndefined();
     expect(await ensureSatelliteGround({ ...named, floorPlanImage: patch!.floorPlanImage, satelliteGroundRef: true } as unknown as RoomLayout)).toBeNull();
+  });
+});
+
+describe('satelliteZoomForMeters：按场地外接边长分档到静态图层级', () => {
+  it.each([
+    [10, 8, 18],
+    [20, 20, 18],
+    [40, 30, 17],
+    [80, 60, 16],
+    [160, 100, 15],
+    [320, 200, 14],
+    [400, 100, 13],
+    [3, 2, 18],
+  ])('span(%s×%s) 落到 z=%s', (w, d, zoom) => {
+    expect(satelliteZoomForMeters(w, d)).toBe(zoom);
   });
 });

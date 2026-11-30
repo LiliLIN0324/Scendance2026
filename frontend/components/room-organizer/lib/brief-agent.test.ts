@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudBriefMessage, cloudSeatingSpecs, initialBriefMemory, memoryExtraction, parseBriefTurn, parseMobilityRequirement, splitConfirmationLead, summarizeMemory } from './brief-agent';
+import { cloudBriefMessage, cloudSeatingSpecs, initialBriefMemory, memoryExtraction, mergeZoneNeeds, parseBriefTurn, parseMobilityRequirement, splitConfirmationLead, summarizeMemory } from './brief-agent';
 
 /** 画布上还没立场地、也没拖图纸的默认语境。 */
 const bare = { venueUp: false, scaleTyped: false, hasBase: false, command: null as null | 'again' | 'first' };
@@ -436,5 +436,26 @@ describe('splitConfirmationLead / 带内容的确认答复', () => {
     expect(parseMobilityRequirement('今天天气很好')).toBeNull();
     const needed = parseMobilityRequirement('我们需要安排轮椅通道');
     expect(needed?.evidence).toBeTruthy();
+  });
+});
+
+describe('mergeZoneNeeds — 分区需求跨句累积，模糊与反问不落布尔', () => {
+  const empty = { checkin: null, rest: null, stage: null };
+
+  it('applies affirmative and negative zone mentions in one sentence', () => {
+    expect(mergeZoneNeeds('需要签到区，不要休息区，保留舞台', empty)).toEqual({
+      checkin: true, rest: false, stage: true,
+    });
+  });
+
+  it('marks a prefixed negative as absent and leaves untouched slots null', () => {
+    expect(mergeZoneNeeds('不需要签到区', empty)).toMatchObject({ checkin: false });
+    expect(mergeZoneNeeds('不需要签到区', empty).rest).toBeNull();
+  });
+
+  it('skips hedged or question clauses without overriding a previous value', () => {
+    expect(mergeZoneNeeds('签到区可能要吗', empty)).toEqual(empty);
+    const previous = { checkin: null, rest: true, stage: null };
+    expect(mergeZoneNeeds('要不要舞台', previous)).toEqual(previous);
   });
 });

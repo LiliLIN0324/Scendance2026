@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSubEntranceProposal } from './sub-entrance';
+import { buildSubEntranceProposal, matchSubEntranceCommand, spurAudiencesFor } from './sub-entrance';
 import type { PlanNode, PlanRoute, PlanZone } from '../../../../supabase/functions/_shared/site-plan';
 
 const ids = (() => {
@@ -143,5 +143,40 @@ describe('buildSubEntranceProposal（V-4a 子出入口）', () => {
     expect(new Set(allIds).size).toBe(allIds.length);
     // 居中门位：每个子口 x = 分区中心（平局时边中点胜过顶点）
     expect(proposal.nodes.map(n => n.position.x)).toEqual([0, 220, 440]);
+  });
+});
+
+describe('matchSubEntranceCommand（子出入口指令识别）', () => {
+  it('补子口 / 出入口 / 驳线类说法判为 auto', () => {
+    expect(matchSubEntranceCommand('补一下子出入口')).toBe('auto');
+    expect(matchSubEntranceCommand('加子口')).toBe('auto');
+    expect(matchSubEntranceCommand('加驳线')).toBe('auto');
+    expect(matchSubEntranceCommand('驳线接到主路')).toBe('auto');
+    expect(matchSubEntranceCommand('补入口')).toBe('auto');
+  });
+
+  it('删除 / 移除类说法不劫持为自动提案', () => {
+    expect(matchSubEntranceCommand('删掉子出入口')).toBeNull();
+    expect(matchSubEntranceCommand('移除这个入口')).toBeNull();
+    expect(matchSubEntranceCommand('清空驳线')).toBeNull();
+  });
+
+  it('过短、过长或无关文本返回 null', () => {
+    expect(matchSubEntranceCommand('加')).toBeNull();
+    expect(matchSubEntranceCommand('摆一张圆桌')).toBeNull();
+    expect(matchSubEntranceCommand('补'.repeat(61))).toBeNull();
+  });
+});
+
+describe('spurAudiencesFor（分区用途 → 驳线人群）', () => {
+  it('演出区 / 服务区 / 其它区各取默认人群档', () => {
+    expect(spurAudiencesFor({ purpose: 'performance' } as PlanZone)).toEqual(['performers', 'staff', 'security']);
+    expect(spurAudiencesFor({ purpose: 'service' } as PlanZone)).toEqual(['service', 'staff', 'security']);
+    expect(spurAudiencesFor({ purpose: 'audience' } as PlanZone)).toEqual(['visitors', 'staff', 'security']);
+  });
+
+  it('额外人群不在默认档时追加，已在档内不重复', () => {
+    expect(spurAudiencesFor({ purpose: 'audience' } as PlanZone, 'performers')).toEqual(['visitors', 'staff', 'security', 'performers']);
+    expect(spurAudiencesFor({ purpose: 'audience' } as PlanZone, 'staff')).toEqual(['visitors', 'staff', 'security']);
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
 import { createStarterOutdoorPlan, readOutdoorProjectRecord, samePlanContent } from './outdoor-project-store';
-import { discardVenueHandoffPlan, persistVenueHandoffPlan, venueHandoffPlan } from './venue-handoff';
+import { createVenueHandoffSnapshot, discardVenueHandoffPlan, parseVenueHandoffSnapshot, persistVenueHandoffPlan, venueHandoffPlan } from './venue-handoff';
 
 describe('venueHandoffPlan', () => {
   it('copies only the candidate anchor and boundary', () => {
@@ -67,5 +67,32 @@ describe('discardVenueHandoffPlan', () => {
     persistVenueHandoffPlan('house-55555555-5555-4555-8555-555555555555', '别人改过', { ...createStarterOutdoorPlan(), boundary: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 30 }] }, storage);
     discardVenueHandoffPlan('house-55555555-5555-4555-8555-555555555555', handed, storage);
     expect(readOutdoorProjectRecord('house-55555555-5555-4555-8555-555555555555', storage)?.name).toBe('别人改过');
+  });
+});
+
+describe('parseVenueHandoffSnapshot', () => {
+  const validPlan = () => ({
+    ...createStarterOutdoorPlan(),
+    anchor: { lng: 121.5, lat: 31.2, crs: 'gcj-02' as const, source: 'picker' as const },
+    boundary: [{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 0, y: 8 }],
+  });
+
+  it('returns null for non-object, wrong version, missing plan, or invalid geometry', () => {
+    expect(parseVenueHandoffSnapshot(null)).toBeNull();
+    expect(parseVenueHandoffSnapshot('not-an-object')).toBeNull();
+    expect(parseVenueHandoffSnapshot({ version: 2, plan: {} })).toBeNull();
+    expect(parseVenueHandoffSnapshot({ version: 1 })).toBeNull();
+    expect(parseVenueHandoffSnapshot({ version: 1, plan: { boundary: [{ x: 0, y: 0 }] } })).toBeNull();
+  });
+
+  it('reads back a well-formed snapshot and normalizes a non-string activity id to null', () => {
+    const snap = createVenueHandoffSnapshot(validPlan(), 'activity-1');
+    const back = parseVenueHandoffSnapshot(snap);
+    expect(back?.version).toBe(1);
+    expect(back?.sourceActivityId).toBe('activity-1');
+    expect(back && samePlanContent(back.plan, snap.plan)).toBe(true);
+
+    const withBadId = parseVenueHandoffSnapshot({ version: 1, sourceActivityId: 7, plan: snap.plan });
+    expect(withBadId?.sourceActivityId).toBeNull();
   });
 });

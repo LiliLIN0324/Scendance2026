@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { lookupPlace } from './research-area';
+import { lookupPlace, matchResearchCommand } from './research-area';
 
 vi.mock('./amap-script', async (importOriginal) => {
   const original = await importOriginal<typeof import('./amap-script')>();
@@ -64,5 +64,21 @@ describe('lookupPlace 地图坐标校验', () => {
     nextStatus = 'error';
     nextLocation = { lng: 0, lat: 0 };
     await expect(lookupPlace('测试地点')).resolves.toBeNull();
+  });
+});
+
+describe('matchResearchCommand', () => {
+  it('returns null for a sentence without a survey keyword', () => {
+    expect(matchResearchCommand('普通聊天')).toBeNull();
+  });
+
+  it('strips filler and suffix words to keep the place name', () => {
+    expect(matchResearchCommand('调研西湖')).toBe('西湖');
+    expect(matchResearchCommand('我想调研的是西湖地区')).toBe('西湖');
+  });
+
+  it('asks for the place when the keyword alone or an oversized name has no usable location', () => {
+    expect(matchResearchCommand('调研一下')).toBe('ask');
+    expect(matchResearchCommand('调研' + '西'.repeat(31))).toBe('ask');
   });
 });

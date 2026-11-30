@@ -5,6 +5,7 @@ import {
   duplicateIdsFor,
   findDuplicateFrames,
   hashesDifferEnough,
+  laplacianVarianceFromGray,
   lumaStatsFromGray,
   lumaStatsFromRgba,
 } from './image-analysis';
@@ -110,5 +111,26 @@ describe('重复帧判定', () => {
       { id: 'c', hash: '0000000000000000' },
     ]);
     expect([...ids]).toEqual(['b']);
+  });
+});
+
+describe('laplacianVarianceFromGray', () => {
+  it('尺寸不足或像素数不够时回落 0，不抛错', () => {
+    expect(laplacianVarianceFromGray([1, 2, 3, 4], 2, 2)).toBe(0);
+    expect(laplacianVarianceFromGray(new Array<number>(9).fill(128), 5, 5)).toBe(0);
+  });
+
+  it('平坦灰度图邻域差全为零，清晰度方差为 0', () => {
+    const flat = new Array<number>(5 * 5).fill(128);
+    expect(laplacianVarianceFromGray(flat, 5, 5)).toBe(0);
+  });
+
+  it('棋盘纹理产生非零邻域差，清晰度方差大于 0', () => {
+    const checker = Array.from({ length: 5 * 5 }, (_, index) => {
+      const x = index % 5;
+      const y = Math.floor(index / 5);
+      return (x + y) % 2 === 0 ? 255 : 0;
+    });
+    expect(laplacianVarianceFromGray(checker, 5, 5)).toBeGreaterThan(0);
   });
 });

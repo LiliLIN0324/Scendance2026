@@ -7,7 +7,9 @@ import {
   archiveFormatOf,
   computeSha256Hex,
   createDirectArchiveUpload,
+  parseCompleteProjectSnapshot,
   resolveCloudArchiveTransport,
+  resolveCompleteProjectTransport,
   type CloudArchiveTransport,
 } from './cloud-archive';
 
@@ -216,5 +218,52 @@ describe('errors and formats', () => {
     expect(archiveFormatOf('未命名', 'model')).toBe('glb');
     expect(() => archiveFormatOf('未命名', 'attachment')).toThrow('扩展名');
     expect(() => archiveFormatOf('场地.obj', 'model')).toThrow('.obj');
+  });
+});
+
+describe('complete project snapshot parsing', () => {
+  const valid = {
+    projectId: '80000000-0000-4000-8000-000000000001',
+    revision: 3,
+    manifest: { version: 1, scene: {}, outdoor: null, sources: {}, dependencies: [{ assetId: 'a1', visibility: 'private' as const }] },
+    confirmedAt: '2026-11-30T00:00:00Z',
+    dependencyCount: 1,
+  };
+
+  it('reads back a well-formed snapshot envelope', () => {
+    const snapshot = parseCompleteProjectSnapshot(valid);
+    expect(snapshot).toMatchObject({
+      projectId: valid.projectId,
+      revision: 3,
+      confirmedAt: valid.confirmedAt,
+      dependencyCount: 1,
+    });
+    expect(snapshot.manifest.dependencies).toHaveLength(1);
+  });
+
+  it.each([
+    null,
+    { ...valid, projectId: 123 },
+    { ...valid, revision: '3' },
+    { ...valid, manifest: { version: 2, scene: {}, outdoor: null, sources: {}, dependencies: [] } },
+    { ...valid, manifest: { version: 1, scene: {}, outdoor: null, sources: {}, dependencies: 'x' } },
+    { ...valid, confirmedAt: 1 },
+    { ...valid, dependencyCount: '1' },
+  ])('rejects a malformed envelope instead of claiming a saved cloud state: %#', (value) => {
+    expect(() => parseCompleteProjectSnapshot(value)).toThrow('形状不符');
+  });
+});
+
+describe('complete project transport detection', () => {
+  it('returns null when session is absent, non-object, or missing either method', () => {
+    expect(resolveCompleteProjectTransport(null)).toBeNull();
+    expect(resolveCompleteProjectTransport({})).toBeNull();
+    const save = async () => ({});
+    expect(resolveCompleteProjectTransport({ saveCompleteProject: save })).toBeNull();
+  });
+
+  it('passes through a session exposing both save and get complete project methods', () => {
+    const session = { saveCompleteProject: async () => ({}), getCompleteProject: async () => ({}) };
+    expect(resolveCompleteProjectTransport(session)).toBe(session);
   });
 });

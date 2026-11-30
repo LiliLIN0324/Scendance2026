@@ -17,10 +17,12 @@ import {
   landingCorrections,
   nearestAnchor,
   readSiteCalibration,
+  scanSpanOnAxis,
   snapToAnchor,
   writeSiteCalibration,
   VIDEO_SPACING,
   type GroundAnchor,
+  type ScanExtent,
 } from './site-capture';
 
 /** 从 (0,0) 起、宽 w 米深 d 米的矩形，换成高德经纬度（盐官一带纬度）。 */
@@ -287,5 +289,21 @@ describe('scene calibration persistence', () => {
     } finally {
       (globalThis as { window?: unknown }).window = original;
     }
+  });
+});
+
+describe('scanSpanOnAxis：按轴取外廓，非有限或非正回落 0', () => {
+  const extent: ScanExtent = { width: 12, depth: 8, height: 3 };
+
+  it('maps x to width, z to depth, y to height', () => {
+    expect(scanSpanOnAxis(extent, 'x')).toBe(12);
+    expect(scanSpanOnAxis(extent, 'z')).toBe(8);
+    expect(scanSpanOnAxis(extent, 'y')).toBe(3);
+  });
+
+  it('returns 0 for a non-finite or non-positive span on the picked axis', () => {
+    expect(scanSpanOnAxis({ width: NaN, depth: 8, height: 3 }, 'x')).toBe(0);
+    expect(scanSpanOnAxis({ width: 12, depth: 0, height: 3 }, 'z')).toBe(0);
+    expect(scanSpanOnAxis({ width: 12, depth: 8, height: -1 }, 'y')).toBe(0);
   });
 });

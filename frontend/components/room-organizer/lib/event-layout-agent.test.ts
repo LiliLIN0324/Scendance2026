@@ -4,8 +4,9 @@ import { collectViolations } from '../../../lib/placement-rules';
 import { makeFloor, makeItem, makeLayout } from './__testfixtures__/fixtures';
 import { readBriefMemory, writeBriefMemory } from './assistant-brief-memory';
 import { initialBriefMemory, parseBriefTurn } from './brief-agent';
-import { eventPreviewInput, eventPreviewScale, isBanquetUtterance, isRoundResizeUtterance, planHeldEvent, spokenHeadcount } from './event-layout-agent';
-import { materializeFurnishing, selectFurnishing } from './furnishing-select';
+import { eventPreviewInput, eventPreviewScale, isBanquetUtterance, isRoundResizeUtterance, occasionFrom, planHeldEvent, spokenHeadcount } from './event-layout-agent';
+import { layoutFurnishing, materializeFurnishing, selectFurnishing } from './furnishing-select';
+import type { FurnishingChoice } from './furnishing-select';
 import { backendSceneToLayout } from './backend-adapter';
 import { localPlan, omitUnlandedBanquetItems } from './local-plan';
 import { countSingleSeats } from './seat-requirement';
@@ -693,5 +694,54 @@ function memoryBox(): Storage {
       { agentVenue: undefined, lengthM: 20, widthM: 15, areaM2: null },
       { length: 23.8, width: 16.1 },
     )).toEqual({ length: 23.8, width: 16.1, origin: 'canvas', assumed: false, keptHall: true });
+  });
+});
+
+describe('occasionFrom', () => {
+  it.each([
+    ['办个生日宴', '生日宴'],
+    ['婚礼现场', '婚宴'],
+    ['商务晚宴', '晚宴'],
+    ['鸡尾酒酒会', '酒会'],
+    ['公司年会', '年会'],
+    ['新品发布会', '发布会'],
+    ['艺术展览', '展览'],
+    ['主题讲座', '讲座'],
+    ['行业沙龙', '沙龙'],
+    ['朋友聚会', '派对'],
+    ['办一场宴会', '宴会'],
+  ])('classifies “%s” as %s', (raw, expected) => {
+    expect(occasionFrom(raw)).toBe(expected);
+  });
+
+  it('returns null when the sentence carries no recognizable occasion keyword', () => {
+    expect(occasionFrom('随便聊聊天')).toBeNull();
+    expect(occasionFrom('')).toBeNull();
+  });
+});
+
+describe('layoutFurnishing：后续句子尺寸/形状不符才丢弃旧选件', () => {
+  const round: FurnishingChoice = {
+    source: 'select_furnishing', shape: 'round', width: 1.8, depth: 1.8,
+    material: { rim: 'wood', top: 'linen' }, assetName: '圆桌', chairName: 'Dining Chair', color: '#3b82f6', reason: '',
+  };
+  const rect: FurnishingChoice = { ...round, shape: 'rect', width: 1.4, depth: 1.4 };
+
+  it('returns undefined for a missing choice and keeps the choice with no table hint', () => {
+    expect(layoutFurnishing(undefined)).toBeUndefined();
+    expect(layoutFurnishing(round)).toBe(round);
+  });
+
+  it('drops when width or depth differs beyond the tolerance, keeps within it', () => {
+    expect(layoutFurnishing(round, { width: 1.4 })).toBeUndefined();
+    expect(layoutFurnishing(round, { depth: 1.0 })).toBeUndefined();
+    expect(layoutFurnishing(round, { width: 1.81, depth: 1.79 })).toBe(round);
+  });
+
+  it('keeps only when the hinted shape matches the saved choice', () => {
+    expect(layoutFurnishing(round, { shape: 'round' })).toBe(round);
+    expect(layoutFurnishing(round, { shape: 'rect' })).toBeUndefined();
+    expect(layoutFurnishing(rect, { shape: 'round' })).toBeUndefined();
+    expect(layoutFurnishing(rect, { shape: 'rect' })).toBe(rect);
   });
 });

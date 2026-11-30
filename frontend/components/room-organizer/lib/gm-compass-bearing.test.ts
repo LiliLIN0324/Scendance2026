@@ -16,6 +16,7 @@ import {
   ROSE_SPIN_MS_MIN,
   shouldPublishBearing,
   shouldSampleBearing,
+  normalizeBearing,
   shortestOrbitDelta,
   tileOverflowPad,
   uprightDelta,
@@ -101,4 +102,14 @@ it('picks the short orbit path and eases a quarter turn in about 320ms', () => {
   expect(roseSpinDurationMs(COMPASS_STEP)).toBe(ROSE_SPIN_MS_90);
   expect(roseSpinDurationMs(Math.PI)).toBeLessThanOrEqual(ROSE_SPIN_MS_MAX);
   expect(roseSpinDurationMs(COMPASS_STEP / 8)).toBe(ROSE_SPIN_MS_MIN);
+});
+
+it('normalizes a bearing into the [-π, π) range and rejects non-finite input', () => {
+  expect(normalizeBearing(Number.NaN)).toBe(0);
+  expect(normalizeBearing(Number.POSITIVE_INFINITY)).toBe(0);
+  expect(normalizeBearing(0)).toBeCloseTo(0);
+  expect(normalizeBearing(Math.PI / 2)).toBeCloseTo(Math.PI / 2);
+  expect(normalizeBearing((3 * Math.PI) / 2)).toBeCloseTo(-Math.PI / 2);
+  expect(normalizeBearing((-3 * Math.PI) / 2)).toBeCloseTo(Math.PI / 2);
+  expect(normalizeBearing(-Math.PI)).toBeCloseTo(Math.PI);
 });

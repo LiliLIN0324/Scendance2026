@@ -5,6 +5,7 @@ import {
   buildRoute,
   buildVehicle,
   buildWorker,
+  crossingNodeKind,
   detachNodeFromRoutes,
   inferNodeZoneId,
   inferVehicleZoneId,
@@ -330,5 +331,17 @@ describe('site-plan vehicles (#118)', () => {
     expect(inferVehicleZoneId({ x: 30, y: 30 }, ZONES)).toBe(ZONES[0].id);
     expect(inferVehicleZoneId({ x: 20, y: 90 }, ZONES)).toBe(ZONES[1].id);
     expect(inferVehicleZoneId({ x: 150, y: 90 }, ZONES)).toBeUndefined();
+  });
+});
+
+describe('crossingNodeKind：双向不分进出口，单向按进出分入口/出口', () => {
+  it('marks a non-one-way crossing as both regardless of entering', () => {
+    expect(crossingNodeKind(undefined, true)).toBe('both');
+    expect(crossingNodeKind(false, false)).toBe('both');
+  });
+
+  it('splits a one-way crossing into entry or exit', () => {
+    expect(crossingNodeKind(true, true)).toBe('entry');
+    expect(crossingNodeKind(true, false)).toBe('exit');
   });
 });

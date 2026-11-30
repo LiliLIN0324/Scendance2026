@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { firstModelSlug } from './asset-namespace';
 import {
-  GENERATED_DRAG_FALLBACK, generatedCardFootprint, generatedPlacementSlug, mergeCloudGeneratedCards,
+  GENERATED_DRAG_FALLBACK, generatedAssetName, generatedCardFootprint, generatedPlacementSlug, mergeCloudGeneratedCards,
   type GeneratedMaterialCard,
 } from './generated-material-cards';
+import { generatedObjectName } from './generated-object-name';
 import type { CloudAsset } from '@/lib/assets-api';
 
 const local: GeneratedMaterialCard[] = [
@@ -95,5 +96,21 @@ describe('generatedPlacementSlug', () => {
   it('没有占地时拖放用 0.5 米占位，有记录就用记录', () => {
     expect(generatedCardFootprint({})).toEqual(GENERATED_DRAG_FALLBACK);
     expect(generatedCardFootprint({ width: 0.55, depth: 0.48 })).toEqual({ width: 0.55, depth: 0.48 });
+  });
+});
+
+describe('generatedAssetName：非生成源名字原样，生成源超长名走短名收口', () => {
+  const longPrompt = '纯白色木质长条宴会桌椅组合套装带花艺';
+
+  it('公共库名字即使超长也不按生成物截断', () => {
+    expect(generatedAssetName({ name: longPrompt, source: 'polyhaven' })).toBe(longPrompt);
+  });
+
+  it('生成源短名原样保留', () => {
+    expect(generatedAssetName({ name: '白色圆桌', source: 'aholo' })).toBe('白色圆桌');
+  });
+
+  it('生成源超长名委托短名收口', () => {
+    expect(generatedAssetName({ name: longPrompt, source: 'hunyuan' })).toBe(generatedObjectName(longPrompt));
   });
 });

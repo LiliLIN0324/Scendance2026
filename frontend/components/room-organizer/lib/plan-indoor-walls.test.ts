@@ -8,6 +8,7 @@ import {
   isDoorTemplateId,
   planIndoorWalls,
   slugTailOf,
+  zoneIsIndoor,
   type IndoorWallDoor,
   type IndoorWallZone,
 } from './plan-indoor-walls';
@@ -318,5 +319,18 @@ describe('planIndoorWalls（窗：2026-11-18 用户「窗户也是吸附的逻�
     const wall = walls.find(item => item.openings.length === 2)!;
     expect(wall.openings.map(item => item.doorId)).toEqual(['door-1', 'win-1']);
     expect(wall.openings.map(item => item.bottomFromFloor)).toEqual([0, 0.9]);
+  });
+});
+
+describe('zoneIsIndoor', () => {
+  it('explicit indoor / outdoor environment wins over semantic', () => {
+    expect(zoneIsIndoor({ environment: 'indoor' })).toBe(true);
+    expect(zoneIsIndoor({ environment: 'outdoor', semantic: 'indoor' })).toBe(false);
+  });
+
+  it('falls back to the indoor semantic for unknown or missing environment', () => {
+    expect(zoneIsIndoor({ environment: 'unknown', semantic: 'indoor' })).toBe(true);
+    expect(zoneIsIndoor({ semantic: 'indoor' })).toBe(true);
+    expect(zoneIsIndoor({})).toBe(false);
   });
 });

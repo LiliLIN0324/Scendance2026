@@ -8,6 +8,7 @@ import {
   validateWorkflowDemand,
   describeZoneMismatch,
   clearForObject,
+  splitNeedsByZone,
 } from "./outdoor-agent-planning";
 import { outdoorRingsOverlap } from "./outdoor-event-logic";
 import { createStarterOutdoorPlan } from "./outdoor-project-store";
@@ -1227,4 +1228,27 @@ it("无分区物件依旧校验边界、碰撞与悬空分区引用", async () =
   expect(() => validateWorkflowPlan(original, { ...result.plan, facilities: [first, { ...second, position: first.position }] })).toThrow("冲突");
   expect(() => validateWorkflowPlan(original, { ...result.plan, facilities: [{ ...first, position: { x: -20, y: -20 } }] })).toThrow("冲突");
   expect(() => validateWorkflowPlan(original, { ...result.plan, facilities: [{ ...first, zoneId: crypto.randomUUID() }] })).toThrow("主归属分区不存在");
+});
+
+describe("splitNeedsByZone：唯一命中才对上，其余如实记为对不上", () => {
+  const planWith = (zones: Array<{ id: string; name: string }>) =>
+    ({ ...base(), zones }) as unknown as SitePlanData;
+
+  it("matches a boundary-wide need, a zone id, and a zone name", () => {
+    const plan = planWith([{ id: "z1", name: "展览区" }, { id: "z2", name: "表演区" }]);
+    const result = splitNeedsByZone(plan, [{ zone: "全场" }, { zone: "z1" }, { zone: "表演区" }]);
+    expect(result.matched.map((n) => n.zone)).toEqual(["全场", "z1", "表演区"]);
+    expect(result.mismatched).toHaveLength(0);
+  });
+
+  it("flags a duplicated zone name as duplicate and an unknown zone as missing", () => {
+    const duplicated = planWith([{ id: "a", name: "市集区" }, { id: "b", name: "市集区" }]);
+    const dup = splitNeedsByZone(duplicated, [{ zone: "市集区" }]);
+    expect(dup.matched).toHaveLength(0);
+    expect(dup.mismatched[0]!.reason).toBe("duplicate");
+
+    const missing = splitNeedsByZone(planWith([{ id: "z1", name: "展览区" }]), [{ zone: "不存在区" }]);
+    expect(missing.matched).toHaveLength(0);
+    expect(missing.mismatched[0]!.reason).toBe("missing");
+  });
 });

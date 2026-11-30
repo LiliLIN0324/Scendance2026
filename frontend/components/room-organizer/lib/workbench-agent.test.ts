@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDim, classifyFile, classifyLocalLayout, describeExtraction, hasBriefSignals, isBriefFactUtterance, isClientReviewCommand, isCopyDraftCommand, isEstimateCommand, isExportCommand, isGenerateCommand, isGenericMaterialRequest, isLayoutOnlyUtterance, isMaterialListCommand, isReviewCommand, isStopCommand, isVenueSizeOnly, isZoneCommand, layoutAnchors, layoutGenerateCommand, lightPlanRail, mentionsCircleSeating, mentionsUnsupportedSeating, normalizeOralSize, omitHandledLayoutActions, parseBriefSentence, parseMaterialRequest, parseSafeRecolor, parseSafeRotation, pendingPlanOf, prepareAholoAsk, scaleOriginOf, suggestDimsFromArea, suggestDimsFromImageRatio, workingScale } from './workbench-agent';
+import { checkDim, classifyFile, classifyLocalLayout, describeExtraction, hasBriefSignals, isBriefFactUtterance, isClientReviewCommand, isCopyDraftCommand, isEstimateCommand, isExportCommand, isGenerateCommand, isGenericMaterialRequest, isLayoutOnlyUtterance, isMaterialListCommand, isReviewCommand, isStopCommand, isVenueSizeOnly, isZoneCommand, layoutAnchors, layoutGenerateCommand, lightPlanRail, mentionsCircleSeating, mentionsUnsupportedSeating, normalizeOralSize, omitHandledLayoutActions, parseBriefSentence, parseMaterialRequest, parseSafeRecolor, parseSafeRotation, seatingShortfallText, pendingPlanOf, prepareAholoAsk, scaleOriginOf, suggestDimsFromArea, suggestDimsFromImageRatio, workingScale } from './workbench-agent';
 
 describe('workbench agent v2.4', () => {
   it('shows a bounded server seating shortfall without calling an object limit venue capacity',()=>{
@@ -320,5 +320,32 @@ describe('对话改左栏那几件事（第 4 节：不再开第二套表单页�
     expect(parseSafeRotation('桌子顺时针旋转400度')).toBeNull();
     expect(parseSafeRotation('桌子顺时针转0度')).toBeNull();
     expect(parseSafeRotation('桌子顺时针转动')).toBeNull();
+  });
+});
+
+describe('seatingShortfallText：只接受有界程序生成的缺座告警', () => {
+  it('renders a shared shortfall with placed, tables and missing headcount', () => {
+    const text = seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:80:40:20:no_placement', ids: [] });
+    expect(text).toContain('40 / 80');
+    expect(text).toContain('20 桌');
+    expect(text).toContain('尚缺 40 人');
+  });
+
+  it('renders a zero-placement shared shortfall in its own branch', () => {
+    const text = seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:40:0:0:object_limit', ids: [] });
+    expect(text).toContain('0 / 40');
+    expect(text).toContain('新增 0 桌');
+  });
+
+  it('renders the legacy shortfall code in sets rather than people', () => {
+    expect(seatingShortfallText({ code: 'SEATING_SHORTFALL:80:60:no_placement', ids: [] })).toContain('60 / 80 套');
+    expect(seatingShortfallText({ code: 'SEATING_SHORTFALL:40:0:object_limit', ids: [] })).toContain('0 / 40 套');
+  });
+
+  it('returns null when ids are present, tables do not match the headcount, values are out of bounds, or the code is unknown', () => {
+    expect(seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:80:60:30:no_placement', ids: ['item-1'] })).toBeNull();
+    expect(seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:80:60:29:no_placement', ids: [] })).toBeNull();
+    expect(seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:40:60:30:no_placement', ids: [] })).toBeNull();
+    expect(seatingShortfallText({ code: 'NOT_A_SEATING_CODE', ids: [] })).toBeNull();
   });
 });
