@@ -1,34 +1,42 @@
-# DB 迁移设计草案（2026-11-30）· 6.1 锁二元 / R5 plan 子表 / R3 DB 兜底检查
+# DB 迁移设计草案（2026-11-30）· 6.1 锁二元 / 6.7 events 双 frame / R5 plan 子表 / R3 DB 兜底检查
 
 > 状态：**仅设计档，未落迁移脚本、未应用线上库**。按 AGENTS.md §八，DB 迁移属硬闸门，表名/列名/索引/迁移时机待 DB review 拍板后再写 `supabase/migrations/`。
-> 口径来源：契约评审档 `docs/contracts/2026-11-30-plan-contract-review-and-cloud-table.md` R3 / R5 / 6.1；回环测试要求见该档各条目「回归测试要点」。
+> 口径来源：契约评审档 `docs/contracts/2026-11-30-plan-contract-review-and-cloud-table.md` R3 / R5 / 6.1 / 6.7；闸门工单 `docs/contracts/2026-11-30-gate-landing-ticket.md` G1–G4；回环测试要求见该档各条目「回归测试要点」。
 > 边界：DB 侧不复制一份 zod 字段约束；结构合法性以 Edge `sitePlanDataSchema` 窄校验为准（fail-closed 422 拒收），DB 只做轻量兜底。
 
 ## 一、6.1 AI_BUSY 锁范围收紧到 `(owner_id, project_id)` 二元
 
 ### 现状（实测）
 
-迁移 `supabase/migrations/20261003200000_agent_runs.sql`：
+初始实现 `supabase/migrations/20261003200000_agent_runs.sql`：L39 全局 owner advisory、L40 项目+请求级幂等键、L48 忙检只按 owner。但后续迁移把 `public.agent_rpc` 层层 rename / 包装，**锁与忙检的最终执行体分属两条链**，新迁移 `create or replace` 时必须落在下面两个最终体上，不能照抄 20261003200000 旧函数：
 
-- L39 创建幂等前先拿全局 owner advisory：`pg_advisory_xact_lock(hashtextextended('agent-owner:'||p_actor::text,0))` —— 同一 owner 跨任意项目互斥。
-- L40 requestId 幂等键：`'agent:'||p_actor||':'||p.id||':'||requestId`，已带 project_id，保留。
-- L48 忙检：`where owner_id=p_actor and state in ('queued','running') and deadline>clock_timestamp()` —— **不带 project_id**，同 owner 在 A 项目的在途 run 会把 B 项目的新提交也判 `AI_BUSY`。
+- **Scene 链**（input 无 `kind` 区分器，原 Scene 协议）：最终体 `public.agent_rpc_scene_unguarded_internal`，定义于 `20261116120001_agent_run_state_hygiene.sql` L98。
+  - L106 全局 owner advisory：`'agent-owner:'||p_actor::text` —— 同一 owner 跨任意项目互斥。
+  - L107 requestId 幂等键：`'agent:'||p_actor||':'||p.id||':'||requestId`，已带 project_id，保留。
+  - L115 忙检：`where owner_id=p_actor and state in ('queued','running') and deadline>clock_timestamp()` —— **不带 project_id**，同 owner 在 A 项目的在途 run 会把 B 项目的新提交也判 `AI_BUSY`。
+- **Activity-task 链**（`input.kind='activity_tasks'`）：最终体 `public.agent_rpc_activity_unguarded`（hygiene L60 把旧 `public.agent_rpc` rename 而来，本体即 `20261010010000_activity_task_agent_runs.sql` L27 函数体）。
+  - L129 全局 owner advisory（同 Scene 链 L106 口径）。
+  - L130 requestId 幂等键已带 project_id，保留。
+  - L138 忙检同样只按 owner_id、不带 project_id。
+- dispatcher `public.agent_rpc`（hygiene L69）与转发层 `public.agent_rpc_before_activity_tasks`（hygiene L262）只做路由，不持有锁/忙检，本切片不改。
 
 ### 目标口径（已拍板）
 
-- 锁条件与 advisory 键改 `(owner_id, project_id)` 二元：同 owner 跨两个项目各开一条 run 互不阻塞；同一项目内重复/并发提交仍 `AI_BUSY`（429）。
+- 锁条件与 advisory 键改 `(owner_id, project_id)` 二元：同 owner 跨两个项目各开一条 run 互不阻塞；同一项目内重复/并发提交仍 `AI_BUSY`（429）。两条链同口径。
 - requestId 幂等唯一键维持 `(owner_id, project_id, request_key)` 不变。
 
 ### 迁移草案（待 review，不执行）
 
+两条链各改一处 advisory 键、一处忙检；键名与 where 条件两链一致。
+
 ```sql
--- 1) advisory 键由全局 owner 改为 owner + project 二元
--- L39 原：pg_advisory_xact_lock(hashtextextended('agent-owner:'||p_actor::text,0));
+-- 1) advisory 键由全局 owner 改为 owner + project 二元（Scene 链 L106 / Activity 链 L129 同款）
+-- 原：pg_advisory_xact_lock(hashtextextended('agent-owner:'||p_actor::text,0));
 -- 草案：
 perform pg_advisory_xact_lock(hashtextextended('agent-owner-project:'||p_actor::text||':'||p.id::text,0));
 
--- 2) 忙检补 project_id 条件
--- L48 原：
+-- 2) 忙检补 project_id 条件（Scene 链 L115 / Activity 链 L138 同款）
+-- 原：
 --   if exists(select 1 from scene_private.agent_runs
 --     where owner_id=p_actor and state in ('queued','running') and deadline>clock_timestamp())
 --     then raise exception 'AI_BUSY'; end if;
@@ -39,6 +47,8 @@ if exists(select 1 from scene_private.agent_runs
 then raise exception 'AI_BUSY'; end if;
 ```
 
+> 落地提醒：新迁移需分别 `create or replace` 上述两个最终体（Scene 内部函数、Activity unguarded），函数体其余部分照当前最终定义照搬，仅替换锁键与忙检两行；基线函数体须以 PGlite / 线上 `pg_get_functiondef` 为准，不要从 20261003200000 旧文件整段复制。
+
 ### 兼容与回滚
 
 - 旧在途 run 的 `owner_id/project_id` 列本就非空，无需回填。
@@ -47,11 +57,76 @@ then raise exception 'AI_BUSY'; end if;
 
 ### 回环测试要点
 
-- 同 owner：项目 A 有 queued/running 未过期 run，项目 B 新提交 → 允许创建（不再 429）。
-- 同项目重复提交 / 并发第二条 → 仍 `AI_BUSY` 429。
+- 同 owner：项目 A 有 queued/running 未过期 run，项目 B 新提交 → 允许创建（不再 429）；Scene 链与 Activity-task 链各验一次。
+- 同项目重复提交 / 并发第二条 → 仍 `AI_BUSY` 429（两条链同口径）。
 - requestId 幂等复用、fingerprint 冲突 `IDEMPOTENCY_CONFLICT` 路径不变。
 
-## 二、R5 独立 plan 子表 + `projectId` 外键，revision 独立单调
+## 二、6.7 events RPC 合并双 frame（G2）
+
+### 现状（实测，两版同名函数 `public.agent_run_events_rpc`）
+
+- thoughts 双 frame 版 `20261116120000_agent_run_thoughts.sql`：L20–25 加列 `kind/round/thought`；L34–46 frame/round/thought 约束在位；L69 append 白名单含 `thought/round`；L73–85 thought 分支校验 round 1–6、thought 1–400，insert `kind='thought'`、工具列全 null；L87–91 tool 分支 insert `kind='tool'`；L95–100 list 回 `kind/round/thought`。
+- hygiene 回退版 `20261116120001_agent_run_state_hygiene.sql` L325（最后执行，覆盖前一版）：L338 白名单仅 `tool/stage/outcome/errorCode/argsSummary/durationMs`，缺 `thought/round`；L343 insert 不写 `kind`（落默认 `'tool'`），无 thought 分支；L351 list 组装不带 `kind/round/thought`。表列与约束未被 drop，结构仍在位，仅函数体回退。
+- **hygiene 有意改动（须保留，不可一并回退）**：L308 `check_lease_current` 只读 lease/revision 校验（不锁项目行，telemetry 不阻塞工作 run）；L335 `lock_timeout 75ms`；L340 advisory 事件锁 `'agent-events:'||r.id`。
+
+### 目标口径（已拍板；待 DB review 复核 hygiene 是否有意回退）
+
+双 frame 是既定产品口径：`kind='tool'` 工具回执、`kind='thought'` 每轮可见自报，互不混装。修法是在 hygiene 函数体上**并回 thoughts 帧分支**，而非回退整个函数；lease guard 保留 hygiene 只读版，不换回 thoughts 的 `require_lease` 项目行锁。
+
+### 迁移草案（待 review，不执行）
+
+新迁移 `create or replace public.agent_run_events_rpc`，以 hygiene L325 最终体为基线，仅套下列并回改动；函数体其余部分照 hygiene 最终定义照搬，基线以 PGlite / 线上 `pg_get_functiondef` 为准。
+
+```sql
+-- declare 段补：round_value integer;
+-- lease guard 沿用 hygiene check_lease_current（只读）；保留 lock_timeout 75ms 与 advisory 事件锁。
+
+-- 1) append 白名单并回 thought/round（hygiene L338 原白名单缺这两项）
+if jsonb_typeof(p_data->'event') <> 'object'
+   or ((p_data->'event') - array['tool','stage','outcome','errorCode','argsSummary','durationMs','thought','round']) <> '{}'::jsonb
+then raise exception 'INVALID_AGENT_EVENT'; end if;
+
+-- 2) thought 分支（先于 tool 分支）：仅 round + thought，工具列全 null
+if p_data->'event' ? 'thought' then
+  if ((p_data->'event') - array['thought','round']) <> '{}'::jsonb
+     or jsonb_typeof(p_data->'event'->'thought') <> 'string'
+     or char_length(p_data->'event'->>'thought') not between 1 and 400
+  then raise exception 'INVALID_AGENT_EVENT'; end if;
+  begin round_value:=(p_data->'event'->>'round')::integer;
+  exception when others then raise exception 'INVALID_AGENT_EVENT'; end;
+  if round_value is null or round_value<1 or round_value>6 then raise exception 'INVALID_AGENT_EVENT'; end if;
+  insert into scene_private.agent_run_events(run_id,seq,kind,round,thought,tool,stage,outcome,error_code)
+    values(r.id,next_seq,'thought',round_value,p_data->'event'->>'thought',null,null,null,null);
+  return jsonb_build_object('seq',next_seq);
+end if;
+
+-- 3) tool 分支 insert 带 kind='tool'（hygiene L343 原 insert 未写 kind）
+insert into scene_private.agent_run_events(run_id,seq,kind,tool,stage,outcome,error_code,args_summary,duration_ms)
+  values(r.id,next_seq,'tool',p_data->'event'->>'tool',p_data->'event'->>'stage',p_data->'event'->>'outcome',
+    p_data->'event'->>'errorCode',p_data->'event'->>'argsSummary',
+    case when p_data->'event'->'durationMs' is null then null else (p_data->'event'->>'durationMs')::integer end);
+
+-- 4) list 组装补回 kind/round/thought（hygiene L351 原组装缺这三项）
+jsonb_build_object('seq',seq,'kind',kind,'tool',tool,'stage',stage,'outcome',outcome,'errorCode',error_code,
+  'argsSummary',args_summary,'durationMs',duration_ms,'round',round,'thought',thought)
+```
+
+### 兼容与回滚
+
+- 旧行 `kind` 默认 `'tool'`，旧客户端忽略新字段，不升级旧行；不新增表、不 drop 既有列。
+- 回滚即把事件 RPC 函数体退回 hygiene 回退版（`kind/round/thought` 列保留，只是不再写入/回读）。
+
+### 回环测试要点
+
+- thought frame append 成功，list 回 `kind='thought'`/`round`/`thought`；tool frame 回 `kind='tool'`，旧工具列（tool/stage/outcome/errorCode/argsSummary/durationMs）不变。
+- 越界：thought 超长/空、round 越界、thought 带工具列、未知键 → `INVALID_AGENT_EVENT`。
+- lease 丢失 / revision 冲突仍被只读 guard 拒；advisory 事件锁与 seq 上限 128 不变。
+
+### 前置依赖
+
+DB review 先确认 hygiene 当时 replace 是否为有意回退双 frame；若为有意保留旧函数体，双 frame 口径需产品再拍板，不在本草案默认回并。
+
+## 三、R5 独立 plan 子表 + `projectId` 外键，revision 独立单调
 
 ### 现状（实测）
 
@@ -105,11 +180,13 @@ grant select, insert, update, delete on scene_private.project_plans to service_r
 - 旧包无新字段、旧 `schemaVersion` 读取照常；未显式另存的旧行不被改写。
 - ref 缺失：几何照常恢复，业务事实标待核，不偷换、不阻断载入。
 
-## 三、R3 DB 层 plan 兜底检查
+## 四、R3 DB 层 plan 兜底检查（G4）
 
 ### 现状（实测）
 
-`outdoor_plans.sql` L64：`if jsonb_typeof(p_data->'plan') is distinct from 'object' then raise exception 'INVALID_PLAN'; end if;` —— 仅判 object，不跑 `sitePlanDataSchema`。
+- 初始 `outdoor_plans.sql` L64：`if jsonb_typeof(p_data->'plan') is distinct from 'object' then raise exception 'INVALID_PLAN'; end if;` —— 仅判 object，不跑 `sitePlanDataSchema`。
+- put 路径最终体在叠加迁移 `20261117190000_outdoor_plans_force.sql` L45（`scene_rpc` 被 force 再包一层，校验走这一层）；入参字段名是 **`plan`**（不是 `data`；`data` 仅 G3 新子表的列名）。后续 card-history / trash / settings / visibility 等迁移只在更外层转发，不改 put 校验。
+- Edge 侧已本地收窄：`api.ts` L454 `plan: sitePlanDataSchema`，ZodError 走既有 400 `VALIDATION_ERROR` 链，不落库。
 
 ### 目标口径（已拍板）
 
@@ -119,9 +196,10 @@ grant select, insert, update, delete on scene_private.project_plans to service_r
 ### DB 草案（待 review，不执行）
 
 ```sql
+-- 落在 force 最终体 put 路径（force 迁移 L45）；入参字段名 plan。
 -- 保留既有 jsonb_typeof object 兜底；可选补 schemaVersion 存在性轻量检查（不校验字段形状）。
 -- 结构非法以 Edge 422 为准；DB 不引入 sitePlanDataSchema 的副本约束。
-if jsonb_typeof(p_data->'data') is distinct from 'object' then raise exception 'INVALID_PLAN'; end if;
+if jsonb_typeof(p_data->'plan') is distinct from 'object' then raise exception 'INVALID_PLAN'; end if;
 ```
 
 ### 回环测试要点
@@ -129,9 +207,10 @@ if jsonb_typeof(p_data->'data') is distinct from 'object' then raise exception '
 - Edge 拒收的残缺 plan 不会到达 DB 写入路径；直连 DB 兜底仅挡非 object。
 - 旧包读取路径不要求 `schemaVersion`，不强行升级。
 
-## 四、未决 / 待 review 项
+## 五、未决 / 待 review 项
 
-- 6.1：advisory 键哈希命名空间与既有 `agent:` 幂等键是否合并为同一套，由 DB review 定。
-- R5：新表名 `project_plans` 与旧 `outdoor_plans` 的并存周期、退役顺序；`local_activity_id` 是否随子表一并迁移。
-- R3：是否在 DB 加 `data->>'schemaVersion'` 轻量检查，还是完全依赖 Edge 校验。
-- 三条迁移的上线顺序与灰度：先 Edge 窄校验上线，再上 DB 子表/索引；旧包只读兼容期长度待发布节奏排期。
+- 6.1（G1）：advisory 键哈希命名空间与既有 `agent:` 幂等键是否合并为同一套，由 DB review 定；两条最终体是否都要改、还是仅 Scene 链，按回归口径复核。
+- 6.7（G2）：hygiene 当时 replace 双 frame 是否为有意回退；若确认保留双 frame，按 §二合并出新迁移，否则双 frame 口径需产品再拍板。
+- R5（G3）：新表名 `project_plans` 与旧 `outdoor_plans` 的并存周期、退役顺序；`local_activity_id` 是否随子表一并迁移。
+- R3（G4）：是否在 DB 加 `plan->>'schemaVersion'` 轻量检查，还是完全依赖 Edge 校验。
+- 四条迁移的上线顺序与灰度：先 Edge 窄校验上线，再上 DB 子表/索引；旧包只读兼容期长度待发布节奏排期。
