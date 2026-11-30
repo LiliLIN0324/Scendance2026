@@ -81,6 +81,27 @@ it('底图 canvas 声明 touch-action: none：捏合不再缩整个页面', () =
   expect(canvas.style.touchAction).toBe('none');
 });
 
+it('iOS 的 gesturestart / gesturechange 在底图 canvas 上被拦下：Safari 不放大页面', () => {
+  const { canvas } = mount();
+  for (const type of ['gesturestart', 'gesturechange']) {
+    const gesture = new Event(type, { cancelable: true });
+    canvas.dispatchEvent(gesture);
+    expect(gesture.defaultPrevented).toBe(true);
+  }
+});
+
+it('两指 touchmove 被拦下、单指 touchmove 照旧放行：面板与单指手势不受影响', () => {
+  const { canvas } = mount();
+  const twoFingers = new Event('touchmove', { cancelable: true });
+  Object.defineProperty(twoFingers, 'touches', { value: [{}, {}] });
+  canvas.dispatchEvent(twoFingers);
+  expect(twoFingers.defaultPrevented).toBe(true);
+  const oneFinger = new Event('touchmove', { cancelable: true });
+  Object.defineProperty(oneFinger, 'touches', { value: [{}] });
+  canvas.dispatchEvent(oneFinger);
+  expect(oneFinger.defaultPrevented).toBe(false);
+});
+
 it('双指拉开：地图跟着放大一档', () => {
   const { ref, canvas } = mount();
   const before = ref.current!.getView().zoom;

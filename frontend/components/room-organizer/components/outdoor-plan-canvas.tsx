@@ -4645,6 +4645,29 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     return () => stage.removeEventListener('wheel', onWheel);
   }, [zoomAtPoint]);
 
+  // 2026-11-30 用户报「手机上捏合缩放的是整个页面，地图没动」——touch-action: none 只对
+  // 认这套标准手势的浏览器够用。iOS Safari 的双指缩放走它自己的 gesture* 事件，单靠
+  // touch-action 仍可能把页面放大；个别 WebView 干脆不认 touch-action。这里在底图 canvas 上
+  // 用非 passive 监听补一道：gesturestart/gesturechange 一律拦下，两指以上的 touchmove 也拦下。
+  // 只挂 canvas：stage 里还有 data-plan-panel 属性卡，挂在祖先上会让面板滚不动。
+  // 拦 touchmove 不影响捏合本身：手势走 pointer 事件，与 touch 事件是两条并行通道。
+  useEffect(() => {
+    const canvas = baseCanvasRef.current;
+    if (!canvas) return undefined;
+    const stopGesture = (event: Event) => { event.preventDefault(); };
+    const stopMultiTouch = (event: TouchEvent) => {
+      if (event.touches.length >= 2) event.preventDefault();
+    };
+    canvas.addEventListener('gesturestart', stopGesture);
+    canvas.addEventListener('gesturechange', stopGesture);
+    canvas.addEventListener('touchmove', stopMultiTouch, { passive: false });
+    return () => {
+      canvas.removeEventListener('gesturestart', stopGesture);
+      canvas.removeEventListener('gesturechange', stopGesture);
+      canvas.removeEventListener('touchmove', stopMultiTouch);
+    };
+  }, []);
+
   // 2026-11-11 用户 m00249：从 3D 切回 2D（画布重挂载）时以**场地边界**为中心并按边界适配缩放，
   // 不要每次都落回 plan.anchor（预置锚点是西湖正中）zoom 16。只在首次挂载时做一次；
   // 调用方显式给了 zoom（如截图导出）才让位。
