@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   countDistinctFrames,
   findNearDuplicateIndices,
+  formatMeters,
+  hammingDistanceHex,
   headingCoverage,
   headingSpanDeg,
   isValidScale,
+  isWellExposed,
   parseScaleMeters,
   scoreCapture,
   scoreScanImport,
@@ -241,5 +244,43 @@ describe('scoreScanImport', () => {
     const noScale = scoreScanImport({ fileCount: 1, scaleMeters: null, completeness: 'complete' });
     expect(noScale.verdict).toBe('redo');
     expect(noScale.blockers.join(' ')).toContain('尺度');
+  });
+});
+
+describe('曝光判定与哈希距离', () => {
+  it('四阈值区间内判曝光合格，边界值计入合格', () => {
+    expect(isWellExposed({ meanLuma: 120, brightRatio: 0.02, darkRatio: 0.12 })).toBe(true);
+    expect(isWellExposed({ meanLuma: 45, brightRatio: 0.12, darkRatio: 0.5 })).toBe(true);
+    expect(isWellExposed({ meanLuma: 210, brightRatio: 0.12, darkRatio: 0.5 })).toBe(true);
+  });
+
+  it.each([
+    ['过暗', { meanLuma: 18, brightRatio: 0.02, darkRatio: 0.12 }],
+    ['过亮', { meanLuma: 220, brightRatio: 0.02, darkRatio: 0.12 }],
+    ['高光占比过高', { meanLuma: 120, brightRatio: 0.2, darkRatio: 0.12 }],
+    ['死黑占比过高', { meanLuma: 120, brightRatio: 0.02, darkRatio: 0.6 }],
+  ])('%s 判不合格', (_label, frame) => {
+    expect(isWellExposed(frame)).toBe(false);
+  });
+
+  it('哈希相同距离为 0，逐位统计异或置位', () => {
+    expect(hammingDistanceHex('ffffffffffffffff', 'ffffffffffffffff')).toBe(0);
+    expect(hammingDistanceHex('ff', '00')).toBe(8);
+  });
+
+  it('长度不等或含非十六进制字符按不可比处理（99）', () => {
+    expect(hammingDistanceHex('ffff', 'fff')).toBe(99);
+    expect(hammingDistanceHex('gggg', '0000')).toBe(99);
+  });
+});
+
+describe('formatMeters：米与毫米按量级换写法', () => {
+  it.each([
+    [0.5, '500 mm'],
+    [0.999, '999 mm'],
+    [1.2, '1.20 m'],
+    [12.5, '12.5 m'],
+  ])('%s 米 → %s', (meters, expected) => {
+    expect(formatMeters(meters)).toBe(expected);
   });
 });

@@ -4,7 +4,9 @@ import {
   buildShareSnapshot,
   encodeShareSnapshot,
   readShareSnapshotHash,
+  safeShareName,
   SHARE_SNAPSHOT_HASH_PREFIX,
+  shareShotFilename,
 } from './share-snapshot';
 import { makeLayout } from '../components/room-organizer/lib/__testfixtures__/fixtures';
 import type { RoomLayout } from '../components/room-organizer/lib/types';
@@ -79,5 +81,29 @@ describe('share snapshot strips sidecar pointers (D6-4-3)', () => {
     expect(restored).not.toHaveProperty('planRef');
     expect(restored).not.toHaveProperty('scan');
     expect(restored.summary).toEqual(summary);
+  });
+});
+
+describe('safeShareName：文件名清洗与兜底', () => {
+  it('普通名与空格转写保留', () => {
+    expect(safeShareName('提案一')).toBe('提案一');
+    expect(safeShareName('西湖园林 婚礼')).toBe('西湖园林_婚礼');
+  });
+
+  it('非法文件名字符替换为下划线，连续下划线压缩、首尾去除', () => {
+    expect(safeShareName('a/b:c*d?e"f<g>h|i')).toBe('a_b_c_d_e_f_g_h_i');
+    expect(safeShareName('/提案')).toBe('提案');
+  });
+
+  it('全非法字符回落兜底名，超长截断到 60 码元', () => {
+    expect(safeShareName('///')).toBe('方案');
+    expect(safeShareName('中'.repeat(61))).toHaveLength(60);
+  });
+});
+
+describe('shareShotFilename：方案名叠加视角标签', () => {
+  it('按视角拼出下载文件名', () => {
+    expect(shareShotFilename('提案一', 'iso')).toBe('提案一-45°.png');
+    expect(shareShotFilename('提案一', 'front')).toBe('提案一-正视.png');
   });
 });

@@ -12,10 +12,12 @@ import {
   MAX_ITEMS_PER_FLOOR,
   MAX_LAYOUT_JSON_BYTES,
   MAX_NAME_LENGTH,
+  capText,
   isFloorLayout,
   isFurnitureItem,
   isRoomLayout,
   parseStoredLayout,
+  storedEntryCount,
 } from './schema';
 import { ENTRANCE_DOOR_ID, ENTRANCE_WALL_ID } from './street';
 import { MAX_STORAGE_ENTRY_CHARS } from './version-history';
@@ -990,5 +992,43 @@ describe('variant sidecar slots on read-back (D6-4-0)', () => {
     const legacy = makeLayout({ designBook: { activeId: 'legacy', variants: [{ id: 'legacy', name: '旧', layout: makeLayout() }] } });
     expect(isRoomLayout(legacy)).toBe(true);
     expect(parseStoredLayout(legacy)).not.toBeNull();
+  });
+});
+
+describe('capText：按 UTF-16 截断，不拆代理对', () => {
+  it('未超长时原样返回', () => {
+    expect(capText('西湖园林', 200)).toBe('西湖园林');
+    expect(capText('x'.repeat(MAX_ID_LENGTH), MAX_ID_LENGTH)).toHaveLength(MAX_ID_LENGTH);
+  });
+
+  it('普通字符按码元截断', () => {
+    expect(capText('abcdef', 3)).toBe('abc');
+  });
+
+  it('截断落在高代理上时退一字，保留完整 emoji', () => {
+    // a + 😀(U+1F600)：截到 2 会切到高代理，回退成 'a'
+    expect(capText('a😀', 2)).toBe('a');
+    // 😀 + a：截到 1 只剩高代理，回退成空串
+    expect(capText('😀a', 1)).toBe('');
+  });
+});
+
+describe('storedEntryCount：读取新旧两种形态的条目数', () => {
+  it('非对象返回 0', () => {
+    expect(storedEntryCount(null)).toBe(0);
+    expect(storedEntryCount('nope')).toBe(0);
+  });
+
+  it('旧单楼层形态计 items 与 interiorWalls', () => {
+    expect(storedEntryCount({ items: [{}, {}], interiorWalls: [{}] })).toBe(3);
+  });
+
+  it('多楼层形态累加 items / interiorWalls / zones', () => {
+    expect(storedEntryCount({
+      floors: [
+        { items: [{}], interiorWalls: [{}], zones: [{}, {}] },
+        { items: [{}, {}] },
+      ],
+    })).toBe(6);
   });
 });

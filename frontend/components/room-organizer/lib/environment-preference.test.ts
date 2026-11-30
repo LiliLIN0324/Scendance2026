@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearEnvironment, environmentPreferenceKey, readEnvironment, writeEnvironment } from './environment-preference';
+import { clearEnvironment, environmentPreferenceKey, environmentScopeKey, readEnvironment, writeEnvironment } from './environment-preference';
+import type { EnvironmentScope } from './environment-preference';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
 
 let memStorage: MemoryStorage;
@@ -53,5 +54,26 @@ describe('environment preference', () => {
     }
     expect(readEnvironment('project-0')).toBeNull();
     expect(readEnvironment('project-204')).toEqual({ assetId: 'asset-204', name: '场地 204' });
+  });
+});
+
+describe('environmentScopeKey：合法 scope 才落盘键', () => {
+  it('草稿单键返回 draft', () => {
+    expect(environmentScopeKey({ kind: 'draft' })).toBe('draft');
+  });
+
+  it('项目合法 id 返回该 id', () => {
+    expect(environmentScopeKey({ kind: 'project', id: 'project-a' })).toBe('project-a');
+  });
+
+  it.each([
+    ['空白 id', { kind: 'project', id: '   ' }],
+    ['id 命中保留字 draft', { kind: 'project', id: 'draft' }],
+    ['id 超长', { kind: 'project', id: 'x'.repeat(129) }],
+    ['草稿带额外键', { kind: 'draft', id: 'x' }],
+    ['项目缺 id 键', { kind: 'project' }],
+    ['非法 kind', { kind: 'review', id: 'x' }],
+  ])('%s → null', (_label, scope) => {
+    expect(environmentScopeKey(scope as EnvironmentScope)).toBeNull();
   });
 });

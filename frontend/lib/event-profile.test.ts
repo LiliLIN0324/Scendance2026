@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EVENT_FACT_KEYS, PUBLISHED_EVENT_VIEW_KEYS, emptyEventProfile, eventInstants,
-  eventProfileSchema, isEventProfile, publishEventView, updateEventProfile,
+  eventProfileSchema, isEventProfile, isValidTimeZone, publishEventView, updateEventProfile,
   type EventProfile, type EventProfilePatch,
 } from './event-profile';
 
@@ -245,5 +245,19 @@ describe('eventInstants 基本换算', () => {
     expect(instants.startsAt).toBe('2026-12-06T14:00:00+08:00');
     expect(instants.endsAt).toBe('2026-12-06T18:00:00+08:00');
     expect(instants.timeZone).toBe('Asia/Shanghai');
+  });
+});
+
+describe('isValidTimeZone：校验 IANA 时区标识', () => {
+  it('接受合法时区', () => {
+    expect(isValidTimeZone('Asia/Shanghai')).toBe(true);
+    expect(isValidTimeZone('UTC')).toBe(true);
+  });
+
+  it('拒绝空、纯空白、超长与不存在的时区', () => {
+    expect(isValidTimeZone('')).toBe(false);
+    expect(isValidTimeZone('   ')).toBe(false);
+    expect(isValidTimeZone('Mars/Olympus')).toBe(false);
+    expect(isValidTimeZone('x'.repeat(65))).toBe(false);
   });
 });

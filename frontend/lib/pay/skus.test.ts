@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planCardAction, planTier, type PlanCode } from './skus';
+import { formatYuan, planCardAction, planTier, type PlanCode } from './skus';
 
 describe('planTier 档位层级', () => {
   it('免费 < 专业 < 团队', () => {
@@ -40,4 +40,22 @@ describe('planCardAction 定价页按钮动作', () => {
       expect(planCardAction(card, current, permanent)).toBe(expected);
     });
   }
+});
+
+describe('formatYuan：整数分转元，负数归零、分位补零', () => {
+  it.each([
+    [490, '¥4.90'],
+    [990, '¥9.90'],
+    [2990, '¥29.90'],
+    [1000, '¥10.00'],
+    [5, '¥0.05'],
+    [0, '¥0.00'],
+  ])('%d 分 → %s', (cents, expected) => {
+    expect(formatYuan(cents)).toBe(expected);
+  });
+
+  it('负数按 0 处理，非整分四舍五入到分', () => {
+    expect(formatYuan(-5)).toBe('¥0.00');
+    expect(formatYuan(491.4)).toBe('¥4.91');
+  });
 });

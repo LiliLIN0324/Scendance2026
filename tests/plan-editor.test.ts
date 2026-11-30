@@ -4,6 +4,7 @@ import {
   formatMoney,
   isLogoUrl,
   parseLengthPrecisionM,
+  resolveSetting,
 } from '../supabase/functions/_shared/plan-editor.ts';
 
 describe('currencySymbol：货币代码查表符号', () => {
@@ -57,5 +58,25 @@ describe('isLogoUrl：报价抬头 logo 白名单', () => {
     expect(isLogoUrl('http://example.com/logo.png')).toBe(false);
     expect(isLogoUrl('data:image/gif;base64,AAAA')).toBe(false);
     expect(isLogoUrl('javascript:alert(1)')).toBe(false);
+  });
+});
+
+describe('resolveSetting：方案值优先，回落个人/团队，最后内置默认', () => {
+  it('方案值存在时取方案并标 plan', () => {
+    expect(resolveSetting('客厅', '书房', '默认厅', 'personal')).toEqual({ value: '客厅', source: 'plan' });
+  });
+
+  it('方案值缺失时回落个人档并标对应来源', () => {
+    expect(resolveSetting(null, '书房', '默认厅', 'personal')).toEqual({ value: '书房', source: 'personal' });
+    expect(resolveSetting(undefined, '书房', '默认厅', 'team')).toEqual({ value: '书房', source: 'team' });
+  });
+
+  it('方案与回落都缺失时取内置默认并标 builtin', () => {
+    expect(resolveSetting(undefined, null, '默认厅', 'personal')).toEqual({ value: '默认厅', source: 'builtin' });
+  });
+
+  it('空白串与非有限数不算存在，继续回落', () => {
+    expect(resolveSetting('  ', '书房', '默认厅', 'personal')).toEqual({ value: '书房', source: 'personal' });
+    expect(resolveSetting(Number.NaN, 2, 5, 'personal')).toEqual({ value: 2, source: 'personal' });
   });
 });
