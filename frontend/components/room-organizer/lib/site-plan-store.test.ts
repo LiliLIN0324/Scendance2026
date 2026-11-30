@@ -57,6 +57,11 @@ describe('site plan versioned store (H1-b)', () => {
     expect(loaded.revision).toBe(1);
     expect(loaded.snapshot?.revision).toBe(1);
     expect(loaded.dirty).toBe(false);
+    // 信封元数据（planId / projectId / updatedAt）随快照落行，reload 后不被拍平丢失；
+    // revision 由存储单调推进，其余信封字段沿用入参，不在演示器内重发号或刷新时间戳。
+    expect(loaded.snapshot?.planId).toBe('99999999-9999-4999-8999-999999999999');
+    expect(loaded.snapshot?.projectId).toBe('88888888-8888-4888-8888-888888888888');
+    expect(loaded.snapshot?.updatedAt).toBe('2026-11-10T05:00:00.000Z');
   });
 
   it('throws REVISION_CONFLICT when a peer advanced the base first', async () => {
