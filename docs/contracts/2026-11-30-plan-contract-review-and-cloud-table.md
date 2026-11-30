@@ -166,3 +166,49 @@ A1 读点清零 → store facade 换 plan 写入口 → reducer 最后整刀删
         ↓
 D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / 建议会话 / 恢复点环 / epoch 源
 ```
+
+## 六、稳定红待拍板项 · 第一性原理推荐口径（2026-11-30）
+
+> 来源：`root-test-f26.log` 后端全量 51 failed，其中 29 例为并行负载 flake（串行已证绿，见台账 F26），6 簇 22 例为稳定红。下表逐条给推荐口径；**这些改动落在 DB 函数迁移或 Edge `_shared` 运行时对外行为，属硬闸门，本地未改生产码 / 迁移 / shared zod，亦未部署**。review 放行后按推荐落码并补回环测试。
+
+### 6.1 AI_BUSY 锁范围（agent-events 11 + agent-guard-readiness 4，共 15 例）
+
+- **现状**：`20261003200000_agent_runs.sql` L48 行锁判定 `where owner_id=p_actor and state in ('queued','running') and deadline>clock_timestamp()`，**不带 `project_id`**；L39 `pg_advisory_xact_lock` 键也是 `'agent-owner:'||p_actor` 全局。同一 owner 在不同活动上各开一个 run，后一个被 429 `AI_BUSY` 连锁挡回。
+- **第一性原理推荐**：一次 agent run 是「为某个活动场地出方案」的作业，并发隔离边界应是**活动（项目）**，不是账号。锁条件与 advisory 键都改为 `(owner_id, project_id)` 二元：同一用户在不同活动上可并行各自一个 run；同一活动内仍只允许一个活跃 run。
+- **闸门归属**：DB 函数 + advisory 键改动，走迁移 review；不在本地改 SQL。
+- **回归测试要点**：同 owner 跨两项目各开 run 均 202；同项目重复提交仍 429；超时/终态释放口径不变。
+
+### 6.2 户外引导卡历史 projectId 类型（outdoor-card-history 3 例）
+
+- **现状**：`outdoor_card_history.project_id` 列为 `text`，但分发器 `20261120150000_project_visibility.sql` L80 **无条件** `v_pid := (p_data->>'projectId')::uuid`，且在 L81 action 白名单判断之前 cast；text 短标识（如 `'p1'`）在 cast 阶段报 `22P02 invalid input syntax for type uuid`，动作白名单还没来得及豁免。
+- **第一性原理推荐**：项目标识在户外历史/草稿线是 text 槽。cast 之前先按 action 白名单分流——text 标识槽动作（history put/get、草稿等）走 text 路径，不参与 uuid 解析；uuid 项目动作再 cast。备选是把户外线标识统一收为 uuid，代价是迁旧数据，推荐前者（兼容旧包、改动面小）。
+- **闸门归属**：DB 函数契约，review 后在迁移层处理。
+- **回归测试要点**：text 标识动作读写回读正常；uuid 项目动作成员/权限校验不变；坏记录与空 projectId 仍被拒。
+
+### 6.3 末轮失败错误码归类（agent-runs 1 例）
+
+- **现状**：`_shared/agent-runner.ts` L646 `finishCandidates` 零候选时 `throw lastError ?? new ApiError('AGENT_NO_VALID_CANDIDATE',422)`；整批工具参数无效耗尽 6 轮时 L785 置 `lastError=INVALID_TOOL_INPUT`，优先抛工具输入码。测试终态期望 `AGENT_NO_VALID_CANDIDATE`（state failed / callCount 6 / candidates 0 均符合，仅 errorCode 不符）。
+- **第一性原理推荐**：对外终态应表达**最终结果**——没形成任何有效方案即 `AGENT_NO_VALID_CANDIDATE`；`INVALID_TOOL_INPUT` 属过程层工具错误，降级为 event trace / hint 明细保留，不顶到终态回执码。前端按终态码分流（无方案 vs 参数错），过程明细已在事件流可查。
+- **闸门归属**：Edge 运行时回执码（函数契约回执），review 放行后改；不擅自把旧断言改成匹配现役 `INVALID_TOOL_INPUT`。
+- **回归测试要点**：零候选末轮回 `AGENT_NO_VALID_CANDIDATE`；事件流里仍能查到末轮工具错误码；参数可修复的中途错误路径不变。
+
+### 6.4 改道人数回传（agent-steering 1 例）
+
+- **现状**：用户在运行中追加「人数改为 40 人」，第二轮 `prepare_shared_seating_candidate` 按 40 出方案，但 tool 结果回传里 `requestedPeople` 为 `undefined`，测试期望 40；旧人数仍被座位口径锁住。
+- **第一性原理推荐**：改道注入的明确人数应进入座位计算，并在该 tool 结果里回传 `requestedPeople`（以最新备注人数为准，覆盖初始需求人数）；座位规格随新人数重算，不被旧人数锁死。
+- **闸门归属**：Edge runner / 座位工具运行时，review 后改。
+- **回归测试要点**：改道后 `requestedPeople=40`、不产 `SEATING_HEADCOUNT_CONFLICT`；未追加人数的用例回传初始人数不变。
+
+### 6.5 brief 提取 provider 回落通道（brief-extract-api 1 例）
+
+- **现状**：`_shared/providers.ts` `chatRequest` L228–236，custom 配置走到尾部仍无条件回落旧 Tokendance 网关（`CHAT_API_KEY_ENV`）或 DeepSeek 官方（`DEEPSEEK_API_KEY`）。测试仅给 `AGENT_CHAT_BASE_URL` + `TOKENDANCE_API_KEY`、未配齐百炼键，期望报 `MODEL_PROVIDER_INCOMPLETE` 且 fetcher 0 调用，实际回落旧网关调了 1 次。
+- **第一性原理推荐**：brief 用途按 2026-11-11 定档只走百炼；`purpose==='brief'` 下移除旧网关 / 官方通道回落链，配置不齐直接 `MODEL_PROVIDER_INCOMPLETE` fail-closed，不打任何供应商。agent 用途的网关/官方回落是否保留另行评估（不在本切片）。
+- **闸门归属**：Edge provider 路由运行时，review 后改；与已定档「产品 opt-in 槽锁定、不回落旧通道」（台账 B 口径）一致。
+- **回归测试要点**：brief 配置不齐 fetcher 0 调用、回执 `MODEL_PROVIDER_INCOMPLETE`；百炼配齐路径不变；agent 用途回落行为不被本切片改动。
+
+### 6.6 重建私有图片人工确认状态（reconstruction 1 例）
+
+- **现状**：`_shared/reconstruction.ts` L204 catch 把任何异常归为 `failed`；识别出带待核问题的私有图片场景时，流程在到 L183 `needs_review` 分支前抛错，被 catch 成 `failed`。测试期望 `needs_review`（人工确认前置，非流程失败）。
+- **第一性原理推荐**：识别结果待人工核对（`reviewIssues` 非空、单位存疑、结构冲突等）落 `needs_review`；只有真实执行异常、结构非法、未知素材等不可恢复问题才落 `failed`。待核不是失败，不阻断后续人工确认。
+- **闸门归属**：Edge worker 运行时状态归类，review 后改；先探针定位是哪一步抛错被误捕为 failed，再区分「待核」与「真失败」。
+- **回归测试要点**：私有图片识别结果 `needs_review`、proposal 为 null、candidate 保留 detected 件；真非法结构仍 `failed`；已确认场景 → ready 路径不变。
