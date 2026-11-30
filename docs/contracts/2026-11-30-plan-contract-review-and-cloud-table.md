@@ -213,15 +213,16 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 
 ### 6.4 改道人数回传（agent-steering 1 例）
 
-- **现状（2026-11-30 静态探针分层定位）**：用户在运行中追加「人数改为 40 人」，第二轮 `prepare_shared_seating_candidate` 工具入参 `count:40`；测试（`agent-steering.test.ts` L94–107）从 `messages` 取最后一条 `tool` 消息，断言 `requestedPeople === 40` 且不产 `SEATING_HEADCOUNT_CONFLICT`，实测最后一条 tool 消息 `requestedPeople` 为 `undefined`（L106 `expected undefined to be 40`）。
+- **现状（2026-11-30 临时探针运行时坐实，探针已删、产物已清）**：用户在运行中追加「人数改为 40 人」，测试（`agent-steering.test.ts` L94–107）从 `messages` 取最后一条 `tool` 消息，断言 `requestedPeople === 40` 且不产 `SEATING_HEADCOUNT_CONFLICT`，实测 `requestedPeople` 为 `undefined`（L106 `expected undefined to be 40`）。
   - 底层工具无误：`planSharedDesks` 返回 `requestedPeople = input.count`，`agent-shared-seating-tool.test.ts` L19 已绿（count 30 → requestedPeople 30）。
-  - runner 座位分支：shared `prepare_shared_seating_candidate` 在 `agent-runner.ts` L992 赋值 `requestedPeople:plan.requestedPeople`；单人桌 `prepare_seating_candidate` 在 L955 用的是另一字段名 `requested`（两分支字段名不统一，记为隐患）。
-  - 回执序列：每轮工具结果统一在 L1142 回写 `tool` 消息；`submit_candidates` 分支 L1085 把 `result` 覆盖为 `{accepted, ranking, unvalidated}` 候选接受汇总，**不含人数**。若 submit 在 seating 之后执行，最后一条 `tool` 消息就是 submit 回执，自然读不到 `requestedPeople`。
-  - 待运行时坐实两点：① seating 那轮是否执行成功并把结果入列（还是被 steering replan 丢弃）；② 最后一条 `tool` 消息是否即 submit 回执。
+  - runner 座位分支：shared `prepare_shared_seating_candidate` 在 `agent-runner.ts` L992 赋值 `requestedPeople:plan.requestedPeople`；单人桌 `prepare_seating_candidate` 在 L955 用另一字段名 `requested`（两分支字段名不统一，记为隐患）。
+  - **运行时根因（探针消息轨迹坐实）**：该轮 `pressure.forceSubmit=true`（时间压力闸），L705–710 `offered` 过滤在 forceSubmit 轮只留 `submit_candidates` / `submit_plan_candidates`，seating 被剔出本轮开放清单；mock 模型仍返回 seating call，L801 `offered.some(...)` 不命中 → 抛 `UNKNOWN_TOOL`，工具**未执行**，无 result 回写。探针落盘的 seating 那条 tool 回执为 `{"code":"UNKNOWN_TOOL","hint":"该工具未在本轮开放，本批未执行。"}`，`requestedPeople` 根本没有来源。
+  - 两点已坐实：① seating 那轮**未执行成功**（UNKNOWN_TOOL 被开放闸拒，不是被 steering replan 丢弃）；② 末条 tool 消息之外，seating 回执本身就是 UNKNOWN_TOOL 错误。
+  - 回执序列（次要隐患）：每轮工具结果统一在 L1142 回写 `tool` 消息；`submit_candidates` 分支 L1085 把 `result` 覆盖为 `{accepted, ranking, unvalidated}` 候选接受汇总，不含人数。
 - **第一性原理推荐**：人数是试排工具的产物，submit 回执是候选接受汇总，职责应分离——`requestedPeople` 由 seating 工具结果承载；测试按 `tool_call_id` 定位 seating 那条结果，而非取 `at(-1)`。若产品需要在最终回执里带出最新试排人数，再在 submit 汇总回带摘要，并统一两分支字段名（`requested` / `requestedPeople`）。改道注入的明确人数进入座位计算、覆盖初始人数，座位规格随新人数重算，不被旧人数锁死。
 - **闸门归属**：Edge runner / 座位工具运行时，review 后改。
-- **review 结论（2026-11-30）**：✅ 放行，取向 A——`requestedPeople` 由 seating 工具结果承载，测试按 `tool_call_id` 定位 seating 那条结果（不取 `at(-1)`），submit 回执不带人数摘要；`requested` / `requestedPeople` 两分支字段名统一列为 follow-up，若日后产品要最终回执带人数再走 B 取向（汇总回带 + 字段名统一）。待 Edge 落地后补回环测试（改道后 seating 结果 `requestedPeople=40`、不产冲突；未追加人数用例回传初始人数不变）。
-- **回归测试要点**：改道后 seating 结果 `requestedPeople=40`、不产 `SEATING_HEADCOUNT_CONFLICT`；未追加人数的用例回传初始人数不变；两分支人数字段名口径统一。
+- **review 结论（2026-11-30）**：✅ 放行，取向 A 的职责分离口径不变——`requestedPeople` 由 seating 工具结果承载，submit 回执不带人数摘要；测试按 `tool_call_id` 定位 seating 那条结果（不取 `at(-1)`）。**但本地探针证实：仅把测试取数改成按 tool_call_id 定位转不了绿**，定位到的仍是 UNKNOWN_TOOL 回执；主修复在 runner 侧——forceSubmit 时间压力闸下，已确认的 shared-desk 试排不应被剔出开放清单（或改道人数注入后不应在第 2 轮即进入 forceSubmit），属 Edge 运行时闸内。runner 放行后再落测试定位修正；`requested` / `requestedPeople` 两分支字段名统一列为 follow-up，若日后产品要最终回执带人数再走 B 取向（汇总回带 + 字段名统一）。
+- **回归测试要点**：runner 侧——已确认 shared-desk 的改道人数轮，forceSubmit 闸不误剔 seating 开放清单；seating 结果 `requestedPeople=40`、不产 `SEATING_HEADCOUNT_CONFLICT`；未追加人数的用例回传初始人数不变。测试侧——按 `tool_call_id` 定位 seating 回执；两分支人数字段名口径统一。
 
 ### 6.5 brief 提取 provider 回落通道（brief-extract-api 1 例）
 
