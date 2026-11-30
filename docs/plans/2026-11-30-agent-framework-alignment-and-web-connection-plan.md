@@ -263,6 +263,8 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | P3 R6 | 撤掉任务卡上应用自塞的示例芯片（10 处整键删除 + 1 处只留回显），保留 `:2006`/`:2016` 回显用户原话的重试芯片 | `6401ddc9`，2 文件 417 passed |
 | P3 R4 | 户外卡收场（confirmed/withdrawn）写进同一本 `agent-decision-log`；`replaced` 不记（系统顶替，不伪造用户否决） | `4ba08aa4`，新增 5 例 + 175 passed |
 | A4（首批） | 导出卡不再解释「文件里含什么」（§九 第 3 类），保留「只是候选，还没发送」状态回执；测试改按位置断言不渲染 | `c43b6624`，415 passed |
+| R4 联动护栏 | 户外卡确认/撤回进 `agent-decision-log` 的钩子层用例（未做决定不记、approved/rejected 各归位） | `ed3805c0`，141 passed |
+| R9 收尾 | 删零调用导出 `bingoHeaderStatus`（`FAILED_STATES` 仍在用，保留） | `704b5848`，556 passed |
 
 #### 待做（按新方向重排，上面的先做）
 
