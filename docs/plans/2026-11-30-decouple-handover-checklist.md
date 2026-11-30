@@ -1,6 +1,8 @@
 # 去室内化解耦 · 剩余工作交接清单（2026-11-30）
 
-> 基线 HEAD `2badd055`，与 `origin/main` 同步。本清单把本地已收口项、闸门项、前端接线项、素材项分开，便于评审/开发接手。技术现状与行号依据见 [契约评审档](../contracts/2026-11-30-plan-contract-review-and-cloud-table.md)、[素材规格清单](2026-11-30-outdoor-panorama-asset-spec.md)、台账 `docs/evidence/decouple-2026-11-26/residual-ledger-2026-11-28.md`。
+> 基线 HEAD `03104b94`，与 `origin/main` 同步。本清单把本地已收口项、闸门项、前端接线项、素材项分开，便于评审/开发接手。技术现状与行号依据见 [契约评审档](../contracts/2026-11-30-plan-contract-review-and-cloud-table.md)、[素材规格清单](2026-11-30-outdoor-panorama-asset-spec.md)、台账 `docs/evidence/decouple-2026-11-26/residual-ledger-2026-11-28.md`。
+>
+> 状态注记（2026-11-30）：R3/R4 契约护栏、6.3 终态归类、6.4 开放闸、6.5 brief fail-closed、6.6 归类夹具已本地落码并回环测试通过，待 Edge 线上发布前复核；§二表内现状列已标注现役，落码前旧文字见契约评审档各「现状（实测）」段快照。
 >
 > 硬闸门：不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI；独占五文件先 HANDOFF 登记 + 成套测试；几何基线两文件禁改；不丢用户数据、不覆盖旧整包；新媒体走 Flowith 画布，本地不生图/视频/音频。
 
@@ -17,8 +19,8 @@
 | --- | --- | --- | --- | --- | --- |
 | R1 | 旧 `Scene.objects` 无 facility 业务槽 | 旧线仅几何槽；业务事实在 `planFacilitySchema` | 契约 review | 定旧线是否只读 legacy、不回填槽位 | 契约档 R1 |
 | R2 | 分区写侧形状 | 读侧 polygon + 旧矩形兼容在位；写侧产出策略未定 | 契约 review / Edge | 矩形↔polygon 映射口径 | 契约档 R2 |
-| R3 | `/outdoor-plans` 入参窄校验 | `plan: z.unknown()`，DB 仅 object 检查 | Edge 函数契约 | 入参收窄到 data 还是完整 snapshot 信封 | 契约档 R3 |
-| R4 | 归档 manifest outdoor 护栏 | `outdoor` opaque record，无结构校验 | Edge / 契约 | 是否套 `sitePlanSnapshotSchema` | 契约档 R4 |
+| R3 | `/outdoor-plans` 入参窄校验 | Edge 入参已本地收窄 `sitePlanDataSchema`；DB 仍仅 object 检查（DB 闸门未改） | Edge 函数契约 | 入参收窄到 data 还是完整 snapshot 信封 | 契约档 R3 |
+| R4 | 归档 manifest outdoor 护栏 | 写入槽 `sitePlanDataSchema.nullable()`；public 读取槽 `unknown().nullable()` 回落旧包；已本地分层护栏 | Edge / 契约 | 是否套 `sitePlanSnapshotSchema` | 契约档 R4 |
 | R5 | plan 子表与 `projects.scene` 一致性 | 两表分持一套 revision，无同事务约束 | DB 迁移 + Edge | 独立子表 + 外键 还是 并表加列；旧行只读兼容 | 契约档 §四 |
 | R6 | generation / reconstruction worker plan 校验 | 两 worker 无独立 plan zod | Edge / worker | 复用 `sitePlanDataSchema` 还是独立子集；fail-closed | 契约档 R6 |
 | R7 | 已落未发布 schema 复核 | `sceneZoneSchema` polygon、D6-1 三可选字段在位 | Edge 发布前复核 | 线上旧数据不带新字段能否照常解析 | 契约档 §三 |
