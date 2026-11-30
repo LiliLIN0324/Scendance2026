@@ -264,6 +264,35 @@ describe('推送回执的边界', () => {
   });
 });
 
+describe('同一浏览器里的版本号错位', () => {
+  it('刷新后服务器已是同一份内容的下一版：只记下版本号，不说成另一台设备', async () => {
+    const plan = createStarterOutdoorPlan();
+    seedRecord(plan, { remoteRevision: 1, unsyncedPlan: true });
+    const saveOutdoorPlan = vi.fn().mockResolvedValue({
+      conflict: true,
+      activityId: 'a-1',
+      revision: 2,
+      updatedAt: '2026-11-30T02:00:00.000Z',
+      name: '周末共创工作坊',
+    });
+    const getOutdoorPlan = vi.fn().mockResolvedValue({
+      found: true,
+      activityId: 'a-1',
+      name: '周末共创工作坊',
+      revision: 2,
+      plan,
+    });
+
+    render(<Overlay projectId={PROJECT} controller={{ saveOutdoorPlan, getOutdoorPlan } as unknown as BackendSession} />);
+
+    await waitFor(() => expect(getOutdoorPlan).toHaveBeenCalledWith('a-1'), { timeout: 3000 });
+    await waitFor(() => expect(readOutdoorProjectRecord(PROJECT)?.remoteRevision).toBe(2), { timeout: 3000 });
+    expect(readOutdoorProjectRecord(PROJECT)?.unsyncedPlan).toBe(false);
+    expect(screen.queryByTestId('outdoor-sync-banner')).toBeNull();
+    expect(document.body.textContent).not.toContain('另一台设备');
+  });
+});
+
 describe('B6：云端版本基线属于本会话', () => {
   it('连续保存用本会话回执推进，且不借另一个窗口写进共享记录的版本', async () => {
     const plan = createStarterOutdoorPlan();

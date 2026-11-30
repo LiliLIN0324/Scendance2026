@@ -275,6 +275,8 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   },[controller,localWriteCapability,originalReview,originalReviewCurrent]);
   const previewRequested = useRef(new Set<string>());
   const [accountOpen, setAccountOpen] = useState(false);
+  // 显式要登录（?login=1、团队/设置在未登录时）才出登录卡。点「所有方案」只看本机草稿。
+  const [authPrompt, setAuthPrompt] = useState(false);
   // 团队默认在团队分区与设置的本方案报价抬头都要用：两处进弹窗都加载。
   useEffect(() => {
     if ((section !== 'settings' && section !== 'team') || !accountOpen) return undefined;
@@ -408,7 +410,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     if (controller.getSnapshot().user) return;
     dialog.current?.querySelector<HTMLInputElement>('#sc-auth-email')?.focus();
   };
-  useEffect(()=>{const openLogin=()=>{loginRequested.current=true;setSection('projects');setAccountOpen(true);if(!dialog.current?.open)dialog.current?.showModal();focusAuthEmail();};window.addEventListener('scendance:request-account-login',openLogin);return()=>window.removeEventListener('scendance:request-account-login',openLogin);},[]);
+  useEffect(()=>{const openLogin=()=>{loginRequested.current=true;setAuthPrompt(true);setSection('projects');setAccountOpen(true);if(!dialog.current?.open)dialog.current?.showModal();focusAuthEmail();};window.addEventListener('scendance:request-account-login',openLogin);return()=>window.removeEventListener('scendance:request-account-login',openLogin);},[]);
   // 被抢权后的接手入口（creative-studio 的 lease-lost 提示广播）：开「所有方案」卡片墙接手编辑。
   // 独立 /projects 项目页已于 2026-11-22 删除，收进这张卡墙；事件模式沿用上面的登录引导。
   useEffect(()=>{const openProjectsWall=()=>{setSection('projects');setAccountOpen(true);if(!dialog.current?.open)dialog.current?.showModal();focusAuthEmail();};window.addEventListener('scendance:open-account-projects',openProjectsWall);return()=>window.removeEventListener('scendance:open-account-projects',openProjectsWall);},[]);
@@ -440,6 +442,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     openedOpenRequest.current = openRequest.serial;
     if (openRequest.section === 'team') {
       if (!controller.getSnapshot().user) {
+        setAuthPrompt(true);
         setSection('projects');
         setAccountOpen(true);
         if (!dialog.current?.open) dialog.current?.showModal();
@@ -454,6 +457,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     }
     if (openRequest.section === 'settings') {
       if (!controller.getSnapshot().user) {
+        setAuthPrompt(true);
         setSection('projects');
         setAccountOpen(true);
         if (!dialog.current?.open) dialog.current?.showModal();
@@ -496,6 +500,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     if (loginRequested.current) return;
     if (new URLSearchParams(window.location.search).get('login') !== '1') return;
     loginRequested.current = true;
+    setAuthPrompt(true);
     setSection('projects');
     setAccountOpen(true);
     if (!dialog.current?.open) dialog.current?.showModal();
@@ -511,7 +516,9 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       const search = params.toString();
       window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
     }
-    showNotice('已登录。');
+    const account = controller.getSnapshot().user;
+    // 访客进入会拿到匿名会话，设置页仍写「未登录」。这里不能再打「已登录。」。
+    showNotice(account && !account.is_anonymous ? '已登录。' : '');
   }
   async function refreshProjects(): Promise<void> {
     const [nextProjects, nextStudios] = await Promise.all([controller.listProjects(), controller.listStudios()]);
@@ -1266,6 +1273,8 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
   const activeStudio = studios.find(studio => studio.id === studioId) ?? studios[0];
   // 左上角只认身份：有邮箱就写邮箱，没有再用显示名 / 访客。角色和团队名在下面列表里已有。
   const signedInAccount = !!cloud.user && !cloud.user.is_anonymous;
+  // 未登录也能看本机草稿。「所有方案」不再先换成登录墙；团队 / 物料仍要登录。
+  const showAccountShell = !!cloud.user || (section === 'projects' && !authPrompt);
   const menuName = !signedInAccount
     ? '访客'
     : (activeStudio?.displayName?.trim() || cloud.user?.email?.trim() || '我的账户');
@@ -1320,8 +1329,8 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         openStudioProjects(studio.id);
       }}><StudioMark teamId={studio.id}/><span className="sc-account-team-name">{studio.name}</span><span className="sc-account-team-role" aria-hidden="true">{studioRoleLabel(studio.role)}</span></button></li>;
     })}</ul>}
-    {!teamFormOpen && <button type="button" className="sc-account-team-create" disabled={busy} onClick={() => setTeamFormOpen(true)}>＋ 新建团队</button>}
-    {teamFormOpen && <form className="sc-account-team-form" aria-label="新建团队" onSubmit={event => { event.preventDefault(); void run(createTeam); }}>
+    {!!cloud.user && !teamFormOpen && <button type="button" className="sc-account-team-create" disabled={busy} onClick={() => setTeamFormOpen(true)}>＋ 新建团队</button>}
+    {!!cloud.user && teamFormOpen && <form className="sc-account-team-form" aria-label="新建团队" onSubmit={event => { event.preventDefault(); void run(createTeam); }}>
       {/* 2026-11-18 用户：「就回车就默认创建了啊」——表单里只留取消，回车即建，Esc 退出。 */}
       <input aria-label="新团队名称" type="text" placeholder="团队名称" maxLength={40} value={teamName} autoFocus
         onChange={event => setTeamName(event.target.value)}
@@ -1332,6 +1341,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
 
   function openAccountSection(next: AccountSection): void {
     setMenuOpen(false);
+    if (next === 'projects') setAuthPrompt(false);
     setSection(next);
     setAccountOpen(true);
     if (!dialog.current?.open) dialog.current?.showModal();
@@ -1380,8 +1390,8 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       {...(planContext ? { plan: planContext } : {})}
       {...(onCapturePlan ? { onCapturePlan } : {})}
     />
-    {typeof document === 'undefined' ? null : createPortal(<dialog ref={dialog} className={`sc-cloud-dialog sc-account-dialog${cloud.user ? '' : ' is-auth'}`} aria-labelledby={cloud.user && section === 'team' ? 'sc-team-title' : cloud.user && section === 'settings' ? 'sc-settings-title' : 'cloud-title'} onClose={() => { setAccountOpen(false); onClose?.(); }} onClick={closeDialogOnBackdrop} onKeyDown={event => event.stopPropagation()}>
-      {cloud.user ? <div className="sc-account-scroll">
+    {typeof document === 'undefined' ? null : createPortal(<dialog ref={dialog} className={`sc-cloud-dialog sc-account-dialog${showAccountShell ? '' : ' is-auth'}`} aria-labelledby={cloud.user && section === 'team' ? 'sc-team-title' : cloud.user && section === 'settings' ? 'sc-settings-title' : 'cloud-title'} onClose={() => { setAccountOpen(false); onClose?.(); }} onClick={closeDialogOnBackdrop} onKeyDown={event => event.stopPropagation()}>
+      {showAccountShell ? <div className="sc-account-scroll">
       <h2 id="cloud-title" className="sc-account-title-hidden">账户中心</h2>
       <button className="sc-cloud-close sc-account-close-float" type="button" aria-label="关闭账户面板" autoFocus onClick={() => dialog.current?.close()}><X size={18}/></button>
       <div className="sc-account-shell">
@@ -1440,14 +1450,14 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         <h3>暂时无法连接</h3>
         <p>请检查网络后重试。</p>
         <button type="button" onClick={downloadContract} disabled={!!conversionError}>导出场景数据</button>
-      </div> : !cloud.user ? null : <div className="sc-cloud-content">
+      </div> : <div className="sc-cloud-content">
         {/* 切换项目是主路径：Figma 式卡片墙。编辑权只挂在「当前」那一张上，不另开管理侧栏。 */}
         <div className="sc-account-section-heading">
           <div className="sc-account-section-title">
             <h3>项目</h3>
             {/* 标题带当前团队名：改完名这一行跟着变，不用回左栏确认。 */}
             {activeStudio && <span className="sc-account-team-current" title="当前团队">{activeStudio.name}</span>}
-            <button type="button" className="sc-account-icon-btn" disabled={busy || loadingProjects} aria-label="刷新" title="刷新" onClick={() => { previewRequested.current = new Set(); void run(refreshProjects); }}><RefreshCw size={15}/></button>
+            {cloud.user && <button type="button" className="sc-account-icon-btn" disabled={busy || loadingProjects} aria-label="刷新" title="刷新" onClick={() => { previewRequested.current = new Set(); void run(refreshProjects); }}><RefreshCw size={15}/></button>}
             {activeStudio?.role === 'owner' && <button type="button" className="sc-account-icon-btn" disabled={busy} aria-label="最近删除" title="最近删除（保留 7 天）" aria-pressed={trashOpen} onClick={() => {
               const next = !trashOpen;
               setTrashOpen(next);
@@ -1462,6 +1472,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
         <section aria-label="项目列表">
         {(loadingProjects || !!studioProjects.length || draftOnCanvas) && <div className="sc-account-filters"><label className="sc-account-search"><svg className="sc-account-search-icon" viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.25" /><path d="M15.2 15.2 20 20" /></svg><input aria-label="搜索项目" type="search" placeholder="搜索项目" value={query} onChange={event => setQuery(event.target.value)} /></label></div>}
         {loadingProjects && <p className="sc-account-empty" role="status">正在加载…</p>}
+        {!cloud.user && !showDraftCard && !loadingProjects && <p className="sc-account-empty">这台设备上还没有本机草稿。</p>}
         <ul className="sc-file-grid">
           {showDraftCard && <li className="sc-file-card is-current is-draft">
             <button type="button" className="sc-file-hit" disabled aria-current="true" aria-label={`当前草稿 ${draftCardName}`}>
@@ -1552,7 +1563,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
               </details>}
             </li>;
           })}
-          {!readOnlyStudio && <li className="sc-file-card is-new">
+          {!!cloud.user && !readOnlyStudio && <li className="sc-file-card is-new">
             <button type="button" className="sc-file-new" aria-label="新方案" disabled={busy || sceneConnection || !studioId || !cloud.writeBlocked || !!conversionError} onClick={() => {
               // 场地出发：由工作台的 VenuePicker 统一接管（空白 / 地图 / 复刻 / 现有项目）。
               // 独立渲染（无 VenuePicker 监听）时保留旧的“当前画布另存”兜底。

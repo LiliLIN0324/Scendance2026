@@ -66,7 +66,7 @@ import {
 } from '@/components/room-organizer/lib/outdoor-project-store';
 import { createOutdoorPlanSession, samePlanContent } from '@/components/room-organizer/lib/outdoor-plan-session';
 import { createOutdoorWriteGuard } from '@/components/room-organizer/lib/outdoor-write-guard';
-import { pushOutdoorPlan, forcePushOutdoorPlan, pullOutdoorPlan } from '@/components/room-organizer/lib/outdoor-plan-sync';
+import { adoptIdenticalPlanConflict, pushOutdoorPlan, forcePushOutdoorPlan, pullOutdoorPlan } from '@/components/room-organizer/lib/outdoor-plan-sync';
 import { failCloudSync, failLocalSave, finishCloudSync, noteLocalSave, reportConflict, startCloudSync } from '@/components/room-organizer/lib/save-status';
 import { RealSourceThumb } from './map-source-thumb';
 import { OutdoorSyncBanner, type OutdoorSyncConflict } from './outdoor-sync-banner';
@@ -512,6 +512,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   const [syncBusy, setSyncBusy] = useState(false);
   // 云端副本重试闸：失败后 60s 内不再尝试（不跟着每条编辑发请求）。
   const cloudRetryAtRef = useRef(0);
+  /** 同一活动的云端推送串行：重叠的两次推送会拿同一个 baseRevision，自己把自己报成「另一台设备」。 */
+  const cloudPushTailRef = useRef<Promise<void>>(Promise.resolve());
   // B6：本会话的云端版本基线（只随本会话回执 / 明确接受远端推进）与本机写租约；换活动时重建。
   const sessionRef = useRef<ReturnType<typeof createOutdoorPlanSession> | null>(null);
   const writeGuardRef = useRef<ReturnType<typeof createOutdoorWriteGuard> | null>(null);
@@ -641,6 +643,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   // 必须在下面「载入本机草稿」之前跑：那个 effect 会把本机已有的保存态重新上报成 saved。
   useEffect(()=>{
     setSyncNote('');setSyncConflict(null);syncConflictRef.current=null;cloudRetryAtRef.current=0;
+    cloudPushTailRef.current = Promise.resolve();
     if (cloudRetryTimerRef.current !== null) { window.clearTimeout(cloudRetryTimerRef.current); cloudRetryTimerRef.current = null; }
     setSaveState('idle'); setCloudInfo({ revision: null, confirmedAt: null });
     setSavedAt(null); setLocalSaveFailure(null); setWriteBlocked(null);
@@ -837,47 +840,75 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   const runCloudPush = useCallback((record: OutdoorProjectRecord, current: SitePlanData): void => {
     const guard = writeGuardRef.current;
     if (staleLocalRef.current || !guard || guard.projectId !== slotId || !guard.canPush()) return;
-    const seq = startCloudSync(saveScope);
-    void pushOutdoorPlan(controller ?? null, record, current).then(outcome => {
+    const job = cloudPushTailRef.current.then(async () => {
+      if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current || syncConflictRef.current) return;
+      const session = sessionRef.current;
+      // 排到队首时再用本会话已确认的版本号。重叠推送若都带着入队时的旧号，
+      // 后一次会把前一次的成功回执看成「另一台设备」。
+      const pushed = session
+        ? session.buildRecord({ projectId: slotId, plan: current, name: record.name, unsyncedPlan: true })
+        : record;
+      const seq = startCloudSync(saveScope);
+      const outcome = await pushOutdoorPlan(controller ?? null, pushed, current);
       // 让「本机已存」那一帧先渲染出去（macrotask 边界）再结算云端状态——
       // React 批处理会把同 tick 的 setSaveState 合成一帧，吞掉本机保存的如实上报。
-      window.setTimeout(() => {
+      await new Promise<void>(resolve => { window.setTimeout(resolve, 0); });
+      if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current) return;
+      const live = sessionRef.current;
+      if (outcome.status === 'saved') {
+        cloudRetryAtRef.current = 0;
+        // B6：回执只推进本会话的版本基线，并只改盘上的版本指针——
+        // 请求在途期间可能又存过一版新 plan，旧快照不能把它盖回去。
+        live?.confirmSaved(outcome);
+        patchOutdoorProjectRemote(slotId, {
+          remoteActivityId: outcome.remoteActivityId,
+          remoteRevision: outcome.remoteRevision,
+          // 这次推的就是盘上那一版才清「待同步」；期间又改了就让标记留着，下次打开补推。
+          ...(live?.isPersisted(current) ? { unsyncedPlan: false } : {}),
+        });
+        setSaveState('cloud-saved');
+        setCloudInfo({ revision: outcome.remoteRevision, confirmedAt: Date.now() });
+        finishCloudSync(saveScope, seq, { revision: outcome.remoteRevision });
+        return;
+      }
+      if (outcome.status === 'conflict') {
+        const activityId = live?.remoteActivityId() ?? pushed.remoteActivityId;
+        const remote = await pullOutdoorPlan(controller ?? null, activityId);
         if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current) return;
-        const session = sessionRef.current;
-        if (outcome.status === 'saved') {
-          cloudRetryAtRef.current = 0;
-          // B6：回执只推进本会话的版本基线，并只改盘上的版本指针——
-          // 请求在途期间可能又存过一版新 plan，旧快照不能把它盖回去。
-          session?.confirmSaved(outcome);
+        // 内容相同：本机这次推送（或同一份草稿的另一次推送）已经在服务器上，只是版本号没写回。
+        // 记下版本，不要求用户丢掉任何一版。内容不同才是另一台设备，仍二选一。
+        if (adoptIdenticalPlanConflict(current, remote?.plan)) {
+          live?.acceptRemote({ remoteActivityId: activityId, remoteRevision: remote!.revision });
           patchOutdoorProjectRemote(slotId, {
-            remoteActivityId: outcome.remoteActivityId,
-            remoteRevision: outcome.remoteRevision,
-            // 这次推的就是盘上那一版才清「待同步」；期间又改了就让标记留着，下次打开补推。
-            ...(session?.isPersisted(current) ? { unsyncedPlan: false } : {}),
+            ...(activityId ? { remoteActivityId: activityId } : {}),
+            remoteRevision: remote!.revision,
+            ...(live?.isPersisted(current) ? { unsyncedPlan: false } : {}),
           });
-          setSaveState('cloud-saved');
-          setCloudInfo({ revision: outcome.remoteRevision, confirmedAt: Date.now() });
-          finishCloudSync(saveScope, seq, { revision: outcome.remoteRevision });
-          return;
-        }
-        if (outcome.status === 'conflict') {
-          // 版本号只用于提示，不并进本会话基线（基线只能由本会话成功回执或用户明确接受推进）。
-          session?.noteConflict(outcome.remoteRevision);
-          const conflict: OutdoorSyncConflict = { revision: outcome.remoteRevision, name: outcome.remoteName };
-          syncConflictRef.current = conflict;
-          setSyncConflict(conflict);
+          syncConflictRef.current = null;
+          setSyncConflict(null);
           setSyncNote('');
-          setSaveState('conflict');
-          reportConflict(saveScope, { remoteRevision: outcome.remoteRevision, remoteName: outcome.remoteName });
+          setSaveState('cloud-saved');
+          setCloudInfo({ revision: remote!.revision, confirmedAt: Date.now() });
+          finishCloudSync(saveScope, seq, { revision: remote!.revision });
           return;
         }
-        // 未登录 / 未部署 / 断网：静默降级；状态机如实记「云端未同步」，60s 后自动再试。
-        cloudRetryAtRef.current = Date.now() + CLOUD_RETRY_MS;
-        setSaveState('cloud-failed');
-        failCloudSync(saveScope, seq, '云端副本暂未同步（未登录或网络不可用）；本机这版还在。');
-        scheduleCloudRetryRef.current?.();
-      }, 0);
+        // 版本号只用于提示，不并进本会话基线（基线只能由本会话成功回执或用户明确接受推进）。
+        live?.noteConflict(outcome.remoteRevision);
+        const conflict: OutdoorSyncConflict = { revision: outcome.remoteRevision, name: outcome.remoteName };
+        syncConflictRef.current = conflict;
+        setSyncConflict(conflict);
+        setSyncNote('');
+        setSaveState('conflict');
+        reportConflict(saveScope, { remoteRevision: outcome.remoteRevision, remoteName: outcome.remoteName });
+        return;
+      }
+      // 未登录 / 未部署 / 断网：静默降级；状态机如实记「云端未同步」，60s 后自动再试。
+      cloudRetryAtRef.current = Date.now() + CLOUD_RETRY_MS;
+      setSaveState('cloud-failed');
+      failCloudSync(saveScope, seq, '云端副本暂未同步（未登录或网络不可用）；本机这版还在。');
+      scheduleCloudRetryRef.current?.();
     });
+    cloudPushTailRef.current = job.then(() => undefined, () => undefined);
   }, [slotId, saveScope, controller]);
   /** 到点静默重试一次：不写本机记录、不动画布，只推当前已有的本机版（旧回执不覆盖新编辑）。 */
   const scheduleCloudRetry = useCallback((): void => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
 import type { OutdoorProjectRecord } from "./outdoor-project-store";
-import { pullOutdoorPlan, forcePushOutdoorPlan, pushOutdoorPlan } from "./outdoor-plan-sync";
+import { adoptIdenticalPlanConflict, pullOutdoorPlan, forcePushOutdoorPlan, pushOutdoorPlan } from "./outdoor-plan-sync";
 
 const plan = { anchor: { lng: 120.16, lat: 30.25 } } as unknown as SitePlanData;
 const record: OutdoorProjectRecord = {
@@ -73,5 +73,17 @@ describe("户外活动本体的同步口径", () => {
       "a-1",
     );
     expect(found).toMatchObject({ name: "夜集", revision: 3 });
+  });
+});
+
+describe("同一份内容的版本号错位", () => {
+  it("内容相同就收下远端版本号", () => {
+    expect(adoptIdenticalPlanConflict(plan, { ...plan })).toBe(true);
+  });
+
+  it("内容不同、或读不到远端，仍要用户二选一", () => {
+    expect(adoptIdenticalPlanConflict(plan, { ...plan, anchor: { lng: 121, lat: 30 } } as SitePlanData)).toBe(false);
+    expect(adoptIdenticalPlanConflict(plan, null)).toBe(false);
+    expect(adoptIdenticalPlanConflict(null, plan)).toBe(false);
   });
 });
