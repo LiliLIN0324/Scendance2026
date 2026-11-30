@@ -225,6 +225,7 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **闸门归属**：DB 函数 + advisory 键改动，走迁移 review；不在本地改 SQL。
 - **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——锁条件与 advisory 键改为 `(owner_id, project_id)` 二元。待 DB 迁移落地后按回归要点补回环测试（同 owner 跨两项目各开 run 均 202；同项目重复提交仍 429；超时/终态释放口径不变）。
 - **回归测试要点**：同 owner 跨两项目各开 run 均 202；同项目重复提交仍 429；超时/终态释放口径不变。
+- **落地复核（2026-11-30）**：`agent-guard-readiness` 4 例定向复跑已转绿；`agent-events` 11 例中 10 例为 owner 全局锁连锁 429（本条），另 1 例事件形状断言归 6.7（events RPC 函数被覆盖回归），非锁问题。
 
 ### 6.2 户外引导卡历史 projectId 类型（outdoor-card-history 3 例）· 已落地待上线复核
 
@@ -272,3 +273,14 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——`reviewIssues` 非空/单位存疑/结构冲突落 `needs_review`；仅真实执行异常、结构非法、未知素材落 `failed`。待 Edge 落地后先探针定位误捕点，再补回环测试（私有图识别 `needs_review`、proposal null、candidate 保留 detected 件；真非法结构仍 failed；已确认场景 ready 路径不变）。
 - **回归测试要点**：私有图片识别结果 `needs_review`、proposal 为 null、candidate 保留 detected 件；真非法结构仍 `failed`；已确认场景 → ready 路径不变。
 - **落地复核（2026-11-30）**：探针定位红例抛错为 `STORAGE_DOWNLOAD_FAILED`——测试夹具 `readSourceBytes` 从 objects Map 取字节，source 注册未写入，属**夹具缺桩**，非生产归类误捕。生产归类现状已符合口径：`issues`/单位存疑/结构冲突/重叠走 L183/L195/L198/L199 `needs_review`；`AI_UNKNOWN_ASSET`、`AI_MODIFIED_STRUCTURE`、`AI_MISSING_DESIGN`、Zod 非法结构走 catch `failed`。本次仅补测试桩（L155 用例显式返回测试字节，同 L187 做法），生产码未改；`reconstruction.test.ts` 28/28 绿。
+
+### 6.7 events RPC 函数被 hygiene 迁移 replace 回退，thought frame 字段丢失（agent-events 1 例形状断言）
+
+- **现状（2026-11-30 只读复核，未改迁移）**：`agent_run_events_rpc` 同名函数在迁移链被多次 `create or replace`：`20261108120000` → `20261111170000` → `20261116120000_agent_run_thoughts`（双 frame 版本）→ **`20261116120001_agent_run_state_hygiene` L325（最后执行，覆盖前一版）**。hygiene 版本函数体是 thoughts 之前的旧实现：
+  - append 白名单 L338 仅 `tool/stage/outcome/errorCode/argsSummary/durationMs`，不含 `thought/round`；insert L343 不写 `kind` 列；
+  - list L351 组装事件只回 `seq/tool/stage/outcome/errorCode/argsSummary/durationMs`，不带 `kind/round/thought`。
+  - 表结构列 `kind/round/thought` 仍在位（thoughts 迁移 L21–25 `add column if not exists`），hygiene 未 drop；仅函数体回退。
+- **症状**：`tests/agent-events.test.ts` 第一例 `fixed shape` 断言收到的事件缺 `kind:'tool'`、`round:null`、`thought:null`；thought frame 用例（L87–105）的 append 会被 L338 白名单拒为 `INVALID_AGENT_EVENT`，全量中被 6.1 锁连锁 429 掩盖，未走到该断言。同一文件其余 10 例属 6.1 owner 全局锁连锁（见 6.1），与此条无关。
+- **hygiene 有意改动（须保留，不可一并回退）**：events append 的 lease 检查由 thoughts 版本的 `require_lease`（加项目行锁）换成 hygiene 新增的 `check_lease_current`（L308，只读 lease/revision 校验，不锁项目行，telemetry 不阻塞工作 run）；L335 `lock_timeout 75ms`、L340 advisory 事件锁同为 hygiene 改进。
+- **第一性原理推荐**：双 frame 是既定产品口径（thoughts 迁移注释 L6–9：`kind='tool'` 工具回执、`kind='thought'` 每轮可见自报，互不混装）。修法是在 hygiene 的 events RPC 函数体上**并回 thoughts 帧分支**，而非回退整个函数：append 白名单并回 `thought/round`，thought 分支校验 round 1–6、thought 1–400 并 insert `kind='thought'`；tool 分支 insert 带 `kind='tool'`；list 组装补回 `kind/round/thought`。lease guard 保留 hygiene 的 `check_lease_current` 只读版。
+- **闸门归属**：DB 函数迁移，本地不改 SQL；待 DB review 复核 hygiene 是否有意回退双 frame。若确认保留双 frame，按上述并回思路出新迁移（`create or replace` 合并两版），补回环：thought frame append 成功且 list 回 `kind='thought'/round/thought`；tool frame 回 `kind='tool'`；旧工具列与 lease 只读校验不变。
