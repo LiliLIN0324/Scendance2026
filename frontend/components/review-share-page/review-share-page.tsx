@@ -18,7 +18,7 @@ import {
 import { itemNames, ReviewPlanSheet } from './review-plan-sheet';
 import { ReviewSiteMap } from './review-site-canvas';
 import { filterPlanByLevel, planLevels } from '../room-organizer/lib/plan-levels';
-import type { ReviewBasemap } from './review-access';
+import type { ReviewBasemapStyle } from './review-access';
 import { markReviewReturned, readReviewReturn, REVIEW_RETURN_STORAGE_KEY } from './review-return';
 import { appendReviewPinCloud, listReviewPinsCloud } from './review-pins-cloud';
 import {
@@ -56,7 +56,7 @@ export function ReviewSharePage(): JSX.Element {
   // G3：只看链接（?view=1）能看方案与历史钉，但不能新增意见或回复。
   const [viewOnly, setViewOnly] = useState(false);
   const [levelId, setLevelId] = useState<string | null>(null);
-  const [basemap, setBasemap] = useState<ReviewBasemap>('map');
+  const [basemap, setBasemap] = useState<ReviewBasemapStyle>('map');
   const [syncNote, setSyncNote] = useState('');
   // 访客署名：只存在本机，随钉一起带给创作者；不强制登录。
   const [author, setAuthor] = useState('');
@@ -158,7 +158,7 @@ export function ReviewSharePage(): JSX.Element {
     ? access.levelId
     : (levelId && levels.some(level => level.id === levelId) ? levelId : levels[0]?.id ?? '');
   const shownOutdoor = plan?.outdoorPlan ? filterPlanByLevel(plan.outdoorPlan, activeLevelId) : null;
-  const shownBasemap: ReviewBasemap = access && !access.basemap ? access.basemapStyle : basemap;
+  const shownBasemap: ReviewBasemapStyle = access && !access.basemap ? access.basemapStyle : basemap;
   const canPin = !viewOnly && (access?.pins !== false) && !exampleOnly;
   const outdoorPins = outdoorMode ? pins.filter(pin => (pin as ReviewPin & { floorId?: string }).floorId === 'outdoor') : [];
   const floorPins = outdoorMode ? pins.filter(pin => (pin as ReviewPin & { floorId?: string }).floorId !== 'outdoor') : pins;

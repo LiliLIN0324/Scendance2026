@@ -796,11 +796,40 @@ body:has(.rsp) {
   height: 100%;
 }
 
+/* 用地红线跟工作台 drawBoundaryLayer：实线 + 白垫边 + 浅填，不画虚线。
+   矢量/纸面是选区蓝填色，卫星与深色是白纱。数字与 boundaryHaloStyle 同一档。 */
+.rsp-map-boundary-casing {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 4.4;
+  stroke-linejoin: round;
+}
+
 .rsp-map-boundary {
-  fill: rgba(196, 71, 59, 0.08);
-  stroke: #c4473b;
-  stroke-width: 2;
-  stroke-dasharray: 8 6;
+  fill: rgba(74, 106, 240, 0.14);
+  stroke: rgba(200, 54, 44, 0.88);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.rsp-map[data-review-basemap='satellite'] .rsp-map-boundary-casing {
+  stroke-width: 4.8;
+}
+
+.rsp-map[data-review-basemap='satellite'] .rsp-map-boundary {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: rgba(200, 54, 44, 0.96);
+  stroke-width: 2.6;
+}
+
+.rsp-map[data-review-basemap='dark'] .rsp-map-boundary-casing {
+  stroke-width: 4.6;
+}
+
+.rsp-map[data-review-basemap='dark'] .rsp-map-boundary {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: rgba(200, 54, 44, 0.94);
+  stroke-width: 2.4;
 }
 
 .rsp-map-card {

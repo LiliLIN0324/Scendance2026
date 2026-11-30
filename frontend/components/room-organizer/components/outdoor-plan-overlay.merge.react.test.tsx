@@ -199,6 +199,11 @@ it("keeps outside clicks through and exposes a clean map details panel", () => {
   const layerBtn = screen.getByTestId("outdoor-source-cycle");
   fireEvent.click(layerBtn);
   expect(screen.getByTestId("outdoor-layer-strip")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "底图：地图" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "底图：卫星" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "底图：深色" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "底图：纸面" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "底图：浅色" })).toBeNull();
   // 再点一次图层钮收起（点按开合）。
   fireEvent.click(layerBtn);
   expect(screen.queryByTestId("outdoor-layer-strip")).toBeNull();

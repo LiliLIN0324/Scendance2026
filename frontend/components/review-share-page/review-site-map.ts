@@ -1,22 +1,20 @@
 /**
  * 评审页地图：与户外工作台同一套 ENU → 屏幕投影、同一套瓦片对齐。
  * 锚点仍是方案里的 GCJ-02，这里不改坐标。
- * 四档底图跟工作台正在用的源，不另起一套：
- * - 地图：街道槽缺省（高德街道；境外由 sourceForLocation 换成 OSM）
- * - 卫星：全球卫星 Esri World Imagery。发出时 esri-satellite 被收成
- *   basemapStyle=satellite；写死高德卫星会让评审页挂「© 高德地图 · 卫星影像」，
- *   和工作台右下角的 Esri 不是同一张图。
- * - 浅色：单色槽缺省（Carto 浅色）
+ * 四档底图跟工作台快捷条同一套源，不另起一套：
+ * - 地图：高德街道（境外由 sourceForLocation 换成 OSM）
+ * - 卫星：高德卫星。快捷条「卫星」就是这张图；境外换成全球卫星 Esri。
+ *   锚点仍是方案里的 GCJ-02，高德网格上不再平移。
+ * - 深色：Carto 深色。旧链接里的 light 仍铺 Carto 浅色。
  * - 纸面：不铺瓦片
  * 非高德源先把视点换到该源网格（alignedTileCenter），否则杭州一带会偏大约 500 米。
  */
 
-import { alignedTileCenter, GLOBAL_SATELLITE_SOURCE, sourceForLocation } from '../room-organizer/lib/basemap-alignment';
+import { alignedTileCenter, sourceForLocation } from '../room-organizer/lib/basemap-alignment';
 import { basemapNativeMaxZoom, type BasemapNativeSource } from '../room-organizer/lib/basemap-zoom-caps';
-import { DEFAULT_MAP_SLOTS } from '../room-organizer/lib/map-source-slots';
 import { enuToLngLat, planMetersPerPixel, planPixelToPoint, planPointToPixel, type PlanViewport } from '../room-organizer/lib/outdoor-plan-canvas';
 import { PROBE_PUBLIC_SOURCES, publicSourceTileUrl, type ProbePublicSource } from '../room-organizer/lib/tdt-probe';
-import type { ReviewBasemap } from './review-access';
+import { REVIEW_LEGACY_LIGHT_SOURCE, REVIEW_QUICK_SOURCE, type ReviewBasemapStyle } from './review-access';
 import type { PlanPoint, SitePlanData } from '../../../supabase/functions/_shared/site-plan';
 
 export const REVIEW_TILE_PX = 256;
@@ -37,15 +35,17 @@ export interface ReviewTile {
   size: number;
 }
 
-export function reviewTileSource(style: ReviewBasemap, lng: number, lat: number): ProbePublicSource | null {
+export function reviewTileSource(style: ReviewBasemapStyle, lng: number, lat: number): ProbePublicSource | null {
   if (style === 'paper') return null;
   const requested = style === 'satellite'
-    ? GLOBAL_SATELLITE_SOURCE
-    : style === 'light'
-      ? DEFAULT_MAP_SLOTS.tone
-      : DEFAULT_MAP_SLOTS.streets;
+    ? REVIEW_QUICK_SOURCE.satellite
+    : style === 'dark'
+      ? REVIEW_QUICK_SOURCE.dark
+      : style === 'light'
+        ? REVIEW_LEGACY_LIGHT_SOURCE
+        : REVIEW_QUICK_SOURCE.map;
   const resolved = sourceForLocation(requested, lng, lat);
-  return (PROBE_PUBLIC_SOURCES as readonly string[]).includes(resolved) ? resolved as ProbePublicSource : DEFAULT_MAP_SLOTS.streets;
+  return (PROBE_PUBLIC_SOURCES as readonly string[]).includes(resolved) ? resolved as ProbePublicSource : REVIEW_QUICK_SOURCE.map;
 }
 
 export function reviewViewport(input: {
@@ -68,7 +68,7 @@ export function reviewViewport(input: {
 }
 
 export function reviewTiles(input: {
-  style: ReviewBasemap;
+  style: ReviewBasemapStyle;
   camera: ReviewCamera;
   width: number;
   height: number;
