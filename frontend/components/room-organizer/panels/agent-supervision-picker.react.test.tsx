@@ -19,13 +19,15 @@ it('多个入口共用一份生效设置，选择后立即写入并同步执行�
   expect(screen.getAllByText(/Agent 生成的方案写入前/)).toHaveLength(2);
 });
 
-it('跨窗口设置变化与清除会同步，非法值回落关键节点',()=>{
+it('跨窗口设置变化与清除会同步，非法值回落自动档',()=>{
   render(<AgentSupervisionPicker/>);
   act(()=>{localStorage.setItem(AGENT_SUPERVISION_KEY,'auto');window.dispatchEvent(new StorageEvent('storage',{key:AGENT_SUPERVISION_KEY}));});
   expect(screen.getByRole('button',{name:'自动'}).getAttribute('aria-pressed')).toBe('true');
+  act(()=>{localStorage.setItem(AGENT_SUPERVISION_KEY,'strict');window.dispatchEvent(new StorageEvent('storage',{key:AGENT_SUPERVISION_KEY}));});
+  expect(getAgentSupervision()).toBe('strict');
   act(()=>{localStorage.setItem(AGENT_SUPERVISION_KEY,'model-says-unlimited');window.dispatchEvent(new StorageEvent('storage',{key:AGENT_SUPERVISION_KEY}));});
-  expect(getAgentSupervision()).toBe('key-points');
-  expect(screen.getByRole('button',{name:'关键节点'}).getAttribute('aria-pressed')).toBe('true');
+  expect(getAgentSupervision()).toBe('auto');
+  expect(screen.getByRole('button',{name:'自动'}).getAttribute('aria-pressed')).toBe('true');
 });
 
 it('偏好存储不可用时仍能在本次会话选择，不假装已经持久保存',()=>{

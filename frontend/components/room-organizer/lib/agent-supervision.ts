@@ -65,12 +65,13 @@ export function supervisionLabel(level: SupervisionLevel): string {
 }
 
 /**
- * 读数收敛：界面存的是字符串（localStorage / 旧版本残留），
- * 认不出来的值一律回落到「关键节点」——默认比「自动」更保守。
+ * 读数收敛：界面存的是字符串（localStorage / 旧版本残留）。
+ * 缺省与认不出来的值都回落到「自动」——用户 2026-12-01 拍板「权限尽量给多、少问」，
+ * 自动档并不意味无条件放行：破坏既有实体、付费、外发、不可恢复操作仍由 `gateAction` 单独确认。
  */
 export function normalizeSupervision(value: string | null | undefined): SupervisionLevel {
   const found = SUPERVISION_LEVELS.find((item) => item.id === value);
-  return found ? found.id : 'key-points';
+  return found ? found.id : 'auto';
 }
 
 /** 判定结果：要不要问、为什么问（原因要能原样念给用户听）。 */

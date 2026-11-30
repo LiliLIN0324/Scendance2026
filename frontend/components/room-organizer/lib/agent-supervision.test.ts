@@ -8,11 +8,15 @@ import {
 } from './agent-supervision';
 
 describe('监督档位读数', () => {
-  it('认不出来的值回落到关键节点，不静默变成自动放行', () => {
-    expect(normalizeSupervision('whatever')).toBe('key-points');
-    expect(normalizeSupervision(null)).toBe('key-points');
+  it('缺省与认不出来的值都回落到自动档，但自动档不等于无条件放行', () => {
+    expect(normalizeSupervision('whatever')).toBe('auto');
+    expect(normalizeSupervision(null)).toBe('auto');
     expect(normalizeSupervision('strict')).toBe('strict');
     expect(normalizeSupervision('auto')).toBe('auto');
+    // 回落不能变成「静默放行」：真正危险的四类动作在任何档位都要问。
+    for (const kind of ['destructive', 'paid', 'external', 'irreversible'] as const) {
+      expect(gateAction(normalizeSupervision(null), { kind, label: '清空区域' }).required).toBe(true);
+    }
   });
 
   it('档位名可直接给用户看', () => {

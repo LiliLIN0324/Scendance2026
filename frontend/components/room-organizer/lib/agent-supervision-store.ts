@@ -5,11 +5,12 @@ import { normalizeSupervision, type SupervisionLevel } from './agent-supervision
 
 export const AGENT_SUPERVISION_KEY = 'scendance.agent.supervision';
 const listeners = new Set<() => void>();
-let unavailableStorageLevel: SupervisionLevel = 'key-points';
+/** 存储不可用时的会话内取值：跟默认档一致（自动），不再偷降成更严的档。 */
+let unavailableStorageLevel: SupervisionLevel = 'auto';
 
 /** User preference only. Model replies, attachments and venue data never write this store. */
 export function getAgentSupervision(): SupervisionLevel {
-  if (typeof window === 'undefined') return 'key-points';
+  if (typeof window === 'undefined') return 'auto';
   try { return normalizeSupervision(window.localStorage.getItem(AGENT_SUPERVISION_KEY)); }
   catch { return unavailableStorageLevel; }
 }
@@ -32,5 +33,5 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useAgentSupervision(): SupervisionLevel {
-  return useSyncExternalStore(subscribe, getAgentSupervision, () => 'key-points');
+  return useSyncExternalStore(subscribe, getAgentSupervision, () => 'auto');
 }
