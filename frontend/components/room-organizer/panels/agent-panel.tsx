@@ -64,8 +64,6 @@ import {
 } from '../../../lib/auto-zone-apply';
 import type { LayoutPlanDraft, ZoneSemanticType } from '../../../lib/plan-annotation';
 import type {UserRouteProvenance} from '../hooks/use-plan-annotations';
-import { readReviewReturn, reviewOrbClass, reviewOrbShouldTurnRed } from '../../review-share-page/review-return';
-import { localPlanKey } from '../../review-share-page/load-plan';
 import { useRoomEditor } from '../contexts';
 import { useDialogFocus } from '../hooks/use-dialog-focus';
 import { countOverlaps, proposeAddition, raiseVenue, replaceVenueWithShell, revisePlan, type AdditionProposal, type PlanProposal, type RevisionProposal, type VenuePlan } from '../lib/agent-proposal';
@@ -193,8 +191,6 @@ import type { RoomLayout } from '../lib/types';
 import type { ScaleOrigin } from '../lib/venue-shell';
 import type { WorkbenchMode } from '../lib/workbench-mode';
 import './agent-panel.css';
-
-const MASCOT_DIR = '/assets/assistant/qingguang-3d';
 
 const STEP_DELAY_MS = 420;
 /** 云提案有自己的失效条件（基线/需求/编辑权/租约）。确认按钮按住时说的那句，卡片和按钮共用一条。 */
@@ -4193,23 +4189,6 @@ export function bingoHeaderStatus(agent: AgentValue, mode: WorkbenchMode): { tex
   return { text: '空闲', tone: 'idle', hint: '回到输入' };
 }
 
-/**
- * Bingo头像按状态切独立切图（`qingguang-3d-40-{ask|done|issue}`）：
- * 禁把角标叠画在头像上，所以状态靠换图，不用徽标。
- */
-function mascotOf(agent: AgentValue, mode: WorkbenchMode): string {
-  if (mode !== 'layout') return `${MASCOT_DIR}-40-done.png`;
-  const s = agent.state;
-  if (s === 'planReady' || s === 'planEdited') return `${MASCOT_DIR}-40-${agent.overlapCount > 0 ? 'issue' : 'done'}.png`;
-  if (s === 'planProposed') {
-    const issue = agent.proposal?.blocked || (agent.proposal?.review && agent.proposal.overlapCount > 0);
-    return `${MASCOT_DIR}-40-${issue ? 'issue' : 'ask'}.png`;
-  }
-  if (s === 'generating' || s === 'generatePaused') return `${MASCOT_DIR}-40-ask.png`;
-  if (s === 'generateFailed' || s === 'dimsInvalid' || s === 'nonImageRejected' || s === 'fileUnsupported' || s === 'fileTooLarge' || s === 'fileReadFailed') return `${MASCOT_DIR}-40-issue.png`;
-  return `${MASCOT_DIR}-40.png`;
-}
-
 export type BriefTool = { id: string; label: string; hint: string; icon: ReactNode; group?: 'venue' | 'docs'; onOpen(): void };
 
 /**
@@ -5381,98 +5360,6 @@ useEffect(() => {
 }
 
 /* ───────────────────────── 画布状态层 ───────────────────────── */
-
-/**
- * Agent 栏关掉后留在画布右上角的浮窗卡片。
- * 支持全窗口任意拖动——mousedown 在卡片 body 上按住即可拖，释放后停在原位。
- * 拖动距离 < 5px 视为点击，触发 onOpen 打开面板。
- */
-export function AgentReopenCard({ onOpen }: { onOpen(): void }): JSX.Element {
-  const agent = useAgent();
-  const { layout } = useRoomEditor();
-  const mode = agent.callbacks.workbenchMode;
-  const status = bingoHeaderStatus(agent, mode);
-  const [offset, setOffset] = useState<{ x: number; y: number } | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  // 评审页「完成评审」的本机回执。R2：红环只认当前方案（localPlanKey）的回执，跨方案/sample 不亮。
-  const [reviewReturned, setReviewReturned] = useState(false);
-  const dragState = useRef<{ startX: number; startY: number; baseX: number; baseY: number; moved: boolean } | null>(null);
-  useEffect(() => {
-    const sync = () => {
-      try {
-        setReviewReturned(reviewOrbShouldTurnRed(readReviewReturn(window.localStorage), localPlanKey(layout)));
-      } catch {
-        setReviewReturned(false);
-      }
-    };
-    sync();
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, [layout]);
-
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.preventDefault();
-    const card = e.currentTarget as HTMLElement;
-    card.setPointerCapture(e.pointerId);
-    const rect = card.getBoundingClientRect();
-    const parent = card.offsetParent as HTMLElement | null;
-    const parentRect = parent?.getBoundingClientRect();
-    dragState.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      baseX: offset?.x ?? (parentRect ? rect.left - parentRect.left : rect.left),
-      baseY: offset?.y ?? (parentRect ? rect.top - parentRect.top : rect.top),
-      moved: false,
-    };
-    setIsDragging(true);
-  }, [offset]);
-
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    const s = dragState.current;
-    if (!s) return;
-    const dx = e.clientX - s.startX;
-    const dy = e.clientY - s.startY;
-    if (!s.moved && Math.hypot(dx, dy) > 4) s.moved = true;
-    if (s.moved) setOffset({ x: s.baseX + dx, y: s.baseY + dy });
-  }, []);
-
-  const onPointerUp = useCallback((e: React.PointerEvent) => {
-    const s = dragState.current;
-    if (!s) { setIsDragging(false); return; }
-    const card = e.currentTarget as HTMLElement;
-    try { card.releasePointerCapture(e.pointerId); } catch { /* noop */ }
-    const moved = s.moved;
-    dragState.current = null;
-    setIsDragging(false);
-    if (!moved) onOpen();
-  }, [onOpen]);
-
-  const style: React.CSSProperties = {
-    ...(offset ? { left: offset.x, top: offset.y, right: 'auto', bottom: 'auto' } : {}),
-    cursor: isDragging ? 'grabbing' : 'pointer',
-  };
-
-  const tone = status?.tone ?? 'idle';
-  return (
-    <button
-      type="button"
-      className={`sc-agent-reopen is-orb${isDragging ? ' is-dragging' : ''}${reviewOrbClass(reviewReturned)}`}
-      data-tone={tone}
-      data-review-return={reviewReturned ? '1' : '0'}
-      aria-label="打开 Bingo Agent"
-      title={reviewReturned ? 'Bingo · 评审已回 · 点开，按住可拖' : status ? `Bingo · ${status.text} · 点开，按住可拖` : 'Bingo · 点开，按住可拖'}
-      style={style}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => { dragState.current = null; setIsDragging(false); }}
-    >
-      <img src={mascotOf(agent, mode)} alt="" width={40} height={40} draggable={false}/>
-      {status && <span className={`sc-agent-reopen-dot is-${status.tone}${reviewReturned ? ' is-returned' : ''}`} aria-hidden="true"/>}
-    </button>
-  );
-}
 
 export function AgentCanvasOverlay(): JSX.Element | null {
   const agent = useAgent();
