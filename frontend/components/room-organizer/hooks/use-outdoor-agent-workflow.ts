@@ -254,6 +254,17 @@ const outdoorPlanSteps: Partial<Record<OutdoorTurn["action"], readonly string[]>
   adjust: ["核对要调整的设施和参考位置", "在原有规划上生成调整预览"],
   connect: ["核对入口和目标通道", "预览两者的连接方式"],
 };
+/**
+ * 用户明说要「先看计划」才走拟计划分支。
+ *
+ * 框架 §3 要删的是「每个普通动作都要求批准计划」（不许对普工改也弹审批），
+ * 不是用户自己要看计划——把这条也删了，会将「我先看看计划」变成「它直接动手」。
+ * 抽成纯函数是为了能单测口径（图图流程层的跑法会被夹具的自动批准吃掉）。
+ */
+export function wantsPlanFirst(message: string): boolean {
+  return /先(?:给|列|拟|出|看).{0,8}计划|先.{0,6}计划.{0,8}(?:确认|批准)/u.test(message);
+}
+
 const unknownMap: OutdoorMapContext = {
   version: "map:unavailable",
   status: "unavailable",
@@ -3343,7 +3354,7 @@ export function useOutdoorAgentWorkflow(input: {
         if (await referencePreview(referenceKind, message, true, job)) return true;
       }
       const steps = outdoorPlanSteps[turn.action];
-      if (steps && /先(?:给|列|拟|出|看).{0,8}计划|先.{0,6}计划.{0,8}(?:确认|批准)/u.test(message)) {
+      if (steps && wantsPlanFirst(message)) {
         const zoneNames = turn.facts.zones?.filter(zone => message.includes(zone.evidence)).map(zone => zone.name) ?? [];
         const needsZones = !plan.zones.length && (turn.action === "main-routes" || turn.action === "objects");
         const showZoneNames = zoneNames.length > 0 && (turn.action === "zones" || turn.action === "revise");
