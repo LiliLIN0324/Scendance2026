@@ -1901,7 +1901,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
       return;
     }
     if (bridge.applyVenue(anchor, boundary)) {
-      setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'done', action: '真实边界与锚点已写入，2D/3D 同步', steps: ['地点已确认', '取得真实边界', '应用场地'], prompts: ['排一下流线'] });
+      setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'done', action: '真实边界与锚点已写入，2D/3D 同步', steps: ['地点已确认', '取得真实边界', '应用场地'] });
       say({ role: 'agent', text: `已在户外规划设为「${place.name}」，边界来源：${source === 'osm' ? 'OSM 占地轮廓' : '行政区选区'}。2D/3D 共用这份规划，可撤销。` });
     } else setOutdoorTask({ intent: '确认场地', state: 'blocked', action: '这次没换成场地，原方案保持不变', steps: [] });
 
@@ -1928,7 +1928,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
       const { roads } = await fetchRoadNetwork(center, spanM, { signal: controller.signal });
       if (!currentOutdoorTask(epoch, 'route') || controller.signal.aborted || outdoorRequestRef.current !== controller) return;
       if (JSON.stringify(routeBridgeRef.current?.getPlan()) !== base) {
-        setOutdoorTask({ intent: '安排流线和出入口', state: 'blocked', action: '场地变了，旧结果作废。', steps: [], prompts: ['排一下流线'] });
+        setOutdoorTask({ intent: '安排流线和出入口', state: 'blocked', action: '场地变了，旧结果作废。', steps: [] });
         return;
       }
       const proposal = buildRouteProposal({
@@ -1961,11 +1961,11 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     if (!proposal || !ticket || ticket.proposal !== proposal || !currentOutdoorTask(ticket.epoch, 'route')) return;
     if (routeProposalBaseRef.current !== JSON.stringify(routeBridgeRef.current?.getPlan())) {
       setRouteProposal(null);
-      setOutdoorTask({ intent: '安排流线和出入口', state: 'blocked', action: '场地变了，旧提案作废。', steps: [], prompts: ['排一下流线'] });
+      setOutdoorTask({ intent: '安排流线和出入口', state: 'blocked', action: '场地变了，旧提案作废。', steps: [] });
       return;
     }
     const ok = routeBridgeRef.current?.applyRoutes(proposal.routes, proposal.nodes) ?? false;
-    if (ok) { routeTicketRef.current = null; routeProposalBaseRef.current = null; setRouteProposal(null); setOutdoorTask({ intent: '安排流线和出入口', state: 'done', action: '已应用，可整批撤销', steps: ['虚线预览', '用户确认', '写入正式流线与入口'], prompts: ['45 人讲座', '80 人市集'] }); }
+    if (ok) { routeTicketRef.current = null; routeProposalBaseRef.current = null; setRouteProposal(null); setOutdoorTask({ intent: '安排流线和出入口', state: 'done', action: '已应用，可整批撤销', steps: ['虚线预览', '用户确认', '写入正式流线与入口'] }); }
     if (ok) say({ role: 'agent', decision: 'approved', text: `已应用 ${proposal.routes.length} 条流线和 ${proposal.nodes.length} 个出入口——虚线变实线了，Ctrl+Z 可整批撤销。` });
     else say({ role: 'agent', amber: true, text: '先打开户外规划，提案留着。' });
   }
@@ -1991,7 +1991,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     try {
       const memory = memoryRef.current;
       const issue = outdoorEventIssue(memory.event ?? null, memory.headcount ?? null);
-      if (issue) { setOutdoorTask({ intent: '按活动需求分区与放置物料', state: 'blocked', action: issue, steps: ['读取当前场地'], prompts: ['45 人讲座', '80 人市集', '钓鱼比赛'] }); say({ role: 'agent', amber: true, text: issue }); return; }
+      if (issue) { setOutdoorTask({ intent: '按活动需求分区与放置物料', state: 'blocked', action: issue, steps: ['读取当前场地'] }); say({ role: 'agent', amber: true, text: issue }); return; }
       // 2026-11-17 用户拍板「活动类型限制太死板」：这个入口只产讲座/市集几何模板；
       // 未知/沿岸类型不再拦死也不再误报「未找到候选」——如实指向能走通的那条路。
       if (!supportedOutdoorEvent(memory.event ?? null)) {
@@ -1999,11 +1999,11 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
         const redirect = isShorelineEvent(event)
           ? '沿岸类的沿真实水岸线排。说一句「就沿着水岸线」，我出钓位预览。'
           : `「${event ?? '这个活动'}」这版没有现成排布模板（${outdoorEventTemplatesSummary()}）。直接说分区和物料，我按需求排。`;
-        setOutdoorTask({ intent: `${memory.headcount ?? ''} 人${event ?? '活动'}`, state: 'blocked', action: redirect, steps: ['核对活动类型'], prompts: isShorelineEvent(event) ? ['就沿着水岸线'] : ['室外展览区加 20 个摊位'] });
+        setOutdoorTask({ intent: `${memory.headcount ?? ''} 人${event ?? '活动'}`, state: 'blocked', action: redirect, steps: ['核对活动类型'] });
         say({ role: 'agent', amber: true, text: redirect });
         return;
       }
-      if (!confirmedOutdoorEntrances(plan.nodes, plan.boundary).length) { setOutdoorTask({ intent: '按活动需求安排区域', state: 'blocked', action: plan.nodes.length ? '这个节点不在边界上，先放好入口再试。' : '先确认真实场地入口，才能安排签到、观众方向与接驳', steps: ['记录活动类型与人数'], prompts: [`按当前场地重新安排${memory.headcount ?? ''}人${memory.event ?? '活动'}`, '排一下流线'] }); return; }
+      if (!confirmedOutdoorEntrances(plan.nodes, plan.boundary).length) { setOutdoorTask({ intent: '按活动需求安排区域', state: 'blocked', action: plan.nodes.length ? '这个节点不在边界上，先放好入口再试。' : '先确认真实场地入口，才能安排签到、观众方向与接驳', steps: ['记录活动类型与人数'], prompts: [`按当前场地重新安排${memory.headcount ?? ''}人${memory.event ?? '活动'}`] }); return; }
       const siteSummary = outdoorEventSiteSummary({ boundary: plan.boundary, nodes: plan.nodes, existingFacilities: plan.facilities, existingRoutes: plan.routes });
       const proposal = buildZoneEventProposal({
         boundary: plan.boundary,
@@ -2040,7 +2040,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     // 双击/重放只写一次：同一个 epoch + 基准版本已经有票就不再写。
     if (!zoneApplyOnceRef.current.take(applyTicketKey(String(ticket.epoch), zoneProposalBaseRef.current))) return;
     const ok = routeBridgeRef.current?.applyZoneProposal(proposal.zones, proposal.facilities, proposal.routes, proposal.nodes) ?? false;
-    if (ok) { zoneTicketRef.current = null; zoneProposalBaseRef.current = null; setZoneProposal(null); setOutdoorTask({ intent: '活动分区与物料', state: 'done', action: '已应用。选设施可切模型/生成/上传。选区域可编辑事件', steps: ['区域物料预览', '用户确认', '写入同一份户外规划'], focusFacilityId: (proposal.facilities.find(f => f.name.includes('舞台')) ?? proposal.facilities[0])?.id, prompts: ['补子出入口', '开始模拟'] }); }
+    if (ok) { zoneTicketRef.current = null; zoneProposalBaseRef.current = null; setZoneProposal(null); setOutdoorTask({ intent: '活动分区与物料', state: 'done', action: '已应用。选设施可切模型/生成/上传。选区域可编辑事件', steps: ['区域物料预览', '用户确认', '写入同一份户外规划'], focusFacilityId: (proposal.facilities.find(f => f.name.includes('舞台')) ?? proposal.facilities[0])?.id }); }
     if (ok) say({ role: 'agent', decision: 'approved', text: `已应用 ${proposal.summary.zones} 个区域和 ${proposal.summary.facilities} 件物料，虚线变实线了。要改分区事件，选中分区再改。` });
     else say({ role: 'agent', amber: true, text: '先打开户外规划，提案留着。' });
   }
@@ -2100,7 +2100,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   function stopFlowSim(): void {
     if (!flowSimActive) return;
     beginOutdoorTask(null);
-    setOutdoorTask({ intent: '查看流动示意', state: 'stopped', action: '动画已停止，规划数据未改动', steps: ['停止画布动画'], prompts: ['开始模拟'] });
+    setOutdoorTask({ intent: '查看流动示意', state: 'stopped', action: '动画已停止，规划数据未改动', steps: ['停止画布动画'] });
     say({ role: 'agent', text: '流动模拟停了。要再看就说「开始模拟」。' });
   }
 
@@ -3367,7 +3367,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
         // 不写 pending brief、不发起候选检索——先把「做多大规模」定下来，再谈在哪。
         const knownHeadcount = parseBriefSentence(trimmed).headcount ?? memoryRef.current.headcount;
         if (needsHeadcountFirst(trimmed, localVenueName, knownHeadcount)) {
-          setOutdoorTask({ intent: `在「${localVenueName}」做设计`, state: 'blocked', action: '需要人数，才能判断场地承载力', steps: ['理解场地名'], prompts: [`约 80 人在${localVenueName}做设计`] });
+          setOutdoorTask({ intent: `在「${localVenueName}」做设计`, state: 'blocked', action: '需要人数，才能判断场地承载力', steps: ['理解场地名'] });
           say({ role: 'agent', text: `「${localVenueName}」这一场按多少人做？人数定了我才好判断场地够不够。` });
           return;
         }
@@ -4101,7 +4101,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
       const pending = manualVenueAnchorRef.current;
       if (!pending || pending.lng !== anchor.lng || pending.lat !== anchor.lat) return;
       manualVenueAnchorRef.current = undefined;
-      setOutdoorTask({ intent: '手动确认真实场地', state: 'done', action: '手画边界已闭合并写入同一份规划。2D/3D 同步，可撤销', steps: ['地点已确认', '手画闭合并通过边界校验', '提交锚点与边界'], prompts: ['排一下流线'] });
+      setOutdoorTask({ intent: '手动确认真实场地', state: 'done', action: '手画边界已闭合并写入同一份规划。2D/3D 同步，可撤销', steps: ['地点已确认', '手画闭合并通过边界校验', '提交锚点与边界'] });
     },
     manualOutdoorVenueCanceled: () => {
       manualVenueAnchorRef.current = undefined;
