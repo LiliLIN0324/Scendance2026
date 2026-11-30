@@ -11,7 +11,7 @@
 
 import type { BackendSession } from "@/lib/backend-session";
 import type { SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
-import type { OutdoorProjectRecord } from "./outdoor-project-store";
+import { samePlanContent, type OutdoorProjectRecord } from "./outdoor-project-store";
 
 export type PlanSyncOutcome =
   | { status: "saved"; remoteActivityId: string; remoteRevision: number }
@@ -80,6 +80,19 @@ export async function forcePushOutdoorPlan(
   } catch {
     return { status: "skipped", reason: "failed" };
   }
+}
+
+/**
+ * 版本号对不上，但两边规划内容相同：这是本机会话自己的重复推送
+ * （刷新时回执没写回、工作台和评审页交替把同一份草稿又推了一次），
+ * 不是另一台设备改过。调用方应记下远端版本号，不要弹出「选一版丢掉另一版」。
+ * 读不到远端内容时返回 false，仍交给用户二选一。
+ */
+export function adoptIdenticalPlanConflict(
+  localPlan: SitePlanData | null | undefined,
+  remotePlan: SitePlanData | null | undefined,
+): boolean {
+  return !!localPlan && !!remotePlan && samePlanContent(localPlan, remotePlan);
 }
 
 /** 冲突/首次接入时，把「以服务器为准」的那一版读回来；读不到返回 null。 */
