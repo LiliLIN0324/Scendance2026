@@ -778,45 +778,50 @@ export function useOutdoorAgentWorkflow(input: {
   function cancel(options?: { preservePendingLogin?: boolean; remoteStop?: boolean }) {
     if (cancelling.current) return;
     cancelling.current = true;
-    if (options?.remoteStop !== false && getAgentRun().isRunning) requestAgentStop();
-    const withdrawnCard = proposalRef.current;
-    setDesignSteps([]);
-    setDrawingMode(null);
-    setCanvasNote(null);
-    updatePendingPlan(null);
-    setAwaitingThought(false);
-    setThoughtDraft("");
-    setAppliedHighlight(null);
-    if (simulating) callbacks.current.simulate?.(false);
-    setSimulating(false);
-    abort.current?.abort();
-    // 2026-11-18：撤回预览 / 改手画后，同一份红线不再自动弹回确认卡（重画边界才会重新签）。
-    const liveBridge = callbacks.current.bridge();
-    const livePlan = liveBridge?.getPlan();
-    const visible = liveBridge?.visibleActivityRange?.();
-    autoScopeSig.current = visible && checkBoundaryRing(visible.boundary).ok
-      ? JSON.stringify({ anchor: visible.anchor, boundary: visible.boundary })
-      : livePlan ? JSON.stringify({ anchor: livePlan.anchor, boundary: livePlan.boundary }) : null;
-    callbacks.current.begin(); // Invalidate the shared outer task epoch as well as this hook.
-    token.current = null;
-    proposalRef.current = null;
-    setProposal(null);
-    setModels(null);
-    setBusy(false);
-    if (withdrawnCard) recordCard(withdrawnCard, "withdrawn");
-    if (!options?.preservePendingLogin) {
-      const { pendingLogin: _pendingLogin, ...kept } = stateRef.current;
-      persist({ ...kept, pendingBoundary: undefined });
+    try {
+      if (options?.remoteStop !== false && getAgentRun().isRunning) requestAgentStop();
+      const withdrawnCard = proposalRef.current;
+      setDesignSteps([]);
+      setDrawingMode(null);
+      setCanvasNote(null);
+      updatePendingPlan(null);
+      setAwaitingThought(false);
+      setThoughtDraft("");
+      setAppliedHighlight(null);
+      if (simulating) callbacks.current.simulate?.(false);
+      setSimulating(false);
+      abort.current?.abort();
+      // 2026-11-18：撤回预览 / 改手画后，同一份红线不再自动弹回确认卡（重画边界才会重新签）。
+      const liveBridge = callbacks.current.bridge();
+      const livePlan = liveBridge?.getPlan();
+      const visible = liveBridge?.visibleActivityRange?.();
+      autoScopeSig.current = visible && checkBoundaryRing(visible.boundary).ok
+        ? JSON.stringify({ anchor: visible.anchor, boundary: visible.boundary })
+        : livePlan ? JSON.stringify({ anchor: livePlan.anchor, boundary: livePlan.boundary }) : null;
+      callbacks.current.begin(); // Invalidate the shared outer task epoch as well as this hook.
+      token.current = null;
+      proposalRef.current = null;
+      setProposal(null);
+      setModels(null);
+      setBusy(false);
+      if (withdrawnCard) recordCard(withdrawnCard, "withdrawn");
+      if (!options?.preservePendingLogin) {
+        const { pendingLogin: _pendingLogin, ...kept } = stateRef.current;
+        persist({ ...kept, pendingBoundary: undefined });
+      }
+      liveTurn.current.settle("cancelled");
+      status("已取消当前预览/请求；已应用的规划与需求都保留。", "stopped");
+    } finally {
+      cancelling.current = false;
     }
-    liveTurn.current.settle("cancelled");
-    status("已取消当前预览/请求；已应用的规划与需求都保留。", "stopped");
-    cancelling.current = false;
   }
   /**
    * 反过来：面板上的「停止」只写云端请求标记，本机不能继续挂着预览。
    * 订阅同一个账本，标记一变就把本机也停掉——两个按钮从此是同一件事。
    */
   const stopHandled = useRef(false);
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
   useEffect(() => {
     return subscribeAgentRun(() => {
       const running = getAgentRun();
@@ -827,7 +832,7 @@ export function useOutdoorAgentWorkflow(input: {
       if (stopHandled.current) return;
       stopHandled.current = true;
       if (proposalRef.current || pendingPlanRef.current || busyRef.current) {
-        cancel({ remoteStop: false });
+        cancelRef.current({ remoteStop: false });
       }
     });
   }, []);

@@ -5060,10 +5060,10 @@ useEffect(() => {
         onCancelTask={() => agent.stopOutdoorTask()}
       />}
       </OutdoorTaskCard>}
-      {activity && mode === 'layout' && <ToolCallTrace line={processText} draft={agent.streamPreview} rows={traceRows} understanding={agent.understanding} onStop={agent.cancelUnderstanding}/>}
-      {/* 云端真跑时由 AgentRunPanel 接管：真步骤时间线 + 停止确认行 + 过往任务归档；
-          processText 状态条保留在 ToolCallTrace，避免两份「执行过程」列表。
+      {/* P3-R1：同一时刻只留一套「执行过程」。云端 run 在跑时由 AgentRunPanel 接管（真步骤时间线 +
+          停止确认行 + 归档），ToolCallTrace 的状态条让位，避免两份列表各说一遍。
           onRestoreStart：收尾卡「还原到本轮开始」——开跑瞬间的整盘快照一键写回。 */}
+      {activity && mode === 'layout' && !cloudRunRunning && <ToolCallTrace line={processText} draft={agent.streamPreview} rows={traceRows} understanding={agent.understanding} onStop={agent.cancelUnderstanding}/>}
       {activity && mode === 'layout' && <AgentRunPanel scope="layout" controls steerInputId="ap-input" onRestoreStart={runStartLayoutRef.current ? () => { const snapshot = runStartLayoutRef.current; if (!snapshot) return false; layoutActions.applyLayout(snapshot); return true; } : undefined}/>}
       {/* 2026-11-19 体检：历史待核对与旧方案两张拦截卡合进一张「开始前要先处理」，
           每行保留自己的 region 名（测试与读屏锚点不变），同屏时不再像两张待办。 */}

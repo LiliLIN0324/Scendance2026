@@ -3063,8 +3063,18 @@ it("默认直接执行：没有报数量的单件添加不会反问", async () =
   expect(flow.proposal).toBeNull();
 });
 
-it("默认直接执行：超过100件时只展示结果预览", async () => {
+it("默认自动档：超过100件的新增也直接落盘", async () => {
   supervision = undefined;
+  bridge.readLibrary = vi.fn(async () => [{ id: "chair", name: "椅子", source: "built-in" as const, modelSlug: "oneplan:chair", available: true, width: 1, depth: 1, height: 1 }]);
+  await turn("放101把椅子", response("objects", { items: [{ zone: "", query: "椅子", count: 101, evidence: "放101把椅子" }] }));
+  expect(flow.pendingPlan).toBeNull();
+  expect(flow.proposal).toBeNull();
+  expect(plan.facilities).toHaveLength(101);
+  expect(apply).toHaveBeenCalledTimes(1);
+});
+
+it("关键节点档：超过100件只展示结果预览", async () => {
+  supervision = "key-points";
   bridge.readLibrary = vi.fn(async () => [{ id: "chair", name: "椅子", source: "built-in" as const, modelSlug: "oneplan:chair", available: true, width: 1, depth: 1, height: 1 }]);
   await turn("放101把椅子", response("objects", { items: [{ zone: "", query: "椅子", count: 101, evidence: "放101把椅子" }] }));
   expect(flow.pendingPlan).toBeNull();
