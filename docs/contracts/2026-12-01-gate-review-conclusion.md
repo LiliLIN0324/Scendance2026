@@ -1,0 +1,94 @@
+# DB / Edge 闸门 G1–G4 review 复核结论（2026-12-01）
+
+> 状态：**代理侧复核 + 第一性原理推荐口径**；执行迁移、线上库应用、Edge 发布仍需 DB / 服务端 review 真人签字。本档不写 `supabase/migrations/` 执行 SQL，不部署，不改 shared zod / 根依赖 / CI。
+> 对照：设计档 `../plans/2026-11-30-db-migration-design.md`、闸门工单 `2026-11-30-gate-landing-ticket.md`、评审档 `2026-11-30-plan-contract-review-and-cloud-table.md`。基线 HEAD `d4cb429c`。
+> 测试基线：定向 `tests/agent-events.test.ts` 11 failed（G1 `AI_BUSY` 连锁 + G2 形状断言）；`agent-runs` / `agent-guard-readiness` 定向通过。红例全部落在 DB 函数层，Edge 本地改动无法消除。
+
+## 一、复核总览
+
+| 编号 | 事项 | 草稿复核 | 推荐口径 | 阻塞签字项 |
+| --- | --- | --- | --- | --- |
+| G1 | 6.1 锁范围改 `(owner_id, project_id)` 二元 | 通过（两条链最终体归属已订正） | 放行；两链锁键 + 忙检同改二元 | advisory 键命名空间是否与 `agent:` 幂等键合并 |
+| G2 | 6.7 events RPC 合并双 frame | 通过 | 判定 hygiene 回退为重构疏漏，并回双 frame | DB review 确认非有意退役 |
+| G3 | R5 plan 独立子表 + projectId 外键 + 独立 revision | 通过（取向 A） | 放行；沿用 `project_plans` 命名与字段 | 表名/列名/索引/迁移时机、与 `outdoor_plans` 并存周期 |
+| G4 | R3 DB 兜底窄校验 | 通过 | 只保 object 兜底，不复制 schema 约束 | 是否补 `schemaVersion` 存在性轻量检查（推荐不加） |
+
+## 二、逐条复核
+
+### G1 6.1 AI_BUSY 锁范围：账号全局 → 活动二元
+
+**证据链（已实测行号）**
+
+- Scene 链（input 无 `kind`，原 Scene 协议）：最终体 `public.agent_rpc_scene_unguarded_internal`，定义于 `20261116120001_agent_run_state_hygiene.sql` L98；全局 owner advisory L106、忙检 L115。
+- Activity-task 链（`input.kind='activity_tasks'`）：最终体 `public.agent_rpc_activity_unguarded`（hygiene L60 rename，本体即 `20261010010000_activity_task_agent_runs.sql` L27）；锁 L129、忙检 L138。
+- dispatcher `public.agent_rpc`（hygiene L69）与转发层 `public.agent_rpc_before_activity_tasks`（hygiene L262）只做路由，不持锁/忙检，本切片不改。
+
+**复核要点**
+
+- 两条链的 advisory 键与忙检都要改 `(owner_id, project_id)` 二元；请求级幂等键（Scene L107 / Activity L130）已带 project_id，保留；表 `unique(owner_id, project_id, request_key)` 不动。
+- 新迁移需分别 `create or replace` 两个最终体；函数体基线取 PGlite / 线上 `pg_get_functiondef`，仅替换锁键与忙检两行，不要从 `20261003200000` 旧文件整段复制。
+
+**推荐**：放行。**签字点**：advisory 键 `agent-owner-project:` 命名空间与既有 `agent:` 幂等键是否合并为同一套，由 DB review 定。
+
+### G2 6.7 events RPC 合并双 frame
+
+**证据**
+
+- thoughts 双 frame 版 `20261116120000_agent_run_thoughts.sql` L48–106；列 `kind/round/thought` 与 frame/round/thought 约束 L20–46 在位。
+- hygiene 回退版 `20261116120001_agent_run_state_hygiene.sql` L325–359：白名单 L338 仅 `tool/stage/outcome/errorCode/argsSummary/durationMs`，缺 `thought/round`；insert L343 不写 `kind`；list L351 不带 `kind/round/thought`。
+- hygiene 有意改动（须保留，不可一并回退）：L308 `check_lease_current` 只读 lease/revision；L335 `lock_timeout 75ms`；L340 advisory 事件锁 `'agent-events:'||r.id`。
+
+**疏漏判定（第一性原理）**
+
+hygiene 文件头 L1–14 列的 4 个待修问题全是读路径加锁、deadline 续期、预算退款、事件 append 锁顺序，**没有一条提及退役 thought 帧**；`kind/round/thought` 列与 `agent_run_events_frame_check / round_check / thought_check` 约束均未被 drop。据此判定：hygiene 重写 events RPC 时基于 thoughts 之前的旧函数体、漏掉了帧分支，属**重构疏漏**，非有意产品回退。
+
+**推荐**：放行并回。lease guard 保留 hygiene 只读版，不换回 thoughts 的 `require_lease` 项目行锁。**签字点**：DB review 复核上述疏漏判定；若确认当初为有意保留旧函数体，则双 frame 口径需产品再拍板，不在本档默认回并。
+
+### G3 R5 plan 独立子表 + projectId 外键 + 独立 revision
+
+**证据**
+
+- 旧项目表 `20261002060304_scene_core.sql` L16–26：`id uuid` 主键、`revision bigint`、`scene jsonb`，表级 check 仅 objects 数组与 `schemaVersion='1'`。
+- 户外表 `20261117180000_outdoor_plans.sql` L8–18：主键 `(actor, activity_id)`，无 project_id 列；乐观锁 `baseRevision` 行内 `for update`。
+
+**复核要点**
+
+- 子表 `project_id` references `projects(id) on delete cascade`；plan 子资源 revision 独立单调，不复用 `projects.revision`；旧 `scene` / `outdoor_plans` 行只读，显式另存才迁入，不后台自动拆包、不覆盖旧整包。
+- 字段注记：快照信封 `sitePlanSnapshotSchema` 的 `projectId` 为 optional（本地草稿无云端 projectId）；DB 子表行都有归属 project，列定 `not null`。`name` 是 `outdoor_plans` 兼容列，非信封字段，子表保留以维持找回与列表口径。
+
+**推荐**：表名 `project_plans`；列 `plan_id / project_id / actor / name / data / revision / local_activity_id / created_at / updated_at`；索引 `(project_id, local_activity_id)` 部分唯一 + `(project_id, updated_at desc)`。**签字点**：表名/列名/索引最终命名、与 `outdoor_plans` 并存周期与退役顺序、`local_activity_id` 是否随子表迁移、迁移时机（Edge 窄校验上线后、与 G4 同批）。
+
+### G4 R3 DB 层 plan 兜底检查
+
+**证据**
+
+- put 路径最终兜底体在叠加迁移 `20261117190000_outdoor_plans_force.sql` L45，入参字段名 **`plan`**（`data` 仅 G3 子表列名）；Edge 侧 `api.ts` L454 已跑 `plan: sitePlanDataSchema`。
+
+**复核要点**
+
+- DB 不复制 zod 字段/形状约束，避免两套真源漂移；只保 `jsonb_typeof(plan)='object'` 兜底。旧包无 `schemaVersion` 只在读取路径只读回落，不进入写入窄校验。
+
+**推荐**：不补 DB 侧 `schemaVersion` 解析；结构非法以 Edge 422 为准。**签字点**：是否在 DB 加 `plan->>'schemaVersion'` 存在性轻量检查（推荐不加）。
+
+## 三、本地已就位（Edge 侧，待上线复核，非本轮新增）
+
+- R3 `api.ts` outdoor-plan.put 入参 `plan: sitePlanDataSchema`，ZodError 走既有 400 `VALIDATION_ERROR` 链。
+- R4 `completeManifest.outdoor: sitePlanDataSchema.nullable()`；公开读取侧 `unknown().nullable()` 回落旧形状。
+- R6 worker 产出 plan fail-closed 校验。
+- shared schema：`sceneZoneSchema` polygon、D6-1 可选字段、facility 五可选 `heightM/locked/groupId/shape/finish`。
+
+## 四、放行前置与解锁顺序
+
+1. DB review 签字 G1–G4 悬置项；G2 先确认疏漏判定。
+2. 放行后按设计档草稿落 `migrations/`，**先补回环测试再改函数体**：
+   - G1：两链跨项目并行各一条均 accepted；同项目重复/并发仍 429 `AI_BUSY`；幂等复用、`IDEMPOTENCY_CONFLICT` 路径不变。
+   - G2：thought frame append 成功、list 回 `kind='thought'`/`round`/`thought`；tool frame 回 `kind='tool'`；越界（thought 超长/空、round 越界、混工具列、未知键）`INVALID_AGENT_EVENT`；lease 只读 guard、seq 上限 128 不变。
+   - G3：新建 plan 落 project_id、revision 从 1 起；跨项目读取不返回/不并入；`baseRevision` 不匹配冲突不落库；旧行读取照常、未另存不被改写。
+   - G4：非 object 拒、库内无新行；合法 data 落库照常；既有乐观锁与 name/localActivityId 校验不变。
+3. Edge 已落护栏随上线复核旧数据兼容；先 Edge 窄校验上线，再上 DB 子表/索引。
+
+## 五、刻意未做
+
+- 未写 `migrations/` 执行 SQL、未应用线上库、未部署 Edge Pages、未改 shared zod / 根依赖 / CI。
+- 未自行替 DB review 签字；G2 疏漏判定为代理推荐，最终以 review 复核为准。
+- S4-C（#113）旧三链退役仍挂 follow-up：plan 正源未接管摆放态前不硬删 adapter/store/reducer。
