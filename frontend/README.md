@@ -67,7 +67,7 @@ python3 -m http.server 3018 --bind 127.0.0.1 --directory out
 - 在平面点物件或地面落钉，写一句短意见（与工作台 `ReviewPinLayer` / `review-pins` 同一套）。右侧栏只做钉列表汇总。
 - 钉存在本机 `localStorage`，键名 `scendance-review-share-pins-v1`。刷新还在。这是演示存储，不写 Supabase，换一台设备不会跟着走。每份方案最多 80 条，最多保留 40 份方案。
 - 「完成评审」再写一笔回执，键名 `scendance-review-share-return-v1`。创作者在同一浏览器打开工作台并收起球时，球带红环（`AgentReopenCard` 的 `is-review-returned`，产品旧称 Bingo 球）。这一刀不按方案编号过滤，也不跨设备；后刀再接真状态。
-- 不带 `#layout=` 时：有本机布置（`scendance-editor-local-v1`）就预览这份当前方案；没有则打开示例场地「周末共创工作坊」。`/review/?demo=1` 固定打开示例。
+- 不带 `#layout=` 时：有本机布置（`scendance-editor-local-v1`）就预览这份当前方案；没有则打开「新活动」。`/review/?demo=1` 固定打开示例。
 - 片段在但解不开（过长或损坏）时，页面停在错误说明，不改显另一份方案。
 
 ```ts

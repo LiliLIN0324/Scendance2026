@@ -241,6 +241,14 @@ describe('complete local activity archives', () => {
     for (const key of ['floorPlanImage', 'designBook', 'productionPlan', 'eventOperations', 'itemLayers', 'backendSceneV2'] as const) expect(preview[key]).toBeUndefined();
   });
 
+  it('does not surface the retired demo activity in the activity list', async () => {
+    const retired = backup();
+    retired.layout.name = ['周末共创', '工作坊'].join('');
+    records.set(address(), retired);
+    expect((await listLocalActivities()).activities).toEqual([]);
+    expect(records.has(address())).toBe(false);
+  });
+
   it('puts the captured 3D cover beside its archive and ignores a record that is not an image', async () => {
     records.set(address(), backup());
     records.set(JSON.stringify(['local-activity-cover', projectId]), { dataUrl: 'data:image/jpeg;base64,AAAA', capturedAt: createdAt });

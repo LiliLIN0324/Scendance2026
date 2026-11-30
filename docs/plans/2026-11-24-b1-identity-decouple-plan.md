@@ -234,10 +234,10 @@ npm --prefix frontend run build                  → BUILD_EXIT=0（oneplan-arti
 
 **门禁（Node 26.2.0）**：根 `tsc --noEmit` EXIT=0；前端 `tsc --noEmit` EXIT=0；定向 `backend-session` 106 + `messages-panel` 11 + `cloud-panel` 99 = **216 passed / 0 failed**；前端全量 **10724 passed / 0 failed / 153 skipped**（842 文件过、6 跳过）；`npm --prefix frontend run build` EXIT=0，oneplan 违规 0。提交 `e89e951c` 已推 `origin/main`，Pages Git 集成自动构建上线。
 
-**生产真机复核（部署后，登录态）**：硬刷新穿透缓存后，线上 3609 chunk 已含 `auxRequest`。探针 55 条请求，非 2xx 仅剩 7 条 `notices/unread` 404 `PROJECT_NOT_FOUND`（后端迁移未上，噪音仍在），`messages/unread` 全 200，项目链路 `projects/<uuid>` / `lease/acquire` / `sources` 全 200。网格六卡：五张非当前卡无身份档位、无错误条；当前挂载卡正常显示「当前 · 场景已保存 · v0」或「当前 · 只读」；上一轮被误标的 `73b1a823`（Flow C 直径测试）回到网格后**不再标「失效 · 本机草稿」**，DOM 无 `PROJECT_NOT_FOUND` 文案、`.sc-account-error` 无该错误行。切到 `9a889d2b`（周末共创工作坊）后项目链路 200、账户错误条清空。期间出现过一条 `NETWORK_ERROR`「连接失败…云端写入已暂停」，定性为前一项目会话切换 / 恢复时的一次性残留（非 notices 404，探针 fetch 层无 net:ERR），成功选项目后即被清除，未复现。
+**生产真机复核（部署后，登录态）**：硬刷新穿透缓存后，线上 3609 chunk 已含 `auxRequest`。探针 55 条请求，非 2xx 仅剩 7 条 `notices/unread` 404 `PROJECT_NOT_FOUND`（后端迁移未上，噪音仍在），`messages/unread` 全 200，项目链路 `projects/<uuid>` / `lease/acquire` / `sources` 全 200。网格六卡：五张非当前卡无身份档位、无错误条；当前挂载卡正常显示「当前 · 场景已保存 · v0」或「当前 · 只读」；上一轮被误标的 `73b1a823`（Flow C 直径测试）回到网格后**不再标「失效 · 本机草稿」**，DOM 无 `PROJECT_NOT_FOUND` 文案、`.sc-account-error` 无该错误行。切到 `9a889d2b`（旧示例活动）后项目链路 200、账户错误条清空。期间出现过一条 `NETWORK_ERROR`「连接失败…云端写入已暂停」，定性为前一项目会话切换 / 恢复时的一次性残留（非 notices 404，探针 fetch 层无 net:ERR），成功选项目后即被清除，未复现。
 
 **flow1 / flow3 真机对照（2026-11-24 晚，部署后登录态）**：
-- **flow1 A→B→A 不串数据**：A=`9a889d2b`（周末共创工作坊，5 件，只读）→ B=`394e2174`（新活动 11-23，0 件，场景已保存 v0）→ 回 A。回 A 后物料仍 **5 件**、标题周末共创、URL 回到 `9a889d2b`、项目链路 200；A 的场景未被 B 的 0 件覆盖。旧项目迟到 `lease/renew` 409 `LEASE_LOST` 为释放竞态，非故障。
+- **flow1 A→B→A 不串数据**：A=`9a889d2b`（旧示例活动，5 件，只读）→ B=`394e2174`（新活动 11-23，0 件，场景已保存 v0）→ 回 A。回 A 后物料仍 **5 件**、标题周末共创、URL 回到 `9a889d2b`、项目链路 200；A 的场景未被 B 的 0 件覆盖。旧项目迟到 `lease/renew` 409 `LEASE_LOST` 为释放竞态，非故障。
 - **flow3 刷新续开**：硬刷新（穿透缓存）后续开同一云端项目 `9a889d2b`，物料 5 件与云端一致，当前卡「当前 · 只读」，未退回本机草稿、未串到 B。错误条为 `LEASE_BUSY`「另一编辑会话正在使用此项目」，属写守卫 / lease 层（B3 范畴），非身份误判。
 - **flow2 清单排他（旁证级）**：网格六卡标题与 DB 只读核对的六卡 UUID 矩阵一一对应，无第七张云卡；orphan 裸槽 `2538691c` 不在云列，已软删 `d4f8…` / `7751…` 不在。`listProjects` 原始 JSON 响应体观测受限（生产探针注入晚于首屏请求，controller 未挂全局、DOM 无 data-id），未取到裸 `/projects` 响应体 UUID 清单。
 

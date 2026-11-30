@@ -208,7 +208,7 @@
 
 - **主操作钮**：`.sc-agent-panel .btn-primary` 暗色走 `--primary`（210 18% 90% 浅灰底）+ `--primary-foreground`（220 11% 12% 近黑字），对比足够，是中性反转而非白字浅底；户外工作流/结果卡主钮同谱系，实测可读。
 - **当前徽标**：`.sc-activity-current` 暗色反相为浅底深字（#EDF0F2 / #1C1F24），对比约 14:1；状态色令牌暗色已提亮（ok #6FB585、warn #D9A95E、err #E07A72、green #7FB58F）。
-- **灵动岛**：`.sc-activity-island-main` 活动名 `--wk-ink` 浅色、岛体 `--wk-plane` 深底，实测「周末共创工作坊」可读；改名输入框走 paper/ink 令牌自适应。
+- **灵动岛**：`.sc-activity-island-main` 活动名 `--wk-ink` 浅色、岛体 `--wk-plane` 深底，实测「旧示例活动」可读；改名输入框走 paper/ink 令牌自适应。
 - **外观 flyout 修补**：选中档打勾图标是 `.sc-material-symbol` span，旧 CSS 只选 `svg`，绿色没生效（打勾仍是浅色）。`cloud.css` 选择器补到 `.sc-material-symbol`，实测选中「跟随系统」打勾变 `--wk-green` #7FB58F；浮层深底 #1C1F24、发丝 #363A42、文字 ink/ink-soft 层级正常。
 - **搜地点下拉**：listbox 深底，主名 ink、地址 ink-soft、序号片 plane-deep + ink-soft，8 条建议项实测可读。
 - **测量读数卡**：空态标题 ink-soft、占位/提示 muted #9BA1AC；真实读数 `.sc-measure-ruler-value` 20px/700/tabular-nums、颜色 `--ink`，暗色实测「370.8 m」浅色可读。

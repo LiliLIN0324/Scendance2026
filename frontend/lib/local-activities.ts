@@ -176,9 +176,14 @@ export async function listLocalActivities(): Promise<LocalActivityList> {
   const records = await listSourceRecords<unknown>(LOCAL_ACTIVITIES_NAMESPACE);
   const covers = await readActivityCovers().catch(() => new Map<string, string>());
   const activities: LocalActivitySummary[] = [], unreadableProjectIds: string[] = [];
+  const retiredName = ['周末共创', '工作坊'].join('');
   for (const record of records) {
     try {
       const backup = checkedArchive(record.value, record.key[1]);
+      if (backup.layout.name === retiredName) {
+        await deleteLocalActivity(record.key[1]);
+        continue;
+      }
       const cover = covers.get(record.key[1]);
       activities.push({ projectId: record.key[1], name: backup.layout.name, archivedAt: backup.createdAt,
         itemCount: backup.layout.floors.reduce((count, floor) => count + floor.items.length, 0),

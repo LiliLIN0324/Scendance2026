@@ -287,7 +287,7 @@ Test Files 1 passed (1) | Tests 9 passed (9)
 | URL | <code>http://localhost:3000/?local=1</code>（本机模式） |
 | 服务 | 本机 dev server，端口 3000（PID 14772，13:52 起），<code>GET /</code> → 200 / 18,683 B / 标题「幕景 Scendance · 活动布置工作台」 |
 | 代码版本 | <code>HEAD = 74f0a7b9</code> + 本轮未提交改动（见 §十一） |
-| 当前活动 | 「周末共创工作坊」（本机，1 个） |
+| 当前活动 | 「旧示例活动」（本机，1 个） |
 | 浏览器 | 客户端内置浏览器（Electron FilePanel），通道可用 |
 
 ### 10.1 工作台渲染：此前的渲染崩溃已不存在

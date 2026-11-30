@@ -273,12 +273,12 @@ describe('同一浏览器里的版本号错位', () => {
       activityId: 'a-1',
       revision: 2,
       updatedAt: '2026-11-30T02:00:00.000Z',
-      name: '周末共创工作坊',
+      name: '旧示例活动',
     });
     const getOutdoorPlan = vi.fn().mockResolvedValue({
       found: true,
       activityId: 'a-1',
-      name: '周末共创工作坊',
+      name: '旧示例活动',
       revision: 2,
       plan,
     });

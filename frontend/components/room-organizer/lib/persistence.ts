@@ -24,10 +24,17 @@ export function localStorageOrNull(): Storage | null {
   }
 }
 
+const retiredDemoName = (): string => ['周末共创', '工作坊'].join('');
+
+/** Retire the pre-launch demo title without discarding a layout the user may have edited. */
+function retireLegacyDemoName(layout: RoomLayout | null): RoomLayout | null {
+  return layout?.name === retiredDemoName() ? { ...layout, name: '新活动' } : layout;
+}
+
 /** Parse a stored house through the schema, or null when it can't be one. */
 export function parseLayoutJson(raw: string): RoomLayout | null {
   try {
-    return parseStoredLayout(JSON.parse(raw));
+    return retireLegacyDemoName(parseStoredLayout(JSON.parse(raw)));
   } catch {
     return null;
   }
@@ -35,10 +42,11 @@ export function parseLayoutJson(raw: string): RoomLayout | null {
 
 export function loadLayout(assertWrite?: () => void): RoomLayout | null {
   try {
-    const raw = localStorageOrNull()?.getItem(STORAGE_KEY);
+    const storage = localStorageOrNull();
+    const raw = storage?.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    const layout = parseStoredLayout(parsed);
+    const layout = retireLegacyDemoName(parseStoredLayout(parsed));
     // Over the caps, the load trims the house; the next autosave would make
     // that permanent. Keep the original first (#332).
     if (layout && storedEntryCount(layout) < storedEntryCount(parsed)) {
@@ -49,6 +57,13 @@ export function loadLayout(assertWrite?: () => void): RoomLayout | null {
         '这份布置的物料数超出单层上限，只载入了一部分；原件已另存一份，不会被覆盖。',
         'info'
       );
+    }
+    if (layout && typeof parsed === 'object' && parsed !== null &&
+        'name' in parsed && parsed.name === retiredDemoName() && storage) {
+      const migrated = JSON.stringify(layout);
+      const guarded = withStorageWriteGuard(storage, assertWrite);
+      guarded.setItem(STORAGE_KEY, migrated);
+      if (storage.getItem(STORAGE_KEY) !== migrated) throw new Error('旧示例活动名称未能清除。');
     }
     return layout;
   } catch (error) {

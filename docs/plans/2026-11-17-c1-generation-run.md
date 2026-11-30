@@ -153,7 +153,7 @@ Aholo 侧真实消耗另记在 `generation_jobs.provider_usage` / `requests.actu
 ## 换项目
 
 第一轮用的「自动验证-确认循环」被并行会话长期占用（旧编辑器标签页每 30 秒续租，`lease/acquire` 返回 429 `LEASE_BUSY`），
-改用「周末共创工作坊」（`9a889d2b-0e71-45bd-90b7-d9f36f7b665d`）重摆一把折叠椅。
+改用「旧示例活动」（`9a889d2b-0e71-45bd-90b7-d9f36f7b665d`）重摆一把折叠椅。
 
 ## 纠正一个误判：线上构建没有被换掉
 
@@ -222,7 +222,7 @@ DIV :: sc-canvas-stage
 
 - 正式站：`https://scendance-scene-planner-ewz.pages.dev/?fresh=202611170800&project=9a889d2b-0e71-45bd-90b7-d9f36f7b665d`
 - 线上 runtime：`webpack-32d49461bcc3a609.js`（与本地 `.next-ci` 的 `webpack-32ec871bb34ab82e.js` 不同哈希但同源，见上文纠正）
-- 项目「周末共创工作坊」，状态「当前 · 已保存」+「释放编辑权」（租约在手）
+- 项目「旧示例活动」，状态「当前 · 已保存」+「释放编辑权」（租约在手）
 - 设施：`折叠椅 1`，`facilityId=2681fa6a-4852-4858-a41d-9bb2596a8369`
 
 ### 提交前基线
@@ -686,7 +686,7 @@ worker 与 cron 读的就是这一个 Edge Secret，函数读新密钥立即生�
 
 ### 跑的是什么
 
-正式站 → 项目「周末共创工作坊」→ 左栏「场地」→ 统一生成面板 →「生成模型」（scope=material）→ 描述沿用 C1 同一条折叠椅 prompt → 勾「消耗额度」→ 点一次「生成」。
+正式站 → 项目「旧示例活动」→ 左栏「场地」→ 统一生成面板 →「生成模型」（scope=material）→ 描述沿用 C1 同一条折叠椅 prompt → 勾「消耗额度」→ 点一次「生成」。
 
 属性卡那条入口在正式站旧构建里**点不动**（整张卡被候选模型列表撑到 1597px 宽，三颗按钮不在可视区里——正是 PR #126 待部署的缺陷），所以这一单改走左栏的生成面板：功能等价，同样走 `createGenerationJob(..., {provider:'aholo'})`，不绕开预算与账本。
 

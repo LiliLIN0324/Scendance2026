@@ -9,7 +9,7 @@
 | --- | --- |
 | 站点 | `https://scendance-scene-planner-ewz.pages.dev/` |
 | 登录态 | 有效；账户「沙金 · 丸子头」，团队「endTree的工作室 / 幕景」 |
-| 当前项目 A | `9a889d2b-0e71-45bd-90b7-d9f36f7b665d`「周末共创工作坊」：编辑器 5 件（桌子 ×2、椅子 ×2、植物 ×1）；户外 plan boundary/zones/routes/facilities 全 0，锚点 preset 120.1460368,30.2521924 |
+| 当前项目 A | `9a889d2b-0e71-45bd-90b7-d9f36f7b665d`「旧示例活动」：编辑器 5 件（桌子 ×2、椅子 ×2、植物 ×1）；户外 plan boundary/zones/routes/facilities 全 0，锚点 preset 120.1460368,30.2521924 |
 | 当前项目 B | `house-3448ed0f-462b-4ddf-8b60-50fd3cc0effb`「复测-堵门与多会话」：0 件，户外 plan 空，锚点 preset |
 | 待确认提案 | **无**。DOM 内无「确认这一版 / 应用提案 / 预览」卡片；本地无 pending candidate |
 

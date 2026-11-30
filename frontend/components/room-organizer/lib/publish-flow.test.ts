@@ -45,7 +45,7 @@ function gate(overrides: Partial<PublishGateSnapshot> = {}): PublishGateSnapshot
 function layout(overrides: Partial<RoomLayout> = {}): RoomLayout {
   return {
     id: 'layout-1',
-    name: '周末共创工作坊',
+    name: '旧示例活动',
     width: 12,
     height: 10,
     floors: [{ floorId: 'f1', items: [] }],

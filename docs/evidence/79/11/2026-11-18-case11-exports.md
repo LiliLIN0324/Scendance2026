@@ -7,7 +7,7 @@
 
 - 站点：`https://scendance-scene-planner-ewz.pages.dev/`（规范域名）。
 - 浏览器：会话内置产品浏览器，Chrome 147.0.7727.149 / JS 14.7.173.28；登录态有效（账户「沙金 · 丸子头」，团队「endTree的工作室 / 幕景」）。
-- 画布基线（编辑器本地 `scendance-editor-local-v1`，projectId `9a889d2b-0e71-45bd-90b7-d9f36f7b665d`，名称「周末共创工作坊」）：**5 件**——桌子 ×2、椅子 ×2、植物 ×1（导出物里植物记为 `decoration` 装饰道具）。
+- 画布基线（编辑器本地 `scendance-editor-local-v1`，projectId `9a889d2b-0e71-45bd-90b7-d9f36f7b665d`，名称「旧示例活动」）：**5 件**——桌子 ×2、椅子 ×2、植物 ×1（导出物里植物记为 `decoration` 装饰道具）。
 - 户外 plan 三数组为空（boundary/zones/routes/facilities 全 0）；本轮导出走的是编辑器本地场景快照。
 
 ## 2. 已落盘产物（`docs/evidence/79/11/`）
@@ -20,7 +20,7 @@
 | 场景 JSON | `2026-11-18-scene.json` | 9272 | 可解析；`scene.objects` 5、`materials` 3、`execution` 5 | **5 对象 / 3 类，与画布一致** |
 | 场景 GLB | `2026-11-18-scene.glb` | 59160 | 头部 magic `glTF`；导出回执「保留 5 个物件节点及场地结构」 | **5 节点，与画布一致** |
 | 平面 DXF | `2026-11-18-floorplan.dxf` | 2655 | `AC1015` / `SECTION` 头 | 1 楼层 |
-| 内部交接 HTML | `2026-11-18-handoff.html` | 17386 | 标题「周末共创工作坊 · 内部活动交接」；正文「物件：5 项」 | **5 项，与画布一致** |
+| 内部交接 HTML | `2026-11-18-handoff.html` | 17386 | 标题「旧示例活动 · 内部活动交接」；正文「物件：5 项」 | **5 项，与画布一致** |
 
 导出回执原文（页面提示条）：
 

@@ -19,7 +19,7 @@ export const INITIAL_GROUND_FLOOR: FloorLayout = {
 };
 
 export const INITIAL_LAYOUT: RoomLayout = {
-  name: '周末共创工作坊',
+  name: '新活动',
   width: 10,
   height: 8,
   floors: [INITIAL_GROUND_FLOOR],

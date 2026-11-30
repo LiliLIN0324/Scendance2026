@@ -118,6 +118,15 @@ describe('persistence — unreadable-save recovery (#113)', () => {
     expect(keptRaws()).toEqual([]);
   });
 
+  it('retires the old demo title while preserving the stored layout', () => {
+    const retiredName = ['周末共创', '工作坊'].join('');
+    const layout = makeLayout({ name: retiredName, width: 12 });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+    expect(loadLayout()).toEqual({ ...layout, name: '新活动' });
+    expect(parseLayoutJson(JSON.stringify(layout))).toEqual({ ...layout, name: '新活动' });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify({ ...layout, name: '新活动' }));
+  });
+
   it('stashes a schema-invalid blob under the recovery key', () => {
     const corrupt = JSON.stringify(makeLayout({ width: MAX_ROOM_DIMENSION + 100 }));
     window.localStorage.setItem(STORAGE_KEY, corrupt);

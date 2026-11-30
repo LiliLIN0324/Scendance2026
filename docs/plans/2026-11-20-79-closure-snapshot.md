@@ -111,7 +111,7 @@
 ### 本轮新增只读旁证（事后库存读，不替代同轮写读对照）
 
 - `docs/evidence/79/00/2026-11-20-sql-readonly-baseline.json`：管理 SQL 基线。
-  - #11 旧 run（2026-11-11）4 条复核一致：1 failed `AGENT_DEADLINE`（survey，自动验证-确认循环）+ 3 complete/deliver（自动验证-确认循环 2、周末共创工作坊 1；Flow C 直径测试 0 run）。
+  - #11 旧 run（2026-11-11）4 条复核一致：1 failed `AGENT_DEADLINE`（survey，自动验证-确认循环）+ 3 complete/deliver（自动验证-确认循环 2、旧示例活动 1；Flow C 直径测试 0 run）。
   - 关键 plan 现状：`house-da2w2xf6` #1 boundary 12 / rev3 / 870B；`house-lrvrntin` #4 zones 4 / boundary 4 / rev5 / 2529B；`house-3ik2jdf2` #8b zones 2 / boundary 12 / rev4 / 1595B；`house-7jblibyk` #9 **DB 中不存在**（与两次 PUT 404、未落库一致）；`house-sco5f6pi` #4 真实 turn 空白草稿 0/0 / 189B。
   - 走查账号 `outdoor_plans` 共 78 条、max revision 9；`agent_run_events` 近 14 天失败 0 条（聊天失败不落这张表，在 ClickHouse 日志）。
 - `docs/evidence/79/10/2026-11-20-logs-assistant-failures-24h.json`：近 24h `assistant_chat_failure` 共 16 条——`invalid_shape` 14、`http_error` 503 2；均无 turnId/user id，不能指回某张 UI 卡。最新两条 2026-11-20 01:36:24Z / 01:33:39Z。
@@ -219,7 +219,7 @@
 
 - **#8c B 对照已取证（退化口径）**：adopt B=78b5f886…/house-vb5f3okg（zones0/边界12/入口1/909B，无 A 四分区名，bHasAZones=false）→ 清本机槽重载 → recover 再 adopt A=3eb2…/house-8z42f0xm（zones4/边界12/入口1/2589B，四分区齐全，aHasAZones=true）；本地按 projectId 分槽互不覆盖，云端两份快照独立 200 found。证据 `08/v11/2026-11-20-case08c-b.json` + 两张截图。同上下文 A→B→A 热切换入口产品未做；adopt 后例行副本同步 revision+1（B rev3→本机 rev4、A rev12→13→14）口径待核；1 条 500 端点 URL 未留存、归属待核。
 - **#5 离线缓存定性**：在线暖缓存后 setOffline + reload，页面落 `chrome-error://chromewebdata/`，localStorage 被错误页拒读；离线窗口 /studios 请求 0、无缓存条目、零写。线上包无 SW 离线壳，断网重载不命中缓存；旧 11-19 读数是 SPA 驻内存未 reload 窗口，不算缓存命中。带边界草稿 revision 直连旁证：A rev13 zones4/2589、B rev4 zones0/909B 均 200 found。证据 `05/2026-11-20-offline-cache-probe.json`。地图部分/无路网、Agent 失败文案仍缺。
-- **#11 UI 路径探定不可达**：账户菜单→所有方案可达，项目墙仅本机草稿卡「周末共创工作坊」（disabled·未上传）+ 新方案占位，无云端旧 run 可双击；AgentRunPanel 归档只存组件内存最近 5 条不写库，线上无 GET agent-runs 端点。导出效果图按钮在空白户外草稿态未渲染，选项弹窗未开。证据 `11/2026-11-20-case11-ui-probe.json` + 项目墙截图。
+- **#11 UI 路径探定不可达**：账户菜单→所有方案可达，项目墙仅本机草稿卡「旧示例活动」（disabled·未上传）+ 新方案占位，无云端旧 run 可双击；AgentRunPanel 归档只存组件内存最近 5 条不写库，线上无 GET agent-runs 端点。导出效果图按钮在空白户外草稿态未渲染，选项弹窗未开。证据 `11/2026-11-20-case11-ui-probe.json` + 项目墙截图。
 - **#3 路线小改复跑仍 blocked**：A 基线 rev13 zones4/12/1/routes0/2589B，发路线小改句 chat/stream 200，但模型停在「摆放物料」阶段，routes 0→0、无路线候选/确认钮，云端 rev13→14 例行同步。证据 `03/2026-11-20-case03-route-turn.json`。待模型侧确认路线小改触发口径。
 - **本地测试**：新增 React 回归（无边界先发设计句留存 brief）单跑 1 passed；同文件全量 17 failed/101 passed，失败为既有基线，未引入新失败。
 - **台账终校**：56 份证据 JSON 全合法；3 pass / 8 partial；无 secret 值落证据（仅键名/环境变量占位）；未提交、未推 main。

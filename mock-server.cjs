@@ -186,7 +186,7 @@ const mockMembers = [
   { userId: 'aaaaaaaa-0000-4000-8000-000000000001', role: 'editor', displayName: '设计师 A' },
 ];
 const mockProjects = [
-  { id: MOCK_PROJECT_ID, studio_id: MOCK_STUDIO_ID, name: '周末共创工作坊', revision: 3, updated_at: new Date(Date.now() - 864e5).toISOString() },
+  { id: MOCK_PROJECT_ID, studio_id: MOCK_STUDIO_ID, name: '示例活动', revision: 3, updated_at: new Date(Date.now() - 864e5).toISOString() },
   {
     id: '33333333-3333-4333-8333-333333333334', studio_id: MOCK_STUDIO_ID, name: '秋季新品发布会', revision: 7,
     updated_at: new Date().toISOString(), current_editor: '设计师 A', lease_expires: new Date(Date.now() + 3e5).toISOString(),

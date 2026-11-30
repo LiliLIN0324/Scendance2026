@@ -1024,11 +1024,11 @@ it('returns to the project list when a sidebar team is clicked from 物料', asy
 
 it('shows a local draft on 所有方案 before any login', () => {
   const signedOut = new BackendSession(getBackendConfig({ url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' }));
-  const layout = backendSceneToLayout(scene, { projectId: 'house-weekend', name: '周末共创工作坊' });
+  const layout = backendSceneToLayout(scene, { projectId: 'house-weekend', name: '旧示例活动' });
   render(<CloudPanel controller={signedOut} layout={layout} onLoadLayout={vi.fn()} />);
   openProjects();
   expect(screen.getByText('本机 · 未上传')).toBeTruthy();
-  expect(screen.getByText('周末共创工作坊')).toBeTruthy();
+  expect(screen.getByText('旧示例活动')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '欢迎回来' })).toBeNull();
   expect(screen.queryByRole('button', { name: '访客进入' })).toBeNull();
   expect(screen.queryByText('已登录。')).toBeNull();
@@ -1051,7 +1051,7 @@ it('does not call a guest session 已登录', async () => {
     return json([]);
   });
   const guest = new BackendSession(getBackendConfig({ url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' }));
-  const layout = backendSceneToLayout(scene, { projectId: 'house-weekend', name: '周末共创工作坊' });
+  const layout = backendSceneToLayout(scene, { projectId: 'house-weekend', name: '旧示例活动' });
   render(<CloudPanel controller={guest} layout={layout} onLoadLayout={vi.fn()}
     preferences={{ lengthUnit: 'm', showMeasurements: true }}
     onPreferenceChange={vi.fn()} />);

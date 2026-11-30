@@ -186,7 +186,7 @@
 **现状**：
 - 旧证：CSV 157B、GeoJSON 1444B；CSV/JSON/GLB/DXF/HTML 第五轮证据。
 - 旧 run：DB 4 条（2026-11-11，3 complete + 1 failed/AGENT_DEADLINE）。
-- **本轮 UI 探定**：账户菜单 → 所有方案可达；项目墙仅本机草稿卡「周末共创工作坊」（disabled · 未上传）+ 新方案占位，无云端旧 run 可双击；AgentRunPanel 归档只存组件内存最近 5 条、不写库；线上无 GET agent-runs 端点。效果图源码定性：选项弹窗 `#tool-export-panel` 与其按钮 `#tool-export` 整段被 `!outdoorEditing` 包裹（scendance-workspace.tsx 1211-1231，`outdoorEditing = outdoor != null` :566），户外方案态恒 true、弹窗不渲染（有内容/3D 态同样不渲染）；户外 PNG 走 `exportPlanPng` 一键本地快照（outdoor-plan-overlay.tsx 812-820，取末位 canvas、300dpi，函数体内无云端写），PDF 走同组件 `printDeck()`。
+- **本轮 UI 探定**：账户菜单 → 所有方案可达；项目墙仅本机草稿卡「旧示例活动」（disabled · 未上传）+ 新方案占位，无云端旧 run 可双击；AgentRunPanel 归档只存组件内存最近 5 条、不写库；线上无 GET agent-runs 端点。效果图源码定性：选项弹窗 `#tool-export-panel` 与其按钮 `#tool-export` 整段被 `!outdoorEditing` 包裹（scendance-workspace.tsx 1211-1231，`outdoorEditing = outdoor != null` :566），户外方案态恒 true、弹窗不渲染（有内容/3D 态同样不渲染）；户外 PNG 走 `exportPlanPng` 一键本地快照（outdoor-plan-overlay.tsx 812-820，取末位 canvas、300dpi，函数体内无云端写），PDF 走同组件 `printDeck()`。
 
 **还差 / 谁来做**：
 - **A（agent）**：室内布局态（非户外）真机走一次选项弹窗，记录视角/画质/机位册选项与下载帧；户外分享面板「效果图」PNG 下载帧 + 同窗 0 写旁证**已取证（v13：4 条导出条目 enabled，PNG 597871B，writes=[]，方案不变）**；仍需准备导出文件校验（尺寸/格式）。

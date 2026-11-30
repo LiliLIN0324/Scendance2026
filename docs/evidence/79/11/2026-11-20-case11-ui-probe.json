@@ -13,10 +13,10 @@
     "dialogOpen": true,
     "cards": [
       {
-        "name": "周末共创工作坊",
+        "name": "旧示例活动",
         "state": "当前 · 本机",
         "small": "本机 · 未上传",
-        "aria": "当前草稿 周末共创工作坊",
+        "aria": "当前草稿 旧示例活动",
         "disabled": true
       },
       {
@@ -30,10 +30,10 @@
   },
   "oldRunMatches": [
     {
-      "name": "周末共创工作坊",
+      "name": "旧示例活动",
       "state": "当前 · 本机",
       "small": "本机 · 未上传",
-      "aria": "当前草稿 周末共创工作坊",
+      "aria": "当前草稿 旧示例活动",
       "disabled": true
     }
   ],

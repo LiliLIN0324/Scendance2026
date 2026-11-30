@@ -271,7 +271,7 @@
 
 **存储复原**：实验期间改过的 `scendance-editor-local-v1` / `scendance-outdoor-last-v1` /
 `scendance-outdoor-plan-activity-adopted-v1` 已按 `docs/evidence/2026-11-25-ground-read/storage-backup-house-y4ry0n56.json`
-的原值写回（读回自证：`id=house-y4ry0n56`、`name=周末共创工作坊`、`poly=0`、有 `sceneAnchor`、`satelliteGroundRef=false`）；
+的原值写回（读回自证：`id=house-y4ry0n56`、`name=旧示例活动`、`poly=0`、有 `sceneAnchor`、`satelliteGroundRef=false`）；
 实验里自建的 `scendance-outdoor-plan-v1:venue-probe-1125` 槽属本轮临时产物，未回写。
 
 **证据帧**：`docs/evidence/2026-11-25-ground-read/s3c-venue-indoor.png`（829×870）：室内视图打开

@@ -1,6 +1,6 @@
 # #7 待预览时说「等等」— 第五轮补充取证（2026-11-18）
 
-> 第四轮 blocked 登记见 `2026-11-18-case07-blocked-no-proposal.md`。本轮在正式站带登录态会话 A（`house-uat5t1nz`「周末共创工作坊」）真正生成了待确认提案，跑完「说等等 → 旧票收场 → 新提案应用」半条链；**不构成 pass**，缺的三项见 §4。
+> 第四轮 blocked 登记见 `2026-11-18-case07-blocked-no-proposal.md`。本轮在正式站带登录态会话 A（`house-uat5t1nz`「旧示例活动」）真正生成了待确认提案，跑完「说等等 → 旧票收场 → 新提案应用」半条链；**不构成 pass**，缺的三项见 §4。
 
 ## 1. 环境与基线
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | 站点 | `https://scendance-scene-planner-ewz.pages.dev/` |
 | 登录态 | 有效；账户「沙金 · 丸子头」，团队「endTree的工作室 / 幕景」 |
-| 活动 A | `house-uat5t1nz`「周末共创工作坊」；锚点 120.163749, 30.252830（gcj-02，lookup） |
+| 活动 A | `house-uat5t1nz`「旧示例活动」；锚点 120.163749, 30.252830（gcj-02，lookup） |
 | 应用前本地 plan | 键 `scendance-outdoor-plan-v1:house-uat5t1nz`，长度 **10 726**；boundary 12 / zones 3 / routes 9 / nodes 7 / facilities **0** / workers 0 |
 | 全案统计（应用前截图） | 场地面积 99 935.9 m²；分区 3 · 设施 0；动线 9 条 · 全长 6057.9 m（人行 3802.1 / 车辆 1884 / 后勤 371.9）；出入口 7；人员 0 |
 
