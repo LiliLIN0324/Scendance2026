@@ -912,8 +912,9 @@ it('logs in inside the same account dialog and keeps the workspace behind it', a
   queue([]);
   queue([]);
   const anonymous = new BackendSession(getBackendConfig({ url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' }));
-  const rendered = render(<CloudPanel controller={anonymous} layout={backendSceneToLayout(scene)} onLoadLayout={vi.fn()} />);
-  openProjects(rendered.container);
+  render(<CloudPanel controller={anonymous} layout={backendSceneToLayout(scene)} onLoadLayout={vi.fn()} />);
+  openAvatarMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: '团队' }));
   expect(document.querySelector('dialog')?.hasAttribute('open')).toBe(true);
   expect(screen.getByRole('heading', { name: '欢迎回来' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '登录' })).toBeNull();
@@ -1019,6 +1020,53 @@ it('returns to the project list when a sidebar team is clicked from 物料', asy
   expect(screen.queryByRole('region', { name: '账户物料' })).toBeNull();
   expect(await screen.findByText('另一个云项目')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '团队与权限' })).toBeNull();
+});
+
+it('shows a local draft on 所有方案 before any login', () => {
+  const signedOut = new BackendSession(getBackendConfig({ url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' }));
+  const layout = backendSceneToLayout(scene, { projectId: 'house-weekend', name: '周末共创工作坊' });
+  render(<CloudPanel controller={signedOut} layout={layout} onLoadLayout={vi.fn()} />);
+  openProjects();
+  expect(screen.getByText('本机 · 未上传')).toBeTruthy();
+  expect(screen.getByText('周末共创工作坊')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '欢迎回来' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '访客进入' })).toBeNull();
+  expect(screen.queryByText('已登录。')).toBeNull();
+  signedOut.dispose();
+});
+
+it('does not call a guest session 已登录', async () => {
+  const guestUser = { id: 'guest-a', aud: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: '2026-11-30T00:00:00.000Z' };
+  mockFetch.mockImplementation(async input => {
+    const url = String(input);
+    if (url.includes('/auth/v1/')) {
+      return json({
+        access_token: 'guest-access',
+        refresh_token: 'guest-refresh',
+        expires_in: 3600,
+        token_type: 'bearer',
+        user: guestUser,
+      });
+    }
+    return json([]);
+  });
+  const guest = new BackendSession(getBackendConfig({ url: 'https://example.supabase.co', anonKey: 'sb_publishable_test' }));
+  const layout = backendSceneToLayout(scene, { projectId: 'house-weekend', name: '周末共创工作坊' });
+  render(<CloudPanel controller={guest} layout={layout} onLoadLayout={vi.fn()}
+    preferences={{ lengthUnit: 'm', showMeasurements: true }}
+    onPreferenceChange={vi.fn()} />);
+  openAvatarMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: '团队' }));
+  fireEvent.click(screen.getByRole('button', { name: '访客进入' }));
+  await waitFor(() => expect(guest.getSnapshot().user).toMatchObject({ id: 'guest-a', is_anonymous: true }));
+  expect(screen.queryByText('已登录。')).toBeNull();
+  fireEvent.click(within(screen.getByRole('navigation', { name: '账户分区' })).getByRole('button', { name: '设置' }));
+  expect(screen.getByText('未登录：只存在这台设备。')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('navigation', { name: '账户分区' })).getByRole('button', { name: '团队' }));
+  expect(screen.getByText('登录后可读写。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '邀请' })).toBeNull();
+  expect(screen.queryByText('已登录。')).toBeNull();
+  guest.dispose();
 });
 
 it('shows the login card instead of fake demo people when signed out', () => {

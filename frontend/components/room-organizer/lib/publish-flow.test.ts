@@ -89,9 +89,11 @@ describe('evaluatePublishBlockers（发布预检求值，接口约定 §2）', (
       layout: layout(),
     });
     const codes = blockers.map((blocker: PublishBlocker) => blocker.code);
+    // 没挂云项目、也没有登录账号时，writeBlocked 不是「取回编辑权」。
     expect(codes).toEqual([
-      'not-configured', 'login-required', 'no-project', 'read-only', 'unsaved', 'archive-gaps', 'conflict',
+      'not-configured', 'login-required', 'no-project', 'unsaved', 'archive-gaps', 'conflict',
     ]);
+    expect(codes).not.toContain('read-only');
     expect(blockers.find(b => b.code === 'archive-gaps')?.message).toContain('西湖 0233 · 极速档');
     expect(blockers.find(b => b.code === 'conflict')?.message).toContain('v9');
   });
@@ -113,6 +115,40 @@ describe('evaluatePublishBlockers（发布预检求值，接口约定 §2）', (
     expect(codes).toContain('unsaved');
     expect(codes).toContain('local-assets');
     expect(blockers.find(b => b.code === 'local-assets')?.action).toBe('save-changes');
+  });
+
+  it('本机草稿和访客不把没有云端租约说成只读', () => {
+    const local = evaluatePublishBlockers({
+      snapshot: snapshot({ user: null, project: null, writeBlocked: true, revision: null, dirty: true }),
+      gate: gate(),
+      layout: layout({ id: 'house-weekend' }),
+    });
+    expect(local.map(blocker => blocker.code)).not.toContain('read-only');
+    const guest = evaluatePublishBlockers({
+      snapshot: snapshot({
+        user: { id: 'guest-a', is_anonymous: true },
+        project: null,
+        writeBlocked: true,
+        revision: null,
+        dirty: true,
+      }),
+      gate: gate(),
+      layout: layout({ id: 'house-weekend' }),
+    });
+    expect(guest.map(blocker => blocker.code)).not.toContain('read-only');
+    expect(guest.map(blocker => blocker.code)).toContain('login-required');
+    expect(guest.map(blocker => blocker.code)).toContain('no-project');
+  });
+
+  it('已登录的云项目没有编辑权时仍要取回编辑权', () => {
+    const blockers = evaluatePublishBlockers({
+      snapshot: snapshot({ writeBlocked: true }),
+      gate: gate(),
+      layout: layout(),
+    });
+    const readOnly = blockers.find(blocker => blocker.code === 'read-only');
+    expect(readOnly?.message).toBe('这个项目现在是只读，取回编辑权后再发布。');
+    expect(readOnly?.action).toBe('grant-edit');
   });
 
   it('归档闸门未接入（fail-closed）如实给 note 文案', () => {

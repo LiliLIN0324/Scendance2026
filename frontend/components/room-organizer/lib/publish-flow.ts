@@ -89,7 +89,9 @@ export function evaluatePublishBlockers(input: {
   if (!snapshot.project?.id) {
     blockers.push({ code: 'no-project', message: '这份方案还没挂到云项目上，先保存为云项目再发布。', action: 'save-project' });
   }
-  if (snapshot.writeBlocked) {
+  // 没挂上云项目、或当前是访客时，writeBlocked 只表示没有云端租约。
+  // 本机草稿仍可在画布上改，不能说成「只读，取回编辑权」。
+  if (snapshot.writeBlocked && snapshot.project?.id && snapshot.user && !snapshot.user.is_anonymous) {
     blockers.push({ code: 'read-only', message: '这个项目现在是只读，取回编辑权后再发布。', action: 'grant-edit' });
   }
   const unsaved = !Number.isFinite(snapshot.revision) || snapshot.dirty;
