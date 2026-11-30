@@ -529,12 +529,82 @@ it("严格档下候选点选仍停在核对卡", async () => {
   expect(apply).toHaveBeenCalledTimes(1);
   expect(flow.state.stage).toBe("zones");
 });
-it("空内容换场直接应用", async () => {
+it("已有范围但没有物料时换场也要确认，取消不动当前场地", async () => {
+  const before = structuredClone(plan);
   const oldLng = plan.anchor!.lng;
   await act(async () => { await flow.offerBoundary({ ...plan.anchor!, lng: oldLng + 0.3 }, ring, "新场地", undefined, undefined, true); });
-  expect(apply).toHaveBeenCalledOnce();
+  expect(apply).not.toHaveBeenCalled();
+  expect(flow.proposal?.venueSwitch).toBe(true);
+  expect(host.textContent).toContain("会清掉：当前活动范围");
+  expect(host.textContent).toContain("会保留：已记下的分区用途和活动需求。");
+  expect(plan).toEqual(before);
+  const cancel = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("撤回预览"))!;
+  act(() => cancel.click());
+  expect(apply).not.toHaveBeenCalled();
+  expect(plan).toEqual(before);
   expect(flow.proposal).toBeNull();
+});
+
+it("确认同一场地的范围不会清掉已有分区用途，也不挪锚点", async () => {
+  const zone = { id: "11111111-1111-4111-8111-111111111111", name: "展览区", purpose: "exhibition" as const, semantic: "reserved" as const, environment: "outdoor" as const, polygon: [{ x: 2, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 20 }, { x: 2, y: 20 }], notes: "" };
+  plan = { ...plan, zones: [zone] };
+  const anchor = { ...plan.anchor! };
+  const nextRing = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }, { x: 0, y: 30 }];
+  await act(async () => { await flow.offerBoundary(anchor, nextRing, "湖滨公园"); });
+  expect(apply).not.toHaveBeenCalled();
+  const confirm = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("确认并应用这一版"))!;
+  await act(async () => { confirm.click(); });
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(plan.anchor).toEqual(anchor);
+  expect(plan.zones).toEqual([zone]);
+  expect(plan.boundary).toEqual(nextRing);
+});
+
+it("清空换场清掉旧场地上的分区，已记下的分区用途还在", async () => {
+  const zone = { id: "11111111-1111-4111-8111-111111111111", name: "展览区", purpose: "exhibition" as const, semantic: "reserved" as const, environment: "outdoor" as const, polygon: [{ x: 2, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 20 }, { x: 2, y: 20 }], notes: "" };
+  plan = { ...plan, zones: [zone] };
+  mountAtFlowState({
+    stage: "zones",
+    boundaryName: "湖滨公园",
+    brief: { zones: [{ name: "展览区", purpose: "exhibition", environment: "outdoor", evidence: "展览区" }], items: [], people: [] },
+    completed: ["place", "scope"],
+  });
+  const oldLng = plan.anchor!.lng;
+  await act(async () => { await flow.offerBoundary({ ...plan.anchor!, lng: oldLng + 0.3 }, ring, "西湖", undefined, undefined, true); });
+  expect(apply).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("会保留：已记下的分区用途和活动需求。");
+  const confirm = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("清空并换场"))!;
+  await act(async () => { confirm.click(); });
+  expect(plan.zones).toEqual([]);
   expect(plan.anchor?.lng).toBeCloseTo(oldLng + 0.3);
+  expect(flow.state.brief.zones.map((item: { name: string }) => item.name)).toEqual(["展览区"]);
+});
+
+it("关键节点档重开时，和画布一样的未确认范围也不会被自动应用", async () => {
+  supervision = "key-points";
+  const anchor = { ...plan.anchor! };
+  mountAtFlowState({
+    stage: "scope",
+    completed: ["place"],
+    pendingBoundary: { anchor, boundary: ring, name: "湖滨公园", base: JSON.stringify(plan) },
+  });
+  expect(apply).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("确认并应用这一版");
+  expect(plan.boundary).toEqual(ring);
+  expect(plan.anchor).toEqual(anchor);
+});
+
+it("写入失败会说明并恢复，不把进行态留在画布上", async () => {
+  supervision = "auto";
+  plan = { ...plan, boundary: [] };
+  apply.mockImplementation(() => { throw new Error("画布写入失败"); });
+  await act(async () => {
+    await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.2 }, ring, "湖滨公园", undefined, undefined, true);
+  });
+  expect(plan.boundary).toEqual([]);
+  expect(flow.notice).toContain("当前场地未改");
+  expect(flow.designSteps.some(step => step.includes("正在把"))).toBe(false);
+  expect(flow.busy).toBe(false);
 });
 
 it("有内容换场并发修改后不能清空", async () => {
@@ -571,7 +641,8 @@ it("已有红线时点选新候选不再直落：换场确认卡写明清场，�
   });
   expect(apply).not.toHaveBeenCalled();
   expect(flow.proposal?.kind).toBe("scope");
-  expect(host.textContent).toContain("应用后原场地的相关内容会被清掉，可整批撤销。");
+  expect(host.textContent).toContain("会清掉：当前活动范围");
+  expect(host.textContent).toContain("会保留：已记下的分区用途和活动需求。");
   const confirm = [...host.querySelectorAll("button")].find(
     (b) => b.textContent?.includes("清空并换场"),
   )!;
@@ -587,7 +658,8 @@ it("换场确认卡写明原场地名：boundaryName 跟着流程状态走", asy
     await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.3 }, ring, "水上森林", undefined, undefined, true);
   });
   expect(flow.proposal?.kind).toBe("scope");
-  expect(host.textContent).toContain("应用后原场地「IN77 E区」的相关内容会被清掉，可整批撤销。");
+  expect(host.textContent).toContain("会清掉：当前活动范围「IN77 E区」");
+  expect(host.textContent).toContain("会保留：已记下的分区用途和活动需求。");
 });
 it("换场确认卡确认后：旧坐标系内容整批清空（含车辆/标注/测量），新锚点新红线写入", async () => {
   supervision = "auto";
@@ -825,9 +897,10 @@ it("刷新后重新预览未确认候选，仍需显式确认才写入", async (
   act(() => root.unmount());
   root = createRoot(host);
   mount();
-  expect(flow.proposal).toBeNull();
-  await action("scope");
+  // 重开只把未确认的范围重新出示，不在后台写成红线。
+  expect(apply).not.toHaveBeenCalled();
   expect(flow.proposal?.next.boundary).toEqual(ring);
+  expect(plan.boundary).toEqual([]);
   // 2026-11-17 「同一标准」：范围提案自己就带白框（外扩默认边距），预览与落地一致，
   // 不再靠画布那条事后兜底去补——兜底只留给旧提案。
   expect(flow.proposal?.next.designScope).toHaveLength(4);
