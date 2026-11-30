@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Isolate the transition algorithm; production authorization is tested separately.
 vi.mock('./local-write-lease',()=>({assertRecoveryExecution:()=>{},assertRecoveryCapability:()=>{throw new Error('恢复写入未获授权。');},recoveryCapabilitySignal:()=>{throw new Error('恢复写入未获授权。');},assertRecoveryStorageGrant:()=>{throw new Error('恢复写入未获授权。');}}));
-import { inspectRestoreMarker, applyRestoreJournal, indexedDbRestoreJournalStore, prepareRestoreJournal, readPendingRestoreJournal, rollbackRestoreJournal, RESTORE_JOURNAL_MARKER, setRestoreJournalStage, type RestoreJournal, type RestoreJournalStore, type RestoreRollbackDriver } from './restore-journal';
+import { inspectRestoreMarker, applyRestoreJournal, indexedDbRestoreJournalStore, prepareRestoreJournal, readPendingRestoreJournal, rollbackRestoreJournal, sameRestoreJournalEntryValue, RESTORE_JOURNAL_MARKER, setRestoreJournalStage, type RestoreJournal, type RestoreJournalStore, type RestoreRollbackDriver } from './restore-journal';
 
 function storage(): Storage {
   const records=new Map<string,string>();
@@ -236,4 +236,24 @@ it('完成标记摘要损坏时保留冻结并拒绝读取为有效日志',async
   marker.setItem(RESTORE_JOURNAL_MARKER,JSON.stringify({version:1,id:journal.id,state:'completed',direction:'apply',digest:'f'.repeat(64)}));
   await expect(readPendingRestoreJournal(marker,records)).rejects.toThrow('不一致');
   expect(marker.getItem(RESTORE_JOURNAL_MARKER)).not.toBeNull();
+});
+
+describe('sameRestoreJournalEntryValue：归一后深比', () => {
+  it('source-scope 域 sources 顺序不同但同集合判相等', async () => {
+    const entry = { domain: 'source-scope', key: 'a', before: {}, attempted: {} };
+    const left = { sources: [{ id: 'b' }, { id: 'a' }] };
+    const right = { sources: [{ id: 'a' }, { id: 'b' }] };
+    expect(await sameRestoreJournalEntryValue(entry, left, right)).toBe(true);
+  });
+
+  it('source-scope 域 sources 集合不同判不等', async () => {
+    const entry = { domain: 'source-scope', key: 'a', before: {}, attempted: {} };
+    expect(await sameRestoreJournalEntryValue(entry, { sources: [{ id: 'a' }] }, { sources: [{ id: 'c' }] })).toBe(false);
+  });
+
+  it('非 source-scope 域原样深比：键序无关，值不同判不等', async () => {
+    const entry = { domain: 'layout', key: 'main', before: {}, attempted: {} };
+    expect(await sameRestoreJournalEntryValue(entry, { name: 'x' }, { name: 'y' })).toBe(false);
+    expect(await sameRestoreJournalEntryValue(entry, { a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true);
+  });
 });

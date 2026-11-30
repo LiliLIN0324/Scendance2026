@@ -9,6 +9,7 @@ import {
   describeZoneMismatch,
   clearForObject,
   splitNeedsByZone,
+  defaultZonesForEvent,
 } from "./outdoor-agent-planning";
 import { outdoorRingsOverlap } from "./outdoor-event-logic";
 import { createStarterOutdoorPlan } from "./outdoor-project-store";
@@ -1250,5 +1251,23 @@ describe("splitNeedsByZone：唯一命中才对上，其余如实记为对不上
     const missing = splitNeedsByZone(planWith([{ id: "z1", name: "展览区" }]), [{ zone: "不存在区" }]);
     expect(missing.matched).toHaveLength(0);
     expect(missing.mismatched[0]!.reason).toBe("missing");
+  });
+});
+
+describe("defaultZonesForEvent：按活动词匹配预设分区", () => {
+  it("匹配集市词 → 出摊位/表演/服务区，户外口径并带证据句", () => {
+    const zones = defaultZonesForEvent("想办个集市摆摊");
+    expect(zones.length).toBe(3);
+    expect(zones.every((z) => z.environment === "outdoor")).toBe(true);
+    expect(zones[0]!.evidence).toContain("集市摆摊");
+  });
+
+  it("含室内词的婚礼 → 分区标 indoor", () => {
+    const zones = defaultZonesForEvent("室内婚礼场地");
+    expect(zones.some((z) => z.environment === "indoor")).toBe(true);
+  });
+
+  it("无匹配活动词 → 空分区", () => {
+    expect(defaultZonesForEvent("随便聊聊")).toEqual([]);
   });
 });

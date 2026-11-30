@@ -4,7 +4,7 @@ import { collectViolations } from '../../../lib/placement-rules';
 import { makeFloor, makeItem, makeLayout } from './__testfixtures__/fixtures';
 import { readBriefMemory, writeBriefMemory } from './assistant-brief-memory';
 import { initialBriefMemory, parseBriefTurn } from './brief-agent';
-import { eventPreviewInput, eventPreviewScale, isBanquetUtterance, isRoundResizeUtterance, occasionFrom, planHeldEvent, spokenHeadcount } from './event-layout-agent';
+import { eventPreviewInput, eventPreviewScale, isBanquetUtterance, isRoundResizeUtterance, occasionFrom, planHeldEvent, spokenHeadcount, leadOnStandingHall } from './event-layout-agent';
 import { layoutFurnishing, materializeFurnishing, selectFurnishing } from './furnishing-select';
 import type { FurnishingChoice } from './furnishing-select';
 import { backendSceneToLayout } from './backend-adapter';
@@ -743,5 +743,24 @@ describe('layoutFurnishing：后续句子尺寸/形状不符才丢弃旧选件',
     expect(layoutFurnishing(round, { shape: 'rect' })).toBeUndefined();
     expect(layoutFurnishing(rect, { shape: 'round' })).toBeUndefined();
     expect(layoutFurnishing(rect, { shape: 'rect' })).toBe(rect);
+  });
+});
+
+describe('leadOnStandingHall：开场白按场地口径回填', () => {
+  const hall = { length: 12, width: 8 };
+
+  it('尺寸一致且未给面积 → 按现在场地尺寸回填，旧模板被替换', () => {
+    const out = leadOnStandingHall('场地没说，我先按室内 10×6 米', hall, { length: 12, width: 8, area: null });
+    expect(out).toBe('按现在的场地 12×8 米');
+  });
+
+  it('口述尺寸与现场地不符 → 注明不改场地，再给现场地尺寸', () => {
+    const out = leadOnStandingHall('按你说的 20×10 米', hall, { length: 20, width: 10, area: null });
+    expect(out).toBe('你说的 20×10 米这次不改场地，按现在的场地 12×8 米');
+  });
+
+  it('仅给面积、未给长宽 → 面积不折成新场地，按现场地尺寸回填', () => {
+    const out = leadOnStandingHall('按 160 ㎡ 折成 10×6 米', hall, { length: null, width: null, area: 160 });
+    expect(out).toBe('面积先不折成新场地，按现在的场地 12×8 米');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDim, classifyFile, classifyLocalLayout, describeExtraction, hasBriefSignals, isBriefFactUtterance, isClientReviewCommand, isCopyDraftCommand, isEstimateCommand, isExportCommand, isGenerateCommand, isGenericMaterialRequest, isLayoutOnlyUtterance, isMaterialListCommand, isReviewCommand, isStopCommand, isVenueSizeOnly, isZoneCommand, layoutAnchors, layoutGenerateCommand, lightPlanRail, mentionsCircleSeating, mentionsUnsupportedSeating, normalizeOralSize, omitHandledLayoutActions, parseBriefSentence, parseMaterialRequest, parseSafeRecolor, parseSafeRotation, seatingShortfallText, pendingPlanOf, prepareAholoAsk, scaleOriginOf, suggestDimsFromArea, suggestDimsFromImageRatio, workingScale } from './workbench-agent';
+import { checkDim, classifyFile, classifyLocalLayout, describeExtraction, hasBriefSignals, isBriefFactUtterance, isClientReviewCommand, isCopyDraftCommand, isEstimateCommand, isExportCommand, isGenerateCommand, isGenericMaterialRequest, isLayoutOnlyUtterance, isMaterialListCommand, isReviewCommand, isStopCommand, isVenueSizeOnly, isZoneCommand, layoutAnchors, layoutGenerateCommand, lightPlanRail, mentionsCircleSeating, mentionsUnsupportedSeating, normalizeOralSize, omitHandledLayoutActions, parseBriefSentence, parseMaterialRequest, parseSafeRecolor, parseSafeRotation, seatingShortfallText, pendingPlanOf, prepareAholoAsk, scaleOriginOf, suggestDimsFromArea, suggestDimsFromImageRatio, workingScale, proposalWarningText, SAFETY_CHECKS_UNKNOWN_TEXT, SEATING_ALLOCATION_UNVERIFIED_TEXT, SEATING_HEADCOUNT_UNVERIFIED_TEXT, SEATING_SPECS_UNVERIFIED_TEXT } from './workbench-agent';
 
 describe('workbench agent v2.4', () => {
   it('shows a bounded server seating shortfall without calling an object limit venue capacity',()=>{
@@ -347,5 +347,20 @@ describe('seatingShortfallText：只接受有界程序生成的缺座告警', ()
     expect(seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:80:60:29:no_placement', ids: [] })).toBeNull();
     expect(seatingShortfallText({ code: 'SHARED_SEATING_SHORTFALL:40:60:30:no_placement', ids: [] })).toBeNull();
     expect(seatingShortfallText({ code: 'NOT_A_SEATING_CODE', ids: [] })).toBeNull();
+  });
+});
+
+describe('proposalWarningText：按 code 分派话术', () => {
+  it('四类未核验 code 回固定文案', () => {
+    expect(proposalWarningText({ code: 'SAFETY_CHECKS_UNKNOWN', ids: [] }, id => id)).toBe(SAFETY_CHECKS_UNKNOWN_TEXT);
+    expect(proposalWarningText({ code: 'SEATING_ALLOCATION_UNVERIFIED', ids: [] }, id => id)).toBe(SEATING_ALLOCATION_UNVERIFIED_TEXT);
+    expect(proposalWarningText({ code: 'SEATING_HEADCOUNT_UNVERIFIED', ids: [] }, id => id)).toBe(SEATING_HEADCOUNT_UNVERIFIED_TEXT);
+    expect(proposalWarningText({ code: 'SEATING_SPECS_UNVERIFIED', ids: [] }, id => id)).toBe(SEATING_SPECS_UNVERIFIED_TEXT);
+  });
+
+  it('重叠与越界带物件名，无 ids 只给标签', () => {
+    expect(proposalWarningText({ code: 'OVERLAP', ids: ['x', 'y'] }, id => `件-${id}`)).toBe('物件重叠：件-x、件-y');
+    expect(proposalWarningText({ code: 'OUT_OF_BOUNDS', ids: [] }, id => id)).toBe('超出场地边界');
+    expect(proposalWarningText({ code: 'WEIRD_CODE', ids: [] }, id => id)).toBe('待检查事项');
   });
 });

@@ -5,6 +5,7 @@ import { rectDiningSet, ringDiningSet } from './ring-seating';
 import {
   DEFAULT_ROUND_DIAMETER_M,
   readTableRequest,
+  mergeBanquetTable,
   rectSeatLayout,
   resolveTableArrangement,
   roundSeatLayout,
@@ -69,5 +70,25 @@ describe('table size drives the seat count', () => {
     expect(readTableRequest('想围着坐，圆桌直径1.8米，80人')).toMatchObject({ shape: 'round', width: 1.8, depth: 1.8 });
     expect(readTableRequest('长桌2.4×0.9米，每桌坐6人')).toMatchObject({ shape: 'rect', width: 2.4, depth: 0.9, peoplePerTable: 6 });
     expect(readTableRequest('室内20×15米，80人')).toBeUndefined();
+  });
+});
+
+describe('mergeBanquetTable：本句没提桌型时保留上一句，提了就覆盖', () => {
+  it('本句无桌型 → 原样保留上一句的请求', () => {
+    const previous = { shape: 'round' as const, width: 1.6, depth: 1.6, evidence: '旧方案' };
+    expect(mergeBanquetTable(previous, '室内20×15米，80人')).toBe(previous);
+  });
+
+  it('本句提了长桌 → 覆盖形状与尺寸，证据句换成当前句', () => {
+    const previous = { shape: 'round' as const, width: 1.6, depth: 1.6, evidence: '旧方案' };
+    const merged = mergeBanquetTable(previous, '长桌2.4×0.9米，每桌坐6人');
+    expect(merged).toMatchObject({ shape: 'rect', width: 2.4, depth: 0.9, peoplePerTable: 6 });
+    expect(merged!.evidence).toBe('长桌2.4×0.9米，每桌坐6人');
+  });
+
+  it('没有上一句时，首句提桌型也能成请求并带证据', () => {
+    const merged = mergeBanquetTable(undefined, '圆桌直径1.8米');
+    expect(merged).toMatchObject({ shape: 'round', width: 1.8, depth: 1.8 });
+    expect(merged!.evidence).toBe('圆桌直径1.8米');
   });
 });

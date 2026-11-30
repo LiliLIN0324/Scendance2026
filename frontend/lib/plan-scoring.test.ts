@@ -52,7 +52,8 @@ vi.mock('./plan-approve', async (importOriginal) => {
 import { evaluateFlow, evaluateReachability } from './flow-constraints';
 import { evaluateHumanFactors } from './human-factors';
 import { planZones, type ZoneFurniturePlacement } from './plan-approve';
-import { generateScoredPlans, pickRecommendedPlan, detectFurnitureOverlap } from './plan-scoring';
+import { generateScoredPlans, pickRecommendedPlan, detectFurnitureOverlap, isScoredPlanApplicable } from './plan-scoring';
+import type { ScoredPlan } from './plan-scoring';
 import type { PlanAnnotation } from './plan-annotation';
 
 const mockPlanZones = vi.mocked(planZones);
@@ -572,5 +573,35 @@ describe('交付清单（billOfMaterials）', () => {
     const rec = pickRecommendedPlan(plans)!;
     expect(rec.billOfMaterials).toBeDefined();
     expect(rec.billOfMaterials!.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('isScoredPlanApplicable：可行且有摆放、无跳过才适用', () => {
+  function applicablePlan(over: Partial<ScoredPlan>): ScoredPlan {
+    return {
+      variantId: 'balanced', label: '适中', density: 0.5,
+      placements: [chairAt(0, 0)], skipped: [],
+      capacitySeats: 2, outOfBounds: 0, score: 2, reasons: ['x'], violations: [],
+      flow: { aisleWidthM: null, wheelChairPassable: null, normalPassable: null, checkinBlocked: null, status: 'unknown' as const, violations: [] as string[] },
+      subScores: { capacity: 10, flow: 100, ergonomics: 100 },
+      assurance: 'verified' as const, feasible: true, feasibilityStatus: 'FEASIBLE' as const,
+      ...over,
+    } as ScoredPlan;
+  }
+
+  it('可行、有摆放、无跳过 → 适用', () => {
+    expect(isScoredPlanApplicable(applicablePlan({}))).toBe(true);
+  });
+
+  it('不可行 → 不适用', () => {
+    expect(isScoredPlanApplicable(applicablePlan({ feasible: false }))).toBe(false);
+  });
+
+  it('没有摆放件 → 不适用', () => {
+    expect(isScoredPlanApplicable(applicablePlan({ placements: [] }))).toBe(false);
+  });
+
+  it('存在跳过物料 → 不适用', () => {
+    expect(isScoredPlanApplicable(applicablePlan({ skipped: [{ zoneId: 'z1', label: '签到区', reason: '空间不足' }] }))).toBe(false);
   });
 });
