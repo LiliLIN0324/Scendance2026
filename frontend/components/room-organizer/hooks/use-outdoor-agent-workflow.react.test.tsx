@@ -14,6 +14,7 @@ import { OUTDOOR_STAGE_LABELS, useOutdoorAgentWorkflow } from "./use-outdoor-age
 import { OutdoorWorkflowCard } from "../components/outdoor-workflow-card";
 import { getGenerationSheetState, resetGenerationSheetForTests } from "../lib/generation-sheet";
 import { getAgentSupervision, setAgentSupervision } from '../lib/agent-supervision-store';
+import { getAgentRun, requestAgentStop, resetAgentRun, startAgentRun } from '../panels/agent-chat-store';
 import type {
   OutdoorMapContext,
   OutdoorAgentBridge,
@@ -789,6 +790,56 @@ it("卡确认/撤回后留在历史里，不随下一张卡消失", async () => 
   expect(flow.cardRecords).toHaveLength(before + 2);
   expect(flow.cardRecords.at(-1)?.decision).toBe("withdrawn");
   expect(host.textContent).toContain("已撤回");
+});
+it("停止只有一个入口：账本上请求停止时本机预览立刻收掉，且不写入画布", async () => {
+  act(() => resetAgentRun());
+  plan = { ...plan, boundary: [] };
+  const before = plan;
+  mount();
+  act(() => flow.offerBoundary({ ...plan.anchor!, lng: 120.25 }, ring, "IN77"));
+  expect(flow.proposal).not.toBeNull();
+  const cards = flow.cardRecords.length;
+  // 面板上的「停止」只写这本账本；本机订阅后立刻停手。
+  act(() => { requestAgentStop(); });
+  expect(flow.proposal).toBeNull();
+  expect(flow.pendingPlan).toBeNull();
+  expect(apply).not.toHaveBeenCalled();
+  expect(plan).toEqual(before);
+  expect(flow.cardRecords.at(-1)?.decision).toBe("withdrawn");
+  expect(flow.cardRecords.length).toBe(cards + 1);
+  // 重复停幂等：不再多记一条撤回，也不再动画布
+  act(() => { requestAgentStop(); });
+  expect(flow.cardRecords.length).toBe(cards + 1);
+  expect(apply).not.toHaveBeenCalled();
+  // 停止只如实说「停下、画布保持」，不得冒充实撤销
+  expect(host.textContent).not.toContain("已撤销");
+  expect(host.textContent).not.toContain("已还原");
+  act(() => resetAgentRun());
+});
+it("本机停止会一并请求云端收尾：有 run 才置标记，没 run 不动它", () => {
+  act(() => resetAgentRun());
+  mount();
+  act(() => { startAgentRun('layout'); });
+  act(() => flow.cancel());
+  expect(getAgentRun().stopRequested).toBe(true);
+  expect(getAgentRun().isRunning).toBe(true);
+  act(() => resetAgentRun());
+  act(() => flow.cancel());
+  expect(getAgentRun().stopRequested).toBe(false);
+});
+it("有云端 run 时本机停止：云端只请求一次，撤回只记一条", () => {
+  act(() => resetAgentRun());
+  plan = { ...plan, boundary: [] };
+  mount();
+  act(() => flow.offerBoundary({ ...plan.anchor!, lng: 120.25 }, ring, "IN77"));
+  const cards = flow.cardRecords.length;
+  act(() => { startAgentRun('layout'); });
+  act(() => flow.cancel());
+  expect(getAgentRun().stopRequested).toBe(true);
+  // 重入保护：订阅回调不能把同一次撤回记成两条
+  expect(flow.cardRecords.length).toBe(cards + 1);
+  expect(flow.cardRecords.at(-1)?.decision).toBe("withdrawn");
+  act(() => resetAgentRun());
 });
 it("卡确认后写进本机 cards 槽，刷新重挂从本机槽读回", async () => {
   plan = { ...plan, boundary: [] };
@@ -3055,12 +3106,16 @@ it('自主权限：真实设置切换立即作用到默认执行器，删除只�
   await action('confirm');expect(apply).toHaveBeenCalledTimes(2);
 });
 
-it('自主权限：自动档覆盖前保存完整恢复副本，不能仅依赖本次撤销栈',async()=>{
+it('自主权限：自动档删除既有物件也先停；确认后仍先保存完整恢复副本',async()=>{
   supervision=undefined;bridge.readLibrary=vi.fn(autonomousChairLibrary);
   await act(async()=>setAgentSupervision('auto'));
-  await turn('放2把椅子',addTwoChairs());const original=structuredClone(plan);
+  await turn('放2把椅子',addTwoChairs());const original=structuredClone(plan);apply.mockClear();
   await turn('椅子改成1把',response('objects',{items:[{zone:'',query:'椅子',count:1,evidence:'椅子改成1把'}]}));
-  expect(flow.proposal).toBeNull();expect(plan.facilities).toHaveLength(1);
+  // P2：破坏既有实体不参与档位比较——自动档也要先停。
+  expect(flow.proposal).not.toBeNull();expect(apply).not.toHaveBeenCalled();
+  expect(flow.proposal?.approvalReason).toMatch(/覆盖或删除/);
+  await action('confirm');
+  expect(plan.facilities).toHaveLength(1);
   const key=Object.keys(localStorage).find(key=>key.startsWith('scendance-outdoor-plan-v1:agent-before-'));
   expect(key).toBeTruthy();expect(JSON.parse(localStorage.getItem(key!)!).plan.facilities).toEqual(original.facilities);
 });
@@ -3123,17 +3178,19 @@ it('自主权限：首次明确布置请求就先起稿，不要求用户再次�
   expect(saySpy.mock.calls.some(([text])=>text==='请提供人数和物件清单')).toBe(false);
 });
 
-it('自主权限：原方案副本保存失败时，自动档也不能删除已有物件',async()=>{
+it('自主权限：确认删除后恢复副本保存失败，整步不写入',async()=>{
   supervision=undefined;bridge.readLibrary=vi.fn(autonomousChairLibrary);
   await act(async()=>setAgentSupervision('auto'));
-  await turn('放2把椅子',addTwoChairs());const original=structuredClone(plan);
+  await turn('放2把椅子',addTwoChairs());const original=structuredClone(plan);apply.mockClear();
   const write=Storage.prototype.setItem;
   vi.spyOn(Storage.prototype,'setItem').mockImplementation(function(this:Storage,key,value){
     if(key.startsWith('scendance-outdoor-plan-v1:agent-before-'))throw new Error('quota');
     write.call(this,key,value);
   });
   await turn('椅子改成1把',response('objects',{items:[{zone:'',query:'椅子',count:1,evidence:'椅子改成1把'}]}));
-  expect(plan).toEqual(original);expect(apply).toHaveBeenCalledOnce();expect(flow.notice).toContain('恢复副本未能保存');
+  expect(flow.proposal).not.toBeNull();
+  await action('confirm');
+  expect(plan).toEqual(original);expect(apply).not.toHaveBeenCalled();expect(flow.notice).toContain('恢复副本未能保存');
 });
 
 it('自主权限：真实登录订阅保留原请求并自动续接，不把登录当成跨账号结果应用',async()=>{

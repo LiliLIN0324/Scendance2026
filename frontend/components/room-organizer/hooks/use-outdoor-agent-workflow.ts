@@ -11,6 +11,7 @@ import { isVenueResearchRequest } from "../lib/venue-research";
 import { gateAction, type SupervisionLevel } from "../lib/agent-supervision";
 import { getAgentSupervision, useAgentSupervision } from "../lib/agent-supervision-store";
 import { outdoorActionRisk } from "../lib/agent-action-risk";
+import { getAgentRun, requestAgentStop, subscribeAgentRun } from "../panels/agent-chat-store";
 import type { BackendSession } from "@/lib/backend-session";
 import { agentErrorView, type AgentErrorView } from "@/lib/agent-error-view";
 import type { PlanPoint, SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
@@ -512,6 +513,8 @@ export function useOutdoorAgentWorkflow(input: {
     string | undefined
   >();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const [simulating, setSimulating] = useState(false);
   /**
    * 2026-11-18 用户实测：进入手画模式后任务卡还挂着旧引导（「先说用途或手画」+手画按钮），
@@ -765,7 +768,17 @@ export function useOutdoorAgentWorkflow(input: {
       callbacks.current.current(job.epoch)
     );
   }
-  function cancel(options?: { preservePendingLogin?: boolean }) {
+  const cancelling = useRef(false);
+  /**
+   * 停止只有一个语义（P3-R5）：本地立刻停手；若云端还有 run 在跑，一并请求停。
+   * 云端那条路只是「请求」——真正的取消由 run 的取消接口执行，这里不假装已撤销。
+   * `remoteStop:false` 只给「已经收到云端停止请求」的回流用，避免自己再请求一次。
+   * 重入保护：requestAgentStop 会同步触发订阅回调再回到这里；不拦就会记两条「已撤回」。
+   */
+  function cancel(options?: { preservePendingLogin?: boolean; remoteStop?: boolean }) {
+    if (cancelling.current) return;
+    cancelling.current = true;
+    if (options?.remoteStop !== false && getAgentRun().isRunning) requestAgentStop();
     const withdrawnCard = proposalRef.current;
     setDesignSteps([]);
     setDrawingMode(null);
@@ -797,7 +810,27 @@ export function useOutdoorAgentWorkflow(input: {
     }
     liveTurn.current.settle("cancelled");
     status("已取消当前预览/请求；已应用的规划与需求都保留。", "stopped");
+    cancelling.current = false;
   }
+  /**
+   * 反过来：面板上的「停止」只写云端请求标记，本机不能继续挂着预览。
+   * 订阅同一个账本，标记一变就把本机也停掉——两个按钮从此是同一件事。
+   */
+  const stopHandled = useRef(false);
+  useEffect(() => {
+    return subscribeAgentRun(() => {
+      const running = getAgentRun();
+      if (!running.stopRequested) {
+        stopHandled.current = false;
+        return;
+      }
+      if (stopHandled.current) return;
+      stopHandled.current = true;
+      if (proposalRef.current || pendingPlanRef.current || busyRef.current) {
+        cancel({ remoteStop: false });
+      }
+    });
+  }, []);
   const sessionController=input.controller();
   useEffect(()=>{
     const readOwner=()=>{const viewer=sessionController?.getSnapshot?.().user;return viewer&&!viewer.is_anonymous?viewer.id:null;};

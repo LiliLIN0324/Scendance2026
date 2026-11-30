@@ -41,6 +41,15 @@ import {
 } from './agent-chat-store';
 import { getAgentDecisions, subscribeAgentDecisions, type AgentDecision } from './agent-decision-log';
 
+/**
+ * 唯一停止入口（P3-R5）：只写账本上的停止请求，不自己 abort 任何 job。
+ * 云端收尾与本机工作流各自订阅同一本账本，所以点一次两边都停；
+ * 面板再单独 abort 本地任务就是第二套停止语义，正是这次要合掉的东西。
+ */
+function stopAgentRun(): void {
+  requestAgentStop();
+}
+
 
 /** 停滞侦测的采样间隔：与云端轮询（2s）同频。 */
 const STALL_SAMPLE_MS = 2000;
@@ -556,13 +565,14 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
         </div>
       )}
 
-      {/* 2026-11-19 用户指令：停止收敛成一个——「停止」点了直接 requestAgentStop，
-          不再弹「要停止这项工作吗？」确认行；紧急停止方块与「跑完这步停」一并撤掉。 */}
+      {/* 2026-11-19 用户指令：停止收敛成一个——不再弹「要停止这项工作吗？」确认行；
+          紧急停止方块与「跑完这步停」一并撤掉。
+          P3-R5：这里是全仓唯一停止入口；本机预览与云端 run 都从这本账本上读到停止请求。 */}
       {run.isRunning && controls && (
         <div role="group" aria-label="运行中控制" className="ap-run-controls">
           <button
             type="button"
-            onClick={() => requestAgentStop()}
+            onClick={() => stopAgentRun()}
             disabled={run.stopRequested}
             className="ap-run-pill"
             data-stop="true"
