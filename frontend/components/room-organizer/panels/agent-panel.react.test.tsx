@@ -2312,7 +2312,8 @@ describe('T-UI visible interaction', () => {
     render(ui(state.layout));
     send('导出给搭建方');
     const card = (await screen.findByText('导出执行资料草案')).closest('.ap-card') as HTMLElement;
-    expect(within(card).getByText(/包含手工需求和物料单/)).toBeTruthy();
+    // §九 第 3 类：按钮旁不再解释「文件里含什么」；按位置钉死它不渲染。
+    expect(within(card).queryByText(/包含手工需求和物料单/)).toBeNull();
     expect(studioMock.exportActivity).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole('button', { name: '确认导出' }));
     await waitFor(() => expect(studioMock.exportActivity).toHaveBeenCalledOnce());

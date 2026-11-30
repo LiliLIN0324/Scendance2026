@@ -5159,7 +5159,7 @@ useEffect(() => {
       {agent.exportPreview && <div className="ap-card ap-export-card" id="export-preview">
         <span className="ap-blocked-stamp"><Download size={12} aria-hidden="true"/>导出</span>
         <strong>导出执行资料草案</strong>
-        <p className="ap-blocked-note">{agent.outdoorBridgeReady?'只是候选，还没发送。':'包含手工需求和物料单。'}</p>
+        {agent.outdoorBridgeReady && <p className="ap-blocked-note">只是候选，还没发送。</p>}
         {agent.proposal || !!studio?.preview || !!agent.outdoorWorkflow.proposal
           ? <p className="ap-blocked-note" role="status">先确认或撤回预览，再导出。</p>
           : generating || paused || agent.outdoorWorkflow.busy || agent.cloudBusy || agent.recovering || agent.cloudStale || !!studio?.applyRecovery
