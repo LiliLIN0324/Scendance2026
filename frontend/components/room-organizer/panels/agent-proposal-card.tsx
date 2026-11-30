@@ -164,7 +164,6 @@ export function ProposalCard({ plan, cloudBusy, recovering, inventoryBlocked, in
       {plan.movementPreview?.map(line => <p className="ap-note" key={line}>{line}</p>)}
       {plan.restPreview?.map(line => <p className="ap-note" key={line}>{line}；通行和消防条件待核验。</p>)}
       {/* 2026-11-19 用户指令：座位缺口已在徽章「座位还差 N」说过，注记不重复报数，只给建议。 */}
-      {short && !plan.localDraftDetails && plan.seatPriority && <p className="ap-note" id="plan-seat-cap">座位还不够；可尝试调整物料规格、功能区或场地，再核对方案。</p>}
       {plan.overlapCount > 0 && <p className="ap-warn-line"><span aria-hidden="true">!</span>{review ? '改完还剩 ' : ''}{plan.overlapCount} 件挤在一起或压到墙：{names}{plan.overlapNames.length > 3 ? ' 等' : ''}。</p>}
       {plan.seatingReview?.status==='broken' && <p className="ap-note" role="status">原生成的桌椅配套有 {plan.seatingReview.brokenGroups} 组缺少物件；仍保留原配套关系的椅子有 {plan.seatingReview.intactChairs} 把，实际座位及现场条件仍需核验。</p>}
       {plan.seatingReview?.status==='unknown' && <p className="ap-note" role="status">桌椅配套关系尚未核验，不能只按椅子数量认定座位充足；请检查桌椅对应关系。</p>}
@@ -180,7 +179,10 @@ export function ProposalCard({ plan, cloudBusy, recovering, inventoryBlocked, in
         <ul>{plan.existingChanges.map(change=><li key={change.id}>{change.text}</li>)}</ul>
       </details>}
     </div>}
-    {banquet && short && !plan.localDraftDetails && plan.seatPriority && !/加不进更多/.test(plan.blocked ?? '') && <p id="plan-seat-cap">座位还不够；可尝试调整物料规格、功能区或场地，再核对方案。</p>}
+    {/* 座位缺口只印一次：此前 banquet 与非 banquet 两个分支各渲染同一句。
+        两分支互斥，但文案纪律要求同一句只留一处；餐会分支只在本方案还加得进人时给建议。 */}
+    {short && !plan.localDraftDetails && plan.seatPriority && (!banquet || !/加不进更多/.test(plan.blocked ?? '')) &&
+      <p className={banquet ? undefined : 'ap-note'} id="plan-seat-cap">座位还不够；可尝试调整物料规格、功能区或场地，再核对方案。</p>}
     {plan.modelExplanation && <ModelTextDisclosure><p>{plan.modelExplanation}</p></ModelTextDisclosure>}
     {!banquet && inventoryWorkspace}
   </div>;

@@ -101,7 +101,7 @@ export function RouteConfirmCard({ summary, routes, busy, onConfirm, onDismiss, 
 }): JSX.Element {
   return <section className="ap-card ap-venue-card" aria-label="流线提案确认">
     <p className="ap-lead-title">这版流线要应用吗？</p>
-    <p className="ap-lead-body">草拟 {routes} 条（人行 {summary.pedestrian} · 车行 {summary.vehicle} · 后勤 {summary.service}）+ {summary.entrances} 个出入口；虚线是预览，应用后变实线，Ctrl+Z 可整批撤销。</p>
+    <p className="ap-lead-body">草拟 {routes} 条（人行 {summary.pedestrian} · 车行 {summary.vehicle} · 后勤 {summary.service}）+ {summary.entrances} 个出入口；虚线是预览，应用后可整批撤销。</p>
     <div className="ap-confirm-choices" role="group" aria-label="流线提案决定">
       <button type="button" className="ap-confirm-choice is-primary" disabled={busy} onClick={onConfirm}>
         <Check size={14} aria-hidden="true" />
@@ -131,7 +131,7 @@ export function ZoneConfirmCard({ proposal, busy, onConfirm, onDismiss, onCancel
 }): JSX.Element {
   return <section className="ap-card ap-venue-card" aria-label="区域提案确认">
     <p className="ap-lead-title">这版分区要应用吗？</p>
-    <p className="ap-lead-body">草拟 {proposal.summary.zones} 个区域 + {proposal.summary.facilities} 件物料（签到→观众→舞台按入场朝向分带）；虚线框是预览，应用后变实线，Ctrl+Z 可整批撤销。</p>
+    <p className="ap-lead-body">草拟 {proposal.summary.zones} 个区域 + {proposal.summary.facilities} 件物料（签到→观众→舞台按入场朝向分带）；应用后写入画布，可整批撤销。</p>
     {proposal.summary.warnings?.map(warning => <p className="ap-lead-body" key={warning}>{warning}</p>)}
     <div className="ap-confirm-choices" role="group" aria-label="区域提案决定">
       <button type="button" className="ap-confirm-choice is-primary" disabled={busy} onClick={onConfirm}>

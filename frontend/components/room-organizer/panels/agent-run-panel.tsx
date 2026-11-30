@@ -8,7 +8,7 @@
  * 内容口径（对应路线书 Y3/Y4/Y5/Y6 + X8）：
  * - 头部主标题是**阶段**（"第 2/4 阶段 · 定落点"）——云端给的真值，回答"在干什么"；
  *   拿不到阶段就不显示阶段，不拿轮数顶替。
- * - 副行是这一段的说明 + 预算读数（已用时 / 第 N 轮 / N 步）；
+ * - 副行是预算读数（第 N 轮）；已用时只在头部计时器出现一次；
  * - 步骤流默认只显示最后 3 步，可「共 N 步，展开全部」；
  * - 每一步一行：中文步骤名 + 单步耗时，写入步带品牌绿左边框；
  * - 空结果回执卡：本轮既没给出候选也没改动画布时必须出声，不许沉默结束；
@@ -251,7 +251,6 @@ function RunProcessList({ entry, scope }: { entry: Pick<AgentRunState,'stepLog'|
   const hasEvents = entry.eventLog.length > 0;
   return (
     <>
-      <p className="ap-run-note">根据工具回执整理。</p>
       <ol aria-label="执行过程" className="ap-run-list">
         {hasEvents ? entry.eventLog.map(event => {
           const category=toolCategory(event.tool),Icon=CATEGORY_ICONS[category];
@@ -411,10 +410,10 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
             {run.isRunning && <span className="ap-run-timer">{formatDurationClock(elapsedMs)}</span>}
           </div>
 
-          {/* 副行：这一段具体在做什么 + 预算读数。
-              轮数在这里，不在主标题——它是真实的（6 轮硬上限），但它不回答「在干什么」。 */}
+          {/* 副行：预算读数。轮数在这里，不在主标题——它是真实的（6 轮硬上限），
+              但它不回答「在干什么」。耗时只由头部计时器印一次，这里不再复述。 */}
           <div className="ap-run-meta">
-            <span>{run.isRunning && <>已用时 {formatDurationClock(elapsedMs)} · </>}已进行 {run.thoughtCount} 轮模型调用</span>
+            <span>已进行 {run.thoughtCount} 轮模型调用</span>
           </div>
 
           {/* 思考记录（折叠区）：跑着的时候边收到边上屏；跑完收起但仍可回看。 */}
@@ -449,6 +448,7 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
             {showProcess?'收起执行过程':'查看执行过程'}
           </button>
           {showProcess && <>
+          <p className="ap-run-note">根据工具回执整理。</p>
           <RunProcessList entry={{ stepLog: visibleSteps, eventLog: visibleEvents }} scope={scope} />
 
           {(run.eventLog.length||run.stepLog.length) > 3 && (
@@ -537,6 +537,8 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
           </button>
           {archiveOpen && (
             <div className="ap-archive-body">
+              {/* 图注只在这一段印一次；此前按归档条数各印一遍。 */}
+              <p className="ap-run-note">根据工具回执整理。</p>
               {archive.map((item, idx) => (
                 <div key={item.id} className="ap-archive-item">
                   <div className="ap-run-head">

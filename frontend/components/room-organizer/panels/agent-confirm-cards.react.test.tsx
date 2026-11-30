@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { VenueConfirmCard } from './agent-confirm-cards';
+import { VenueConfirmCard, RouteConfirmCard, ZoneConfirmCard } from './agent-confirm-cards';
 
 // globals 未开启时 Testing Library 不会自动卸载上一用例的 DOM，渲染次数一多就会串页。
 afterEach(cleanup);
@@ -35,9 +35,25 @@ describe('VenueConfirmCard 预览时带上列表序号', () => {
 });
 
 /**
- * T1-a（2026-11-19）：失败卡必须说清「试了什么 / 已保留什么 / 下一步」，
- * 不再只要求用户「换个说法」。
+ * 2026-11-30：同一句「虚线是预览，应用后变实线，Ctrl+Z 可整批撤销」曾在两张卡里逐字重复。
+ * 按位置钉住：撤销事实必须留一句；同一句只在一张卡上出现，不再带键位说明；两卡不得逐字照抄。
  */
+describe('提案确认卡的撤销事实只留一句（§九）', () => {
+  it('流线卡保留可撤销事实，不带 Ctrl+Z 键位说明', () => {
+    render(<RouteConfirmCard summary={{ pedestrian: 3, vehicle: 1, service: 1, entrances: 2 }} routes={5} busy={false} onConfirm={vi.fn()} onDismiss={vi.fn()} />);
+    expect(screen.getByText(/应用后可整批撤销/)).toBeTruthy();
+    expect(screen.queryByText(/Ctrl\+Z/)).toBeNull();
+  });
+
+  it('分区卡保留可撤销事实，但不照抄流线卡同一句', () => {
+    const proposal = { summary: { zones: 4, facilities: 12 }, zones: [] } as unknown as Parameters<typeof ZoneConfirmCard>[0]['proposal'];
+    render(<ZoneConfirmCard proposal={proposal} busy={false} onConfirm={vi.fn()} onDismiss={vi.fn()} />);
+    expect(screen.getByText(/应用后写入画布，可整批撤销/)).toBeTruthy();
+    expect(screen.queryByText(/应用后可整批撤销/)).toBeNull();
+    expect(screen.queryByText(/Ctrl\+Z/)).toBeNull();
+  });
+});
+
 describe('VenueConfirmCard 失败态（T1-a）', () => {
   const emptyState = { query: '西湖草坪婚礼', candidates: [], loading: false, picking: null };
 

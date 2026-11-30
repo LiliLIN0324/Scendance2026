@@ -79,6 +79,17 @@ describe('AgentRunPanel', () => {
     expect(screen.getByText('正在整理候选方案')).toBeTruthy();
   });
 
+  it('耗时只在头部计时器印一次，副行不再复述', () => {
+    setAgentThoughtCount(2);
+    appendAgentStep({ toolName: '正在读取当前场景', durationMs: 800, isReadonly: true, startedAt: Date.now() - 800 });
+    render(<AgentRunPanel scope="layout"/>);
+    // 按位置钉住副行：整句相等才通过，带「已用时」前缀就不匹配。
+    expect(screen.getByText(/^已进行 2 轮模型调用$/)).toBeTruthy();
+    expect(screen.queryByText(/^已用时 /)).toBeNull();
+    // 图注在整张卡里只出现一次（此前每个归档运行各印一遍）。
+    expect(screen.getAllByText('根据工具回执整理。')).toHaveLength(1);
+  });
+
   it('主标题是阶段（云端给的真值），轮数降为副行', () => {
     setAgentPhase('locate');
     setAgentThoughtCount(3);
