@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDim, classifyFile, classifyLocalLayout, describeExtraction, hasBriefSignals, isBriefFactUtterance, isClientReviewCommand, isCopyDraftCommand, isEstimateCommand, isExportCommand, isGenerateCommand, isGenericMaterialRequest, isLayoutOnlyUtterance, isMaterialListCommand, isReviewCommand, isStopCommand, isVenueSizeOnly, isZoneCommand, layoutAnchors, layoutGenerateCommand, lightPlanRail, mentionsCircleSeating, mentionsUnsupportedSeating, normalizeOralSize, omitHandledLayoutActions, parseBriefSentence, parseMaterialRequest, pendingPlanOf, prepareAholoAsk, scaleOriginOf, suggestDimsFromArea, suggestDimsFromImageRatio, workingScale } from './workbench-agent';
+import { checkDim, classifyFile, classifyLocalLayout, describeExtraction, hasBriefSignals, isBriefFactUtterance, isClientReviewCommand, isCopyDraftCommand, isEstimateCommand, isExportCommand, isGenerateCommand, isGenericMaterialRequest, isLayoutOnlyUtterance, isMaterialListCommand, isReviewCommand, isStopCommand, isVenueSizeOnly, isZoneCommand, layoutAnchors, layoutGenerateCommand, lightPlanRail, mentionsCircleSeating, mentionsUnsupportedSeating, normalizeOralSize, omitHandledLayoutActions, parseBriefSentence, parseMaterialRequest, parseSafeRecolor, parseSafeRotation, pendingPlanOf, prepareAholoAsk, scaleOriginOf, suggestDimsFromArea, suggestDimsFromImageRatio, workingScale } from './workbench-agent';
 
 describe('workbench agent v2.4', () => {
   it('shows a bounded server seating shortfall without calling an object limit venue capacity',()=>{
@@ -303,5 +303,22 @@ describe('对话改左栏那几件事（第 4 节：不再开第二套表单页�
     expect(isClientReviewCommand('走一遍给客户看')).toBe(false);
     expect(isClientReviewCommand('客户评审做完了吗')).toBe(true);
     expect(isClientReviewCommand('加两把椅子')).toBe(false);
+  });
+
+  it('parses an unambiguous recolor into role and catalogue color, and drops hedged or unmatched phrasing', () => {
+    expect(parseSafeRecolor('把桌子换成红色')).toMatchObject({ kind: 'recolor', role: '桌子', color: '#d94841' });
+    expect(parseSafeRecolor('背景刷成原木色')).toMatchObject({ kind: 'recolor', role: '背景', color: '#b98a5a' });
+    expect(parseSafeRecolor('桌子不要换成红色')).toBeNull();
+    expect(parseSafeRecolor('桌子可能换成蓝色')).toBeNull();
+    expect(parseSafeRecolor('桌子换成大')).toBeNull();
+  });
+
+  it('parses a rotation with signed degrees, and rejects hedged, unmatched, out-of-range or zero angles', () => {
+    expect(parseSafeRotation('把舞台顺时针旋转90度')).toMatchObject({ kind: 'rotate', role: '舞台', deltaDeg: 90 });
+    expect(parseSafeRotation('舞台逆时针转45°')).toMatchObject({ kind: 'rotate', role: '舞台', deltaDeg: -45 });
+    expect(parseSafeRotation('桌子大约顺时针转30度')).toBeNull();
+    expect(parseSafeRotation('桌子顺时针旋转400度')).toBeNull();
+    expect(parseSafeRotation('桌子顺时针转0度')).toBeNull();
+    expect(parseSafeRotation('桌子顺时针转动')).toBeNull();
   });
 });

@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   buildShareSnapshot,
   encodeShareSnapshot,
+  isShareableAssetUrl,
   readShareSnapshotHash,
   safeShareName,
   SHARE_SNAPSHOT_HASH_PREFIX,
   shareShotFilename,
 } from './share-snapshot';
+import libraryAssetIds from '../../assets/library/asset-ids.json';
 import { makeLayout } from '../components/room-organizer/lib/__testfixtures__/fixtures';
 import type { RoomLayout } from '../components/room-organizer/lib/types';
 
@@ -105,5 +107,21 @@ describe('shareShotFilename：方案名叠加视角标签', () => {
   it('按视角拼出下载文件名', () => {
     expect(shareShotFilename('提案一', 'iso')).toBe('提案一-45°.png');
     expect(shareShotFilename('提案一', 'front')).toBe('提案一-正视.png');
+  });
+});
+
+describe('isShareableAssetUrl：仅同源相对路径与目录登记 URL 可随链接外发', () => {
+  const registryUrl = Object.keys(libraryAssetIds as Record<string, string>)[0]!;
+
+  it('同源相对路径与目录登记 URL 判定为可分享', () => {
+    expect(isShareableAssetUrl('/models/chair.glb')).toBe(true);
+    expect(isShareableAssetUrl(registryUrl)).toBe(true);
+  });
+
+  it('空值、非 glb、协议相对路径与未登记外链判定为不可分享', () => {
+    expect(isShareableAssetUrl(undefined)).toBe(false);
+    expect(isShareableAssetUrl('not-a-url')).toBe(false);
+    expect(isShareableAssetUrl('//cdn.example.com/x.glb')).toBe(false);
+    expect(isShareableAssetUrl('https://example.com/private.glb?token=secret')).toBe(false);
   });
 });
