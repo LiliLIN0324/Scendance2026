@@ -668,6 +668,13 @@ const TILE = 256;
  */
 const MAP_MIN_ZOOM = 12;
 
+/**
+ * 2026-11-30 触屏捏合的档位步进：两指间距比走 log2，累计满 0.25 换一档缩放——
+ * 与滚轮/＋－ 同一条整数档缩放路径（zoomAtPoint），手感一致，档位语义不变。
+ * 0.25 个 log2 ≈ 两指间距每变化 19% 换一档。
+ */
+const PINCH_ZOOM_STEP = 0.25;
+
 /** 采样底图亮度用的 16×16 缩小画布（模块级单例：只为读平均色，不参与显示）。 */
 let toneProbeCanvas: HTMLCanvasElement | null = null;
 
@@ -2008,6 +2015,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   // 2026-11-20 审计 K6：指针捕获状态（见 captureStagePointer）。
   // true = 这根指针已被舞台捕获：移出画布也继续跟手，leave 因此不必丢弃拖拽会话。
   const pointerCapturedRef = useRef(false);
+  // 2026-11-30 用户报「手机上捏合缩放的是整个页面，地图没动」：触屏双指账本 + 捏合会话。
+  // 账本只记落在画布上的触屏指针（面板/控件上的触摸照旧归它们自己）；
+  // ≥2 根 = 捏合接管手势，单指会话当场丢弃（见 beginPinchGesture）。
+  const touchPointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ distance: number; mid: { x: number; y: number }; acc: number } | null>(null);
   /** 组会话：move=整组平移；scale=角柄等比缩放（anchor=对角，米制）。preview 与单选拖拽同机制，松手一条 undo。 */
   const groupDragRef = useRef<{
     kind: 'move' | 'scale';
@@ -5200,6 +5212,58 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       zoom: nextZoom,
       ...(v.bearing !== undefined ? { bearing: v.bearing } : {}),
     });
+  }
+
+  /**
+   * 2026-11-30 用户报「手机上捏合缩放的是整个页面，地图没动」：触屏双指 = 捏合缩放 + 两指平移。
+   * 底图 canvas 上的 touch-action: none 挡掉浏览器原生页面缩放，这里把手势结果接到既有的
+   * pan() / zoomAtPoint() 上（同一条视图路径，日志与埋点都照旧）。只认触屏指针：鼠标/触控板
+   * 的多键与 Ctrl+滚轮各有原路，保证不抢。
+   */
+  function touchPair(): { distance: number; mid: { x: number; y: number } } | null {
+    const points = Array.from(touchPointersRef.current.values());
+    if (points.length < 2) return null;
+    const a = points[0]!;
+    const b = points[1]!;
+    return {
+      // 退化到同一个点（两指重叠）时给个 >0 的底：log2(0) 是 -Infinity。
+      distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+  }
+
+  /** 第二根手指落下：单指会话（平移/拖件/框选/测量）当场丢弃，不提交也不报错，手势归捏合。 */
+  function beginPinchGesture() {
+    const pair = touchPair();
+    if (!pair) return;
+    cancelStageDragSessions();
+    pinchRef.current = { distance: pair.distance, mid: pair.mid, acc: 0 };
+    downPxRef.current = null;
+    pointerConsumedRef.current = true;
+  }
+
+  /** 捏合期间的每一拍：两指中点位移走 pan()，间距比按 log2 累进成整数档缩放。 */
+  function updatePinchGesture(event: React.PointerEvent<HTMLDivElement>) {
+    const ledger = touchPointersRef.current;
+    if (ledger.has(event.pointerId)) ledger.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const session = pinchRef.current;
+    const pair = touchPair();
+    if (!session || !pair) return;
+    const dx = pair.mid.x - session.mid.x;
+    const dy = pair.mid.y - session.mid.y;
+    if (dx || dy) pan(dx, dy);
+    session.acc += Math.log2(pair.distance / session.distance);
+    let steps = Math.trunc(session.acc / PINCH_ZOOM_STEP);
+    if (steps) {
+      // 单次事件最多补 4 档：丢帧或指针瞬移时不要一口气甩出好几级。
+      steps = clamp(steps, -4, 4);
+      session.acc -= steps * PINCH_ZOOM_STEP;
+      for (let i = 0; i < Math.abs(steps); i += 1) {
+        zoomAtPoint(steps > 0 ? 1 : -1, pair.mid.x, pair.mid.y);
+      }
+    }
+    session.distance = pair.distance;
+    session.mid = pair.mid;
   }
 
   // 舞台合成截图：底图+业务层两张 device 像素画布 1:1 叠进离屏画布，先铺纸底
@@ -9661,6 +9725,20 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const downInVertexHandleLayer = downTarget instanceof Element
       && downTarget.closest('[data-vertex-handle-layer]') !== null;
     if (downTarget instanceof Element && downTarget !== baseCanvasRef.current && downTarget !== stageRef.current && !downInVertexHandleLayer) return;
+    // 2026-11-30 触屏双指 = 捏合：记账放在目标门禁之后——手势只认落在画布上的手指，
+    // 控件/面板上的触摸照旧归它们自己（面板要能滚动）。第二根手指落下即从「单指」切到
+    // 「捏合」：先把这次按下收进捕获（两指都可能滑到浮层上），再丢弃正在进行的单指会话。
+    if (event.pointerType === 'touch') {
+      touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchPointersRef.current.size >= 2) {
+        captureStagePointer(event);
+        beginPinchGesture();
+        return;
+      }
+    } else if (pinchRef.current) {
+      // 捏合还没散场（还有手指按在屏上）：别让鼠标/笔的按下插进编辑手势。
+      return;
+    }
     // 2026-11-20 审计 K6：按下即捕获指针。此后指针移出画布（掠过右侧属性卡/左栏）
     // 画布仍持续收到 move/up，物件跟着手走，松手才落位——不再是「拖出画布＝取消」。
     captureStagePointer(event);
@@ -10161,6 +10239,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   function handleStagePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    // 2026-11-30 触屏捏合期间不做任何命中测试/悬停：只更新缩放与两指平移。
+    if (pinchRef.current) {
+      updatePinchGesture(event);
+      return;
+    }
     // 2026-11-16 用户「按住 Alt 在原来的点上添加线」：Alt 按着时，鼠标下的已有点亮一枚「+」，
     // 告诉你“从这里能长一条新线”；没锚点就什么都不画。
     if (altHeldRef.current) {
@@ -10923,6 +11006,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   function handleStagePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    // 2026-11-30 触屏捏合收尾：抬手只结算指针账本，不落成「点一下选中 / 点折点删点」。
+    // 账本清空才结束手势：一根手指先抬起、另一根还按着时，捏合仍在进行中。
+    if (event.pointerType === 'touch') touchPointersRef.current.delete(event.pointerId);
+    if (pinchRef.current) {
+      if (touchPointersRef.current.size === 0) pinchRef.current = null;
+      downPxRef.current = null;
+      return;
+    }
     // 2026-11-16 Alt 分叉期间，松手不能落进“单击选中 / 点折点删点”那几条路径。
     if (event.altKey) {
       downPxRef.current = null;
@@ -11938,6 +12029,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
    * 两条路径只差文案：cancel 是浏览器取消，leave 是指针离开了画布。
    */
   function handleStagePointerCancel() {
+    // 2026-11-30：浏览器把触控收走（系统手势 / 失焦）时，捏合账本与手势一并清空，
+    // 免得留下半截会话，下一次单纯指按下被当成「捏合的第三根手指」。
+    touchPointersRef.current.clear();
+    pinchRef.current = null;
     clearStageHoverState();
     if (cancelStageDragSessions()) {
       setEditMessage('这次拖动被系统取消了，方案没有改动。');
@@ -14229,7 +14324,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       }}
     >
       {scanError && <div role="alert" className="sc-scan-error-toast" style={{ position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 10, maxWidth: 440, padding: '12px 16px', background: '#fff', border: '1px solid #e4e4e7', borderRadius: 8, color: '#b4443c' }}>{scanError}</div>}
-      <canvas ref={baseCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-label="底图瓦片层" />
+      {/* 2026-11-30 用户报「手机上捏合缩放的是整个页面，地图没动」：底图是接触摸的那一层，
+          在它上面关掉浏览器原生手势（捏合页面缩放 / 双指拖动页面），手势改由 handleStagePointerDown
+          起的双指捏合会话接管。只加在 canvas 上：属性卡等 [data-plan-panel] 面板就挂在 stage 里，
+          加在 stage 上会让那些面板在触屏下滚不动（touch-action 按祖先链取交，子元素设 auto 也救不回）。 */}
+      <canvas ref={baseCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none' }} aria-label="底图瓦片层" />
       <canvas ref={planCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} aria-label="户外规划业务图层" />
       {onSearchCandidatePick && (mode === 'view' || mode === 'select') && (
         <div aria-label="搜索地点标记" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
