@@ -59,7 +59,6 @@ export function AgentChat({ agent }: AgentChatProps): JSX.Element | null {
           </div>
           <div className="ap-composer-bar">
             <div className="ap-composer-actions">
-              <kbd className="ap-kbd" title="回车发送；Shift+Enter 换行">Enter</kbd>
               <button type="submit" className="ap-send" aria-label="发送备注" disabled={!note.trim()}><ArrowUp size={18}/></button>
             </div>
           </div>
