@@ -15,6 +15,7 @@ import { OutdoorWorkflowCard } from "../components/outdoor-workflow-card";
 import { getGenerationSheetState, resetGenerationSheetForTests } from "../lib/generation-sheet";
 import { getAgentSupervision, setAgentSupervision } from '../lib/agent-supervision-store';
 import { getAgentRun, requestAgentStop, resetAgentRun, startAgentRun } from '../panels/agent-chat-store';
+import { clearAgentDecisions, getAgentDecisions } from '../panels/agent-decision-log';
 import type {
   OutdoorMapContext,
   OutdoorAgentBridge,
@@ -763,8 +764,11 @@ it("卡确认/撤回后留在历史里，不随下一张卡消失", async () => 
   plan = { ...plan, boundary: [] };
   const anchor = { ...plan.anchor!, lng: 120.25 };
   const before = flow.cardRecords.length;
+  clearAgentDecisions();
   act(() => flow.offerBoundary(anchor, ring, "IN77"));
   expect(flow.cardRecords).toHaveLength(before);
+  // 还没做决定时，决策留痕这本账不许先记一笔（D8：只在用户做过选择后记）。
+  expect(getAgentDecisions()).toHaveLength(0);
   const confirm = [...host.querySelectorAll("button")].find(
     (b) => b.textContent?.includes("确认并应用这一版"),
   )!;
@@ -774,6 +778,10 @@ it("卡确认/撤回后留在历史里，不随下一张卡消失", async () => 
   expect(flow.cardRecords).toHaveLength(before + 1);
   expect(flow.cardRecords.at(-1)).toMatchObject({ decision: "confirmed", kind: "scope" });
   expect(flow.cardRecords.at(-1)!.title).toContain("活动范围");
+  // D8：户外卡确认也进运行面板那本决策留痕，且一条决定只一条。
+  expect(getAgentDecisions()).toHaveLength(1);
+  expect(getAgentDecisions()[0]).toMatchObject({ kind: "approved" });
+  expect(getAgentDecisions()[0]!.label).toContain("活动范围");
   const history = host.querySelector('[aria-label="已完成的引导"]');
   expect(history?.textContent).toContain("已确认");
   expect(history?.textContent).toContain("活动范围");
@@ -789,6 +797,8 @@ it("卡确认/撤回后留在历史里，不随下一张卡消失", async () => 
   act(() => flow.cancel());
   expect(flow.cardRecords).toHaveLength(before + 2);
   expect(flow.cardRecords.at(-1)?.decision).toBe("withdrawn");
+  expect(getAgentDecisions()).toHaveLength(2);
+  expect(getAgentDecisions()[1]).toMatchObject({ kind: "rejected" });
   expect(host.textContent).toContain("已撤回");
 });
 it("停止只有一个入口：账本上请求停止时本机预览立刻收掉，且不写入画布", async () => {
