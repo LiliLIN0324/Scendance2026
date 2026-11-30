@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudBriefMessage, cloudSeatingSpecs, initialBriefMemory, memoryExtraction, parseBriefTurn, splitConfirmationLead, summarizeMemory } from './brief-agent';
+import { cloudBriefMessage, cloudSeatingSpecs, initialBriefMemory, memoryExtraction, parseBriefTurn, parseMobilityRequirement, splitConfirmationLead, summarizeMemory } from './brief-agent';
 
 /** 画布上还没立场地、也没拖图纸的默认语境。 */
 const bare = { venueUp: false, scaleTyped: false, hasBase: false, command: null as null | 'again' | 'first' };
@@ -426,5 +426,15 @@ describe('splitConfirmationLead / 带内容的确认答复', () => {
     expect(turn.memory.zoneNeeds.rest).toBeNull();
     expect(turn.memory.pendingActivityNeeds).toHaveLength(0);
     expect(turn.text).toContain('先不采用');
+  });
+
+  it('parses mobility access into needed / not_needed / unknown, and leaves unrelated speech unmatched', () => {
+    expect(parseMobilityRequirement('我们需要安排轮椅通道')).toMatchObject({ decision: 'needed' });
+    expect(parseMobilityRequirement('不需要轮椅')).toMatchObject({ decision: 'not_needed' });
+    expect(parseMobilityRequirement('不确定要不要助行器')).toMatchObject({ decision: 'unknown' });
+    expect(parseMobilityRequirement('没有来宾使用拐杖')).toMatchObject({ decision: 'unknown' });
+    expect(parseMobilityRequirement('今天天气很好')).toBeNull();
+    const needed = parseMobilityRequirement('我们需要安排轮椅通道');
+    expect(needed?.evidence).toBeTruthy();
   });
 });

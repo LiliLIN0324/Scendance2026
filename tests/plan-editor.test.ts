@@ -5,6 +5,7 @@ import {
   isLogoUrl,
   parseLengthPrecisionM,
   resolveSetting,
+  sanitizeStudioSettings,
 } from '../supabase/functions/_shared/plan-editor.ts';
 
 describe('currencySymbol：货币代码查表符号', () => {
@@ -78,5 +79,44 @@ describe('resolveSetting：方案值优先，回落个人/团队，最后内置�
   it('空白串与非有限数不算存在，继续回落', () => {
     expect(resolveSetting('  ', '书房', '默认厅', 'personal')).toEqual({ value: '书房', source: 'personal' });
     expect(resolveSetting(Number.NaN, 2, 5, 'personal')).toEqual({ value: 2, source: 'personal' });
+  });
+});
+
+describe('sanitizeStudioSettings：只收白名单与区间内的编辑档字段', () => {
+  it('非对象输入回落空档', () => {
+    expect(sanitizeStudioSettings(null)).toEqual({});
+    expect(sanitizeStudioSettings([])).toEqual({});
+    expect(sanitizeStudioSettings(5)).toEqual({});
+  });
+
+  it('合法字段 trim 后保留，落在币种/单位/区间白名单内', () => {
+    expect(sanitizeStudioSettings({
+      companyName: '  幕景活动  ',
+      quoteContact: '张三',
+      logoUrl: 'data:image/png;base64,SGVsbG8=',
+      currency: 'USD',
+      defaultUnit: 'm',
+      defaultAisleClearM: 1.2,
+      defaultBoothSpacingM: 2,
+    })).toEqual({
+      companyName: '幕景活动',
+      quoteContact: '张三',
+      logoUrl: 'data:image/png;base64,SGVsbG8=',
+      currency: 'USD',
+      defaultUnit: 'm',
+      defaultAisleClearM: 1.2,
+      defaultBoothSpacingM: 2,
+    });
+  });
+
+  it('空白抬头、非法币种/单位与越界数值、非白名单 logo 一律剔除', () => {
+    expect(sanitizeStudioSettings({
+      companyName: '   ',
+      currency: 'XXX',
+      defaultUnit: 'km',
+      defaultAisleClearM: 20,
+      defaultBoothSpacingM: 9,
+      logoUrl: 'javascript:alert(1)',
+    })).toEqual({});
   });
 });

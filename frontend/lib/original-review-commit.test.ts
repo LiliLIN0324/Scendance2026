@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-import {commitOriginalReview,originalReviewReceiptKey,readOriginalReviewPending,type OriginalReviewReceipt} from './original-review-commit';
+import {commitOriginalReview,isOriginalReviewReceipt,originalReviewReceiptKey,readOriginalReviewPending,type OriginalReviewReceipt} from './original-review-commit';
 
 const account='11111111-1111-4111-8111-111111111111',project='22222222-2222-4222-8222-222222222222';
 const receipt:OriginalReviewReceipt={version:1,projectId:project,reviewId:'33333333-3333-4333-8333-333333333333',baseHash:'a'.repeat(64),candidateHash:'b'.repeat(64),baseRevision:3};
@@ -40,5 +40,17 @@ describe('original scene review commit receipt',()=>{
   it('treats corrupt or unreadable receipts as unavailable',()=>{
     const storage=memory();storage.setItem(key,'broken');expect(readOriginalReviewPending(storage,key).state).toBe('unavailable');
     expect(readOriginalReviewPending({getItem:()=>{throw Error();}},key).state).toBe('unavailable');
+  });
+
+  it('validates receipt shape, ids, hashes and revision bounds', () => {
+    expect(isOriginalReviewReceipt(receipt)).toBe(true);
+    expect(isOriginalReviewReceipt(null)).toBe(false);
+    expect(isOriginalReviewReceipt([])).toBe(false);
+    expect(isOriginalReviewReceipt({ ...receipt, version: 2 })).toBe(false);
+    expect(isOriginalReviewReceipt({ ...receipt, projectId: 'not-a-uuid' })).toBe(false);
+    expect(isOriginalReviewReceipt({ ...receipt, baseHash: 'a'.repeat(63) })).toBe(false);
+    expect(isOriginalReviewReceipt({ ...receipt, baseRevision: -1 })).toBe(false);
+    expect(isOriginalReviewReceipt({ ...receipt, baseRevision: 1.5 })).toBe(false);
+    expect(isOriginalReviewReceipt({ ...receipt, extra: 'x' })).toBe(false);
   });
 });

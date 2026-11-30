@@ -6,7 +6,7 @@ import { eventOperationsSchema } from '../../../../supabase/functions/_shared/ev
 import { productionPlanSchema } from '../../../../supabase/functions/_shared/production-plan-contract';
 import { layoutReducer, type LayoutState } from '../hooks/layout-reducer';
 import { makeZone } from '../lib/__testfixtures__/fixtures';
-import { backendSceneToLayout, createMeasuredRoomLayout, layoutToBackendScene, SceneAdapterError } from './backend-adapter';
+import { backendDegreesToEditorRadians, backendSceneToLayout, createMeasuredRoomLayout, editorRadiansToBackendDegrees, layoutToBackendScene, SceneAdapterError } from './backend-adapter';
 import { parseStoredLayout } from './schema';
 
 const objectId = '00000000-0000-4000-8000-000000000001';
@@ -24,6 +24,13 @@ function scene(): Scene {
 }
 
 describe('the shared backend scene adapter', () => {
+  it('converts backend degrees and editor radians back and forth', () => {
+    const round6 = (n: number) => { const v = Math.round(n * 1e6) / 1e6; return v === 0 ? 0 : v; };
+    expect(round6(backendDegreesToEditorRadians(30))).toBe(round6(-30 * Math.PI / 180));
+    expect(round6(editorRadiansToBackendDegrees(backendDegreesToEditorRadians(45)))).toBe(45);
+    expect(round6(editorRadiansToBackendDegrees(0))).toBe(0);
+  });
+
   it('carries a drawn room zone to the cloud instead of refusing to save', () => {
     const original = backendSceneToLayout(scene());
     const zone = makeZone({ id: 'rest-one', name: '休息区（待核验）', color: '#4A7C59', rect: { x: -2, z: -2, w: 2.2, d: 1.6 } });
