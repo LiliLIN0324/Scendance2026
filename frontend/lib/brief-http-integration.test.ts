@@ -11,7 +11,10 @@ import {makeFloor,makeLayout} from '../components/room-organizer/lib/__testfixtu
 describe('brief → real local HTTP API → confirmation → local candidate',()=>{
  let valid:Awaited<ReturnType<typeof startLocalServer>>,invalid:Awaited<ReturnType<typeof startLocalServer>>;
  const controllers:BackendSession[]=[];
- beforeAll(async()=>{valid=await startLocalServer(0,createLocalAgentModel());invalid=await startLocalServer(0,createLocalAgentModel({briefMode:'invalid'}));},60_000);
+ // 6.5 起 brief 默认链不再回落旧网关/官方槽；本地夹具同样把主力 AGENT_CHAT 槽配齐，
+ // 本地模型桩不区分端点，仍按 messages 内容返回确定性响应。
+ const mainSlot:Record<string,string>={AGENT_CHAT_BASE_URL:'https://model.example/v1',AGENT_CHAT_KEY:'fixture-secret',AGENT_CHAT_MODEL:'fixture'};
+ beforeAll(async()=>{valid=await startLocalServer(0,createLocalAgentModel(),{env:key=>mainSlot[key]});invalid=await startLocalServer(0,createLocalAgentModel({briefMode:'invalid'}),{env:key=>mainSlot[key]});},60_000);
  afterAll(async()=>{for(const c of controllers)c.dispose();await valid?.close();await invalid?.close();});
  afterEach(()=>vi.unstubAllEnvs());
  async function login(server:typeof valid){const c=new BackendSession(getBackendConfig({url:server.url,anonKey:testPublicKey}));controllers.push(c);await c.signIn(testAccounts[0]!.email,testAccounts[0]!.password);return c;}
@@ -41,7 +44,7 @@ describe('brief → real local HTTP API → confirmation → local candidate',()
   const reached=new Promise<void>(resolve=>{started=resolve;}),cancelled=new Promise<void>(resolve=>{aborted=resolve;});
   const slow=createLocalAgentModel({briefMode:'slow',delayMs:30_000});
   const fetcher:typeof fetch=(input,init)=>{started();init?.signal?.addEventListener('abort',()=>aborted(),{once:true});return slow(input,init);};
-  const server=await startLocalServer(0,fetcher);
+  const server=await startLocalServer(0,fetcher,{env:key=>mainSlot[key]});
   try {
     vi.stubEnv('NEXT_PUBLIC_AGENT_ENABLED','1');const controller=await login(server),abort=new AbortController(),previous=initialBriefMemory();
     const task=resolveBriefTurn('8人，室内12×9米，圆桌',previous,{venueUp:true,scaleTyped:true,hasBase:false,command:null},controller,abort.signal);await reached;abort.abort();

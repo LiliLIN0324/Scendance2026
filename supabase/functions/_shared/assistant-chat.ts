@@ -141,7 +141,8 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
    const systemPrompt=parsed.data.responseMode==='outdoor_v1'
     ? OUTDOOR_AGENT_SYSTEM_PROMPT+(includeThought?OUTDOOR_THOUGHT_PROMPT:'')+(parsed.data.images?.length?OUTDOOR_VISION_PROMPT:'')
     : ASSISTANT_CHAT_PROMPT;
-   const {url,init}=chatRequest(viewEnv,{messages:[{role:'system',content:systemPrompt},{role:'user',content:parsed.data.images?.length?[{type:'text' as const,text:context},...parsed.data.images.map(url=>({type:'image_url' as const,image_url:{url}}))]:context}],...tokenLimit,...structured,...(input.onDelta?{stream:true}:{})},{purpose:'brief'});
+   const legacySlot=slot==='tokendance'||slot==='deepseek';
+   const {url,init}=chatRequest(viewEnv,{messages:[{role:'system',content:systemPrompt},{role:'user',content:parsed.data.images?.length?[{type:'text' as const,text:context},...parsed.data.images.map(url=>({type:'image_url' as const,image_url:{url}}))]:context}],...tokenLimit,...structured,...(input.onDelta?{stream:true}:{})},{purpose:'brief',...(legacySlot?{legacySlot:true}:{})});
    const operation=(async():Promise<AssistantChatResult>=>{
     try{
      // Streaming first: the caller receives visible content deltas as they arrive.

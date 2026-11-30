@@ -14,7 +14,12 @@ describe('default-off brief guard draft',()=>{
  it('preserves old clients with guard off and closes the old endpoint before any provider call when configured on',async()=>{
   const fetcher=vi.fn<typeof fetch>(async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{}'}}]}));
   const request=()=>new Request('https://example.invalid/brief/extract',{method:'POST',headers:{authorization:`Bearer ${owner}`,'content-type':'application/json'},body:JSON.stringify({message:'合成活动'})});
-  const off=createApi(f.backend,key=>key==='TOKENDANCE_API_KEY'?'fixture-only':undefined,fetcher);
+  const off=createApi(f.backend,key=>{
+    if(key==='AGENT_CHAT_BASE_URL')return 'https://api.minimax.cn/v1';
+    if(key==='AGENT_CHAT_KEY')return 'fixture';
+    if(key==='AGENT_CHAT_MODEL')return 'MiniMax-M3.1-Flash';
+    return undefined;
+  },fetcher);
   expect((await off(request())).status).toBe(200);expect(fetcher).toHaveBeenCalledTimes(1);
   const on=createApi(f.backend,key=>key==='BRIEF_REQUEST_GUARD'?'enforce':key==='TOKENDANCE_API_KEY'?'fixture-only':undefined,fetcher);
   const blocked=await on(request());expect(blocked.status).toBe(503);expect(await blocked.json()).toMatchObject({error:{code:'BRIEF_GUARD_NOT_READY'}});expect(fetcher).toHaveBeenCalledTimes(1);

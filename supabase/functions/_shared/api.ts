@@ -311,30 +311,19 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         const emptyConversation={reply:null,unhandled:[],factEvidence:[]} as const;
         if(conversation && env('BRIEF_CONVERSATION_ENABLED')!=='1')return respond({enabled:false,extraction:null,...emptyConversation});
         // 2026-11-14：OpenAI Next 为默认均衡槽时只打该槽，不静默串 MiniMax/网关。
-        // 未配置 OpenAI Next 且未显式选槽时，保留原兜底链：百炼(启用时) → AGENT_CHAT_*（minimax 即 MiniMax）
-        // → Tokendance 网关 → DeepSeek 官方。
+        // 2026-11-30（6.5）：brief/摘要用途不再回落到 Tokendance 网关或 DeepSeek 官方端点；
+        // 未配置 OpenAI Next 且未显式选槽时，只尝试 AGENT_CHAT_*（minimax 即 MiniMax），
+        // 主力槽配置不齐由 chatRequest fail-closed 抛 INCOMPLETE，不打旧通道。
         // 显式选中已配置槽位：只尝试该槽位，失败如实报该 provider 错误。
         const requestedProvider:ChatProviderId=input.provider??'default';
         const pinnedProvider=requestedProvider!=='default'&&chatProviderConfigured(env,requestedProvider);
         const defaultOpenAINext=requestedProvider==='default'&&chatProviderConfigured(env,'openai-next');
         // 产品 opt-in（BAILIAN_PRODUCT_ENABLED='1'）即锁定产品槽：配置不全或该槽失败
         // 直接 fail-closed，不再回退旧 AGENT_CHAT/MiniMax、网关或 DeepSeek 官方端点。
-        // 未启用产品槽时，保留原兜底链：AGENT_CHAT_* → Tokendance 网关 → DeepSeek 官方。
         const productOptIn=env('BAILIAN_PRODUCT_ENABLED')==='1';
         const chainViews: Array<Record<string,string>> = productOptIn
           ? [{BAILIAN_PRODUCT_ENABLED:'1'}]
-          : [
-              {BAILIAN_PRODUCT_ENABLED:'0'},
-              // 自定义端点也失败（如弱模型证据不匹配）时，显式落到 Tokendance 网关：
-              // chatRequest 只在 AGENT_CHAT_* 全空时才走网关，这里用视图级覆盖强制腾开。
-              ...(env('TOKENDANCE_API_KEY')?[{
-                BAILIAN_PRODUCT_ENABLED:'0',AGENT_CHAT_PROFILE:'',AGENT_CHAT_BASE_URL:'',AGENT_CHAT_KEY:'',AGENT_CHAT_MODEL:'',
-              }]:[]),
-              // 最后一级：DeepSeek 官方端点（同时清空网关 key 才会走到）。
-              ...(env('DEEPSEEK_API_KEY')?[{
-                BAILIAN_PRODUCT_ENABLED:'0',AGENT_CHAT_PROFILE:'',AGENT_CHAT_BASE_URL:'',AGENT_CHAT_KEY:'',AGENT_CHAT_MODEL:'',TOKENDANCE_API_KEY:'',
-              }]:[]),
-            ];
+          : [{BAILIAN_PRODUCT_ENABLED:'0'}];
         const viewEnvFromRecord=(record:Record<string,string>):Env=>(key:string)=>{
           const override=record[key];return override===undefined?env(key):override;
         };
@@ -374,8 +363,7 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
               { role:'user', content: userContent },
             ], temperature: 0, ...tokenLimit, response_format: { type: 'json_object' } }, { purpose: 'brief' });
             // 主力车道（百炼/AGENT_CHAT，含 MiniMax 推理模型）给 90s；
-            // 紧急兜底视图（主动清空 AGENT_CHAT_BASE_URL 的网关/官方端点）压到 25s，
-            // 全链最坏 90+25+25=140s，低于 Edge 免费版 150s 墙钟上限。
+            // 旧网关/官方兜底视图退役后，brief 单车道超时即 BRIEF_PROVIDER_TIMEOUT_MS。
             const providerTimeout=record.AGENT_CHAT_BASE_URL===''?25_000:BRIEF_PROVIDER_TIMEOUT_MS;
             const providerResponse=await fetchJson(url,{...init,signal:request.signal},fetcher,100_000,providerTimeout);
             if(conversation){

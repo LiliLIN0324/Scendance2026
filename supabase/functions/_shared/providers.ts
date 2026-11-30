@@ -163,7 +163,7 @@ export function chatModelName(env: Env, options?: { purpose?: 'brief' | 'agent' 
  * models and keys in one place stops the call sites from drifting. Switching
  * providers is a `supabase secrets set` away and takes effect immediately, no redeploy.
  */
-export function chatRequest(env: Env, body: Record<string, unknown>, options?: { purpose?: 'brief' | 'agent' }): { url: string; init: RequestInit } {
+export function chatRequest(env: Env, body: Record<string, unknown>, options?: { purpose?: 'brief' | 'agent'; legacySlot?: boolean }): { url: string; init: RequestInit } {
   const openaiNextKey = env('OPENAI_NEXT_API_KEY')?.trim();
   if (openaiNextKey && openaiNextChatActive(env, options?.purpose)) {
     const base = resolveOpenAINextBase(env);
@@ -225,6 +225,12 @@ export function chatRequest(env: Env, body: Record<string, unknown>, options?: {
     body: JSON.stringify(requestBody),
     } };
   }
+  // 6.5：brief/摘要默认链不再静默回落到旧 Tokendance 网关或 DeepSeek 官方端点。
+  // 主力槽（OpenAI Next / 百炼 / AGENT_CHAT_*）配置不齐即 fail-closed 抛 INCOMPLETE，
+  // 避免把只读摘要流量打到未签约的旧通道；agent/proposal 工具循环保留原回落链。
+  // legacySlot=true 表示调用方已把本次请求显式 pinned 到旧网关/官方槽（前端菜单选中），
+  // 不是默认链兜底，此时放行旧通道；未显式选中的默认链仍在此 fail-closed。
+  if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MODEL_PROVIDER_INCOMPLETE', 503);
   const gatewayKey = env(CHAT_API_KEY_ENV);
   if (gatewayKey) return { url: CHAT_URL, init: {
     method: 'POST', headers: { Authorization: `Bearer ${gatewayKey}`, 'Content-Type': 'application/json' },

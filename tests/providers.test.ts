@@ -29,6 +29,20 @@ describe('real provider request formats with controlled responses',()=>{
     delete config.AGENT_CHAT_KEY;
     expect(()=>chatRequest(key=>config[key],{messages:[]},{purpose:'brief'})).toThrow('MODEL_PROVIDER_INCOMPLETE');
   });
+  it('6.5 brief never falls back to the legacy gateway or DeepSeek official, while agent keeps that chain',()=>{
+    const legacy:Record<string,string>={TOKENDANCE_API_KEY:'gateway-secret',DEEPSEEK_API_KEY:'ds-secret'};
+    expect(()=>chatRequest(key=>legacy[key],{messages:[]},{purpose:'brief'})).toThrow('MODEL_PROVIDER_INCOMPLETE');
+    const agent=chatRequest(key=>legacy[key],{messages:[]},{purpose:'agent'});
+    expect(agent.url).toBe('https://tokendance.space/gateway/v1/chat/completions');
+  });
+  it('6.5 a brief request explicitly pinned to a legacy slot may still reach that upstream',()=>{
+    const gateway:Record<string,string>={TOKENDANCE_API_KEY:'gateway-secret'};
+    const pinnedGateway=chatRequest(key=>gateway[key],{messages:[]},{purpose:'brief',legacySlot:true});
+    expect(pinnedGateway.url).toBe('https://tokendance.space/gateway/v1/chat/completions');
+    const official:Record<string,string>={DEEPSEEK_API_KEY:'ds-secret'};
+    const pinnedOfficial=chatRequest(key=>official[key],{messages:[]},{purpose:'brief',legacySlot:true});
+    expect(pinnedOfficial.url).toBe('https://api.deepseek.com/chat/completions');
+  });
   it('shallow-thinking default for the MiniMax agent loop while keeping the brief provider default',()=>{
     const baseConfig:Record<string,string>={AGENT_CHAT_PROFILE:'minimax',AGENT_CHAT_BASE_URL:'https://api.minimax.cn/v1',AGENT_CHAT_KEY:'fixture',AGENT_CHAT_MODEL:'MiniMax-M3.1-Flash',MINIMAX_AGENT_TOOLS_ENABLED:'1'};
     const agentBody=JSON.parse(String(chatRequest(key=>baseConfig[key],{messages:[]},{purpose:'agent'}).init.body));

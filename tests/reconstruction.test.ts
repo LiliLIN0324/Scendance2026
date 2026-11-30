@@ -152,7 +152,7 @@ describe('durable reconstruction + v2 persistence',()=>{
  it('recognition always requires human confirmation; private photos go only to configured provider',async()=>{
   const {input,candidate,job,lease}=await queue(false);let calls=0;
   const fetcher=async(_url:unknown,init?:RequestInit)=>{calls++;const body=JSON.parse(String(init?.body));expect(body.messages[1].content.some((x:{type:string})=>x.type==='image_url')).toBe(true);expect(body.thinking.type).toBe('disabled');return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({scene:candidate,issues:[]})},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:200}}));};
-  const result=await processReconstruction(f.backend,env,fetcher as typeof fetch);expect(result.state).toBe('needs_review');expect(calls).toBe(1);
+  const result=await processReconstruction({...f.backend,readSourceBytes:async()=>new Uint8Array([1,2,3])},env,fetcher as typeof fetch);expect(result.state).toBe('needs_review');expect(calls).toBe(1);
   const saved=await f.reconstruction(owner,'get',{projectId:lease.projectId,id:job.id});expect(saved.candidate.structure.walls.every((w:{status:string})=>w.status==='detected')).toBe(true);expect(saved.proposal).toBeNull();expect(reviewIssues(saved.candidate,input).length).toBeGreaterThan(0);
  });
  it('plans a reviewed scene, stores candidate, applies once and preserves revision guards',async()=>{

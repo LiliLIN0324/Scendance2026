@@ -204,8 +204,9 @@ export function resolveActiveProvider(env: Env, purpose: 'brief' | 'agent'): Cha
   if (has(env, 'AGENT_CHAT_BASE_URL') && has(env, 'AGENT_CHAT_KEY') && has(env, 'AGENT_CHAT_MODEL')) {
     return env('AGENT_CHAT_PROFILE') === 'minimax' ? 'minimax' : 'custom';
   }
-  if (has(env, 'TOKENDANCE_API_KEY')) return 'tokendance';
-  if (has(env, 'DEEPSEEK_API_KEY')) return 'deepseek';
+  // 6.5：brief/摘要用途不回落到旧 Tokendance 网关或 DeepSeek 官方槽；这两级仅服务 agent 工具循环。
+  if (purpose !== 'brief' && has(env, 'TOKENDANCE_API_KEY')) return 'tokendance';
+  if (purpose !== 'brief' && has(env, 'DEEPSEEK_API_KEY')) return 'deepseek';
   return null;
 }
 

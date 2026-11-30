@@ -95,11 +95,11 @@ describe('运行中改道（steering）',()=>{
   const base=scene(),p=await f.rpc(owner,'projects.create',{studioId:studio,name:'Steer attendance',scene:base});
   const lease=await f.rpc(owner,'lease.acquire',{projectId:p.id,sessionId:session});
   const i={projectId:p.id,...agentRunRequestSchema.parse({requestId:crypto.randomUUID(),sessionId:session,generation:lease.generation,expectedRevision:0,localRevision:0,scene:base,selectedIds:[],instruction:'请为30人按每2人一桌试排',executionMode:'preview'})};
-  let result:Record<string,unknown>={};
+  let result:Record<string,unknown>={};let seatingToolCallId='';
   const fetcher=vi.fn(async(_url,init)=>{
    if(fetcher.mock.calls.length===1){const run=await f.backend.agent!(owner,'by_request',{projectId:i.projectId,requestId:i.requestId});await f.backend.agent!(owner,'note',{projectId:i.projectId,id:run.id,note:'人数改为40人'});return completion([tool('get_scene',{})]);}
-   if(fetcher.mock.calls.length===2)return completion([tool('prepare_shared_seating_candidate',{layout:'two_people_per_desk',count:40,deskSize:{width:1.2,depth:0.5,height:0.75},chairSize:{width:0.45,depth:0.5,height:0.85},deskChairGap:0.1,chairGap:0.1,columnGap:0.2,rowGap:0.2,edgeClearance:0.2})]);
-   const body=JSON.parse(String(init?.body));result=JSON.parse(body.messages.filter((m:{role:string})=>m.role==='tool').at(-1).content);
+   if(fetcher.mock.calls.length===2){const seating=tool('prepare_shared_seating_candidate',{layout:'two_people_per_desk',count:40,deskSize:{width:1.2,depth:0.5,height:0.75},chairSize:{width:0.45,depth:0.5,height:0.85},deskChairGap:0.1,chairGap:0.1,columnGap:0.2,rowGap:0.2,edgeClearance:0.2});seatingToolCallId=seating.id;return completion([seating]);}
+   const body=JSON.parse(String(init?.body));const seatingReceipt=body.messages.find((m:{role:string;tool_call_id?:string})=>m.role==='tool'&&m.tool_call_id===seatingToolCallId);result=JSON.parse(seatingReceipt!.content);
    return completion([tool('submit_candidates',{candidates:[{title:'待确认',explanation:'人数及场地需核对',commands:[]}]})]);
   });
   await send(createApi(f.backend,env,fetcher),i);

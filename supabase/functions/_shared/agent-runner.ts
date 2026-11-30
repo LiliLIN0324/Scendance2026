@@ -453,6 +453,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
   const validatedPlans=new Map<string,{draft:SitePlanData;added:PlanDraftAdded;warnings:{code:string;ids:string[]}[]}>();
   const outdoorCandidates:{label:'A'|'B'|'C';title:string;planCandidate:AgentPlanCandidate}[]=[];
   const outdoorToolNames=new Set(['get_outdoor_plan','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers','validate_plan_candidate','submit_plan_candidates']);
+  // 6.4：forceSubmit 收口轮保留提交工具与本地组团试算 prepare_*（内存草稿试算，不调外部模型、不读场景、不校验），
+  // 其 preparedId 供同批 submit 引用；读取/查找/建模/校验类工具仍剔出开放清单。
+  const forceSubmitAllowed=new Set(['submit_candidates','submit_plan_candidates','prepare_seating_candidate','prepare_shared_seating_candidate','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers']);
   const planCounts=(d:SitePlanData)=>({zones:d.zones.length,facilities:d.facilities.length,routes:d.routes.length,nodes:d.nodes.length,workers:d.workers.length});
   /** Fallback stash: prepared drafts and checked candidates not yet submitted when time runs out. */
   function fallbackStash():Candidate[]{
@@ -643,7 +646,12 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       return !!steering.notes?.length;
     }
     async function finishCandidates(list:Candidate[], note?:string, options?:{skipCheck?:boolean}):Promise<void>{
-      if(!list.length&&!outdoorCandidates.length)throw lastError??new ApiError('AGENT_NO_VALID_CANDIDATE',422);
+      if(!list.length&&!outdoorCandidates.length){
+        // 6.3：对外终态表达最终结果——没形成任何有效方案即 AGENT_NO_VALID_CANDIDATE；
+        // 过程层工具错误（INVALID_TOOL_INPUT 等）只降为 message 明细留证，不顶到终态回执码。
+        const detail=lastError instanceof ApiError?lastError.message:lastError instanceof Error?lastError.message:undefined;
+        throw new ApiError('AGENT_NO_VALID_CANDIDATE',422,detail?{message:detail}:undefined);
+      }
       if(!options?.skipCheck)await check();
       const evaluation=input.jevEnabled
         ? (miniMax ? {status:'unavailable' as const,message:'本次预览未调用外部评价服务，可自行比较方案。'}
@@ -707,7 +715,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
         if(name==='search_places'&&!placeReady)return false;
         // 户外工具只在请求附带户外 planObservation 时暴露；室内流工具清单保持不变。
         if(outdoorToolNames.has(name)&&!outdoorObservation)return false;
-        if(forceSubmit&&name!=='submit_candidates'&&name!=='submit_plan_candidates')return false;
+        if(forceSubmit&&!forceSubmitAllowed.has(name))return false;
         return true;
       });
       const { url, init } = chatRequest(runEnv, { messages:compactRepeatedValidationArrays(messages), tools:offered, tool_choice:miniMax?'auto':forceSubmit?{type:'function',function:{name:'submit_candidates'}}:'auto', ...(miniMax?{max_completion_tokens:7000}:{max_tokens:7000}) },miniMax?{purpose:'agent'}:undefined);
