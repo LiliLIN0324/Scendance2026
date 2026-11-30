@@ -26,7 +26,19 @@ const origins=[
   'http://localhost:3000',
 ];
 
-const server = await startLocalServer(54329, stubModel, {fixtureKind:'agent-model-stub', origins});
+// brief/摘要的默认链在 7e70c8b2 之后 fail-closed（supabase/functions/_shared/providers.ts:233：
+// purpose==='brief' 且未显式 pin 到 legacy 槽时直接抛 MODEL_PROVIDER_INCOMPLETE）。
+// 夹具原本只注入 DEEPSEEK_API_KEY/TOKENDANCE_API_KEY 这两个 legacy 槽，于是 brief 永远走不到
+// 本地模型桩，前端静默降级成「本地规则理解」。这里显式给主力槽一套合法但不外出的配置：
+// 地址是夹具自己的环回端口，请求始终由注入的 fetch 桩接管，不会发出真实网络请求。
+const providerBase=process.env.LOCAL_AGENT_PROVIDER_BASE_URL ?? 'http://127.0.0.1:54329/v1';
+const providerEnv=(key:string)=>({
+  AGENT_CHAT_BASE_URL:providerBase,
+  AGENT_CHAT_KEY:'local-fixture-only',
+  AGENT_CHAT_MODEL:'local-deterministic',
+})[key];
+
+const server = await startLocalServer(54329, stubModel, {fixtureKind:'agent-model-stub', origins, env:providerEnv});
 await server.rpc(owner, 'projects.create', { studioId: studio, name: '智能建造联调项目', scene: scene() });
 console.log('LOCAL AGENT FIXTURE: real API + migrated PGlite + stub model. Data resets on exit.');
 console.log(`Local brief stub mode: ${rawMode??'valid'} (no real provider)`);
