@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * 客户评审看到的场地：工作台同一套底图（地图 / 卫星 / 浅色 / 纸面），
+ * 客户评审看到的场地：工作台快捷条同一套底图（地图 / 卫星 / 深色 / 纸面），
  * 方案按 ENU 叠在锚点上。评审人不能改红线、分区或物件。
  */
 
@@ -10,7 +10,7 @@ import type { PlanFacility, PlanNode, PlanPoint, PlanRoute, PlanVehicle, PlanZon
 import { planLevels } from '../room-organizer/lib/plan-levels';
 import { basemapSourceAttribution } from '../room-organizer/lib/tdt-probe';
 import { enuToLngLat, planPointToPixel } from '../room-organizer/lib/outdoor-plan-canvas';
-import { REVIEW_BASEMAP_LABEL, REVIEW_BASEMAPS, type ReviewBasemap } from './review-access';
+import { REVIEW_BASEMAP_LABEL, REVIEW_BASEMAPS, type ReviewBasemap, type ReviewBasemapStyle } from './review-access';
 import {
   fitReviewCamera,
   panReviewCamera,
@@ -43,7 +43,7 @@ interface Props {
   levelId: string;
   canSwitchLevel: boolean;
   onLevel: (levelId: string) => void;
-  basemap: ReviewBasemap;
+  basemap: ReviewBasemapStyle;
   canSwitchBasemap: boolean;
   onBasemap: (style: ReviewBasemap) => void;
   pins: readonly ReviewMapPin[];
@@ -201,7 +201,10 @@ export function ReviewSiteMap(props: Props): JSX.Element {
         }}
       >
         {viewport && ink.boundary && plan.boundary.length >= 3 && (
-          <polygon points={ring(plan.boundary)} className="rsp-map-boundary" />
+          <>
+            <polygon points={ring(plan.boundary)} className="rsp-map-boundary-casing" fill="none" />
+            <polygon points={ring(plan.boundary)} className="rsp-map-boundary" />
+          </>
         )}
         {viewport && ink.zone && plan.zones.map((zone: PlanZone) => (
           <polygon

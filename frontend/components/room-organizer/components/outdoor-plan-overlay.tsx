@@ -31,6 +31,7 @@ import PlanPlaceSearch from '@/components/room-organizer/components/plan-place-s
 import { normalizePlanFacilityFootprints } from '@/components/room-organizer/lib/facility-footprint-lock';
 import { usePlaceShapeLookup } from '../hooks/use-place-shape-lookup';
 import { isOverseasLocation } from '../lib/basemap-alignment';
+import { REVIEW_BASEMAP_LABEL, REVIEW_QUICK_SOURCE } from '../../review-share-page/review-access';
 import {
   MAP_SLOT_GROUP_LABELS,
   MAP_SLOT_LABELS,
@@ -117,11 +118,11 @@ const SOURCE_GROUPS = MAP_SLOT_ROLES.map(role => ({
   })),
 }));
 
-/** 悬停竖列里的高频底图（上一版结构）：地图 / 卫星 / 深色，其余走「展开」。 */
+/** 快捷条与评审页同一套四档里的三个瓦片档。纸面单独一格，其余走「展开」。 */
 const FEATURED_SOURCES: { id: CanvasBasemapSource; label: string }[] = [
-  { id: 'amap-streets', label: '地图' },
-  { id: 'amap-satellite', label: '卫星' },
-  { id: 'carto-dark', label: '深色' },
+  { id: REVIEW_QUICK_SOURCE.map, label: REVIEW_BASEMAP_LABEL.map },
+  { id: REVIEW_QUICK_SOURCE.satellite, label: REVIEW_BASEMAP_LABEL.satellite },
+  { id: REVIEW_QUICK_SOURCE.dark, label: REVIEW_BASEMAP_LABEL.dark },
 ];
 
 function MapDetailsPanel({ source, geoHidden, showPaperMode = true, lngLat, onPickSource, onTogglePaper, onClose }: {
@@ -1424,13 +1425,13 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
                 <button
                   type="button"
                   data-testid="map-strip-paper"
-                  aria-label="底图：纸面"
+                  aria-label={`底图：${REVIEW_BASEMAP_LABEL.paper}`}
                   aria-pressed={geoHidden}
                   className="oc-layer-strip__row"
                   onClick={() => { setGeoHidden(true); setLayerStripOpen(false); }}
                 >
                   <span className="oc-layer-strip__thumb oc-layer-strip__thumb--paper" aria-hidden="true" />
-                  <span className="oc-layer-strip__label">纸面</span>
+                  <span className="oc-layer-strip__label">{REVIEW_BASEMAP_LABEL.paper}</span>
                 </button>
                 {/* 2026-11-17 用户指令：展开不再占一格缩略钮——缩成底部一小行文字。 */}
                 <button

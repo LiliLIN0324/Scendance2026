@@ -58,7 +58,9 @@ describe('ReviewSiteMap', () => {
       />,
     );
     expect(screen.getByRole('button', { name: '卫星' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '深色' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '纸面' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '浅色' })).toBeNull();
   });
 
   it('says so when the plan has no site anchor', () => {
