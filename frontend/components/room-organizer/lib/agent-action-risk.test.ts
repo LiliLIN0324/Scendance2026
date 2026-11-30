@@ -21,6 +21,17 @@ it('户外人员、车辆、注记和物料同样参与影响量与删除风险�
   expect(outdoorActionRisk(base,next)).toMatchObject({kind:'write',affectedCount:1});
 });
 
+it('改已确认分区边界算破坏既有实体，自动档也得停',()=>{
+  const base=createStarterOutdoorPlan();
+  base.zones=[{id:crypto.randomUUID(),semantic:'reserved',name:'后勤带',polygon:[{x:0,y:0},{x:10,y:0},{x:10,y:5},{x:0,y:5}],notes:''}];
+  const next=structuredClone(base);
+  expect(outdoorActionRisk(base,next)).toMatchObject({kind:'write',affectedCount:0});
+  next.zones![0]!.polygon=[{x:0,y:0},{x:14,y:0},{x:14,y:5},{x:0,y:5}];
+  const risk=outdoorActionRisk(base,next);
+  expect(risk.kind).toBe('destructive');
+  expect(gateAction('auto',risk).required).toBe(true);
+});
+
 it('大范围由实际候选统计，新增101件不会被模型自称的小改动放行',()=>{
   const base=makeLayout(),next=structuredClone(base);
   next.floors[0].items=Array.from({length:101},(_,index)=>makeItem({id:`new-${index}`}));

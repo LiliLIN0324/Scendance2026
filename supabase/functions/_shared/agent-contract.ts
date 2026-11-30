@@ -78,10 +78,23 @@ export const agentContextSchema=z.strictObject({
   annotationObservation:agentAnnotationObservationSchema.optional(),
   planObservation:agentPlanObservationSchema.optional(),
 });
+/**
+ * 用户对一次停下来的动作给的答复。缺省时与旧客户端完全一致：没有任何审批语义。
+ * `cancel` 是唯一会改变服务端行为的一档——直接收尾、不产候选、不写画布；
+ * `approve` / `skip` 只表示这一步不必再问，不授予任何额外写入权限。
+ */
+export const agentApprovalSchema=z.strictObject({
+  stepId:z.string().trim().min(1).max(80),
+  decision:z.enum(['approve','skip','cancel']),
+  /** 用户原话：留痕用，不参与判定。 */
+  note:z.string().trim().max(500).optional(),
+});
 export const agentRunRequestSchema=z.strictObject({
   ...leaseSchema.shape,requestId:uuid,localRevision:z.number().int().nonnegative(),scene:sceneSchema,
   selectedIds:z.array(uuid).max(50),instruction:z.string().trim().min(1).max(6000),context:agentContextSchema.default({brief:'',acceptedDecisions:[],recentMessages:[]}),
   jevEnabled:z.boolean().default(false),executionMode:z.enum(['preview','direct']).default('preview'),
+  /** 对上一趟停下来的动作的答复；旧客户端不发这个字段，行为不变。 */
+  approval:agentApprovalSchema.optional(),
   /** 请求级 provider 选择；缺省 default 走服务端默认链。仅可选择已配置槽位。 */
   provider:chatProviderSchema.optional(),
   /** 请求级 model 选择；必须属于所选厂商清单，否则回退厂商默认型号。 */

@@ -7,7 +7,10 @@
  * 三档的口径（不按模型说辞判，只按**动作性质**判）：
  * - strict   严格：凡是会改画布的动作（含普通写入）都先问；
  * - key-points 关键节点：只有「破坏性」与「大范围」动作才问，普通写入照跑；
- * - auto     自动：可撤销的方案修改自动执行并留痕；付费、外发、不可恢复操作仍单独确认。
+ * - auto     自动：可撤销的**建设类**修改自动执行并留痕；付费、外发、不可恢复操作仍然单独确认。
+ *
+ * 破坏既有实体（删除、清空、覆盖既有件、改已确认边界）不参与档位比较：
+ * 三档一律停下等批准。档位只调「建设类改动问不问」，不能替用户批准删除。
  *
  * 判定用到的两个事实必须来自调用方已有的真值：动作类别 + 影响件数。
  * 拿不到件数就按「未知」处理——未知不算大范围，但破坏性仍然要问
@@ -49,7 +52,7 @@ export const SUPERVISION_LEVELS: readonly SupervisionLevelInfo[] = Object.freeze
     id: 'auto',
     label: '自动',
     short: '先做后看',
-    detail: '自动执行可撤销改动并留痕；付费、外发和不可恢复操作仍需确认。',
+    detail: '自动执行可撤销的新增与调整并留痕；覆盖或删除已有内容、付费、外发仍需确认。',
   },
 ]);
 
@@ -100,11 +103,13 @@ export function gateAction(
   if (action.kind === 'external') return { required: true, why: `${label}会对外发送或发布内容，需要确认范围和接收方。` };
   if (action.kind === 'irreversible') return { required: true, why: `${label}无法通过撤销恢复，需要单独确认。` };
 
-  if (level === 'auto') return { required: false, why: '' };
-
+  // 破坏既有实体先于档位判定：自动档免的是「建设类」确认，不是替用户批准删除。
   if (action.kind === 'destructive') {
-    return { required: true, why: `${label}会覆盖或删除画布上已有的东西，先确认再动手。` };
+    const count = typeof action.affectedCount === 'number' ? `现有 ${action.affectedCount} 件` : '现有内容';
+    return { required: true, why: `${label}会覆盖或删除${count}，先确认再动手。` };
   }
+
+  if (level === 'auto') return { required: false, why: '' };
 
   if (bulk) {
     const count = typeof action.affectedCount === 'number' ? `约 ${action.affectedCount} 件` : '大范围';

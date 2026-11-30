@@ -40,7 +40,7 @@ describe('gateAction 按动作性质判，不按档位一刀切', () => {
     { level: 'key-points', kind: 'write', count: BULK_THRESHOLD + 1, required: true, note: '超阈值算大范围' },
     { level: 'key-points', kind: 'write', count: BULK_THRESHOLD, required: false, note: '恰好等于阈值不算大范围' },
     { level: 'key-points', kind: 'destructive', required: true, note: '清空/覆盖一律要问' },
-    { level: 'auto', kind: 'destructive', required: false, note: '自动档不打断，但改动仍进留痕' },
+    { level: 'auto', kind: 'destructive', required: true, note: '自动档也不能替用户批准删除/覆盖' },
     { level: 'auto', kind: 'bulk', count: 900, required: false, note: '自动档大范围也不打断' },
     { level: 'strict', kind: 'bulk', count: 900, required: true, note: '严格档大范围先问' },
   ];
@@ -63,6 +63,15 @@ describe('gateAction 按动作性质判，不按档位一刀切', () => {
     const gate = gateAction('key-points', { kind: 'write', affectedCount: 260, label: '铺设道路' });
     expect(gate.why).toContain('铺设道路');
     expect(gate.why).toContain('260');
+  });
+
+  it('破坏既有实体三档都要停，理由带上影响件数', () => {
+    for (const level of ['strict', 'key-points', 'auto'] as const) {
+      const gate = gateAction(level, { kind: 'destructive', affectedCount: 14, label: '清空区域' });
+      expect(gate.required).toBe(true);
+      expect(gate.why).toContain('清空区域');
+      expect(gate.why).toContain('14');
+    }
   });
 
   it('件数未知的写入不当成大范围，但破坏性仍要问', () => {

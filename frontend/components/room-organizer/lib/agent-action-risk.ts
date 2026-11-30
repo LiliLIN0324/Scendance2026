@@ -29,6 +29,11 @@ export function outdoorActionRisk(base: SitePlanData, next: SitePlanData, label 
     const replacement = next.facilities.find(other => other.id === item.id);
     return !!replacement && (item.templateId !== replacement.templateId || item.sourceAssetId !== replacement.sourceAssetId || item.modelOverride !== replacement.modelOverride);
   });
+  // 分区多边形是已确认的边界：改形状等于覆盖既有实体，不能当普通写入放行（P2-3）。
+  destructive ||= base.zones.some(item => {
+    const replacement = next.zones.find(other => other.id === item.id);
+    return !!replacement && changed(item.polygon, replacement.polygon);
+  });
   destructive ||= base.zones.some(item => {
     const replacement = next.zones.find(other => other.id === item.id);
     return !!replacement && changed(item.polygon, replacement.polygon);

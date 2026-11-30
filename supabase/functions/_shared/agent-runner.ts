@@ -249,6 +249,22 @@ export function agentExecutionMode(input:AgentRunRequest) {
   // 只拦住明确不要执行、只要说明或还在比较的句子；普通祈使句直接执行。
   return !/不要|别|暂不|暂时不|仅|只(?:要|需|说明|回答)|先(?:给|看|说|讨论)|不(?:要|用|必|需|能|可以)|说明原因/.test(instruction)&&!/[?？]|建议|考虑|能否|是否|要不要|比较|预览/.test(instruction)?'direct':'preview';
 }
+/**
+ * 破坏既有实体的服务端第二道：只判两件事——base 里的 id 在候选里没了，或同 id 的
+ * assetId 被换成了别的资源。几何、多边形、锁定物件等更全的判定在前端
+ * `outdoorActionRisk` / `layoutActionRisk`；这里宁可少判，也不把新增或纯移动当成破坏。
+ */
+export function destructiveCandidateApproval(base:Scene,candidate:Scene):{stepId:'candidate-apply';affectedCount:number;why:string}|null{
+  const remaining=new Map(candidate.objects.map(object=>[object.id,object]));
+  let affectedCount=0;
+  for(const object of base.objects){
+    const next=remaining.get(object.id);
+    if(!next){affectedCount++;continue;}
+    if(canonical(next.assetId??null)!==canonical(object.assetId??null))affectedCount++;
+  }
+  if(!affectedCount)return null;
+  return {stepId:'candidate-apply',affectedCount,why:`这版会删除或替换已有 ${affectedCount} 件，先确认再写入。`};
+}
 function diversityKey(scene:Scene,identities:Map<string,string>) {
   // Presentation text, random instance IDs and flat color changes do not make a new plan.
   return canonical(scene.objects.map(({id,notes,color,...object})=>{void id;void notes;void color;return {...object,...(object.assetId?{assetId:identities.get(assetUuidKey(object.assetId))??assetUuidKey(object.assetId)}:{})};}).sort((a,b)=>canonical(a).localeCompare(canonical(b))));
@@ -475,6 +491,14 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     const materialVariants=new Map<string,{sourceAssetId:string;objectIds:string[]}>();
     let lastEmptySeating:{code:string;headcountUnverified:boolean;sceneKey:string;steerTotal:number}|null=null;
     let seatingAttempts=0;
+    // 审批回执：`cancel` 是唯一改变服务端行为的一档——不调模型、不产候选、不写画布。
+    // 不设 state='cancelled'：那需要迁移里的列，本批不允许动迁移。
+    if(input.approval?.decision==='cancel'){
+      const notes:{steerTotal?:number}=await call('take_notes');
+      if(Number.isSafeInteger(notes.steerTotal))consumedSteerTotal=notes.steerTotal!;
+      await call('finish',{steerTotal:consumedSteerTotal,evaluation:null,message:'已按你的决定取消这一版，画布没有写入。'});
+      return;
+    }
     if(env('DEEPSEEK_AGENT_MODE')==='legacy') {
       await check();
       const initialNotes:{notes?:string[];steerTotal?:number}=await call('take_notes');
@@ -668,7 +692,15 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       await Promise.race([eventChain,new Promise(resolve=>setTimeout(resolve,250))]);
       const partial=list.length<expectedCandidates;
       const fromStash=!candidates.length;
-      await call('finish',{steerTotal:consumedSteerTotal,evaluation,message:note??(partial?'仅部分方案通过检查，可查看有效结果。':undefined),...(fromStash?{candidates:list}:{}),...(outdoorCandidates.length?{planCandidates:outdoorCandidates}:{})});
+      // 直接执行档下，候选若删除/替换了既有物件，就把「先确认」写进这一趟的回话：
+      // 结构化审批字段要新增持久化列（迁移），本批不做；用户已对本步给出 approve/skip 时不再重复问。
+      const approvals=list.map(item=>destructiveCandidateApproval(input.scene,item.scene)).filter((value):value is {stepId:'candidate-apply';affectedCount:number;why:string}=>!!value);
+      const approved=input.approval?.stepId==='candidate-apply'&&(input.approval.decision==='approve'||input.approval.decision==='skip');
+      const approvalNote=!approved&&agentExecutionMode(input)==='direct'&&approvals.length
+        ?`这版会删除或替换已有 ${Math.max(...approvals.map(item=>item.affectedCount))} 件，先确认再写入。`
+        :undefined;
+      const message=[note??(partial?'仅部分方案通过检查，可查看有效结果。':undefined),approvalNote].filter(Boolean).join(' ')||undefined;
+      await call('finish',{steerTotal:consumedSteerTotal,evaluation,message,...(fromStash?{candidates:list}:{}),...(outdoorCandidates.length?{planCandidates:outdoorCandidates}:{})});
     }
     /** Deadline-aware handoff: keep any validated candidate rather than hard-failing the whole run. */
     async function gracefulHandoff(turn:number, reason:string):Promise<void>{

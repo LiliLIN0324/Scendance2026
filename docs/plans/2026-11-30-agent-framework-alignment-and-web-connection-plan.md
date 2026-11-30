@@ -203,6 +203,20 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | P2-3 | **不改** `docs/44` 的确认门语义，只在 `frontend/components/room-organizer/lib/agent-action-risk.ts:18` 与 `agent-supervision.ts:91` 上加「破坏既有实体」档 |
 | P2-4 | 去掉「计划先行」闸（框架 §3 删除项 #4 的残留） |
 
+### P2 落地结果（2026-12-01）
+
+| 编号 | 实际改动 | 验收 |
+|---|---|---|
+| P2-1 | `agent-contract.ts` 增可选 `approval`（`approve`/`skip`/`cancel` + 用户原话 `note`），旧客户端不发即无审批语义；`agent-runner.ts` 新增导出纯函数 `destructiveCandidateApproval`，`cancel` 直接收尾不调模型，direct 档破坏性候选把「先确认」写进回话 | `tests/agent-approval-contract.test.ts` 7 passed |
+| P2-2 | 破坏类在 `gateAction` 中**先于档位判定**：自动档不再放行删除/覆盖；理由句带影响件数（「会覆盖或删除现有 14 件」）；确认卡沿用既有三动作（确认 / 撤回 / 取消任务） | `agent-supervision` 18 passed |
+| P2-3 | 户外 `outdoorActionRisk` 补「改已确认分区边界」= 破坏既有实体（原先只覆盖边界/锚点与设施模板替换）；`docs/44` 确认门零改动 | `agent-action-risk` 5 passed（含新增边界变更→自动档仍 required） |
+| P2-4 | **未删**，理由见下 | — |
+
+**P2-4 未做（证据）**：全仓 grep 只命中本计划与 `docs/49`；现码中唯一的「计划先行」是 `use-outdoor-agent-workflow.ts:3281` 的 `先给/列/拟/出/看…计划` 分支——**由用户显式索取触发**，不是对普通请求的闸（普通请求根本不进这个分支）。删掉会让「我先看看计划」变成「它直接动手」，属回归。框架 §3 原文不在仓内（`.temp/agent-audit/` 已清空），需补齐原文后再判；本条保持待定。
+
+**未验证**：`approval` 的持久化回传（`scene_private.agent_view()` 是显式白名单，结构化字段要加列/迁移，本批禁止动迁移）；真实模型在 direct 档下的实际取舍。
+
+
 ### P3 · 交互流程重构（框架 §3 + §九，3–7 天）
 
 见 §6 的逐条清单。要点：重复态渲染合并、两套停止语义合一、队列去轮询、死代码清理。**仅 R10 触及独占文件，须先登记 `HANDOFF.md`。**
