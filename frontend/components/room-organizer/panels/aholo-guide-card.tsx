@@ -59,7 +59,6 @@ export function AholoGuideCard({ world = false, recon = false, surface = 'direct
         </div>;
       })}
       {recon && <p className="sc-aholo-guide-foot">只用来圈范围，不能当重建素材。</p>}
-      {world && !recon && <p className="sc-aholo-guide-foot">非室内场景 Beta，质量可能不稳。</p>}
     </div>}
   </div>;
 }
