@@ -431,6 +431,45 @@ describe('site plan price book and quote (2026-11-17)', () => {
   });
 });
 
+describe('site plan facility 档2/3 可选字段（2026-11-27）', () => {
+  const facilityWith = (extra: Record<string, unknown>) => {
+    const plan = samplePlan();
+    return { ...plan, facilities: [{ ...plan.facilities[0], ...extra }] };
+  };
+
+  it('旧方案不带 heightM/locked/groupId/shape/finish，解析成功且不虚构字段', () => {
+    const legacy = sitePlanDataSchema.parse(samplePlan());
+    const f = legacy.facilities[0];
+    expect(f.heightM).toBeUndefined();
+    expect(f.locked).toBeUndefined();
+    expect(f.groupId).toBeUndefined();
+    expect(f.shape).toBeUndefined();
+    expect(f.finish).toBeUndefined();
+  });
+
+  it('五字段往返保留', () => {
+    const restored = sitePlanDataSchema.parse(
+      JSON.parse(JSON.stringify(facilityWith({ heightM: 1.2, locked: true, groupId: 'A', shape: 'round', finish: 'linen' }))),
+    );
+    const f = restored.facilities[0];
+    expect(f.heightM).toBeCloseTo(1.2, 9);
+    expect(f.locked).toBe(true);
+    expect(f.groupId).toBe('A');
+    expect(f.shape).toBe('round');
+    expect(f.finish).toBe('linen');
+  });
+
+  it('拒绝越界高度、非布尔锁定、空/超长分组号与非法枚举', () => {
+    expect(sitePlanDataSchema.safeParse(facilityWith({ heightM: -1 })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ heightM: 21 })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ locked: 'yes' })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ groupId: '' })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ groupId: 'x'.repeat(61) })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ shape: 'square' })).success).toBe(false);
+    expect(sitePlanDataSchema.safeParse(facilityWith({ finish: 'wood' })).success).toBe(false);
+  });
+});
+
 describe('site plan ground（B4 底图正源落 plan）', () => {
   const polygon = [
     { lng: 120.1413, lat: 30.2489 },
