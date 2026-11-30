@@ -37,6 +37,7 @@ import { outdoorClarificationQuestion, understandOutdoorTurn, type OutdoorClarif
 import { headcountOnlyAdjustment } from "../lib/outdoor-headcount-adjustment";
 import { resolveChoiceReply, resumeActionForRequest } from "../lib/outdoor-choice-reply";
 import { restoreOutdoorFlow } from "../lib/outdoor-flow-restore";
+import { agentDecisionKindForCard, recordAgentDecision } from "../panels/agent-decision-log";
 import { deferredNote } from "../lib/outdoor-layered-task";
 import { DEFAULT_SCOPE_MARGIN_M, expandRect } from "../lib/outdoor-design-scope";
 import {
@@ -498,6 +499,10 @@ export function useOutdoorAgentWorkflow(input: {
     cardRecordsRef.current = next;
     setCardRecords(next);
     writeCardRecords(scope, next);
+    // D8：同一张卡的用户决定也进运行面板那本「决策留痕」，两本账不再各记一半。
+    // `replaced` 是系统顶替，不进这本账（不伪造用户否决）。
+    const loggedKind = agentDecisionKindForCard(decision);
+    if (loggedKind) recordAgentDecision({ kind: loggedKind, label: target.label });
     // 后端副本：未登录 / 离线 / 服务未部署都只是少一份副本，不拦本机记录。
     void pushRemoteCardHistory(callbacks.current.controller(), scope, next);
   }

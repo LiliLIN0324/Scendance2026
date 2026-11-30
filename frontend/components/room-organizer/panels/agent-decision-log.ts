@@ -49,6 +49,22 @@ export function recordAgentDecision(input: {
   return entry;
 }
 
+/**
+ * 卡片收场 → 决策留痕口径。
+ *
+ * 户外主路径由 `use-outdoor-agent-workflow` 的 `recordCard` 写卡历史；同一张卡上
+ * 用户做过的决定，要能在运行面板那本「决策留痕」里看见（D8：两本账合一）。
+ * `replaced` 是新提案顶掉旧提案，不是用户否决——返回 null 不记，不伪造用户
+ * 没说过的话。
+ */
+export function agentDecisionKindForCard(
+  decision: 'confirmed' | 'withdrawn' | 'replaced',
+): AgentDecisionKind | null {
+  if (decision === 'confirmed') return 'approved';
+  if (decision === 'withdrawn') return 'rejected';
+  return null;
+}
+
 export function getAgentDecisions(): AgentDecision[] {
   return decisions;
 }
