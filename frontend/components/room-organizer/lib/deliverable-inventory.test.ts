@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bucketProvenance,
   customerInventory,
   deliverableInventory,
   floorInventory,
   inventoryTotal,
+  isVenueShellItem,
   provenanceBreakdown,
   summarizeInventory,
 } from './deliverable-inventory';
@@ -125,5 +127,41 @@ describe('物件来源统计', () => {
 
   it('空布局不会除零', () => {
     expect(provenanceBreakdown([])).toEqual({ ai: 0, human: 0, procedural: 0, structure: 0, unknown: 0, deployable: 0, aiPct: 0 });
+  });
+});
+
+describe('isVenueShellItem 场地壳体判定', () => {
+  it('结构标记、structure 类目与墙/柱/壳体类型判定为壳体', () => {
+    expect(isVenueShellItem(item({ id: 'o', name: '门洞', structuralOpeningId: 'op-1' }))).toBe(true);
+    expect(isVenueShellItem(item({ id: 'c', name: '结构柱', structuralColumnId: 'col-1' }))).toBe(true);
+    expect(isVenueShellItem(item({ id: 'e', name: '入口', venueEntranceId: 'ent-1' }))).toBe(true);
+    expect(isVenueShellItem(item({ id: 's', name: '结构件', category: 'structure' }))).toBe(true);
+    expect(isVenueShellItem(item({ id: 'w', name: '墙', type: 'wall' }))).toBe(true);
+    expect(isVenueShellItem(item({ id: 'p', name: '柱', type: 'column' }))).toBe(true);
+    expect(isVenueShellItem(item({ id: 'sh', name: '壳体', type: 'shell' }))).toBe(true);
+  });
+
+  it('普通家具与仅挂墙引用的挂件不算壳体', () => {
+    expect(isVenueShellItem(item({ id: 'a', name: '椅子' }))).toBe(false);
+    expect(isVenueShellItem(item({ id: 'b', name: '墙挂牌', wallId: 'north' }))).toBe(false);
+  });
+});
+
+describe('bucketProvenance 来源桶归类', () => {
+  it('壳体优先归入 structure，盖过物件自带来源', () => {
+    expect(bucketProvenance(item({ id: 'c', name: '柱', structuralColumnId: 'col-1', provenance: { source: 'ai', opId: 'op-1' } }))).toBe('structure');
+    expect(bucketProvenance(item({ id: 'w', name: '墙', type: 'wall', provenance: { source: 'human', opId: 'op-2' } }))).toBe('structure');
+  });
+
+  it('按 provenance.source 归入 AI / 人工 / 系统生成', () => {
+    expect(bucketProvenance(item({ id: '1', name: 'AI', provenance: { source: 'ai', opId: 'op-1' } }))).toBe('ai');
+    expect(bucketProvenance(item({ id: '2', name: '人工', provenance: { source: 'human', opId: 'op-2' } }))).toBe('human');
+    expect(bucketProvenance(item({ id: '3', name: '系统', provenance: { source: 'procedural', opId: 'op-3' } }))).toBe('procedural');
+  });
+
+  it('缺来源或认不出的来源归入 unknown', () => {
+    expect(bucketProvenance(item({ id: '4', name: '旧件' }))).toBe('unknown');
+    // @ts-expect-error 验证未来未知来源
+    expect(bucketProvenance(item({ id: '5', name: '未知', provenance: { source: 'weird', opId: 'op-4' } }))).toBe('unknown');
   });
 });

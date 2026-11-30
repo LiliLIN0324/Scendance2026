@@ -7,6 +7,7 @@ import {
   MAX_TABLES_PER_ZONE,
   planZoneApprovals,
   planZones,
+  resolveZoneRecipe,
   ROUND_TABLE_INSET_M,
   TABLE_DIAMETER,
   WALL_CLEARANCE_M,
@@ -477,5 +478,23 @@ describe('withDefaultDoor 默认南门', () => {
     const out = withDefaultDoor(arr);
     expect(arr).toHaveLength(1);
     expect(out).toHaveLength(2);
+  });
+});
+
+describe('resolveZoneRecipe 配方覆盖白名单', () => {
+  it('无风格、无覆盖或未命中该类型时回落原类型', () => {
+    expect(resolveZoneRecipe('roundtable')).toBe('roundtable');
+    expect(resolveZoneRecipe('roundtable', {})).toBe('roundtable');
+    expect(resolveZoneRecipe('rest', { recipeOverride: { roundtable: 'desk' } })).toBe('rest');
+  });
+
+  it('白名单内的覆盖生效（圆桌区可改课桌式 / 签到式）', () => {
+    expect(resolveZoneRecipe('roundtable', { recipeOverride: { roundtable: 'desk' } })).toBe('desk');
+    expect(resolveZoneRecipe('roundtable', { recipeOverride: { roundtable: 'checkin' } })).toBe('checkin');
+  });
+
+  it('白名单外或该类型没有白名单时回落原类型，不硬套', () => {
+    expect(resolveZoneRecipe('roundtable', { recipeOverride: { roundtable: 'photo' } })).toBe('roundtable');
+    expect(resolveZoneRecipe('checkin', { recipeOverride: { checkin: 'desk' } })).toBe('checkin');
   });
 });
