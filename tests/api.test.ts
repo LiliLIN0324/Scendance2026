@@ -235,4 +235,33 @@ describe('HTTP request -> validation -> PostgreSQL -> response',()=>{
     await expect(assertFreshProposal(proposal,{...current,localRevision:3})).rejects.toThrow('STALE_PROPOSAL');
     await expect(assertFreshProposal(proposal,{...current,scene:{...s,lighting:'warm'}})).rejects.toThrow('STALE_PROPOSAL');
   });
+  it('R3: outdoor-plan.put 入参按 sitePlanDataSchema 窄校验，残缺 plan 拒收不落库',async()=>{
+    const validPlan={schemaVersion:1,boundary:[],zones:[],facilities:[],routes:[],nodes:[],workers:[]};
+    const saved=await req('/outdoor-plans','PUT',{localActivityId:'local-r3',name:'R3 窄校验',plan:validPlan});
+    expect(saved.status).toBe(200);
+    const savedBody=await saved.json();
+    expect(savedBody).toMatchObject({conflict:false,revision:1});
+    expect(typeof savedBody.activityId).toBe('string');
+
+    // 缺必填数组（zones）→ 400 VALIDATION_ERROR，parse 在触达 backend 前失败，不落库。
+    const missing=await req('/outdoor-plans','PUT',{localActivityId:'local-r3-bad',name:'缺字段',plan:{schemaVersion:1,boundary:[],facilities:[],routes:[],nodes:[],workers:[]}});
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error.code).toBe('VALIDATION_ERROR');
+
+    // plan 非对象 → 400。
+    const scalar=await req('/outdoor-plans','PUT',{localActivityId:'local-r3-scalar',name:'非对象',plan:'nope'});
+    expect(scalar.status).toBe(400);
+    expect((await scalar.json()).error.code).toBe('VALIDATION_ERROR');
+
+    // strictObject 多余字段 → 400。
+    const extra=await req('/outdoor-plans','PUT',{localActivityId:'local-r3-extra',name:'多余键',plan:{...validPlan,extraUnknown:1}});
+    expect(extra.status).toBe(400);
+    expect((await extra.json()).error.code).toBe('VALIDATION_ERROR');
+
+    // 被拒三条都没进库：list 里只有合法那条。
+    const list=await (await req('/outdoor-plans')).json() as Array<{activityId:string;name:string;localActivityId?:string}>;
+    expect(list.some(item=>item.name==='缺字段')).toBe(false);
+    expect(list.some(item=>item.name==='非对象')).toBe(false);
+    expect(list.some(item=>item.name==='多余键')).toBe(false);
+  });
 });

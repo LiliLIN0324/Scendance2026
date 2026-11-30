@@ -73,6 +73,13 @@
 - 回环测试要点：合法 `data` 200 落库；缺字段 / 越界 / 非 object / 多余 strict 字段 → 422 且库内无新行；旧 `schemaVersion` 包读取照常；`baseRevision / force / name` 既有乐观锁与校验不变。
 - 边界：DB 层仅保留 `jsonb_typeof` object 检查；DB 侧窄校验归 #190 设计档，本轮不写迁移。
 
+**本地落码复核（2026-11-30，发布仍标 review）**
+- 实测前端 `outdoor-plan-sync.ts` 的 `pushOutdoorPlan` / `forcePushOutdoorPlan` 传入的 `plan` 已是 `SitePlanData` 本体（非 snapshot 信封），与收窄口径对齐，不打掉现役写入路径。
+- 落码：`api.ts` outdoor-plan.put 入参 `plan: sitePlanDataSchema`（导入自 `site-plan.ts`）；`activityId / localActivityId / baseRevision / force / name` 既有约束不变。
+- **口径纠偏**：评审档早期文字写「422 拒收」，实操沿用既有 `z.ZodError → 400 VALIDATION_ERROR` 顶层 catch 链，未另造 422 分支；残缺 / 越界 / 非 object / strict 多余字段均 400，不落库。
+- 回环：`tests/api.test.ts` 合法最小 data 200 返回 `conflict:false / revision:1 / activityId`；缺必填数组（zones）→ 400；非对象 `'nope'` → 400；strict 多余字段 → 400；被拒三条在 list 中均不出现。
+- 未验证：线上 Edge 发布后行为、DB 侧兜底检查（#190 设计档，未写迁移）。
+
 ### R4 归档 manifest outdoor 槽为 opaque record
 
 **现状（实测）**
@@ -95,6 +102,13 @@
 - 兼容：旧归档包读取路径 parse 失败时回落 unknown 只读视图，不阻断载入、不就地拆包升级；写入 / 新归档走窄校验。
 - 回环测试要点：合法 snapshot 进包通过；残缺 / 越界 outdoor 值被拒；旧包读取回落不崩；public manifest 不含私有 ref；同 manifest 内 `scene` 既有 `sceneSchema` 校验行为不变。
 - 边界：不另起 worker 子集 schema（沿用 R6 复用同一 `sitePlanSnapshotSchema` / `sitePlanDataSchema`）。
+
+**本地落码复核（2026-11-30，发布仍标 review）**
+- **实测纠偏**：现役 outdoor 槽装的是**单值 `SitePlanData | null`**，不是 record、也不是 snapshot 信封。前端 `project-manifest.ts` 类型 `outdoor: SitePlanData | null`、写入 `outdoor: input.outdoorPlan ?? null`；读取侧 `share.ts` / `app/view/page.tsx` 均用 `sitePlanDataSchema.safeParse(...)` 二次把关。旧后端 schema 误写成 `z.record(z.string(), z.unknown())`，因 record 值 `unknown` 放行任意 object，单值对象才得以 parse 通过。
+- 落码分层：写入槽 `completeManifestSchema.outdoor` 收窄为 `sitePlanDataSchema.nullable()`（对齐前端 project-manifest）；公开读取槽 `completeManifestPublicSchema.outdoor` 保持 `z.unknown().nullable()`，旧归档包旧形状 / record 回落 unknown 只读视图，不在公开读取链 parse 阻断；户外方案由前端读取层二次 `safeParse` 把关。
+- `cloud-storage.ts` shares/read 与 case.read 回包直接组装 `outdoor: payload.outdoor ?? null`，不经 manifest schema parse，旧包回落天然宽松。
+- 回环：`tests/cloud-storage.test.ts` 合法 data 与 `null` 写入通过；残缺 outdoor（缺必填数组）→ 抛；非对象 → 抛；public 槽旧 record 形状 / 宽松对象 `safeParse` 成功不崩；合法 data 在 public 槽同样通过。前端 `cloud-case-seed.integration.test.ts` 去掉旧 record 双层 cast，`outdoor: payload.plan`（本就经 `sitePlanDataSchema.parse` 校验）。
+- 未验证：线上旧归档包读取回落真机表现；分享长链剥离变体 ref 的归档侧同份护栏（C2 / D6-4）另行落位。
 
 ### R5 旧 projects.scene 与 outdoor_plans.plan 分表，无同事务一致性
 

@@ -10,6 +10,8 @@ import {
   caseWriteSchema,
   completeSaveSchema,
   completeShareSchema,
+  completeManifestSchema,
+  completeManifestPublicSchema,
 } from '../supabase/functions/_shared/cloud-storage-contract.ts';
 
 /**
@@ -46,6 +48,8 @@ describe('cloud storage with review SQL applied',()=>{
   async function json(response:Response) { return await response.json() as Record<string,unknown>; }
   function expectCode(response:Response,code:string) { expect(response.status).toBeGreaterThanOrEqual(400); return json(response).then(body=>expect((body.error as {code?:string}).code).toBe(code)); }
   const requestId=()=>crypto.randomUUID();
+  // R4：manifest.outdoor 写入窄校验为 SitePlanData 本体；最小合法户外方案夹具。
+  const minimalPlan={schemaVersion:1 as const,boundary:[],zones:[],facilities:[],routes:[],nodes:[],workers:[]};
   // RPC 直调时指纹由调用方给出（与 Edge 一致：canonical(含 requestId) 的 SHA-256）。
   const fingerprintOf=async(input:Record<string,unknown>)=>sha256(canonical(input));
 
@@ -136,7 +140,7 @@ describe('cloud storage with review SQL applied',()=>{
     const project=await f.rpc(owner,'projects.create',{studioId:studio,name:'完整项目',scene:scene()});
     const projectId=String((project as Record<string,unknown>).id);
     const lease=await f.rpc(owner,'lease.acquire',{projectId,sessionId:session});
-    const manifest={version:1 as const,scene:scene(),outdoor:{stages:1},sources:{},dependencies:[]};
+    const manifest={version:1 as const,scene:scene(),outdoor:minimalPlan,sources:{},dependencies:[]};
     const saveInput=completeSaveSchema.parse({requestId:requestId(),sessionId:session,generation:Number((lease as Record<string,unknown>).generation),expectedRevision:0,manifest});
     const saved=await json(await req(`/cloud/projects/${projectId}`,'PUT',saveInput));
     expect(saved).toMatchObject({projectId,revision:0,dependencyCount:0});
@@ -156,7 +160,7 @@ describe('cloud storage with review SQL applied',()=>{
     // 读取完整版本。
     const read=await json(await req(`/cloud/projects/${projectId}`));
     expect(read).toMatchObject({projectId,revision:0,dependencyCount:0});
-    expect((read.manifest as Record<string,unknown>).outdoor).toEqual({stages:1});
+    expect((read.manifest as Record<string,unknown>).outdoor).toEqual(minimalPlan);
   });
 
   it('does not let an outsider publish another account\'s private archive by inserting its ID into a personal manifest', async () => {
@@ -189,7 +193,7 @@ describe('cloud storage with review SQL applied',()=>{
     const sceneWithAsset={...scene(),objects:[object]};
     const save=async(visibility:'private'|'published')=>completeSaveSchema.parse({
       requestId:requestId(),sessionId:session,generation:Number((lease as Record<string,unknown>).generation),expectedRevision:0,
-      manifest:{version:1 as const,scene:sceneWithAsset,outdoor:{walkways:2},sources:{registration:'world-file'},dependencies:[{assetId,visibility}]},
+      manifest:{version:1 as const,scene:sceneWithAsset,outdoor:minimalPlan,sources:{registration:'world-file'},dependencies:[{assetId,visibility}]},
     });
     // scene 所需 asset 未列入 published 依赖 → 拒发。
     await req(`/cloud/projects/${projectId}`,'PUT',await save('private'));
@@ -217,7 +221,7 @@ describe('cloud storage with review SQL applied',()=>{
     const read=await json(await req('/cloud/cases/cn-westlake-demo','GET',undefined,null));
     expect(read).toMatchObject({publicationId,revision:0});
     const manifest=read.manifest as Record<string,unknown>;
-    expect(manifest).toMatchObject({version:1,outdoor:{walkways:2}});
+    expect(manifest).toMatchObject({version:1,outdoor:minimalPlan});
     expect((manifest.dependencies as Array<{assetId:string;visibility:string}>)).toEqual([{assetId,visibility:'published'}]);
     expect(Object.hasOwn(manifest,'sources')).toBe(false);
     const assets=read.assets as Array<Record<string,unknown>>;
@@ -294,6 +298,21 @@ describe('cloud storage with review SQL applied',()=>{
     // 无关用户不能对他人项目创建完整分享。
     const other=await req(`/cloud/projects/${projectId}/shares`,'POST',completeShareSchema.parse({requestId:requestId(),expectedRevision:0}),outsider);
     expect(other.status).toBe(404);
+  });
+
+  it('R4: 写入 manifest outdoor 窄校验 SitePlanData；公开读取槽对旧形状宽松回落',()=>{
+    const base={version:1 as const,scene:scene(),sources:{},dependencies:[]};
+    // 合法 data 与 null 写入通过。
+    expect(()=>completeManifestSchema.parse({...base,outdoor:minimalPlan})).not.toThrow();
+    expect(()=>completeManifestSchema.parse({...base,outdoor:null})).not.toThrow();
+    // 残缺 outdoor（缺必填数组）写入被拒。
+    expect(()=>completeManifestSchema.parse({...base,outdoor:{schemaVersion:1}})).toThrow();
+    // 非对象 outdoor 被拒。
+    expect(()=>completeManifestSchema.parse({...base,outdoor:'nope'})).toThrow();
+    // 公开读取槽：旧 record 形状 / 宽松对象回落不阻断载入。
+    const legacy={version:1 as const,scene:scene(),outdoor:{legacyPlan:{stages:1}},dependencies:[]};
+    expect(completeManifestPublicSchema.safeParse(legacy).success).toBe(true);
+    expect(completeManifestPublicSchema.safeParse({...legacy,outdoor:minimalPlan}).success).toBe(true);
   });
 });
 

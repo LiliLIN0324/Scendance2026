@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sceneSchema, uuid } from './domain.ts';
+import { sitePlanDataSchema } from './site-plan.ts';
 
 export const archiveFormats = ['glb','spz','ply','png','jpeg','webp','pdf','svg','dxf','dwg','zip','json','txt','csv','docx','xlsx','pptx','mp4','mov','insv','osv'] as const;
 export const archiveUploadSchema = z.strictObject({
@@ -36,7 +37,9 @@ export const archiveUploadReceiptSchema = z.strictObject({
   asset:archiveAssetViewSchema.nullable().optional(),
 });
 export const completeManifestSchema=z.strictObject({
-  version:z.literal(1), scene:sceneSchema, outdoor:z.record(z.string(),z.unknown()).nullable(),
+  version:z.literal(1), scene:sceneSchema,
+  // R4：写入窄校验户外 plan 本体（SitePlanData 单值，与前端 project-manifest 对齐）；残缺 plan 在 completeSaveSchema.parse 阶段拒收、不归档。
+  outdoor:sitePlanDataSchema.nullable(),
   sources:z.record(z.string(),z.unknown()),
   dependencies:z.array(z.strictObject({assetId:uuid,visibility:z.enum(['private','published'])})).max(2000),
 }).superRefine((value,ctx)=>{if(new Set(value.dependencies.map(d=>d.assetId.toLowerCase())).size!==value.dependencies.length)ctx.addIssue({code:'custom',message:'依赖不能重复'});});
@@ -102,7 +105,9 @@ export interface CompletePublicRead {
 export type CompleteManifestPublic=z.infer<typeof completeManifestPublicSchema>;
 /** 公开发布 manifest：与 completeManifest 同形但无 sources（私有原资料永不出网）。 */
 export const completeManifestPublicSchema = z.strictObject({
-  version:z.literal(1), scene:sceneSchema, outdoor:z.record(z.string(),z.unknown()).nullable(),
+  version:z.literal(1), scene:sceneSchema,
+  // R4 读取侧保持宽松：旧归档包 outdoor 为旧形状/record 时回落 unknown 只读视图，不在公开读取链 parse 阻断；户外方案在前端读取层二次 safeParse data 把关。
+  outdoor:z.unknown().nullable(),
   dependencies:z.array(z.strictObject({assetId:uuid,visibility:z.enum(['private','published'])})),
 });
 export const completePublicReadSchema = z.strictObject({

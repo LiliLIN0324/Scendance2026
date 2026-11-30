@@ -132,7 +132,7 @@ describe('CN case cloud seed payloads (C08)', () => {
           manifest: {
             version: 1,
             scene: SEED_MINIMAL_SCENE,
-            outdoor: payload.plan as unknown as Record<string, unknown>,
+            outdoor: payload.plan,
             sources: {},
             dependencies: [],
           },

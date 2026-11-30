@@ -30,6 +30,7 @@ import { readSceneResources } from './scene-resources.ts';
 import { prepareGenerationRequest } from './generation-input.ts';
 import { generationCapabilities } from './generation-contract.ts';
 import { createMaterialVariant, prepareMaterialVariant, readAssetMaterials } from './material-variants.ts';
+import { sitePlanDataSchema } from './site-plan.ts';
 import { fetchJson, readBounded, required, reserveCost, type Env, type Fetcher } from './http.ts';
 import { handleCloudRequest } from './cloud-storage.ts';
 import { mailTeamMessage } from './message-mail.ts';
@@ -448,7 +449,9 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
           // 2026-11-17：用户在冲突提示里明确选「用我这版」才传 true。
           force:z.boolean().optional(),
           name:z.string().trim().min(1).max(120),
-          plan:z.unknown(),
+          // R3：写入窄校验 plan 本体（sitePlanDataSchema）；残缺 / 越界 plan 由 ZodError 走既有 400 VALIDATION_ERROR 链，不落库。
+          // 旧包无 schemaVersion 的只读回落只在读取路径，不进入本写入校验。
+          plan:sitePlanDataSchema,
         }).parse(await json());
         return respond(await backend.scene(actor,'outdoor-plan.put',input));
       }
