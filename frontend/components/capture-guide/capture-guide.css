@@ -1,4 +1,8 @@
 /* 采集守门员 · 手机优先的现场向导 */
+/* 2026-11-30 夜间适配：错误/警告/提示的浅底浅边改用 L1 tint token（--tint-*），中性浅边改用
+   --hair-strong 等。这些 token 在 globals.css 的 body.is-theme-dark 块里整体翻转，组件不必各写
+   一份暗色覆盖，暗态与浅态永远不会漂开。压在图上的白纱徽标（.cg-thumb-layer）不能换成 --paper，
+   否则浅色档会丢掉透光感；改用 color-mix 保留浅色档原值（90% 白纱），暗色下自动落到暗纸面。 */
 
 .cg-page {
   min-height: 100vh;
@@ -179,7 +183,7 @@
   transition: border-color 160ms var(--ease-spec), background 160ms var(--ease-spec);
 }
 
-.cg-mode:hover { border-color: #d6d7db; }
+.cg-mode:hover { border-color: var(--hair-strong); }
 
 .cg-mode.is-selected {
   border-color: var(--green);
@@ -481,15 +485,18 @@
   color: var(--paper);
 }
 
+/* 这块是「反色板」：浅色档用 --ink 当底、--paper 当字，暗色档两者自动对调。
+   所以子元素不能写死浅灰——写死了在暗色档就变成「浅灰压浅板」读不出。
+   统一按 --paper 的百分比派生，跟着板子一起翻转。 */
 .cg-walk-icon {
   flex: none;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid color-mix(in srgb, var(--paper) 16%, transparent);
   border-radius: 50%;
-  color: #dfe7e1;
+  color: color-mix(in srgb, var(--paper) 88%, transparent);
 }
 
 .cg-walk strong {
@@ -503,7 +510,7 @@
   margin: 4px 0 0;
   font-size: 12px;
   line-height: 19px;
-  color: #c9cbd0;
+  color: color-mix(in srgb, var(--paper) 72%, transparent);
 }
 
 .cg-layers {
@@ -671,7 +678,7 @@
 
 /* 现场校验 */
 
-.cg-gps--active { border-color: #cfdcd3; }
+.cg-gps--active { border-color: var(--tint-ok-line); }
 
 .cg-status {
   flex: none;
@@ -685,8 +692,8 @@
 }
 
 .cg-status--active { background: var(--green-pale); color: var(--green-deep); }
-.cg-status--denied, .cg-status--unavailable { background: #f7e9e8; color: var(--err); }
-.cg-status--requesting { background: #f7f0e4; color: var(--warn); }
+.cg-status--denied, .cg-status--unavailable { background: var(--tint-err); color: var(--err); }
+.cg-status--requesting { background: var(--tint-warn); color: var(--warn); }
 
 .cg-btn {
   display: inline-flex;
@@ -706,7 +713,7 @@
   transition: background 140ms var(--ease-spec), border-color 140ms var(--ease-spec);
 }
 
-.cg-btn:hover { border-color: #d3d4d8; }
+.cg-btn:hover { border-color: var(--hair-strong); }
 .cg-btn:disabled { cursor: not-allowed; background: var(--plane); border-color: var(--hair); color: var(--faint); }
 
 .cg-btn--primary {
@@ -768,7 +775,7 @@
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: var(--r-sm);
-  background: #f7e9e8;
+  background: var(--tint-err);
   color: var(--err);
   font-size: 11px;
   line-height: 17px;
@@ -899,7 +906,7 @@
 }
 
 .cg-check-strip .is-ok { color: var(--green-deep); }
-.cg-check-strip .is-warn { background: #f7e9e8; color: var(--err); }
+.cg-check-strip .is-warn { background: var(--tint-err); color: var(--err); }
 
 .cg-empty {
   display: flex;
@@ -963,7 +970,10 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
+  /* 压在缩略图上的「低/视/高」徽标：字用 var(--ink)，暗色下会翻成浅字。白纱若写死，浅字压白纱读不出来；
+     直接换 var(--paper) 又会让浅色档从 90% 白纱变成实心白。color-mix 保持浅色档原值不变，
+     暗色下随 --paper 落到暗纸面。 */
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
   color: var(--ink);
   font-size: 8px;
   font-weight: 700;
@@ -1053,8 +1063,8 @@
 }
 
 .cg-verdict--ready { background: var(--green-pale); color: var(--green-deep); }
-.cg-verdict--supplement { background: #f7f0e4; color: var(--warn); }
-.cg-verdict--redo { background: #f7e9e8; color: var(--err); }
+.cg-verdict--supplement { background: var(--tint-warn); color: var(--warn); }
+.cg-verdict--redo { background: var(--tint-err); color: var(--err); }
 
 .cg-score-copy p {
   margin: 8px 0 0;
@@ -1094,8 +1104,8 @@
   border-radius: var(--r-md);
 }
 
-.cg-alert--block { border-color: #e8c9c6; background: #fbf3f2; }
-.cg-alert--cap { border-color: #e6d6bb; background: #faf6ed; }
+.cg-alert--block { border-color: var(--tint-err-line); background: var(--tint-err); }
+.cg-alert--cap { border-color: var(--tint-warn-line); background: var(--tint-warn); }
 
 .cg-alert-title {
   display: flex;
@@ -1753,8 +1763,8 @@
   flex: none; padding: 3px 8px; border-radius: 999px;
   font: 600 10px/14px var(--font-sans); letter-spacing: 0.02em;
 }
-.cg-recon-badge--not-enough { background: #f7e9e8; color: var(--err); }
-.cg-recon-badge--borderline { background: #f7f0e4; color: var(--warn); }
+.cg-recon-badge--not-enough { background: var(--tint-err); color: var(--err); }
+.cg-recon-badge--borderline { background: var(--tint-warn); color: var(--warn); }
 .cg-recon-badge--enough { background: var(--green-pale); color: var(--green-deep); }
 
 .cg-recon-headline {

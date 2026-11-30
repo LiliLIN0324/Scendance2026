@@ -2,7 +2,9 @@ import type { Config } from 'tailwindcss';
 import animate from 'tailwindcss-animate';
 
 const config: Config = {
-  darkMode: ['class'],
+  // 外观模式挂在 <body class="is-theme-dark"> 上（见 contexts/appearance-context.tsx）。
+  // 默认的 'class' 找的是 .dark，与本仓实际类名不符：写 dark:xxx 会静默不生效、不报错。
+  darkMode: ['class', '.is-theme-dark'],
   content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
   theme: {
     container: { center: true, padding: '2rem', screens: { '2xl': '1400px' } },

@@ -120,9 +120,10 @@ export function ShelfGrip({ shelfRef, label = '调整物料库高度' }: { shelf
   ><span aria-hidden="true"/></div>;
 }
 
-export function ScendanceLibrary({ placeCatalogItem, placeCatalogItemResult, onArmCatalogItem, controller, onClose, capturePlacement, capturePlacementBatch, variant = 'shelf', dimPlanIcons = false, walkRoles = [] }: LibraryProps & {
+export function ScendanceLibrary({ placeCatalogItem, placeCatalogItemResult, onArmCatalogItem, controller, onClose, capturePlacement, capturePlacementBatch, variant = 'shelf', dimPlanIcons = false, assetKind = 'material', walkRoles = [] }: LibraryProps & {
   /** shelf = 画布底部抽屉；card = 嵌进 Agent 面板，不要拖拽条。 */
   variant?: 'shelf' | 'card';
+  assetKind?: 'material' | 'crowd' | 'files' | 'legacy';
   /** 左侧只负责选角色；进出漫游统一走右侧 `tool-walk`。 */
   walkRoles?: readonly { id: string; name: string; image: string; walkable: boolean; note?: string; crowdType?: string; selected: boolean; onSelect(): void }[];
 }): JSX.Element {
@@ -131,6 +132,7 @@ export function ScendanceLibrary({ placeCatalogItem, placeCatalogItemResult, onA
   const hostRef = useRef<HTMLElement>(null);
   const atLimit = currentMaterialCount({ plan: outdoorPlan, legacyItems: activeFloor.items }) >= EDITOR_ITEM_LIMIT;
   const card = variant === 'card';
+  const filesOnly = assetKind === 'files';
 
   const addMaterial = (item: CatalogItem):CatalogPlacementResult => {
     if (atLimit) return {status:'failed',message:'当前场景物料已满，请先腾出位置。'};
@@ -179,8 +181,8 @@ export function ScendanceLibrary({ placeCatalogItem, placeCatalogItemResult, onA
       {card
         ? <div className="sc-library-content">
           <div className="sc-library-materials">
-            {mySlot}
-            <OnlineModelLibrary cardMode {...(controller ? { controller } : {})} {...(capturePlacement ? { capturePlacement } : {})} {...(capturePlacementBatch ? { capturePlacementBatch } : {})} renderedLayout={layout} {...(atLimit ? { limitMessage: `已达到 ${EDITOR_ITEM_LIMIT} 件物料上限，请先删除部分物料。` } : {})} disabled={atLimit} onAdd={addMaterial} onAddSet={addStyleSet} {...(onArmCatalogItem ? { onArmCatalogItem } : {})} importSlot={importSlot} dimPlanIcons={dimPlanIcons} roomSize={{ width: layout.width, depth: layout.height }}
+            {filesOnly ? mySlot : null}
+            <OnlineModelLibrary cardMode assetKind={assetKind} {...(controller ? { controller } : {})} {...(capturePlacement ? { capturePlacement } : {})} {...(capturePlacementBatch ? { capturePlacementBatch } : {})} renderedLayout={layout} {...(atLimit ? { limitMessage: `已达到 ${EDITOR_ITEM_LIMIT} 件物料上限，请先删除部分物料。` } : {})} disabled={atLimit} onAdd={addMaterial} onAddSet={addStyleSet} {...(onArmCatalogItem ? { onArmCatalogItem } : {})} importSlot={filesOnly ? importSlot : undefined} dimPlanIcons={dimPlanIcons} roomSize={{ width: layout.width, depth: layout.height }}
 
               walkRoles={walkRoles}/>
           </div>

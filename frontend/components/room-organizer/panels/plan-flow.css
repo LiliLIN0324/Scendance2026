@@ -46,6 +46,12 @@
   background: var(--wk-green-pale, #eef3ef);
   box-shadow: inset 0 0 0 1px var(--wk-green, #4a7c59);
 }
+/* 真实扫描的小字尺寸短语：贴着场地名，读得出但不抢主标。 */
+.sc-plan-chip-hint {
+  margin-left: 4px;
+  opacity: 0.66;
+  font-variant-numeric: tabular-nums;
+}
 .sc-plan-act {
   align-self: stretch;
   height: 40px;

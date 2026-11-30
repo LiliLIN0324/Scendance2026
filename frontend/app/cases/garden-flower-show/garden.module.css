@@ -119,7 +119,7 @@
   .stepNumber { flex-basis: 24px; height: 24px; }
   .steps small { display: none; }
 }
-@media (max-width: 690px) {
+@media (max-width: 768px) {
   .wrap { width: calc(100% - 28px); }
   .intro { grid-template-columns: 1fr; padding: 24px 0 20px; }
   .folio { display: none; }

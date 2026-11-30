@@ -128,9 +128,9 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .ap-venue-option-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-venue-option-addr { font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--wk-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 能力 chip：pill 规格——描边浅底、圆角胶囊；悬停加深底，选中主色浅底深字。 */
-.ap-capability-chip, .sc-agent-panel .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--wk-hair); border-radius: 999px; background: var(--wk-paper); color: var(--wk-ink); font-size: var(--fs-p2); font-weight: 500; cursor: pointer; transition: border-color var(--dur-1) var(--ease-spec), background var(--dur-1) var(--ease-spec), transform var(--dur-1) var(--ease-spec); }
-.ap-capability-chip:hover, .sc-agent-panel .chip:hover { border-color: var(--wk-ink-soft); background: var(--plane-deep); transform: translateY(-1px); }
-.ap-capability-chip:active, .sc-agent-panel .chip:active { transform: none; }
+.sc-agent-panel .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--wk-hair); border-radius: 999px; background: var(--wk-paper); color: var(--wk-ink); font-size: var(--fs-p2); font-weight: 500; cursor: pointer; transition: border-color var(--dur-1) var(--ease-spec), background var(--dur-1) var(--ease-spec), transform var(--dur-1) var(--ease-spec); }
+.sc-agent-panel .chip:hover { border-color: var(--wk-ink-soft); background: var(--plane-deep); transform: translateY(-1px); }
+.sc-agent-panel .chip:active { transform: none; }
 /* 「回好自动落区」提议卡：品牌绿描边 + 浅底，按钮用品牌绿主按钮风格。 */
 .ap-zone-proposal { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border: 1px solid var(--ap-green); border-radius: var(--r-sm); background: var(--green-pale); max-width: 100%; }
 .ap-zone-proposal__hint { margin: 0; font-size: var(--fs-cap); line-height: var(--lh-cap); color: var(--ink); }
@@ -406,7 +406,6 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .ap-access-choice:hover { border-color: var(--wk-green); }
 .ap-access-choice:active { transform: translateY(1px); }
 .ap-access-choice:focus-visible { outline: 2px solid var(--wk-green); outline-offset: 2px; }
-@media (max-width: 380px) { .ap-access-choices { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ap-task-progress::before { animation: none; } }
 .ap-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-bottom: 1px solid var(--wk-hair-soft); padding-bottom: 10px; }
 .ap-field { display: flex; flex-direction: column; gap: 3px; position: relative; }
@@ -415,18 +414,6 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .ap-field-value.is-static { cursor: default; }
 .ap-pen { font-size: var(--fs-cap); color: var(--wk-muted); margin-left: 4px; }
 .ap-choices, .ap-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* 输入框上方只有一格建议：收起是例句行，展开在同一格换成两张能力卡（不另留折叠行）。 */
-.ap-suggestion-slot { flex: 0 0 auto; position: relative; margin: 0 12px 8px; padding: 0 2px; display: flex; align-items: center; gap: 6px; }
-.ap-suggestion-cards { flex: 1 1 auto; min-width: 0; }
-.ap-suggestion-toggle { display: grid; flex: none; place-items: center; width: 18px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--wk-ink-faint); cursor: pointer; }
-.ap-suggestion-toggle:hover { background: var(--wk-hair-soft); color: var(--wk-ink-soft); }
-.ap-suggestion-toggle:focus-visible { outline: 2px solid var(--wk-ink-soft); outline-offset: 1px; }
-/* 展开态的收起钮贴在卡片区右上角：占用横向尺寸会把卡内描述挤成省略号，所以浮起不占位。 */
-.ap-suggestion-slot.is-open .ap-suggestion-toggle { position: absolute; top: -8px; right: -6px; z-index: 1; border: 1px solid var(--wk-hair); background: var(--wk-paper); box-shadow: var(--e1); }
-.ap-suggestion-chevron { transition: transform var(--dur-1) var(--ease-spec); }
-.ap-suggestion-chevron.is-open { transform: rotate(180deg); }
-.ap-capability-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.ap-capability-chip svg { flex: 0 0 auto; color: var(--wk-ink-soft); }
 .sc-agent-panel .chip.is-on { border-color: var(--ap-green); background: var(--ap-pale2); color: var(--ap-deep); }
 .ap-venue { display: flex; flex-direction: column; gap: 8px; }
 .ap-venue-head { display: flex; align-items: center; justify-content: space-between; }
@@ -523,7 +510,10 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .ap-tools { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; }
 .ap-tool-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; max-width: 100%; padding: 4px 10px; border: 1px solid var(--wk-hair); border-radius: 999px; background: var(--wk-paper); font-size: 12px; line-height: 1.4; color: var(--wk-ink); }
 .ap-tool-chip.is-running { background: var(--wk-plane); }
-.ap-tool-chip.is-error { border-color: #e4d2c2; }
+/* 2026-11-30 夜间适配：错误芯片描边原写死 #e4d2c2，深色下是一圈浅边；
+   换 --tint-err-line（语义浅边档，浅色档观感不变），随 L1 一起翻转。
+   本文件 .ap-menu-check 的在线色 #0668e5 是状态色点，另有台账待人工复核，未动。 */
+.ap-tool-chip.is-error { border-color: var(--tint-err-line); }
 .ap-tool-state { flex: none; font-size: 11px; color: var(--wk-muted); }
 .ap-tool-chip button { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 /* 流式问答草稿：边生成边上屏的可见正文，完成后由正式气泡接上。 */
@@ -1326,6 +1316,19 @@ button.ap-ghost {
 .ap-outdoor-reply-title { display: flex; align-items: center; gap: 6px; color: var(--wk-green); font-weight: 600; }
 .ap-outdoor-reply-body { display: grid; gap: 6px; font-size: var(--fs-p2); line-height: 1.5; }
 .ap-outdoor-reply-body p { margin: 0; }
+
+/* 2026-11-29 docs/67 窄屏收口（§四.1 b/c/d）：≤768 结构档、≤480 密度档；
+   原 380px 入口选项断点并档；确认三选与入口三选保持图标+短词样式，只塌列。 */
+@media (max-width: 768px) {
+  .ap-row { grid-template-columns: 1fr; }
+  .ap-audit-score-breakdown { grid-template-columns: repeat(2, 1fr); }
+  .ap-confirm-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ap-access-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .ap-confirm-choices { grid-template-columns: 1fr; }
+  .ap-access-choices { grid-template-columns: 1fr; }
+}
 
 /* ===== AgentRunPanel：过往任务归档折叠区（任务 1/2）=====
    2026-11-19 修复：这里原本还留着「停止确认行」的三段声明，但它们的选择器在停止收敛那次

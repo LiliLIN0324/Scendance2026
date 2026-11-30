@@ -8,6 +8,8 @@ export interface GeneratedMaterialCard {
   name: string;
   image?: string;
   shipped: boolean;
+  /** 随包和旧「我的生成」是管理员整理过的官方内容；账户云端任务才是用户文件。 */
+  official?: boolean;
   /** 账户云端的用户生成物。本机或随包已有同一资产号时不会再标这一位。 */
   cloud?: boolean;
   /** 云端记录里的占地（米）。没有时拖到地图用一份小占位，点选仍按 GLB 实测。 */

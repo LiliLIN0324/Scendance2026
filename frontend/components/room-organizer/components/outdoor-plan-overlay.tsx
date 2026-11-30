@@ -381,6 +381,7 @@ export interface OutdoorPlanOverlayProps {
    * 接管态由 room-organizer 提供（透传给画布，portal 出隐藏覆盖层）；2D 态不传。
    */
   inspectorHostId?: string;
+  libraryPanelMode?: 'objects' | 'planning';
   /** 清单/读数显示单位；工程底稿仍存米。缺省米。 */
   lengthUnit?: DisplayUnit;
   planEditor?: import('../../../../supabase/functions/_shared/plan-editor').PlanEditorSettings;
@@ -462,6 +463,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   scanPin, renderScanPlan, scanError,
   dormant = false,
   inspectorHostId,
+  libraryPanelMode = 'objects',
   lengthUnit = 'm',
   planEditor,
   controller,
@@ -1296,6 +1298,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
             panelsHostId="outdoor-panel-host-layers"
             infoPanelHostId="outdoor-panel-host-inventory"
             libraryPanelHostId="outdoor-panel-host-library"
+            libraryPanelMode={libraryPanelMode}
             levelsHostId="outdoor-panel-host-levels"
             measureHostId="outdoor-panel-host-measure"
             annotateHostId="outdoor-panel-host-annotate"

@@ -1,0 +1,158 @@
+.sc-asset-browser {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+}
+.sc-asset-root-tabs {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  left: 14px;
+  display: flex;
+  gap: 14px;
+  height: 40px;
+  padding: 0;
+}
+.sc-asset-root-tabs > button { position:relative; border:0; color:var(--muted); background:transparent; cursor:pointer; }
+.sc-asset-root-tabs > button[aria-pressed="true"] { color:var(--ink); font-weight:600; }
+.sc-asset-root-tabs > button[aria-pressed="true"]::after { position:absolute; right:0; bottom:0; left:0; height:2px; background:var(--green); content:""; }
+.sc-asset-file-page { display:flex; flex:1; min-height:0; overflow:hidden; }
+.sc-asset-file-page[hidden] { display:none; }
+.sc-asset-categories {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 7px 10px 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.sc-asset-categories > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 2px 3px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  background: transparent;
+  cursor: pointer;
+}
+.sc-asset-categories > button:hover { background: var(--plane); }
+.sc-asset-categories > button[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--plane-deep);
+}
+.sc-asset-categories > button:focus-visible,
+.sc-asset-page:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.sc-asset-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.sc-asset-page[hidden] { display: none; }
+.sc-asset-page-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.sc-asset-page-content > .sc-space-panel,
+.sc-asset-page-content > .sc-library { flex: 1; min-height: 0; overflow-y: auto; }
+.sc-asset-page-content > .ap-chat { flex: 0 0 auto; }
+.sc-asset-page-tools {
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.sc-asset-create-command {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 5px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  color: var(--ink-soft);
+  background: var(--plane);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sc-asset-create-command:hover { border-color: var(--ink-faint, var(--ink-soft)); color: var(--ink); background: var(--plane-deep); }
+.sc-asset-create-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.sc-asset-page-tools > .sc-generation-card.is-inline {
+  flex: 0 0 auto;
+  max-height: 360px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+}
+.sc-asset-material-pane { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.sc-asset-material-pane[hidden] { display: none; }
+.sc-lib-plan-photo { display:grid; place-items:center; }
+.sc-lib-plan-photo img { width:58%; height:58%; object-fit:contain; filter:brightness(0) invert(1); }
+.sc-lib-plan-roles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:8px 10px 10px 28px; }
+.sc-lib-plan-roles span { padding:7px 8px; border:1px solid var(--hair); border-radius:8px; color:var(--ink-soft); background:var(--plane); font-size:11px; }
+.sc-workbench .sc-asset-page.is-material .sc-library.is-card,
+.sc-workbench .sc-asset-page.is-material .sc-library-body,
+.sc-workbench .sc-asset-page.is-material .sc-library-content,
+.sc-workbench .sc-asset-page.is-material .sc-library-materials {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.sc-asset-page.is-material .sc-lib-shell.is-browse {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+.sc-asset-portal-stack,
+.sc-asset-portal-fill,
+.sc-asset-portal-scroll { min-width: 0; }
+.sc-asset-portal-stack { flex: 0 0 auto; }
+.sc-asset-portal-fill { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.sc-asset-portal-fill > #outdoor-panel-host-layers {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.sc-asset-portal-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}

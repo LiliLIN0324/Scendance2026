@@ -1,6 +1,6 @@
-﻿'use client';
+'use client';
 
-import { ChevronDown, Info, LayoutGrid, Loader2, Search, Sparkles, Star, Tag } from '@/components/solid-icons';
+import { ChevronDown, ClipboardList, Info, LayoutGrid, Loader2, Search, Sparkles, Star, Tag } from '@/components/solid-icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { assetBytesLabel, assetLicenseLabel, assetSourceLabel, type CloudAsset } from '@/lib/assets-api';
 import { AssetDetailModal } from '../components/asset-detail-modal';
@@ -14,7 +14,8 @@ import { CROWD_TYPES, crowdTypeModelSlugs } from '../lib/crowd-types';
 import { walkRoleCrowdType } from '../lib/walk-roles';
 import { planningIcon } from '../components/outdoor-plan-icons';
 import { CROWD_GROUP_LABEL, MATERIAL_GROUP_LABELS, materialGroupLabel } from '../lib/material-taxonomy';
-import { INFRA_CATEGORY_ORDER, INFRA_ROW_LABEL } from '../lib/oneplan-catalog';
+import { extraBucket, infraBuckets, LABOR_ROLES, vehicleIconItems } from '../lib/oneplan-catalog';
+import { indoorItems, withoutIndoor } from '../lib/indoor-catalog';
 import { libraryEntries, libraryEntryColor, materialChipColor, materialPlateColor, packsToEntries, type LibraryEntry, type OneplanManifest, type OneplanPacksFile } from '../lib/oneplan-library';
 import { oneplanStickerSrc, oneplanStickerUsesChip, type OneplanStickerDescriptor } from '../lib/oneplan-stickers';
 import { planEntryForModel, planStickerForModel } from '../lib/plan-icon-for-model';
@@ -32,7 +33,6 @@ import { generatedCardFootprint, generatedPlacementSlug, mergeCloudGeneratedCard
 import { listShippedAssets, shippedImageUrl } from '../lib/shipped-assets';
 import { buildStyleBundleItems, findStyleBundle, loadStyleRuns, saveStyleRun, type StyleBundle, type StyleRun } from '../lib/style-bundles';
 import { assetCloudLabel, useAssetCloudRecords } from '../lib/asset-cloud';
-import { CharacterDesignPanel } from './character-design-panel';
 import { MaterialCreateCell } from './material-create-cell';
 import { openGenerationSheet } from '../lib/generation-sheet';
 import { MaterialThumb, warmMaterialThumbs } from './material-thumb';
@@ -76,10 +76,10 @@ function clearRecentSlugs(store: Storage): string[] {
 function generatedMaterialCards(): GeneratedCard[] {
   const shipped = listShippedAssets('glb').map(asset => {
     const image = shippedImageUrl(asset);
-    return { id: asset.assetId, name: asset.name, shipped: true, ...(image ? { image } : {}) };
+    return { id: asset.assetId, name: asset.name, shipped: true, official: true, ...(image ? { image } : {}) };
   });
   const local = listAholoAssets().filter(asset => asset.kind === 'glb')
-    .map(asset => ({ id: asset.assetId, name: asset.name, shipped: false }));
+    .map(asset => ({ id: asset.assetId, name: asset.name, shipped: false, official: true }));
   return [...shipped, ...local];
 }
 
@@ -146,6 +146,8 @@ export interface OnlineModelLibraryProps {
   walkRoleSlot?: ReactNode;
   /** 3D 接管态：物料卡左下角的规划小图标压淡，悬停/聚焦时恢复。 */
   dimPlanIcons?: boolean;
+  /** 统一素材面板把人群提到顶层；同一实例切内容，保留物料搜索和滚动状态。 */
+  assetKind?: 'material' | 'crowd' | 'files' | 'legacy';
   /** 按人群类型分组的可走动模型；和库内低模可以同时出现。 */
   walkRoles?: readonly {
     id: string;
@@ -159,17 +161,17 @@ export interface OnlineModelLibraryProps {
   }[];
 }
 
-export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAddSet, onArmCatalogItem, roomSize, controller, capturePlacement, capturePlacementBatch, renderedLayout, cardMode = false, importSlot, walkRoleSlot, dimPlanIcons = false, walkRoles = [] }: OnlineModelLibraryProps): JSX.Element {
+export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAddSet, onArmCatalogItem, roomSize, controller, capturePlacement, capturePlacementBatch, renderedLayout, cardMode = false, importSlot, walkRoleSlot, dimPlanIcons = false, assetKind = 'legacy', walkRoles = [] }: OnlineModelLibraryProps): JSX.Element {
   const [index, setIndex] = useState<OnlineModelIndex | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
   const [placeError, setPlaceError] = useState('');
   const [query, setQuery] = useState('');
-  // 物料卡的当前页：物料库 / 我的生成 / 不同人群。收藏不再占页签（2026-11-19 用户：挪到基础设施/不同人群上方）。
-  const [pane, setPane] = useState<'mine' | 'lib' | 'crowd'>('lib');
+  // 顶层已经分成「物料 / 人群 / 文件」：官方库、角色、用户生成各自只在对应页面出现。
+  const [legacyPane, setLegacyPane] = useState<'mine' | 'lib'>('lib');
+  const pane: 'mine' | 'lib' | 'crowd' = assetKind === 'crowd' ? 'crowd' : assetKind === 'files' ? 'mine' : assetKind === 'material' ? 'lib' : legacyPane;
   // 物料库树展开的那一段：最近用过 / 收藏 / 基础设施 / 不同人群（手风琴，单开）。
-  const [libSection, setLibSection] = useState<'infra' | 'crowd' | 'recent' | 'fav' | null>('infra');
-  const [libSubgroup, setLibSubgroup] = useState<string | null>(null);
+  const [libSection, setLibSection] = useState<'fav' | 'vehicles' | 'indoor' | 'infra' | 'labor' | 'events' | null>('infra');
   const [crowdSection, setCrowdSection] = useState<string | null>(null);
   const [planEntries, setPlanEntries] = useState<LibraryEntry[]>([]);
   // 一张卡两种高度：收起只露一行素材，展开看完整网格；收起把高度还给下面 chat。
@@ -177,6 +179,8 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
   const [visible, setVisible] = useState(PAGE_SIZE);
   /** 2026-11-18 用户：物料库要能「一行四张」平铺看，和户外目录同一个胶囊 + 右侧排布钮。 */
   const [libGrid, setLibGrid] = useState(false);
+  const [planSection, setPlanSection] = useState<'fav' | 'vehicles' | 'indoor' | 'infra' | 'labor' | 'events' | null>('infra');
+  const [planSubgroup, setPlanSubgroup] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [bucketMore, setBucketMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -626,11 +630,16 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
     } : {})}
   />;
   if (cardMode) {
-    const favoriteModels = index.models.filter(model => meta.favorites.includes(model.slug));
-    const favoriteGenerated = [...generated, ...pending].filter(card => meta.favorites.includes(card.id));
+    const officialGenerated = accountGenerated.filter(card => card.official);
+    const userGenerated = [...accountGenerated.filter(card => !card.official), ...pending]
+      .filter(card => nameMatches(card.name, query));
+    const favoriteModels = index.models.filter(model => meta.favorites.includes(model.slug) && materialGroupLabel(model.bucket) !== CROWD_GROUP_LABEL);
+    // 管理员生成并随产品发布的素材属于官方库，不能再在用户文件/“我的生成”重复出现。
+    const mineGenerated = userGenerated;
+    const favoriteGenerated = (assetKind === 'material' ? officialGenerated : [...generated, ...pending]).filter(card => meta.favorites.includes(card.id));
     const favoriteRows = favoriteModels.length + favoriteGenerated.length;
     // 「库」只装公共素材：收藏过的留给「收藏」，自己的生成物留给「我的生成」，三栏互斥。
-    const libraryModels = index.models.filter(model => !meta.favorites.includes(model.slug));
+    const libraryModels = index.models.filter(model => !meta.favorites.includes(model.slug) && materialGroupLabel(model.bucket) !== CROWD_GROUP_LABEL);
     // 「不同人群」页直接列素材库里的人物模型（可能一个设施对应多个模型，全部列出，不去重）。
     const peopleModels = index.models.filter(model => materialGroupLabel(model.bucket) === '不同人群');
     const libraryFiltered = (() => {
@@ -665,30 +674,6 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
       })) groups.push({ key, label: key, models });
     }
     const searching = Boolean(query.trim());
-    const recentInLib = recentModels.filter(model => !meta.favorites.includes(model.slug));
-    const infraGroups = (() => {
-      const byGroup = new Map<string, OnlineModel[]>();
-      for (const model of libraryModels) {
-        const key = materialGroupLabel(model.bucket);
-        if (key === CROWD_GROUP_LABEL) continue;
-        const list = byGroup.get(key) ?? [];
-        list.push(model);
-        byGroup.set(key, list);
-      }
-      const ordered: { label: string; models: OnlineModel[] }[] = [];
-      const seen = new Set<string>();
-      for (const label of INFRA_CATEGORY_ORDER) {
-        const models = byGroup.get(label);
-        if (models?.length) { ordered.push({ label, models }); seen.add(label); }
-      }
-      for (const [label, models] of byGroup) {
-        if (!seen.has(label) && models.length) ordered.push({ label, models });
-      }
-      return ordered;
-    })();
-    const crowdInLib = libraryModels.filter(model => materialGroupLabel(model.bucket) === CROWD_GROUP_LABEL);
-    const infraCount = infraGroups.reduce((sum, group) => sum + group.models.length, 0);
-    const openSubgroup = libSection === 'infra' ? (libSubgroup === '' ? '' : (libSubgroup ?? infraGroups[0]?.label ?? '')) : '';
     const TentIcon = planningIcon('tent');
     const UsersIcon = planningIcon('users');
     const treeRow = (opts: { level: 'section' | 'sub'; label: string; count: number; open: boolean; icon?: JSX.Element; hint?: string; onToggle: () => void }) => (
@@ -745,33 +730,146 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
       </li>;
     };
     const modelRow = (model: OnlineModel) => tile(model, true);
+    const planningManifest = planEntries.filter(entry => !entry.packId);
+    const planningPacks = planEntries.filter(entry => !!entry.packId);
+    const planningVehicles = vehicleIconItems(planningManifest);
+    const planningIndoor = indoorItems(planningManifest);
+    const planningInfra = infraBuckets(withoutIndoor(planningManifest));
+    const planningEvents = [...planningPacks, ...(extraBucket(planningManifest)[0]?.items ?? [])];
+    type UnifiedGroup = 'vehicles' | 'indoor' | 'infra' | 'labor' | 'events';
+    const vehicleSlugs = new Set(planningVehicles.map(entry => entry.slug));
+    const indoorSlugs = new Set(planningIndoor.map(entry => entry.slug));
+    const eventSlugs = new Set(planningEvents.map(entry => entry.slug));
+    const unifiedGroupForModel = (model: OnlineModel): UnifiedGroup => {
+      const entry = planEntryForModel(model, planEntries);
+      if (entry && vehicleSlugs.has(entry.slug)) return 'vehicles';
+      if (entry && indoorSlugs.has(entry.slug)) return 'indoor';
+      if (entry && eventSlugs.has(entry.slug)) return 'events';
+      const materialGroup = materialGroupLabel(model.bucket);
+      if (materialGroup === '车辆') return 'vehicles';
+      if (materialGroup === CROWD_GROUP_LABEL) return 'labor';
+      if (['stage', 'decor', 'plants', 'scenes', 'rides'].includes(model.bucket)) return 'events';
+      return 'infra';
+    };
+    const unifiedGroupForOfficial = (card: GeneratedCard): UnifiedGroup => {
+      const name = card.name.toLowerCase();
+      if (/车|vehicle|truck|bus|van|taxi|bike/.test(name)) return 'vehicles';
+      if (/人|角色|员工|工作人员|保安|警察|志愿者|person|worker|staff/.test(name)) return 'labor';
+      if (/门|窗|墙|楼梯|电梯|door|window|wall|stair|elevator/.test(name)) return 'indoor';
+      if (/婚礼|花|园艺|舞台|签到|节庆|装饰|活动|wedding|garden|flower|stage|event|decor/.test(name)) return 'events';
+      return 'infra';
+    };
+    const unifiedModels = new Map<UnifiedGroup, OnlineModel[]>([['vehicles', []], ['indoor', []], ['infra', []], ['labor', []], ['events', []]]);
+    for (const model of libraryModels) unifiedModels.get(unifiedGroupForModel(model))!.push(model);
+    const unifiedOfficial = new Map<UnifiedGroup, GeneratedCard[]>([['vehicles', []], ['indoor', []], ['infra', []], ['labor', []], ['events', []]]);
+    for (const card of officialGenerated) {
+      if (!meta.favorites.includes(card.id)) unifiedOfficial.get(unifiedGroupForOfficial(card))!.push(card);
+    }
+    const unifiedCount = (group: UnifiedGroup) => unifiedModels.get(group)!.length + unifiedOfficial.get(group)!.length;
+    // 2026-11-30 用户指令（素材截图里「工作人员 0 / 这一类还没有可用物品」）：「这个去掉」——
+    // 一件都没有的那一类不再占一行（3D 物品是异步载入的，载入完确实没有的也不该留一行 0）。
+    const unifiedHas = (group: UnifiedGroup) => unifiedCount(group) > 0;
+    const planningFavorites = favoriteModels.flatMap(model => {
+      const entry = planEntryForModel(model, planEntries);
+      return entry ? [entry] : [];
+    });
+    const modelByPlanSlug = new Map<string, OnlineModel>();
+    for (const model of libraryModels) {
+      const entry = planEntryForModel(model, planEntries);
+      if (entry && !modelByPlanSlug.has(entry.slug)) modelByPlanSlug.set(entry.slug, model);
+    }
+    const planningTile = (entry: LibraryEntry) => {
+      const model = modelByPlanSlug.get(entry.slug);
+      return <li className="sc-lib-tile is-object" key={entry.id}>
+        <button type="button" className="sc-lib-tile-btn" disabled={!model || disabled || busy !== null}
+          onClick={() => { if (model) clickModel(model); }}
+          aria-label={model ? `添加${entry.nameZh}` : `${entry.nameZh} 暂未关联 3D 物品`}
+          title={model ? `${entry.nameZh}\n规划图标与 3D 物品已关联` : `${entry.nameZh}\n暂未关联 3D 物品`}>
+          <span className="sc-lib-tile-thumb"><span className="sc-lib-tile-photo sc-lib-plan-photo" style={{ background: libraryEntryColor(entry) }}>
+            <img src={oneplanStickerSrc(entry.sticker)} alt="" loading="lazy"/>
+          </span></span>
+          <span className="sc-lib-tile-name">{entry.nameZh}</span>
+        </button>
+      </li>;
+    };
+    const planningGrid = (entries: readonly LibraryEntry[], label: string) => entries.length
+      ? <ul className="sc-lib-grid sc-lib-tree-panel" aria-label={label}>{entries.map(planningTile)}</ul>
+      : <p className="sc-lib-empty"><span>这一类还没有可用物品</span></p>;
+    const planningView = <div className="sc-lib-tree" aria-label="规划图标分类">
+      {treeRow({ level: 'section', label: '收藏', count: planningFavorites.length + favoriteGenerated.length, open: planSection === 'fav', icon: <Star size={14} strokeWidth={1.75} aria-hidden="true"/>, onToggle: () => setPlanSection(current => current === 'fav' ? null : 'fav') })}
+      {planSection === 'fav' && (planningFavorites.length + favoriteGenerated.length === 0
+        ? <p className="sc-lib-empty"><Star size={14} aria-hidden="true"/><span>还没有收藏</span></p>
+        : <ul className="sc-lib-grid sc-lib-tree-panel" aria-label="收藏">{planningFavorites.map(planningTile)}{favoriteGenerated.map(card => generatedTile(card, true))}</ul>)}
+      {treeRow({ level: 'section', label: '车', count: planningVehicles.length, open: planSection === 'vehicles', onToggle: () => setPlanSection(current => current === 'vehicles' ? null : 'vehicles') })}
+      {planSection === 'vehicles' && planningGrid(planningVehicles, '车')}
+      {treeRow({ level: 'section', label: '室内', count: planningIndoor.length, open: planSection === 'indoor', onToggle: () => setPlanSection(current => current === 'indoor' ? null : 'indoor') })}
+      {planSection === 'indoor' && planningGrid(planningIndoor, '室内')}
+      {treeRow({ level: 'section', label: '基础设施', count: planningInfra.reduce((sum, group) => sum + group.items.length, 0), open: planSection === 'infra', onToggle: () => setPlanSection(current => current === 'infra' ? null : 'infra') })}
+      {planSection === 'infra' && planningInfra.map(group => <div key={group.label}>
+        {treeRow({ level: 'sub', label: group.label, count: group.items.length, open: planSubgroup === group.label, onToggle: () => setPlanSubgroup(current => current === group.label ? null : group.label) })}
+        {planSubgroup === group.label && planningGrid(group.items, group.label)}
+      </div>)}
+      {treeRow({ level: 'section', label: '工作人员', count: LABOR_ROLES.length, open: planSection === 'labor', onToggle: () => setPlanSection(current => current === 'labor' ? null : 'labor') })}
+      {planSection === 'labor' && <div className="sc-lib-plan-roles">{LABOR_ROLES.map(role => <span key={role}>{role}</span>)}</div>}
+      {treeRow({ level: 'section', label: '活动与园艺', count: planningEvents.length, open: planSection === 'events', onToggle: () => setPlanSection(current => current === 'events' ? null : 'events') })}
+      {planSection === 'events' && planningGrid(planningEvents, '活动与园艺')}
+    </div>;
+    const unifiedGrid = (group: UnifiedGroup, label: string) => {
+      const models = unifiedModels.get(group)!;
+      const official = unifiedOfficial.get(group)!;
+      return models.length + official.length > 0
+        ? <ul className="sc-lib-grid sc-lib-tree-panel" aria-label={label}>{models.map(modelRow)}{official.map(card => generatedTile(card, true))}</ul>
+        : <p className="sc-lib-empty"><span>这一类还没有可用物品</span></p>;
+    };
+    const unified3dView = <div className="sc-lib-tree" aria-label="3D 物品分类">
+      {treeRow({ level: 'section', label: '收藏', count: favoriteRows, open: libSection === 'fav', icon: <Star size={14} strokeWidth={1.75} aria-hidden="true"/>, onToggle: () => setLibSection(current => current === 'fav' ? null : 'fav') })}
+      {libSection === 'fav' && (favoriteRows === 0
+        ? <p className="sc-lib-empty"><Star size={14} aria-hidden="true"/><span>还没有收藏</span></p>
+        : <ul className="sc-lib-grid sc-lib-tree-panel" role="list" aria-label="收藏">{favoriteModels.map(model => tile(model, true))}{favoriteGenerated.map(card => generatedTile(card, true))}</ul>)}
+      {unifiedHas('vehicles') && <>
+        {treeRow({ level: 'section', label: '车', count: unifiedCount('vehicles'), open: libSection === 'vehicles', onToggle: () => setLibSection(current => current === 'vehicles' ? null : 'vehicles') })}
+        {libSection === 'vehicles' && unifiedGrid('vehicles', '车')}
+      </>}
+      {unifiedHas('indoor') && <>
+        {treeRow({ level: 'section', label: '室内', count: unifiedCount('indoor'), open: libSection === 'indoor', onToggle: () => setLibSection(current => current === 'indoor' ? null : 'indoor') })}
+        {libSection === 'indoor' && unifiedGrid('indoor', '室内')}
+      </>}
+      {unifiedHas('infra') && <>
+        {treeRow({ level: 'section', label: '基础设施', count: unifiedCount('infra'), open: libSection === 'infra', icon: <TentIcon size={14} strokeWidth={1.75} aria-hidden="true"/>, onToggle: () => setLibSection(current => current === 'infra' ? null : 'infra') })}
+        {libSection === 'infra' && unifiedGrid('infra', '基础设施')}
+      </>}
+      {unifiedHas('labor') && <>
+        {treeRow({ level: 'section', label: '工作人员', count: unifiedCount('labor'), open: libSection === 'labor', icon: <UsersIcon size={14} strokeWidth={1.75} aria-hidden="true"/>, onToggle: () => setLibSection(current => current === 'labor' ? null : 'labor') })}
+        {libSection === 'labor' && unifiedGrid('labor', '工作人员')}
+      </>}
+      {unifiedHas('events') && <>
+        {treeRow({ level: 'section', label: '活动与园艺', count: unifiedCount('events'), open: libSection === 'events', onToggle: () => setLibSection(current => current === 'events' ? null : 'events') })}
+        {libSection === 'events' && unifiedGrid('events', '活动与园艺')}
+      </>}
+    </div>;
     // 风格套的缩略图就是一格小色板：不生成图片，靠四块颜色认出这一套。
     const styleThumb = (bundle: StyleBundle, small = false) => <span className={`sc-lib-style-thumb${small ? ' is-small' : ''}`} aria-hidden="true">
       {bundle.swatches.map(color => <span className="sc-lib-style-swatch" key={color} style={{ background: color }}/>)}
     </span>;
     // 这一屏的缩略图提前预热（命中缓存的直接跳过）：切页/翻页后滚到哪一格都已经是图。
     warmMaterialThumbs(pane === 'mine'
-      ? [...generatedShown.map(card => card.image), ...pending.map(card => card.image)]
+      ? mineGenerated.map(card => card.image)
       : pane === 'crowd'
         ? peopleModels.map(model => model.thumb)
         : searching
           ? libraryShown.map(model => model.thumb)
           : [
-            ...(libSection === 'recent' ? recentInLib.map(model => model.thumb) : []),
             ...(libSection === 'fav' ? [...favoriteModels.map(model => model.thumb), ...favoriteGenerated.map(card => card.image)] : []),
-            ...(infraGroups.find(group => group.label === openSubgroup)?.models ?? []).map(model => model.thumb),
-            ...(libSection === 'crowd' ? crowdInLib.map(model => model.thumb) : []),
+            ...((libSection && libSection !== 'fav') ? unifiedModels.get(libSection)!.map(model => model.thumb) : []),
           ]);
     // 点哪一块就切到哪一页并展开：tabs 与素材同属一张卡，切换即看到完整内容。
     return <div className="sc-lib-wrap sc-lib-shell is-browse">
-      <nav className="sc-library-tabs-equal" aria-label="物料来源">
-        <button type="button" aria-pressed={pane === 'lib'} onClick={() => setPane('lib')}>物料库</button>
-        <button type="button" aria-pressed={pane === 'mine'} onClick={() => setPane('mine')}>我的生成</button>
-        <button type="button" aria-pressed={pane === 'crowd'} onClick={() => setPane('crowd')}>不同人群</button>
-      </nav>
+      {assetKind === 'legacy' && <nav className="sc-library-tabs-equal" aria-label="物料来源">
+        <button type="button" aria-pressed={pane === 'lib'} onClick={() => setLegacyPane('lib')}>物料库</button>
+        <button type="button" aria-pressed={pane === 'mine'} onClick={() => setLegacyPane('mine')}>我的生成</button>
+      </nav>}
       <div className="sc-lib-results" aria-live="polite">
         {pane === 'crowd' ? <div className="sc-lib-tree" aria-label="不同人群">
-          <CharacterDesignPanel/>
           {CROWD_TYPES.map(type => {
             const models = crowdTypeModelSlugs(type.id).flatMap(slug => {
               const model = peopleModels.find(entry => entry.slug === slug);
@@ -825,8 +923,8 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
         </div> : pane === 'mine'
             ? <>
               {cloudNote ? <p className="sc-lib-empty" role="status">{cloudNote}</p> : null}
-              {generatedShown.length === 0 && styleRuns.length === 0 && !cloudNote && <p className="sc-lib-empty"><Sparkles size={14} aria-hidden="true"/><span>还没有生成过</span></p>}
-              {generatedShown.length > 0 && <ul className="sc-lib-grid">{generatedShown.map(card => generatedTile(card, true))}</ul>}
+              {mineGenerated.length === 0 && styleRuns.length === 0 && !cloudNote && <p className="sc-lib-empty"><Sparkles size={14} aria-hidden="true"/><span>{assetKind === 'files' ? '暂无生成文件' : '还没有生成过'}</span></p>}
+              {mineGenerated.length > 0 && <ul className="sc-lib-grid" aria-label={assetKind === 'files' ? '用户生成' : undefined}>{mineGenerated.map(card => generatedTile(card, true))}</ul>}
               {/* Bingo 配过的整套记在这里：一行一套，点一下再放一次。 */}
               {styleRuns.length > 0 && <ul className="sc-lib-style-list" aria-label="配过的风格套">
                 {styleRuns.map(run => {
@@ -858,87 +956,28 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
                 className="sc-catalog-search-toggle"
                 data-testid="material-grid-toggle"
                 aria-pressed={libGrid}
-                title={libGrid ? '切回分类浏览' : '一行四张，方便浏览'}
+                aria-label={libGrid ? '切回 3D 物品分类' : '切换到规划图标分类'}
+                title={libGrid ? '切回 3D 物品分类' : '切换到规划图标分类'}
                 onClick={() => setLibGrid(open => !open)}
               >
-                {libGrid ? '▦' : '☰'}
+                {libGrid ? <LayoutGrid size={16} aria-hidden="true"/> : <ClipboardList size={16} aria-hidden="true"/>}
               </button>
             </div>
-            {libGrid ? <>
-              <ul className="sc-lib-grid sc-lib-browse" role="list" aria-label="物料平铺">
-                {libraryShown.map(model => modelRow(model))}
-              </ul>
-              {libraryFiltered.length === 0 && <p className="sc-lib-empty"><LayoutGrid size={14} aria-hidden="true"/><span>没有匹配的模型</span></p>}
-              {libraryFiltered.length > libraryShown.length && <button type="button" className="sc-lib-more" onClick={() => setVisible(current => current + PAGE_SIZE)}><span>加载更多</span><ChevronDown size={13} aria-hidden="true"/></button>}
-            </> : searching ? <>
+            {libGrid ? planningView : searching ? <>
               <ul className="sc-lib-list">
                 {groups.map(group => <li className="sc-lib-group" key={group.key}>
                   {group.label && <small><span>{group.label}</span></small>}
                   <ul className="sc-lib-grid">{group.models.map(modelRow)}</ul>
                 </li>)}
+                {officialGenerated.some(card => nameMatches(card.name, query)) && <li className="sc-lib-group">
+                  <ul className="sc-lib-grid">{officialGenerated.filter(card => nameMatches(card.name, query)).map(card => generatedTile(card, true))}</ul>
+                </li>}
               </ul>
-              {libraryFiltered.length === 0 && <p className="sc-lib-empty"><LayoutGrid size={14} aria-hidden="true"/><span>没有匹配的模型</span></p>}
+              {libraryFiltered.length === 0 && !officialGenerated.some(card => nameMatches(card.name, query)) && <p className="sc-lib-empty"><LayoutGrid size={14} aria-hidden="true"/><span>没有匹配的模型</span></p>}
               {libraryFiltered.length > libraryShown.length && <button type="button" className="sc-lib-more" onClick={() => setVisible(current => current + PAGE_SIZE)}><span>加载更多</span><ChevronDown size={13} aria-hidden="true"/></button>}
-            </> : libraryModels.length === 0 && favoriteRows === 0 ? (
+            </> : libraryModels.length === 0 && favoriteRows === 0 && officialGenerated.length === 0 ? (
               <p className="sc-lib-empty"><LayoutGrid size={14} aria-hidden="true"/><span>库里没有可用的公共素材</span></p>
-            ) : (
-              <div className="sc-lib-tree">
-                {recentInLib.length > 0 && <>
-                  <div className="sc-lib-tree-recent">
-                    {treeRow({ level: 'section', label: '最近用过', count: recentInLib.length, open: libSection === 'recent', onToggle: () => setLibSection(current => current === 'recent' ? 'infra' : 'recent') })}
-                    <button type="button" className="sc-lib-tree-clear" aria-label="清空最近用过" onClick={() => { setRecent(clearRecentSlugs(window.localStorage)); setLibSection('infra'); }}>清空</button>
-                  </div>
-                  {libSection === 'recent' && <ul className="sc-lib-grid sc-lib-tree-panel" role="list" aria-label="最近用过">{recentInLib.map(modelRow)}</ul>}
-                </>}
-                {/* 2026-11-19 用户：「收藏挪到基础设施/不同人群的上方」——收藏不再占顶层页签，
-                    而是树里的第一段：排在最近用过之后、基础设施之前。 */}
-                {treeRow({
-                  level: 'section',
-                  label: '收藏',
-                  count: favoriteRows,
-                  open: libSection === 'fav',
-                  icon: <Star size={14} strokeWidth={1.75} aria-hidden="true"/>,
-                  onToggle: () => setLibSection(current => current === 'fav' ? null : 'fav'),
-                })}
-                {libSection === 'fav' && (favoriteRows === 0
-                  ? <p className="sc-lib-empty"><Star size={14} aria-hidden="true"/><span>还没有收藏</span></p>
-                  : <ul className="sc-lib-grid sc-lib-tree-panel" role="list" aria-label="收藏">{favoriteModels.map(model => tile(model, true))}{favoriteGenerated.map(card => generatedTile(card, true))}</ul>)}
-                {libraryModels.length === 0
-                  ? <p className="sc-lib-empty"><LayoutGrid size={14} aria-hidden="true"/><span>库里没有可用的公共素材</span></p>
-                  : <>
-                    {treeRow({
-                      level: 'section',
-                      label: INFRA_ROW_LABEL,
-                      count: infraCount,
-                      open: libSection === 'infra',
-                      icon: <TentIcon size={14} strokeWidth={1.75} aria-hidden="true"/>,
-                      onToggle: () => { setLibSection(current => current === 'infra' ? null : 'infra'); setLibSubgroup(null); },
-                    })}
-                    {libSection === 'infra' && infraGroups.map(group => <div key={group.label}>
-                      {treeRow({
-                        level: 'sub',
-                        label: group.label,
-                        count: group.models.length,
-                        open: openSubgroup === group.label,
-                        onToggle: () => setLibSubgroup(current => (current ?? infraGroups[0]?.label) === group.label ? '' : group.label),
-                      })}
-                      {openSubgroup === group.label && <ul className="sc-lib-grid sc-lib-tree-panel">{group.models.map(modelRow)}</ul>}
-                    </div>)}
-                    {treeRow({
-                      level: 'section',
-                      label: '人物低模（静态）',
-                      count: crowdInLib.length,
-                      open: libSection === 'crowd',
-                      hint: '不可漫游',
-                      icon: <UsersIcon size={14} strokeWidth={1.75} aria-hidden="true"/>,
-                      onToggle: () => setLibSection(current => current === 'crowd' ? 'infra' : 'crowd'),
-                    })}
-                    {libSection === 'crowd' && (crowdInLib.length > 0
-                      ? <ul className="sc-lib-grid sc-lib-tree-panel">{crowdInLib.map(modelRow)}</ul>
-                      : <p className="sc-lib-empty"><span>这一类还没有模型</span></p>)}
-                  </>}
-              </div>
-            )}
+            ) : unified3dView}
           </>}
         {placeError && <p className="sc-warning sc-material-note" role="alert">{placeError}</p>}
         {queuedCount>0 && <p className="sc-material-note" role="status">还有 {queuedCount} 件等待添加。</p>}

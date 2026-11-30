@@ -33,7 +33,7 @@ export const TOUR_ANCHORS = {
   taskCard: '[data-testid="outdoor-workflow-card"]',
   viewToggle: '#tool-view-toggle',
   publish: '[data-tour="publish"]',
-  outdoorNav: '[data-tour="nav-outdoor"]',
+  outdoorNav: '[data-tour="nav-material"]',
   materialNav: '[data-tour="nav-material"]',
   shelf: '[aria-label="物料库"]',
 } as const;
@@ -85,8 +85,8 @@ const STEPS: Record<string, TourStep> = {
   },
   outdoorPanel: {
     id: 'outdoorPanel',
-    title: '左栏是物件库和清单',
-    body: '点左轨「户外规划」，左栏一张卡三个页签：「添加物件」点一行就带上对应工具，「已放置物件」是清单树、点击定位、右键删除，「清单」看这份活动的台账。实景扫描、示例场地和案例在左轨「空间」。',
+    title: '对象素材和规划分开',
+    body: '点「素材」找对象，每张卡把 3D 物品和对应规划图标放在一起；画区域、入口和路线用左轨「规划」。已放置物件与清单都在「图层」。',
     target: TOUR_ANCHORS.outdoorNav,
   },
   draw: {
@@ -99,7 +99,7 @@ const STEPS: Record<string, TourStep> = {
   shelfEntry: {
     id: 'shelfEntry',
     title: '物料在左轨这颗钮',
-    body: '点「物料」开物料库：库里的东西按分组排，点一件进「待放置」，再到画布上点哪放哪。本机桌面的 GLB 直接拖进来也行。',
+    body: '点左轨「素材」，切到「物料」分类：库里的东西按分组排，点一件进「待放置」，再到画布上点哪放哪。本机桌面的 GLB 直接拖进来也行。',
     target: TOUR_ANCHORS.materialNav,
   },
   shelf: {
@@ -111,7 +111,7 @@ const STEPS: Record<string, TourStep> = {
   placed: {
     id: 'placed',
     title: '放下的东西都在清单里',
-    body: '「已放置物件」能定位、显隐、锁定、删除；清单跟着这份活动存，刷新不丢。',
+    body: '切到「图层」查看已放置物件，可以定位、显隐、锁定、删除；清单也跟着这份活动存。',
     target: TOUR_ANCHORS.outdoorNav,
     cta: '知道了',
     showWhen: { key: 'hasItems', equals: true },

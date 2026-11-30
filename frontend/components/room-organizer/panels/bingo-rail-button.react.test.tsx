@@ -247,8 +247,8 @@ describe('Bingo 左轨入口 · D4 开口环', () => {
     const source = readFileSync(join(here, '../room-organizer.tsx'), 'utf8');
     expect(source).toContain('<WorkbenchBrandToggle');
     expect(source).toContain('<BingoRailButton');
-    expect(source).toContain('aria-label="空间"');
-    expect(source).toContain('aria-label="物料"');
+    expect(source).toContain('aria-label="素材"');
+    expect(source).toContain('aria-label="规划"');
     expect(source).not.toContain('<VenueRailButton');
     expect(source).not.toContain('aria-label="场地"');
     expect(source).not.toContain('AgentReopenCard');

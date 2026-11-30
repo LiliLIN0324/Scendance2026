@@ -657,7 +657,7 @@ body:has(.rsp) {
   outline-offset: 2px;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 768px) {
   .rsp-intro {
     align-items: flex-start;
     flex-direction: column;
@@ -688,7 +688,7 @@ body:has(.rsp) {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 480px) {
   .rsp-mast {
     padding: 0 16px;
   }
@@ -719,7 +719,7 @@ body:has(.rsp) {
 }
 
 /* 桌面首屏：地图和意见栏吃掉标题以下的高度，完成评审和导出备份留在视口里。 */
-@media (min-width: 981px) {
+@media (min-width: 769px) {
   .rsp:has(.rsp-workspace) {
     height: 100dvh;
     display: flex;

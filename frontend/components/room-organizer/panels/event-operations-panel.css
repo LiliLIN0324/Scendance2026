@@ -49,4 +49,4 @@
 .sc-operation-object small { color: var(--sc-muted, #6f6f6f); font-size: 10px; }
 .sc-operation-object.missing { color: var(--warn); }
 .sc-operation-add fieldset:disabled { background: var(--wk-plane); color: var(--faint); opacity: 1; }
-@media (max-width: 390px) { .sc-operation-form .sc-handoff-pair { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .sc-operation-form .sc-handoff-pair { grid-template-columns: 1fr; } }

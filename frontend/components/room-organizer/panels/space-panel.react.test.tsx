@@ -241,7 +241,7 @@ describe('SpacePanel', () => {
     uploadScanFile.mockRejectedValue(new Error('连不上本机资产代理。先运行 npm run dev。'));
     render(<SpacePanel layout={makeLayout()} variant="card"/>);
     const group = [...document.querySelectorAll('details.sc-scene-group')]
-      .find(node => node.querySelector('.sc-scene-group-label')?.textContent === '实景扫描') as HTMLDetailsElement;
+      .find(node => node.querySelector('.sc-scene-group-label')?.textContent === '高斯场景') as HTMLDetailsElement;
     expect(group.open).toBe(false);
     const input = screen.getByTestId('scan-upload-input') as HTMLInputElement;
     Object.defineProperty(input, 'files', { value: [new File(['x'], '场地.ply')], configurable: true });
@@ -305,16 +305,17 @@ describe('SpacePanel', () => {
   // ＋「经典案例我要的也是和其他的视觉一样的卡片预览图」。
   it('card：案例与模板库在前、实景扫描在后，项目中的场景不再占位', () => {
     render(<SpacePanel layout={makeLayout()} onAddSampleScene={vi.fn()} variant="card"/>);
+    expect(document.querySelector('.sc-space-card')).toBeNull();
     const labels = [...document.querySelectorAll('details.sc-scene-group')]
       .map(group => group.querySelector('.sc-scene-group-label')?.textContent);
     expect(labels[0]).toBe('国内案例');
     expect(labels[1]).toBe('经典案例');
     expect(labels).not.toContain('项目中的场景');
-    expect(labels[labels.length - 1]).toBe('实景扫描');
+    expect(labels[labels.length - 1]).toBe('高斯场景');
     // 2026-11-17 用户：「每次打开都默认打开了示例场景和我的实景扫描……默认都不要打开」——
     // 2026-11-19 用户：「没有其他和我的区分」——分类行也不再叫「我的实景扫描」。
     // 两段从收起起步；展开与否交给用户点。
-    for (const label of ['示例场景', '实景扫描']) {
+    for (const label of ['高斯场景']) {
       const group = [...document.querySelectorAll('details.sc-scene-group')]
         .find(node => node.querySelector('.sc-scene-group-label')?.textContent === label) as HTMLDetailsElement | undefined;
       expect(group, `${label} 分类行应该在`).toBeTruthy();

@@ -54,9 +54,9 @@
 
 ### 遗留跟进（真机验收时再过一遍）
 
-- 语义浅底 tint 面板在暗色下仍偏亮：`activity-task-suggestion-view.css` 警告/错误浅底、`commercial-dossier-panel.css` 警告/错误浅底、`agent-panel.css` 历史决策标签 rgba 浅底、`ap-head-status--think` 暖灰状态。需要时给 L1 补一组暗色 tint token（如 `--green-pale-dark`、`--warn-pale-dark`、`--err-pale-dark`），不在本批硬凑。
-- 状态色点：在线/忙碌蓝点 `#0668e5`、决策灰，暗色下按语义复核明度。
-- `capture-guide` 扫描流程组件、地图 attribution 文字与阴影、色板白描边、导出/渲染器配色，不在本轮 chrome 作用域，保持原色。
+- **已有工具、面板本身未重调**：语义浅底 tint 面板暗色下偏亮（`activity-task-suggestion-view.css` 警告/错误浅底、`commercial-dossier-panel.css` 警告/错误浅底、`agent-panel.css` 历史决策标签 rgba 浅底、`ap-head-status--think` 暖灰）。2026-11-30 已在 L1 补出 `--tint-err / --tint-warn / --tint-ok / --tint-info` 及各自 `-line`（见 `docs/05-设计规范.md` §四.6），但这几个面板**尚未改用**它们——它们是半透明叠加（α<0.85），门禁按口径跳过，查不出来，只能肉眼复核明度。
+- **仍未复核**：状态色点，在线/忙碌蓝点 `#0668e5`（已登记进 `frontend/lib/theme-dark-ledger.ts`，理由写明待人工复核）、决策灰，暗色下按语义复核明度。
+- **本条已修正**：原文写「`capture-guide` 扫描流程组件…不在本轮 chrome 作用域，保持原色」——该 CSS 同时被工作台形态引用（`room-organizer.tsx`），暗色下确实是一整块白。2026-11-30 已按 token 收编 16 处；保持原色的只剩地图 attribution 文字与阴影、色板白描边、导出/渲染器配色。
 
 ## 验证与边界
 
@@ -252,3 +252,19 @@
 
 - 不改云端偏好契约、不动 3D/2D 渲染器配色、不做「跟随底图」、不加主题快捷钮、不碰小程序端。
 - 按项目节奏：本地攒改动，tsc + 测试 + 真机验收通过后再一次性推 main；本轮不 stage/commit/push。
+
+### 2026-11-30 收口：把「发现缺口」这件事从人眼换成脚本
+
+十六轮手补的根因不是 token 不够，而是**没有判据**：缺口长在哪儿、补没补完，只能靠人在暗色下逐页翻。本批把判据落成代码，并在仓库里成文。
+
+- 判据：`frontend/lib/theme-coverage.ts`（新建）。不按「有没有 hex」判，按**暗色下会不会变成亮斑或读不出的字**判——与暗色纸面 `#25282F` 对比度 >3.2 且近中性的浅面板、对比度 <3.2 的文字色。跳过渐变 / `url()` / `box-shadow` / α<0.85 / 值里仍含 `var()`。
+- 例外台账：`frontend/lib/theme-dark-ledger.ts`（14 条，逐条带理由：作用域外、画布浮层、恒白装饰、浅色岛、待人工复核的状态色点）。门禁**多一条少一条都失败**，台账因而不会腐烂。
+- 门禁测试：`frontend/lib/theme-dark-coverage.test.ts`（5 例，含「Tailwind `darkMode` 必须指向 `.is-theme-dark`」）。`npm run test:theme`（frontend）/ `npm run check:theme`（根）。CLI `node --experimental-strip-types frontend/lib/theme-coverage.ts` 只出报告、永远 exit 0。
+- 规则成文：`docs/05-设计规范.md` v2.5.20 新增 §四.2.1（四种改法 A/B/C/D + 8 条硬规则）、§四.2.2（已知盲点）、§四.2.3（浅色岛）、§四.2.4（验证命令与门禁口径）、§四.6（语义浅底 tint 组）；`frontend/AGENTS.md` 新增「夜间适配」一节。§四.2 原文「只在 globals.css 重映射」的实现约束已删——**允许并鼓励与组件同文件的就近暗色覆盖**，178 条同文件覆盖证明它才是本仓现实，而「覆盖都塞回 700 行外的 globals.css」正是历轮找不到的根因。
+- 新增 L1：`--tint-err / --tint-err-line / --tint-warn / --tint-warn-line / --tint-ok / --tint-ok-line / --tint-info / --tint-info-line / --hair-strong`（浅暗两档）。理由是审计发现**同一语义色被抄成 5 种写法**（错误浅底 `#f7e9e8`/`#fbf3f2`/`#fdf1ef`/`#f9e9e7`/`#FBF1F0`），这正是历轮漏改的来源。
+- 修掉的陷阱：`frontend/tailwind.config.ts` 的 `darkMode: ['class']` 找的是 `.dark`，而本仓挂 `body.is-theme-dark`——**此前组件里写任何 `dark:xxx` 都静默失效且不报错**。改为 `darkMode: ['class', '.is-theme-dark']`，并由门禁测试钉住。
+- 补做的缺口（作用域内 47 个 CSS 文件，原 103 条未适配字面色清零）：`app/globals.css` 33 条（含 5 条刻意保留）、`onboarding.css` 29、`capture-guide.css` 16（含反色板 `.cg-walk` 子元素）、`app/cloud.css` 8、`scene-delivery-panel.css` 9、`space-browser.css` 6、`design-history-panel.css` 3、`workbench-shelf.css` 3（余 3 条浅色岛登台账）、`agent-panel.css` 1、`floor-plan-ruler.css` 1、`generation-sheet.css` 1。
+- 浅色岛（`globals.css` 的 `.sc-catalog-search`）：它在暗色下是**刻意的白胶囊**（2026-11-28 用户指令），但岛内元素引用的 `--sc-ink` / `--sc-muted` 在暗色块被刷成浅色值，放大镜、占位符、切换钮于是变成浅色压白底（约 1.5:1）、按下态更是白图标压白底。修法不是在岛内逐条覆盖，而是把 `--sc-ink: #141416; --sc-muted: #71767e` 钉在岛元素自己身上——`var()` 在声明元素处冻结，一处钉住覆盖整棵子树。已写成 §四.2.3 的样板。
+- 门禁齿力实证：临时注入 `frontend/components/room-organizer/panels/__theme-gate-probe.css`（`background:#ffffff` / `color:#141416` / `border-color:#e4e4e7`）→ 测试失败并逐条点名 `文件:行 [浅面板|深文字] 选择器 { 属性: 值 }`，`expected 3 to be +0`；删除探针后 5 例全过。探针文件已删除，不在工作树。
+- **未验证**：暗色真机目视（本批全部是无头环境 + 源码级联 + 门禁读数）；浅色档只对替换处做了逐字节/Δ≤6 对照，未整页重放；tint 面板明度复核仍待肉眼（见「遗留跟进」）。
+- 已知盲点（已写进规范与 AGENTS）：门禁按「暗色纸面」推算对比度，**会整体翻转的反色板内部写死的恒浅色字会被漏报**——`.cg-walk p` / `.cg-walk-icon` 是实例，已修。

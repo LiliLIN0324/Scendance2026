@@ -110,6 +110,19 @@
   --wk-green-deep: var(--green-deep);
   --wk-green-pale: var(--green-pale);
   --wk-font: var(--font-sans);
+  /* 语义浅底 / 浅边（错误 / 警告 / 通过 / 提示）。
+     2026-11-30 审计：同一语义色在组件里被抄成 5 种写法（#f7e9e8 / #fbf3f2 / #fdf1ef /
+     #f9e9e7 / #FBF1F0），暗色下一处一处漏改。收成 token 后组件只引用，暗色只在这里定义一次。 */
+  --tint-err: #F7E9E8;
+  --tint-err-line: #E8C9C6;
+  --tint-warn: #F8F1E3;
+  --tint-warn-line: #E6D6BB;
+  --tint-ok: #EDF4F1;
+  --tint-ok-line: #CFDCD3;
+  --tint-info: #EEF6FD;
+  --tint-info-line: #C9DEF2;
+  /* 发丝线的「实一档」：hover / 选中 / 分隔用，比 --hair 明显、比 --faint 浅。 */
+  --hair-strong: #D6D7DB;
 }
 body {
   font-family: var(--font-sans);
@@ -216,6 +229,17 @@ body.is-theme-dark {
   --sc-accent: var(--green);
   --sc-accent-ink: var(--green-deep);
   --sc-accent-soft: var(--green-pale);
+  /* 语义浅底在暗色下压成低透明度色纱（取暗色语义色本身调）。
+     不这么做的话，浅底会整块发亮、且浅底上的深色字直接读不出来。 */
+  --tint-err: rgba(224, 122, 114, .16);
+  --tint-err-line: rgba(224, 122, 114, .34);
+  --tint-warn: rgba(217, 169, 94, .16);
+  --tint-warn-line: rgba(217, 169, 94, .34);
+  --tint-ok: rgba(127, 181, 143, .14);
+  --tint-ok-line: rgba(127, 181, 143, .30);
+  --tint-info: rgba(122, 168, 224, .16);
+  --tint-info-line: rgba(122, 168, 224, .32);
+  --hair-strong: #454A53;
   /* 暗色 chrome 贴亮底图时边投影压深一点、仍保持中性，不偏色。 */
   --e-edge: 2px 0 14px -4px rgba(0, 0, 0, .5);
 }
@@ -536,9 +560,11 @@ body.is-theme-dark [data-testid="outdoor-mode-chip"] {
   box-shadow: 0 2px 8px rgba(0, 0, 0, .28) !important;
 }
 
-/* 目录 / 物料搜索放大镜：实心字形跟 currentColor，暗色下回次级墨色，聚焦回墨色。 */
-body.is-theme-dark .sc-catalog-search-icon { color: var(--ink-soft) !important; }
-body.is-theme-dark .sc-catalog-search:focus-within .sc-catalog-search-icon { color: var(--ink) !important; }
+/* 目录 / 物料搜索放大镜：不再单独覆盖。
+   2026-11-28 用户指令把胶囊在暗色下改成「浅色岛」后，原来这两条把放大镜刷成
+   var(--ink-soft)/var(--ink) 的 !important 就变成了浅灰压白底（实测对比度约 1.5:1），
+   且 :focus-within 时更淡。岛内字形改由下方「浅色岛」规则统一钉住 --sc-ink/--sc-muted，
+   基础规则 .sc-catalog-search-icon / :focus-within 自己就会取到岛内真值。 */
 
 /* ── 内联样式浮层 / 气泡 / 卡片：原组件纯 inline 字面量，挂类或 testid 后在此回暗色。
    内联为普通样式，下列表面/发丝/文字覆盖均需 !important；主钮绿底白字保留不动。 */
@@ -850,20 +876,33 @@ body.is-theme-dark .sc-workbench .sc-share-trigger.is-active {
   color: #7FB58F !important;
 }
 
-/* 物料 / 空间目录搜索胶囊：2026-11-28 用户指令——底色改浅色（不再是深灰纸面）；
-   有内容（has-value，输入非空）时整枚变品牌绿，放大镜/文字/排布钮随白。 */
-body.is-theme-dark .sc-catalog-search {
+/* 户外灵动岛搜索胶囊（components/outdoor-plan-canvas.tsx）：2026-11-28 用户指令——
+   不搜（空值）时浅色底，有内容（has-value，输入非空）时整枚变品牌绿，放大镜/文字/排布钮随白。
+
+   这是一处**浅色岛**，且只罩户外这一枚：面板里的物料库搜索（panels/online-model-library.tsx，
+   同一枚胶囊还带着 .sc-lib-search）在暗色下要跟随面板走，由 workbench-shelf.css 就近接管，
+   所以下面一律用 :not(.sc-lib-search) 把它排除在外。
+   ⚠️ 2026-11-30 用户指正：「这里的搜索你就没适配啊」——指的就是物料库那枚白胶囊。
+   两个同名 class 的胶囊分属两种意图，只有户外那枚是浅色岛，别再用 .sc-catalog-search 一把罩。
+
+   岛内字形一律引用 --sc-ink / --sc-muted，所以必须在这里就地钉住这两个别名——否则暗色块在
+   :root/.sc-workbench 上把它们改成 #EDF0F2 / #C9CED6（浅色），岛内放大镜、占位符、
+   排布钮就会全部变成浅灰压白底，aria-pressed 时更会白图标压白底。
+   一处钉住，改法覆盖整棵子树；不要再给岛内子元素逐条加 body.is-theme-dark 覆盖。 */
+body.is-theme-dark .sc-catalog-search:not(.sc-lib-search) {
+  --sc-ink: #141416;
+  --sc-muted: #71767e;
   background: rgba(255, 255, 255, 0.96);
   border-color: rgba(255, 255, 255, 0.9);
   color: #202124;
   box-shadow: 0 1px 2px rgba(20, 20, 22, .18), 0 8px 24px rgba(20, 20, 22, .22);
 }
-body.is-theme-dark .sc-catalog-search:hover,
-body.is-theme-dark .sc-catalog-search:focus-within {
+body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):hover,
+body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):focus-within {
   border-color: #ffffff;
   box-shadow: 0 1px 2px rgba(20, 20, 22, .2), 0 10px 28px rgba(20, 20, 22, .26);
 }
-body.is-theme-dark .sc-catalog-search.has-value {
+body.is-theme-dark .sc-catalog-search.has-value:not(.sc-lib-search) {
   background: var(--green, #4A7C59);
   border-color: rgba(255, 255, 255, 0.55);
   color: #ffffff;
@@ -1669,7 +1708,7 @@ body.is-theme-dark .sc-material-tagpin {
 .sc-splat-transform-tools label:nth-of-type(3) > span { color: #4776bb; }
 .sc-splat-transform-tools input { width: 58px; height: 28px; border: 1px solid var(--wk-hair); border-radius: 5px; padding: 0 4px; color: var(--wk-ink); background: var(--paper); font-variant-numeric: tabular-nums; }
 .sc-splat-transform-hint { color: var(--wk-ink-soft); font-size: 11px; }
-@media (max-width: 720px) { .sc-splat-transform-tools { left: 10px; right: 68px; bottom: 10px; min-width: 0; } .sc-splat-transform-fields { flex-wrap: wrap; } .sc-splat-transform-tools input { width: min(54px, 15vw); } }
+@media (max-width: 768px) { .sc-splat-transform-tools { left: 10px; right: 68px; bottom: 10px; min-width: 0; } .sc-splat-transform-fields { flex-wrap: wrap; } .sc-splat-transform-tools input { width: min(54px, 15vw); } }
 .sc-workbench .pc-status-toasts { top: 68px !important; }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1679,7 +1718,7 @@ body.is-theme-dark .sc-material-tagpin {
   .sc-material-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--wk-hair); background: var(--paper); }
   .sc-library-tabs button:hover:not(.is-active), .sc-tool-group button:hover:not(:disabled) { background: var(--wk-plane); color: var(--wk-ink); }
   .sc-bucket-rail button:hover:not(.is-active) { background: var(--wk-plane); color: var(--wk-ink); box-shadow: none; }
-  .sc-delete-button:hover:not(:disabled) { background: #FBF1F0; border-color: var(--err); }
+  .sc-delete-button:hover:not(:disabled) { background: var(--tint-err); border-color: var(--err); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sc-header { animation: sc-surface-enter var(--sc-enter) var(--sc-ease) both; }
@@ -1713,7 +1752,7 @@ body.is-theme-dark .sc-material-tagpin {
   .sc-shortcut-hint { display: none !important; }
   .sc-view-tools { max-width: calc(100% - 20px); overflow-x: auto; }
 }
-@media (max-width: 680px) {
+@media (max-width: 768px) {
   .sc-header { padding: 0 10px; gap: 8px; }
   .sc-header-actions { gap: 4px; }
   .sc-mobile-menu { display: inline-flex; flex-shrink: 0; }
@@ -1784,36 +1823,27 @@ body.is-theme-dark .sc-material-tagpin {
 @media (max-height:600px) {
   .sc-workbench .is-docked-layout .sc-canvas-column { --sc-shelf-height:140px; }
 }
+/* 2026-11-30 P2（docs/67 §四.1-g）：删掉的是**可证被压制**的死规则与竞争网格——
+   `.sc-workspace.is-docked-layout` 的单列 grid（display / grid-template-columns / grid-template-rows / gap
+   全部被 mobile-shell.css 的 `display:block !important` 族覆盖）、`.sc-canvas-stage` 的 grid-area
+   （被 `grid-area:unset !important` 覆盖）、`.cr-assistant` 的 grid-area 与「轨 + 卡」两列网格的子项
+   grid-column/row（容器已强制 block，grid-area 不参与布局）、has-conversation 的单行 grid 与
+   `.sc-canvas-stage{display:none}`（被 `display:block !important` 覆盖）。
+   判定依据是层叠而非截图：`!important` 声明无论顺序与特异性都压过非 `!important`，
+   所以删掉这些同属性规则不可能改变胜者。
+   下面两条**仍在生效**（mobile-shell 覆盖不到 position/inset/z-index/display），故保留。
+   窄屏工作台编排仍以 frontend/components/room-organizer/panels/mobile-shell.css 为准。
+   注：`.sc-canvas-heading` 的 has-selection 显示（）与 ≤480 的 header/品牌/抬头微调同样失效，
+   但属既有排版微调，留给后续批次，不在本次删除范围。 */
 @media (max-width:768px) {
-  .sc-workbench .sc-workspace.is-docked-layout { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:8px; }
-  .sc-workbench .sc-workspace.is-docked-layout.has-conversation { grid-template-rows:minmax(220px,1fr) minmax(240px,42%); }
-  .sc-workbench .is-docked-layout .sc-canvas-stage { grid-area:1 / 1; }
-  .sc-workbench .is-docked-layout .cr-assistant.is-docked { grid-area:2 / 1; }
   .sc-workbench .is-docked-layout .sc-left-drawer,.sc-workbench .is-docked-layout .sc-left-drawer.has-business,.sc-workbench .is-docked-layout .sc-left-drawer.has-properties { position:absolute; inset:0 auto 48px 0; width:min(420px,100%); max-width:100%; z-index:55; }
   .sc-workbench .is-docked-layout.has-conversation .sc-left-drawer { display:none; }
-}
-@media (max-width:680px) {
   .sc-workbench .sc-workspace { left:8px; right:8px; top:58px; bottom:8px; }
   .sc-workbench .is-docked-layout .sc-canvas-stage { --sc-rail-width:38px; }
   .sc-workbench .is-docked-layout .sc-canvas-stage.has-selection .sc-canvas-heading { display:flex; }
   .sc-workbench .is-docked-layout .sc-left-drawer { bottom:48px; }
 }
-@media (max-width:768px) {
-  .sc-workbench .sc-workspace.is-docked-layout.is-mode-rail,
-  .sc-workbench .sc-workspace.is-docked-layout.is-mode-rail.has-left-column {
-    grid-template-columns: var(--sc-nav-rail-width) minmax(0, 1fr);
-    grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
-  }
-  .sc-workbench .is-docked-layout.is-mode-rail > .sc-mode-rail { grid-column: 1; grid-row: 1 / span 2; }
-  .sc-workbench .is-docked-layout.is-mode-rail > .sc-left-column { grid-column: 2; grid-row: 1; }
-  .sc-workbench .is-docked-layout.is-mode-rail > .sc-canvas-stage { grid-column: 2; grid-row: 1; }
-  .sc-workbench .is-docked-layout.is-mode-rail.has-left-column > .sc-canvas-stage { grid-column: 2; grid-row: 2; }
-}
-
-@media (max-width:420px) {
-  .sc-workbench .sc-workspace.is-docked-layout.has-conversation { grid-template-rows:minmax(0,1fr); }
-  .sc-workbench .is-docked-layout.has-conversation .sc-canvas-stage { display:none; }
-  .sc-workbench .is-docked-layout .cr-assistant.is-docked { grid-area:1 / 1; }
+@media (max-width:480px) {
   .sc-workbench .sc-header { gap:6px; padding:0 8px; }
   .sc-workbench .sc-brand strong { display:none; }
   .sc-workbench .sc-canvas-heading { top:12px; left:12px; gap:4px; max-width:calc(100% - 105px); }
@@ -2381,7 +2411,7 @@ body.sc-panel-dragging * {
   border-right: 2px solid var(--sc-muted); border-bottom: 2px solid var(--sc-muted);
   border-radius: 0 0 4px 0; opacity: .55;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sc-left-stack-splitter { display: none; }
 }
 /* 方案会话不再常驻左栏；History overlay 在Bingo面板内（session-history-panel + agent-panel.css）。
@@ -2591,10 +2621,10 @@ body.sc-panel-dragging * {
 }
 /* 第一人称是走进去，正面机位只是环绕。用石绿图标色区分，不再套一圈描边。 */
 .sc-workbench .sc-tool-column > #tool-walk {
-  border-color: transparent; color: #35624A;
+  border-color: transparent; color: var(--green-deep);
 }
 .sc-workbench .sc-tool-column > #tool-walk.is-active {
-  background: var(--wk-paper); border-color: #4A7C59; color: #35624A;
+  background: var(--wk-paper); border-color: #4A7C59; color: var(--green-deep);
 }
 .sc-workbench .sc-tool-column > #tool-walk .sc-walk-label {
   position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
@@ -2651,7 +2681,7 @@ body.sc-panel-dragging * {
   from { opacity: 0; transform: translateX(-50%) translateY(4px); }
   to { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   /* 窄屏首尾钮贴着视口边：提示向条内对齐，避免居中后越出屏幕。 */
   .sc-workbench .sc-tool-column .oc-dock #tool-select[data-tip]::after { left: 0; right: auto; transform: none; }
   .sc-workbench .sc-tool-column .oc-dock #tool-dock-close[data-tip]::after { left: auto; right: 0; transform: none; }
@@ -2694,7 +2724,7 @@ body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster.oc-cluster--bare {
 .oc-cluster.oc-bb { bottom: 20px; left: 50%; transform: translateX(-50%); flex-direction: row; max-width: calc(100vw - 150px); flex-wrap: wrap; justify-content: center; row-gap: 6px; }
 .oc-cluster.oc-bl { bottom: 4px; left: 51px; flex-direction: row; }
 /* 窄屏：底中条收窄钮距与钮径，允许换行避让左下图层条与右下簇，不溢出视口。 */
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .oc-cluster.oc-bb { gap: 6px; padding: 4px; max-width: calc(100vw - 96px); }
   .oc-cluster.oc-bb button { width: 30px; height: 30px; min-width: 30px; min-height: 30px; }
   .oc-cluster.oc-bb .oc-sep { height: 16px; }
@@ -2834,7 +2864,7 @@ body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster.oc-cluster--bare {
 @media (max-width: 480px) {
   .oc-map-details__thumb { width: 40px; height: 40px; }
 }
-@media (max-width: 340px) {
+@media (max-width: 480px) {
   .oc-map-details { width: min(268px, calc(100vw - 84px)); }
 }
 
@@ -3382,7 +3412,7 @@ body.is-theme-dark .sc-workbench .sc-tool-column .oc-dock:not(.is-open) .oc-clus
   visibility: visible; opacity: 1;
   transition: opacity .16s ease .32s, visibility 0s linear 0s;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sc-workbench .sc-tool-column .oc-cluster.oc-br.oc-gmaps { right: 12px; bottom: 14px; }
   .sc-workbench .sc-tool-column .oc-dock { bottom: 54px; }
 }.sc-workbench .sc-tool-pop {
@@ -3523,10 +3553,10 @@ body:has([data-testid="outdoor-overlay"]) [data-testid="site-calibration-hud"] {
   box-shadow: none !important; text-align: left; color: inherit;
 }
 .sc-workbench .sc-tool-pop button.sc-map-type-row.is-active { border-color: #2f6bff !important; }
-.sc-workbench .sc-tool-pop button.sc-map-type-row:hover { background: #f4f6f8 !important; }
+.sc-workbench .sc-tool-pop button.sc-map-type-row:hover { background: var(--hair-soft) !important; }
 .sc-workbench .sc-map-type-thumb {
-  width: 72px; height: 52px; flex: none; border-radius: 6px; border: 1px solid #e6e6e6;
-  background-color: #e7efd8;
+  width: 72px; height: 52px; flex: none; border-radius: 6px; border: 1px solid var(--hair);
+  background-color: var(--tint-ok);
 }
 .sc-workbench .sc-map-type-thumb.is-street {
   background-image:
@@ -3547,8 +3577,8 @@ body:has([data-testid="outdoor-overlay"]) [data-testid="site-calibration-hud"] {
 }
 .sc-workbench .sc-map-type-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; flex: 1; }
 .sc-workbench .sc-map-type-copy strong { font-size: 15px; font-weight: 600; color: #1d4ed8; line-height: 1.2; }
-.sc-workbench .sc-map-type-copy small { font-size: 11px; color: #71717a; line-height: 1.2; }
-.sc-workbench .sc-map-type-provider { margin-left: auto; font-size: 12px; font-weight: 700; color: #111; letter-spacing: -0.03em; }
+.sc-workbench .sc-map-type-copy small { font-size: 11px; color: var(--wk-muted); line-height: 1.2; }
+.sc-workbench .sc-map-type-provider { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ink); letter-spacing: -0.03em; }
 /* 2026-11-17 用户指令：三维「地图切换」四行复用 2D 的缩略图样式（oc-map-details__thumb），
    只需固定不缩放；尺寸/边框/圆角全部沿用同一套。 */
 .sc-workbench .sc-tool-pop button.sc-map-type-row .oc-map-details__thumb { flex: none; }
@@ -3643,7 +3673,7 @@ body.is-theme-dark .sc-workbench .sc-tool-pop.sc-share-panel {
 }
 .sc-workbench .sc-tool-pop.sc-share-panel .sc-share-glyph,
 .sc-workbench .sc-tool-column .oc-cluster .sc-share-panel .sc-share-glyph {
-  flex: none; width: 16px !important; height: 16px !important; color: #141416;
+  flex: none; width: 16px !important; height: 16px !important; color: var(--ink);
 }
 /* 卡内只三档：正文 14（--ink）、元信息 12（--ink-soft）、标题 16（上面那条）。 */
 .sc-workbench .sc-share-desc {
@@ -3858,7 +3888,7 @@ body.is-theme-dark .sc-workbench .sc-tool-pop.sc-share-panel {
   font-style: normal; font-size: 12px; line-height: 20px; font-weight: 400;
   color: var(--ink-soft, #55585F); text-align: right;
 }
-.sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-export:hover { background: #F4F5F7 !important; }
+.sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-export:hover { background: var(--hair-soft) !important; }
 .sc-workbench .sc-tool-pop.sc-share-panel button:focus-visible {
   outline: 2px solid var(--ink-soft, #55585F); outline-offset: 2px;
 }
@@ -4439,7 +4469,7 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   border-bottom: 1px solid rgba(20, 20, 22, 0.08);
 }
 .sc-plan-stats dt { margin: 0; color: var(--sc-muted, #71767e); font-size: 12.5px; font-weight: 500; }
-.sc-plan-stats dd { margin: 0; color: #141416; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sc-plan-stats dd { margin: 0; color: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sc-plan-stats button {
   border: 0; padding: 0; background: none; font: inherit; font-weight: 600;
   font-variant-numeric: tabular-nums; color: inherit; cursor: pointer;
@@ -4457,20 +4487,20 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   position: absolute; left: 104px; bottom: 28px; z-index: 5; pointer-events: auto;
 }
 .sc-map-legend > button {
-  height: 28px; padding: 0 10px; border: 1px solid rgba(20, 20, 22, 0.12); border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96); color: #141416; font: inherit; font-size: 12px; font-weight: 600;
+  height: 28px; padding: 0 10px; border: 1px solid var(--hair); border-radius: 999px;
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600;
   box-shadow: 0 1px 2px rgba(20, 20, 22, 0.06), 0 6px 16px rgba(20, 20, 22, 0.08); cursor: pointer;
 }
-.sc-map-legend > button:focus-visible { outline: 2px solid #141416; outline-offset: 2px; }
+.sc-map-legend > button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .sc-map-legend ul {
   position: absolute; left: 0; bottom: calc(100% + 6px); margin: 0; padding: 6px 8px; list-style: none;
   width: max-content; min-width: 168px; max-width: 240px; max-height: 240px; overflow: auto;
-  border: 1px solid rgba(20, 20, 22, 0.08); border-radius: 12px; background: #fff;
+  border: 1px solid var(--hair); border-radius: 12px; background: var(--paper);
   box-shadow: 0 8px 24px rgba(20, 20, 22, 0.12);
 }
 .sc-map-legend li {
   display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px;
-  padding: 4px 2px; font-size: 12px; color: #141416;
+  padding: 4px 2px; font-size: 12px; color: var(--ink);
 }
 .sc-map-legend-swatch { width: 10px; height: 10px; border-radius: 2px; }
 .sc-map-legend-count { color: var(--sc-muted, #71767e); font-variant-numeric: tabular-nums; }
@@ -4514,7 +4544,7 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   gap: 2px;
   padding: 3px;
   border-radius: 8px;
-  background: #f4f5f7;
+  background: var(--hair-soft);
 }
 .sc-align-tool__btn {
   flex: 1 1 0;
@@ -4531,7 +4561,7 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease;
 }
-.sc-align-tool__btn:hover:not(:disabled) { background: rgba(20, 20, 22, 0.07); color: #141416; }
+.sc-align-tool__btn:hover:not(:disabled) { background: rgba(20, 20, 22, 0.07); color: var(--ink); }
 .sc-align-tool__btn:active:not(:disabled) { background: rgba(20, 20, 22, 0.12); }
 .sc-align-tool__btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .sc-align-tool__btn:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: -1px; }
@@ -4540,7 +4570,7 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   width: 1px;
   height: 14px;
   margin: 0 3px;
-  background: #e4e4e7;
+  background: var(--hair);
 }
 
 .sc-quiet-link {
@@ -4579,3 +4609,19 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
 .sc-model-action:active { background: #f4f5f7; }
 .sc-model-action:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: -1px; }
 .sc-model-action span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 2026-11-30 夜间适配：语义色在暗色档取「同一语义」的提亮值。
+   这些字面量在浅色档是既有取值，直接换成 token 会改动浅色观感，
+   所以浅色档保持原样，只在暗色档补一条同语义覆盖
+   （门禁 frontend/lib/theme-coverage.ts 会把它们算作「已覆盖」）。 */
+body.is-theme-dark .sc-amap-error,
+body.is-theme-dark .sc-amap-error .sc-satellite-info > summary { color: var(--warn); }
+body.is-theme-dark .sc-workbench .sc-canvas-stage .sc-agent-reopen.is-orb img { background: var(--tint-ok); }
+/* 品牌蓝没有 L1 token：暗色档按同色相提亮，避免深蓝压深底读不出（与既有 #ff8a80 等暗色字面量同一做法）。 */
+body.is-theme-dark .sc-workbench .sc-map-type-copy strong { color: #7FA8F5; }
+body.is-theme-dark .sc-plan-stats button.is-alert { color: var(--err); }
+body.is-theme-dark .sc-multi-row__act--danger:hover { color: var(--err); }
+body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster.oc-gmaps button.oc-gm-mode { color: var(--wk-muted); }
+body.is-theme-dark .sc-align-tool__btn { color: var(--ink-soft); }
+/* 关掉选择工具后靠虚线示意「画布只浏览」，暗色档用 faint 档保持「看得见但不抢眼」。 */
+body.is-theme-dark .sc-workbench .sc-tool-column > #tool-select.is-off { border-color: var(--faint); }

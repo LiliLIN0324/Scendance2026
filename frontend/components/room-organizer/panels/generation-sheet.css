@@ -1,4 +1,4 @@
-﻿/* 2026-11-15 统一生成面板：左栏卡片（用户明确「不要弹窗」）。
+/* 2026-11-15 统一生成面板：左栏卡片（用户明确「不要弹窗」）。
    和拍摄场地/户外规划同一条左栏列，跟着 --sc-left-card-width（默认 ~320px）走，
    没有遮罩、不压画布。窄卡里所有分段都上下排，不再并排挤两列。 */
 
@@ -398,7 +398,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #ECEEF1;
+  background: var(--plane-deep);
 }
 .sc-generation-card .gs-create-count {
   position: absolute;

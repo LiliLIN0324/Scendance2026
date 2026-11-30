@@ -48,7 +48,7 @@ body.is-theme-dark .ats-error { border-inline-start-color: var(--err); backgroun
 .ats-view :is(button, input, textarea):disabled { background: var(--wk-plane); color: var(--faint); opacity: 1; cursor: not-allowed; }
 .ats-view :is(summary, button, input, textarea):focus-visible { outline: 2px solid var(--sc-accent-ink, #2f2f2f); outline-offset: 3px; }
 .ats-result-actions:empty { display: none; }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .ats-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .ats-facts dd { margin-bottom: var(--sc-space-sm, 8px); }
   .ats-actions > button { flex: 1 1 auto; }

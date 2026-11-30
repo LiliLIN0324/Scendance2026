@@ -37,8 +37,9 @@ function setup(){
 }
 afterEach(()=>{cleanup();capture.results=[];capture.history=null;layoutStore.setState({layout:INITIAL_LAYOUT,activeFloorIndex:0});mem.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
+// 2026-11-30：左轨钮已改名「素材」，且它开在记住的分类上（默认是空间），所以要多点一下「物料」页签才到物料库。
 it('places two consecutive items away from an occupied centre and supports undo',async()=>{
- setup();fireEvent.click(await screen.findByRole('button',{name:'物料'}));
+ setup();fireEvent.click(await screen.findByRole('button',{name:'素材'}));fireEvent.click(await screen.findByRole('tab',{name:'物料'}));
  const add=await screen.findByRole('button',{name:'放测试椅'});
  fireEvent.click(add);fireEvent.click(add);
  expect(capture.results.map(result=>result.status)).toEqual(['placed','placed']);
@@ -49,7 +50,7 @@ it('places two consecutive items away from an occupied centre and supports undo'
 },30000);
 
 it('keeps the first pending item rather than overwriting it and cancels on floor ABA',async()=>{
- setup();fireEvent.click(await screen.findByRole('button',{name:'物料'}));
+ setup();fireEvent.click(await screen.findByRole('button',{name:'素材'}));fireEvent.click(await screen.findByRole('tab',{name:'物料'}));
  fireEvent.click(await screen.findByRole('button',{name:'放大件'}));
  expect(capture.results.at(-1)?.status).toBe('pending');expect(await screen.findByText(/待放置：大件/)).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'放测试椅'}));expect(capture.results.at(-1)?.status).toBe('failed');
@@ -60,7 +61,7 @@ it('keeps the first pending item rather than overwriting it and cancels on floor
 },30000);
 
 it('cannot carry a pending item through an activity ABA switch',async()=>{
- setup();fireEvent.click(await screen.findByRole('button',{name:'物料'}));
+ setup();fireEvent.click(await screen.findByRole('button',{name:'素材'}));fireEvent.click(await screen.findByRole('tab',{name:'物料'}));
  fireEvent.click(await screen.findByRole('button',{name:'放大件'}));expect(await screen.findByText(/待放置：大件/)).toBeTruthy();
  const original=layoutStore.getState().layout;
  act(()=>{layoutStore.setState({layout:{...original,id:'other-activity'}});layoutStore.setState({layout:original});});

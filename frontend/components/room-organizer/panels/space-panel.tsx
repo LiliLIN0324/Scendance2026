@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Box, Camera, Crown, Images, Loader2, Scan, TriangleAlert, Upload } from '@/components/solid-icons';
+import { Box, Camera, Crown, Loader2, Scan, TriangleAlert, Upload } from '@/components/solid-icons';
 import { useCloudArchive } from '../hooks/use-cloud-archive';
 import { detectCloudCaseSession, ensureCloudCaseCopyRecord } from '../lib/cloud-cases';
 import { legacyGroundOf } from '../lib/legacy-ground';
@@ -76,6 +76,8 @@ export function SpacePanel({
   hanfuWalkDisabledReason,
   workflow,
   controller,
+  view = 'all',
+  showUploadAction = true,
   variant = 'shelf',
 }: {
   layout: RoomLayout;
@@ -119,6 +121,10 @@ export function SpacePanel({
    * 时目录段会明确显示「不可用」，不用本机数据冒充云端目录。
    */
   controller?: BackendSession | null;
+  /** 素材总面板把设计案例与高斯场景拆成并列入口；旧宿主仍可用 all。 */
+  view?: 'cases' | 'gaussian' | 'all';
+  /** 素材页不露上传；文件页通过全局请求唤起这一个真实上传控件。 */
+  showUploadAction?: boolean;
   /** shelf = 画布底部抽屉；card = 嵌进 Agent 面板，不要拖拽条。 */
   variant?: 'shelf' | 'card';
 }): JSX.Element {
@@ -180,6 +186,12 @@ export function SpacePanel({
   // 手上已有的 .spz/.ply 直传本机资产代理落盘（POST /asset/upload），登记后立刻进这一段列表。
   const scansRef = useRef<HTMLDetailsElement>(null);
   const scanInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (view === 'cases') return undefined;
+    const request = () => scanInputRef.current?.click();
+    window.addEventListener('scendance:upload-gaussian', request);
+    return () => window.removeEventListener('scendance:upload-gaussian', request);
+  }, [view]);
   const [upload, setUpload] = useState<{ status: 'idle' | 'uploading' | 'done' | 'error'; percent: number; message: string }>({ status: 'idle', percent: 0, message: '' });
   // 2026-11-22：上传后探活失败的资产号——落盘成功但浏览器取不到（代理重启/文件被清）。
   // 与 room-organizer 的 failedScanIds 合并判红，两种来源在卡片上同一个读法。
@@ -295,7 +307,7 @@ export function SpacePanel({
   // 一律排 2 列 16:10 卡片，没打开过的用一枚安静的点云图标占位；尺寸与日期并成一行元信息，
   // 状态交给描边和左上角那颗标签。
   const scanCards = <>
-    {scans.length === 0 && <p className="sc-note">还没有实景扫描。上传从 Aholo Reality 下载的 .spz / .ply，或用手机拍一段场地。</p>}
+    {scans.length === 0 && <p className="sc-note">还没有高斯场景。请到「文件」上传 .spz / .ply，或新建场景。</p>}
     {scans.length > 0 && <ul className="sc-space-samples sc-scan-cards" aria-label="实景扫描">
       {scans.map(venue => {
         const thumb = venueThumb(venue);
@@ -377,6 +389,67 @@ export function SpacePanel({
     </div>
   </details>;
 
+  const contextualActions = <>
+    {onTryHanfuWalk && <button className="sc-button" type="button" disabled={!!hanfuWalkDisabledReason}
+      title={hanfuWalkDisabledReason} onClick={onTryHanfuWalk}>穿汉服漫游</button>}
+    {onTryHanfuWalk && hanfuWalkDisabledReason && <p className="sc-note">{hanfuWalkDisabledReason}</p>}
+    {onShowScanContext && <button className="sc-button" type="button" onClick={onShowScanContext}>{hasBoundary || layout.researchArea ? '返回地图' : '显示其他场景'}</button>}
+  </>;
+
+  const cardLibrary = <>
+    {/* 卡片宿主本身已经提供页面层级；这里直接放分类行，不再套 sc-space-card。 */}
+    {currentScene && (
+      <div className="sc-space-current-scene" aria-label="当前场景">
+        <div>
+          <small>当前场景</small>
+          <strong>{currentScene.name || '示例场景'}</strong>
+        </div>
+        <div className="sc-space-current-scene-actions">
+          {onMoveScan && (
+            <button type="button" className="sc-button" onClick={() => onMoveScan(currentScene.assetId)}>移动</button>
+          )}
+          <button type="button" className="sc-button" onClick={() => environment?.onRemove(currentScene.assetId)}>移除</button>
+        </div>
+      </div>
+    )}
+    {view !== 'gaussian' && cnCases}
+    {view !== 'gaussian' && cases}
+    {view !== 'cases' && <SceneGroup label="高斯场景" icon={<Scan size={15} aria-hidden="true" />} count={samples.length + scans.length} groupRef={scansRef} action={showUploadAction ? scanUploadButton : undefined}>
+      {scanUploadNote}
+      {sampleTiles}
+      {scanCards}
+    </SceneGroup>}
+    {contextualActions}
+  </>;
+
+  const shelfLibrary = <div className="sc-space-card is-aholo">
+    <section className="sc-space-block" aria-label="真实场地">
+      <div className="sc-space-section-head">
+        <Scan size={15} aria-hidden="true"/><h3>真实场地</h3>
+        <small>{scans.length ? `${scans.length} 套已扫描` : '实拍重建'}</small>
+      </div>
+      {hasBoundary && !currentScanId && (
+        <p className="sc-note">场地范围已保存。可以先放物料或试走。需要核对现场障碍时，先拍摄或选择本场扫描，再对齐地图并核验碰撞边界。</p>
+      )}
+      {scans.length === 0 && <div className="sc-space-venue-hint">
+        <Camera size={13} aria-hidden="true"/><span>用手机拍一段场地</span>
+        {onOpenCapture
+          ? <button type="button" className="sc-button" onClick={onOpenCapture}>拍摄场地</button>
+          : <a className="sc-button" href="/guide/capture">拍摄场地</a>}
+      </div>}
+    </section>
+    <div className="sc-scan-options">
+      {showUploadAction && <div className="sc-scan-upload">
+        {scanUploadButton}
+        <span className="sc-scan-upload-hint">从 Aholo Reality 下载的 .spz / .ply</span>
+      </div>}
+      {scanUploadNote}
+      {scans.length > 0 && scanCards}
+    </div>
+    {moreOptions}
+    {contextualActions}
+  </div>;
+
   return (
     <aside ref={hostRef} className={`sc-library sc-compact-shelf sc-space-panel${card ? ' is-card' : ''}`} aria-label="空间">
       {/* 选文件框整页只挂一份：分类行与列表两处的「上传」按钮都点它。 */}
@@ -388,79 +461,7 @@ export function SpacePanel({
         }}/>
       {!card && <ShelfGrip shelfRef={hostRef} label="调整空间面板高度"/>}
       <div className="sc-space-body">
-        {/* 2026-11-17 用户：「场地信息记录删掉」——VenueFactsPanel 摘除挂载；venue-facts 子系统本体休眠保留（agent-panel venueFactToken 链路未动）。 */}
-        <div className="sc-space-card is-aholo">
-          {!card && <section className="sc-space-block" aria-label="真实场地">
-            <div className="sc-space-section-head">
-              <Scan size={15} aria-hidden="true"/><h3>真实场地</h3>
-              <small>{scans.length ? `${scans.length} 套已扫描` : '实拍重建'}</small>
-            </div>
-            {hasBoundary && !currentScanId && (
-              <p className="sc-note">场地范围已保存。可以先放物料或试走。需要核对现场障碍时，先拍摄或选择本场扫描，再对齐地图并核验碰撞边界。</p>
-            )}
-            {scans.length === 0 && <div className="sc-space-venue-hint">
-                <Camera size={13} aria-hidden="true"/><span>用手机拍一段场地</span>
-                {onOpenCapture
-                  ? <button type="button" className="sc-button" onClick={onOpenCapture}>拍摄场地</button>
-                  : <a className="sc-button" href="/guide/capture">拍摄场地</a>}
-              </div>}
-          </section>}
-          {/* 2026-11-17 用户：「这个场景库三个字是不是要删掉啊」——删。卡片外壳已有「空间」标题，
-              这行场景库是多余的一级标题，而且 .sc-library-chat-title 当时是绝对定位、不占高度，
-              直接把下面「经典案例」压在自己身上（那条定位已改回流式，见 workbench-shelf.css）。LibraryChat 组件与 .sc-library-chat* 样式已于 2026-11-17 零引用清理删除；
-              .sc-library-chat-choices 因 material-create-cell 仍在用而单独保留。 */}
-          {card
-            ? <>
-                {/* 2026-11-19 用户：「示例场景摆放之后没有办法挪动啊 删除啊」——
-                    场景是环境不是 item，普通拖动/删除够不到它；在卡片顶部给一行明确的当前场景操作。 */}
-                {currentScene && (
-                  <div className="sc-space-current-scene" aria-label="当前场景">
-                    <div>
-                      <small>当前场景</small>
-                      <strong>{currentScene.name || '示例场景'}</strong>
-                    </div>
-                    <div className="sc-space-current-scene-actions">
-                      {onMoveScan && (
-                        <button type="button" className="sc-button" onClick={() => onMoveScan(currentScene.assetId)}>移动</button>
-                      )}
-                      <button type="button" className="sc-button" onClick={() => environment?.onRemove(currentScene.assetId)}>移除</button>
-                    </div>
-                  </div>
-                )}
-                {/* 2026-11-17 用户：「是不是上面的应该放在下面」「项目中的场景这玩意根本就不重要啊」——
-                    案例与模板库提到最前，本机那 8 行实景扫描压到最后；「项目中的场景」从卡里摘掉
-                    （shelf 版仍在「更多场地选项」里挂着，环境切换没丢）。 */}
-                {cnCases}
-                {cases}
-                {/* 2026-11-17 用户：「每次打开都默认打开了示例场景和我的实景扫描……默认都不要打开」——
-                    两段一律收起起步，要看再点开；展开态此后由 details 自己管。 */}
-                {sampleTiles && <SceneGroup label="示例场景" icon={<Images size={15} aria-hidden="true" />} count={samples.length}>
-                  {sampleTiles}
-                </SceneGroup>}
-                {/* 2026-11-19 用户：「没有其他和我的区分，这些都是我们的云资产」——
-                    这一段不再叫「我的实景扫描」：库里每一份扫描都是团队的云资产，
-                    名字里的「本机 / 云端」前缀也已在 lib/scan-names.ts 那一道口去掉。 */}
-                <SceneGroup label="实景扫描" icon={<Scan size={15} aria-hidden="true" />} count={scans.length} groupRef={scansRef} action={scanUploadButton}>
-                  {scanUploadNote}
-                  {scanCards}
-                </SceneGroup>
-              </>
-            : <>
-                <div className="sc-scan-options">
-                  <div className="sc-scan-upload">
-                    {scanUploadButton}
-                    <span className="sc-scan-upload-hint">从 Aholo Reality 下载的 .spz / .ply</span>
-                  </div>
-                  {scanUploadNote}
-                  {scans.length > 0 && scanCards}
-                </div>
-                {moreOptions}
-              </>}
-          {onTryHanfuWalk && <button className="sc-button" type="button" disabled={!!hanfuWalkDisabledReason}
-            title={hanfuWalkDisabledReason} onClick={onTryHanfuWalk}>穿汉服漫游</button>}
-          {onTryHanfuWalk && hanfuWalkDisabledReason && <p className="sc-note">{hanfuWalkDisabledReason}</p>}
-          {onShowScanContext && <button className="sc-button" type="button" onClick={onShowScanContext}>{hasBoundary || layout.researchArea ? '返回地图' : '显示其他场景'}</button>}
-        </div>
+        {card ? cardLibrary : shelfLibrary}
       </div>
     </aside>
   );

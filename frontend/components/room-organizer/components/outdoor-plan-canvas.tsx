@@ -208,6 +208,19 @@ import {
 } from '../lib/site-plan-editing';
 import { planBoundaryFromSearchArea } from '../lib/outdoor-venue-sync';
 import {
+  PLANNING_BLOCK_KEYWORDS,
+  PLANNING_CATALOG_BLOCK_LABEL,
+  PLANNING_LABOR_KEYWORDS,
+  PLANNING_NEXT_LABEL,
+  PLANNING_NODE_KIND_KEYWORDS,
+  PLANNING_ROUTE_KEYWORDS,
+  PLANNING_ZONE_KEYWORDS,
+  planningBlockAliasMatches,
+  planningEntryMatches,
+  suggestPlanningBlock,
+  type PlanningCatalogBlock,
+} from '../lib/planning-catalog-view';
+import {
   RING_DRAFT_MIN_VERTICES,
   appendRingDraftVertex,
   isRingCloseHit,
@@ -333,7 +346,6 @@ import {
   type PlanAnnotationStrokeWidth,
   type PlanShapeKind,
 } from '../lib/site-plan-annotate';
-import { buildPlanLegend } from '../lib/site-plan-legend';
 import {
   buildPlanInventory,
   filterPlanInventory,
@@ -386,7 +398,7 @@ import { OUTDOOR_TOOL_ICONS, type OutdoorToolKey } from './outdoor-tool-icons';
 import { ZoneEventInput } from './zone-event-input';
 import { PlanInlineTextInput } from './plan-inline-text-input';
 import { MaterialSymbol } from '../panels/material-symbol';
-import { MapLegendCapsule, legendEntriesForMap } from './map-legend-capsule';
+import { MapLegendCapsule } from './map-legend-capsule';
 import { PlanStatRows } from './plan-inventory-sheet';
 import {
   drawOneplanScaleSticker,
@@ -415,11 +427,9 @@ import {
   type OneplanPacksFile,
 } from '../lib/oneplan-library';
 import {
-  AREA_ROW_LABEL,
   EXTRA_ROW_LABEL,
   INFRA_ROW_LABEL,
   LABOR_ROLES,
-  LABOR_ROW_LABEL,
   entranceIconItems,
   extraBucket,
   groupCatalogResults,
@@ -428,7 +438,7 @@ import {
   vehicleIconItems,
   type PackBucket,
 } from '../lib/oneplan-catalog';
-import { INDOOR_ROW_LABEL, indoorItems, withoutIndoor } from '../lib/indoor-catalog';
+import { indoorItems, withoutIndoor } from '../lib/indoor-catalog';
 import {
   PLANNING_BOUNDARY_LINE_COLOR,
   PLANNING_CONFLICT_COLORS,
@@ -542,6 +552,8 @@ export interface OutdoorPlanCanvasProps {
    * 被搜索、被点选后进入放置模式；缺省时物件库面板留在画布内浮窗。
    */
   libraryPanelHostId?: string;
+  /** 统一工作台把对象素材留在 3D 卡片；独立规划入口只显示区域、入口与路线工具。 */
+  libraryPanelMode?: 'objects' | 'planning';
   /**
    * 2026-11-11 图层（Level）行的宿主 id（左栏卡片头部，OnePlan levels-popover 同款位置）。
    * Level = 自定义独立「画布/设计方案」，不是楼层高度；缺省时行内浮在画布顶部。
@@ -1703,6 +1715,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   panelsHostId,
   infoPanelHostId,
   libraryPanelHostId,
+  libraryPanelMode = 'objects',
   levelsHostId,
   measureHostId,
   annotateHostId,
@@ -7203,6 +7216,235 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     );
   }
 
+  /**
+   * 规划档的物料盘（2026-11-30 用户拍板：「规划里面东西其实不方便用户点击。因为一直折叠着。
+   * 有没有高级的设计？」）
+   *
+   * 这一档一共三十件上下（分区 10 + 用地红线与「重置设计范围」+ 出入口 3 型与 14 个图标
+   * + 路线 3），原来锁在「段 → 子组 → 子组的子组」三层折叠里：面板一千一百像素高，
+   * 只显示五行，下面全是空白。现在一次铺完，顺序就是场地落地的顺序：
+   * 场地范围 → 分区 → 出入口 → 路线。
+   *
+   * 拆掉的只有折叠：分组标题、件数、「下一步」标签都还在，找得到的东西一件没少；
+   * 搜索口径（中文 / English / slug / 口语别名）与「下一步」的推导在
+   * `lib/planning-catalog-view.ts`，那里有单测钉着这两件事。
+   */
+  function renderPlanningCatalog() {
+    const hitBlock = (block: PlanningCatalogBlock) => planningBlockAliasMatches(block, libraryQuery);
+    /** 整块别名命中（「动线」「门」）时整块都出来；否则按条目筛。 */
+    const pick = <T,>(block: PlanningCatalogBlock, items: readonly T[], matches: (item: T) => boolean): readonly T[] =>
+      hitBlock(block) ? items : items.filter(matches);
+
+    const zoneItems = pick('zone', planZoneSemantics, s =>
+      planningEntryMatches({ label: planZoneSemanticLabels[s], keywords: `${PLANNING_ZONE_KEYWORDS[s] ?? ''} ${s}` }, libraryQuery));
+    const nodeKindItems = pick('entrance', NODE_KIND_OPTIONS, option =>
+      planningEntryMatches({ label: option.label, keywords: `${PLANNING_NODE_KIND_KEYWORDS[option.kind] ?? ''} ${option.kind}` }, libraryQuery));
+    const entranceIconItems = pick('entrance', libraryEntranceIcons, entry =>
+      planningEntryMatches({ label: entry.nameZh, keywords: `${entry.nameEn} ${entry.slug}` }, libraryQuery));
+    const routeItems = pick('route', planRouteKinds, k =>
+      planningEntryMatches({ label: planRouteKindLabels[k], keywords: `${PLANNING_ROUTE_KEYWORDS[k] ?? ''} ${k}` }, libraryQuery));
+    // 2026-11-30 用户 m00852「我觉得这个应该放在规划里面？」：楼梯/电梯/墙体/窗户 + 6 种门原来
+    // 是物件档的「室内」段。门、楼梯、墙体是建筑构件，跟圈地、出入口是同一批「把场地定下来」
+    // 的活，所以整段搬进规划档；物件档不再重复摆一遍（好在库与搜索口径没动，两个档都还找得到）。
+    const indoorRows = pick('indoor', libraryIndoor, entry =>
+      planningEntryMatches({ label: entry.nameZh, keywords: `${entry.nameEn} ${entry.slug}` }, libraryQuery));
+    // 2026-11-30 用户 m00864「这个应该就是在人群里面？」：查过了，素材面板的「人群」页签里已经有
+    // 同一批岗位——那边是拖人物模型上图（保安 2 / 警察 2 / 医护 2 …）。物件档里这一段点一下是
+    // startLaborRole()，即「给场地布岗位点」，跟分区、出入口、路线是同一类规划动作，
+    // 所以按室内构件同样的口径搬进规划档，两处各管一头、不再重名打架。
+    const laborRows = pick('labor', LABOR_ROLES, role =>
+      planningEntryMatches({ label: role, keywords: PLANNING_LABOR_KEYWORDS[role] ?? '' }, libraryQuery));
+    const boundaryShown = hitBlock('scope') || planningEntryMatches({ label: '用地红线', keywords: PLANNING_BLOCK_KEYWORDS.scope }, libraryQuery);
+    const scopeResetShown = plan.boundary.length >= 3
+      && (hitBlock('scope') || planningEntryMatches({ label: '重置设计范围', keywords: '设计范围 取景框 外扩 白框 scope' }, libraryQuery));
+
+    const paletteStyle: React.CSSProperties = oneplanGrid
+      ? { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2 }
+      : { display: 'flex', flexDirection: 'column', gap: 2 };
+
+    const blocks: { block: PlanningCatalogBlock; count: number; body: React.ReactNode }[] = [
+      {
+        block: 'scope',
+        count: (boundaryShown ? 1 : 0) + (scopeResetShown ? 1 : 0),
+        body: (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {/* 2026-11-11：边界重画入口回归（起步矩形是自动送的，用户可以整体重画）。 */}
+            {boundaryShown && renderOneplanItemRow({
+              key: 'catalog-boundary',
+              testId: 'catalog-boundary',
+              label: plan.boundary.length > 0 ? '用地红线（重画）' : '用地红线',
+              active: mode === 'boundary',
+              onClick: () => armOrDisarm(mode === 'boundary', () => startAreaTool('boundary')),
+              title: '沿用地单击加顶点，闭合后替换旧红线',
+              icon: <BoundarySwatch size={22} />,
+            })}
+            {/* 2026-11-18 用户拍板「设计范围闭环」：这里不再摆「重拖设计范围」/「清除设计范围」——
+                白框由红线自动送（外扩 20 m）、红线顶出去自动重置，微调直接在画布上拖白框。 */}
+            {scopeResetShown && renderOneplanItemRow({
+              key: 'catalog-scope-expand',
+              testId: 'catalog-scope-expand',
+              label: '重置设计范围',
+              active: false,
+              onClick: () => {
+                if (readOnly) return;
+                // 手画十几点太贵：先给一个精确可用的外框，再拖顶点微调。
+                // 矩形口径：取场地外接矩形四周各外扩，永远 4 个角。
+                const next = expandRect(plan.boundary, DEFAULT_SCOPE_MARGIN_M);
+                commitPlan({ ...planRef.current, designScope: next });
+                setMode('view');
+                // 生成即框住：刚生成的范围如果大半在视口外，压暗区会盖满屏幕，看着像没画。
+                focusDesignScope(next);
+                setEditMessage(`设计范围已恢复为红线四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m（约 ${Math.round(scopeAreaM2(next))} m²）。要微调就直接拖白框的边或角。`);
+              },
+              title: '把框丢回默认：红线外接矩形四边各外扩 20 m。平时直接拖白框的边/角微调，可锁定',
+              icon: <ScopeSwatch size={22} plus />,
+            })}
+          </div>
+        ),
+      },
+      {
+        block: 'zone',
+        count: zoneItems.length,
+        body: (
+          <div style={paletteStyle}>
+            {zoneItems.map(s => {
+              const zoneActive = mode === 'zone' && zoneSemantic === s;
+              return renderOneplanItemRow({
+                key: `zone-${s}`,
+                testId: `catalog-zone-${s}`,
+                label: planZoneSemanticLabels[s],
+                active: zoneActive,
+                onClick: () => armOrDisarm(zoneActive, () => { setZoneSemantic(s); startAreaTool('zone'); }),
+                tile: true,
+                icon: <span aria-hidden style={{ width: 22, height: 22, flex: '0 0 auto', borderRadius: 6, background: PLANNING_ZONE_COLORS[s], boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.55)' }} />,
+              });
+            })}
+          </div>
+        ),
+      },
+      {
+        block: 'entrance',
+        count: nodeKindItems.length + entranceIconItems.length,
+        body: (
+          <>
+            <div style={paletteStyle}>
+              {nodeKindItems.map(option => {
+                const nodeActive = mode === 'node' && nodeKind === option.kind;
+                return renderOneplanItemRow({
+                  key: `node-${option.kind}`,
+                  testId: `catalog-node-${option.kind}`,
+                  label: option.label,
+                  active: nodeActive,
+                  onClick: () => armOrDisarm(nodeActive, () => { nodeKindRef.current = option.kind; setNodeKind(option.kind); draw(); startAreaTool('node'); }),
+                  title: option.label,
+                  icon: nodeKindToolIcon(option.kind),
+                  tile: true,
+                });
+              })}
+            </div>
+            {renderOneplanStickerRows(entranceIconItems as LibraryEntry[])}
+          </>
+        ),
+      },
+      {
+        block: 'indoor',
+        count: indoorRows.length,
+        // 门 / 楼梯 / 墙体本来就是库里的家具条目，走物件档同一条渲染（含拖放与默认尺寸提示），
+        // 不为规划档再造一份瓦片。
+        body: <>{renderOneplanStickerRows(indoorRows as LibraryEntry[])}</>,
+      },
+      {
+        block: 'route',
+        count: routeItems.length,
+        body: (
+          <div style={paletteStyle}>
+            {routeItems.map(k => {
+              const routeActive = mode === 'route' && routeKind === k && !routePresetRef.current;
+              return renderOneplanItemRow({
+                key: `route-${k}`,
+                testId: `catalog-route-${k}`,
+                label: planRouteKindLabels[k],
+                active: routeActive,
+                onClick: () => armOrDisarm(routeActive, () => { routeKindRef.current = k; setRouteKind(k); draw(); startAreaTool('route'); }),
+                title: planRouteKindLabels[k],
+                tile: true,
+                icon: <span aria-hidden style={{ width: 22, height: 22, flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 16, height: 5, borderRadius: 3, background: PLANNING_ROUTE_KIND_COLORS[k] }} /></span>,
+              });
+            })}
+          </div>
+        ),
+      },
+      {
+        block: 'labor',
+        count: laborRows.length,
+        // 岗位瓦片沿用物件档那张调色板（同岗位永远同色），点一下 = 举着「布人员」工具。
+        body: (
+          <div style={paletteStyle}>
+            {laborRows.map(role => {
+              const sticker = workerSticker(role) ?? { kind: 'icon' as const, slug: 'information-point', icon: 'users' as const };
+              return renderOneplanItemRow({
+                key: `labor-${role}`,
+                testId: `catalog-labor-${role}`,
+                label: role,
+                active: mode === 'worker' && workerRole === role,
+                onClick: () => armOrDisarm(mode === 'worker' && workerRole === role, () => startLaborRole(role)),
+                tile: true,
+                icon: (
+                  <span
+                    aria-hidden
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 22,
+                      height: 22,
+                      flex: '0 0 auto',
+                      borderRadius: 999,
+                      background: workerRoleColor(role) ?? libraryEntryColor({ slug: sticker.slug }),
+                      boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)',
+                    }}
+                  >
+                    <img src={oneplanStickerSrc(sticker)} alt="" width={16} height={16} loading="lazy" style={{ display: 'block' }} />
+                  </span>
+                ),
+              });
+            })}
+          </div>
+        ),
+      },
+    ];
+
+    const visible = blocks.filter(entry => entry.count > 0);
+    if (visible.length === 0) {
+      return <div style={{ opacity: 0.75, fontSize: PLANNING_TYPOGRAPHY.hint }}>没有匹配「{libraryQuery}」的规划物料。</div>;
+    }
+    // 搜索时不指路（结果本身就是答案）；四类都齐了、或他手上正举着某个工具时也不指。
+    const suggested = libraryQuery.trim() === '' ? suggestPlanningBlock({
+      toolMode: mode,
+      boundaryPoints: plan.boundary.length,
+      zoneCount: plan.zones.length,
+      nodeCount: plan.nodes.length,
+      routeCount: plan.routes.length,
+    }) : null;
+
+    return (
+      <>
+        {visible.map(({ block, count, body }) => (
+          <div key={block} style={{ marginTop: PLANNING_SPACING.sm }}>
+            <div style={{ display: 'flex', gap: PLANNING_SPACING.xs, fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: 600 }}>
+              <span style={{ flex: 1 }}>{PLANNING_CATALOG_BLOCK_LABEL[block]}</span>
+              {suggested === block && (
+                <span data-testid="catalog-next-hint" style={{ background: PLANNING_SURFACE.selectedBorder, color: '#ffffff', borderRadius: 999, padding: '0 6px' }}>{PLANNING_NEXT_LABEL}</span>
+              )}
+              <span style={{ opacity: 0.7, fontWeight: 400 }}>{count}</span>
+            </div>
+            {body}
+          </div>
+        ))}
+      </>
+    );
+  }
+
   /** 待放模板的统一解析：库模板优先，其次内置目录，最后走合并目录兜底。 */
   function resolvePendingTemplate(): PlanFacilityTemplate | null {
     const id = facilityTemplateRef.current;
@@ -11840,8 +12082,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     }
     return { counts, unassigned };
   })();
-  const legendGroups = buildPlanLegend(levelView);
-  const mapLegendEntries = legendEntriesForMap(legendGroups, levelView.boundary.length);
+  // 2026-11-30 用户：「删掉」地图左下那枚「用地红线 1 / 图例」浮块。
+  // 已画出来的实体（红线、动线、分区…）在「已放置物件」树里本来就逐条列着，地图上再挂一份是重复；
+  // 所以这里不再把 buildPlanLegend 的条目喂给地图图例，见下面传给 MapLegendCapsule 的 entries。
   // 2026-11-20 审计 F11：扫描/户型家具的虚线框看着像可编辑物件，点了却没反应。
   // 不改它的只读语义（不是 plan 实体），只把「只读」写进图例，让用户先知道。
   const sceneObjectLegend = sceneObjects && sceneObjects.length > 0
@@ -11853,7 +12096,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         detail: '',
       }]
     : [];
-  const mapLegendEntriesWithScene = [...mapLegendEntries, ...sceneObjectLegend];
   const hasClosedBoundary = levelView.boundary.length >= 3;
   const listBlank = inventoryRows.length === 0
     && !invIssuesOnly
@@ -11923,9 +12165,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     // 2026-11-11 用户指令：标注行选中高亮（与画布白描边同步）。
     || (row.kind === 'annotation' && row.id === selectedAnnotationId);
   // 2026-11-11 图层卡 OnePlan Placed Objects：按「kind+类型名」分组的文件夹（measurement 单独一个恒在文件夹渲染）。
-  const placedFolderRows = (() => {
+  const groupPlacedFolders = (rows: PlanInventoryRow[]) => {
     const folders: { key: string; kind: PlanInventoryKind; label: string; rows: PlanInventoryRow[] }[] = [];
-    for (const row of inventoryRows) {
+    for (const row of rows) {
       if (row.kind === 'measurement') continue;
       const key = `${row.kind}:${row.typeLabel}`;
       const existing = folders.find(f => f.key === key);
@@ -11933,7 +12175,13 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       else folders.push({ key, kind: row.kind, label: row.typeLabel, rows: [row] });
     }
     return folders;
-  })();
+  };
+  const placedFolderRows = groupPlacedFolders(inventoryRows);
+  // 2026-11-30 用户要求「图层1图层2都可以在已放置的物件同时看到」：非当前层的文件夹用同一口径现算
+  // （filterPlanByLevel + buildPlanInventory），这样每层的物件都能同时列出来，也不必为每层再存一份状态。
+  const placedFolderRowsOfLevel = (levelId: string) => levelId === activeLevelId
+    ? placedFolderRows
+    : groupPlacedFolders(buildPlanInventory(filterPlanByLevel(plan, levelId)));
   // 面板内点击不再冒泡到画布（否则勾选/选模板/点按钮会在面板对应画布位置误加草稿点或放置实体）。
   const stopPanelMouse = (event: React.SyntheticEvent) => event.stopPropagation();
   // 滚轮同理：面板经 portal 挂到地图舞台外的宿主，若让 wheel 沿 React 树冒泡回 stage，
@@ -14821,14 +15069,16 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         )}
       </div>
       </PanelPortal>}
-      <MapLegendCapsule entries={mapLegendEntriesWithScene} />
+      {/* 只喂「场景物件（只读）」这一条：红线/动线/分区这些实体条目在「已放置物件」树里已逐条列着，
+          地图上再挂一份是重复（2026-11-30 用户「删掉」）。没有场景物件时整块浮块不渲染。 */}
+      <MapLegendCapsule entries={sceneObjectLegend} />
 
       <PanelPortal host={layerPanelHost}>
       <div style={panelStyle} onMouseDown={stopPanelMouse} onMouseUp={stopPanelMouse} onDoubleClick={stopPanelMouse} onWheel={stopPanelWheel}>
         {accessNotice && <p role="status" data-testid="plan-access-notice" style={{ margin: '4px 0', color: PLANNING_SURFACE.warnText, fontSize: PLANNING_TYPOGRAPHY.row }}>{accessNotice}</p>}
         {/* 2026-11-11 OnePlan Placed Objects 镜像：头部计数 + 按类型分组的文件夹树。
             旧「图层栈与编辑/浏览/撤销/提示」清理掉——撤销走右栏工具排，浏览回 Esc，
-            放置工具全在物件库页签（区域/入口/路线/基建/劳动力），本页签只管「画了什么」。 */}
+            放置工具全在规划页签（场地范围/分区/出入口/室内构件/路线/工作人员），本页签只管「画了什么」。 */}
         <button
           type="button"
           onClick={() => setPanelOpen(open => !open)}
@@ -14911,45 +15161,53 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               </div>
             </div>
 
-            {/* 2026-11-18 用户要求：已放置物件按图层分母分类——当前图层（图层 1）是母分类，
-                类型文件夹与用地红线都收在它下面，可整体展开/收起；多图层时每层一个母分类。 */}
-            {(() => {
-              const layerKey = 'placed-layer-current';
+            {/* 2026-11-18 用户要求：已放置物件按图层分母分类。
+                2026-11-30 用户要求：「我的想法是图层1图层2都可以在已放置的物件同时看到」——每层各一个母分类
+                全部同时列出（不再只列当前层）；可见性与锁定是**按类型**而不是按层的全局开关，只落在当前层那一份上，
+                免得同一个开关在树上出现好几遍，「当前」标记用来解释这些开关归谁。 */}
+            {levelList.map((level, index) => {
+              const isActive = index === activeLevelIndex;
+              const layerKey = `placed-layer-${level.id}`;
               const layerOpen = openFolders[layerKey] !== false;
-              const layerCount = placedFolderRows.reduce((sum, folder) => sum + folder.rows.length, 0);
+              const levelFolders = placedFolderRowsOfLevel(level.id);
+              const layerCount = levelFolders.reduce((sum, folder) => sum + folder.rows.length, 0);
               return (
-                <div style={{ marginTop: PLANNING_SPACING.xs }}>
+                <div key={layerKey} style={{ marginTop: PLANNING_SPACING.xs }}>
                   <button
                     type="button"
-                    data-testid="placed-folder-layer"
+                    data-testid={isActive ? 'placed-folder-layer' : `placed-folder-layer-${level.id}`}
+                    data-active={isActive}
                     aria-expanded={layerOpen}
-                    title={`展开/收起${activeLevelName}`}
+                    title={`展开/收起${level.name}`}
                     onClick={() => setOpenFolders(prev => ({ ...prev, [layerKey]: !layerOpen }))}
                     style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, width: '100%', padding: '3px 4px', borderRadius: PLANNING_RADIUS.sm, color: PLANNING_SURFACE.panelText, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600 }}
                   >
                     <span aria-hidden style={{ fontSize: PLANNING_TYPOGRAPHY.hint, width: 10 }}>{layerOpen ? '▾' : '▸'}</span>
-                    <span aria-hidden style={{ width: 16, height: 16, flex: '0 0 auto', borderRadius: 4, background: '#5b6f7c', boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.55)' }} />
-                    <span style={{ flex: 1 }}>{activeLevelName}</span>
+                    <span aria-hidden style={{ width: 16, height: 16, flex: '0 0 auto', borderRadius: 4, background: isActive ? '#5b6f7c' : '#8794a0', boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.55)' }} />
+                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{level.name}</span>
+                    {isActive && <span style={{ opacity: 0.6, fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: 400 }}>当前</span>}
                     <span style={{ opacity: 0.6, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 400 }}>{layerCount}</span>
                   </button>
                   {layerOpen && (
                     <>
             {/* 按类型分组的文件夹树（OnePlan folders tree）：文件夹行尾收编可见性/锁定
                 （多类型同层时读写同一层状态，自动同步）；实例行点击定位+选中。 */}
-            {placedFolderRows.map(folder => {
-              const open = openFolders[folder.key] !== false;
+            {levelFolders.map(folder => {
+              // 非当前层的展开态用自己的键：两层都有「分区」文件夹时不该一起开合。
+              const folderKey = isActive ? folder.key : `${level.id}:${folder.key}`;
+              const open = openFolders[folderKey] !== false;
               const layerKind = LAYER_OF_INVENTORY_KIND[folder.kind];
               const locked = lockedLayers[layerKind] === true;
               const LockIcon = planningIcon(locked ? 'lock' : 'lock-open');
               return (
-                <div key={folder.key} style={{ marginTop: PLANNING_SPACING.xs }}>
+                <div key={folderKey} style={{ marginTop: PLANNING_SPACING.xs }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs }}>
                     <button
                       type="button"
-                      data-testid={`placed-folder-${folder.key}`}
+                      data-testid={isActive ? `placed-folder-${folder.key}` : `placed-folder-${level.id}-${folder.key}`}
                       aria-expanded={open}
                       title={`展开/收起${folder.label}`}
-                      onClick={() => setOpenFolders(prev => ({ ...prev, [folder.key]: !open }))}
+                      onClick={() => setOpenFolders(prev => ({ ...prev, [folderKey]: !open }))}
                       style={{
                         all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs,
                         flex: 1, minWidth: 0, padding: '3px 4px', borderRadius: PLANNING_RADIUS.sm,
@@ -14961,6 +15219,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{folder.label}</span>
                       <span style={{ opacity: 0.6, fontSize: PLANNING_TYPOGRAPHY.row }}>{folder.rows.length}</span>
                     </button>
+                    {/* 显示/锁定只在当前层这一份上给：它们读写的 layerState/lockedLayers 是按类型（不是按层）的，
+                        每层都给一份就会出现三个同样的开关去改同一个状态。 */}
+                    {isActive && (
+                      <>
                     <input
                       type="checkbox"
                       aria-label={`显示${folder.label}图层`}
@@ -14981,6 +15243,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         <LockIcon size={PLANNING_ICON_SIZES.tool} aria-hidden />
                       </button>
                     )}
+                      </>
+                    )}
                   </div>
                   {open && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -14989,7 +15253,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         testId: `layer-entity-${row.kind}-${row.id}`,
                         label: row.name,
                         active: inventoryRowSelected(row),
-                        onClick: () => locateRow(row),
+                        // 点到别层的物件：先切到那一层再定位，否则会飞到一个当前没画出来的东西上。
+                        onClick: () => {
+                          if (!isActive) switchLevel(level.id);
+                          locateRow(row);
+                        },
                         // 2026-11-14 统一右键菜单：不再右键即删；stopPropagation 防冒泡进舞台处理器二次弹菜单。
                         onContextMenu: event => openRowContextMenu(event, row),
                         title: '点击定位到地图。右键复制/删除',
@@ -15002,7 +15270,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               );
             })}
 
-            {/* 用地红线文件夹（红线不在 inventory 里，单独一行）。 */}
+            {/* 用地红线文件夹（红线不在 inventory 里，单独一行；全场地就一条线，只挂在当前层那份下面）。 */}
+            {isActive && (
+              <>
             <div style={{ marginTop: PLANNING_SPACING.xs }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs }}>
                 <button
@@ -15052,7 +15322,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                     previewBoundaryCount: workflowScopePreview ? (workflowPreview?.boundary.length ?? 0) : 0,
                   }) ? (
                     <div style={{ paddingLeft: 30, opacity: 0.7, fontSize: PLANNING_TYPOGRAPHY.hint }}>
-                      还没画红线——物件库 → 区域 → 用地红线
+                      还没画红线——规划 → 场地范围 → 用地红线
                     </div>
                   ) : plan.boundary.length > 0 ? (
                     renderOneplanItemRow({
@@ -15098,10 +15368,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                 </div>
               )}
             </div>
+              </>
+            )}
                     </>)}
                 </div>
               );
-            })()}
+            })}
 
             {/* H2-d 人员汇总已按 OnePlan 纯度移除（2026-11-11 用户拍板）；汇总口径仍可在规划信息卡统计里看。 */}
 
@@ -15137,7 +15409,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               </div>
             )}
             {/* 2026-11-12 底部「物件库」进包浏览（OnePlan marketplace 镜像）：包列表 / 包详情；← 返回树。 */}
-            {libraryView === 'packs' ? (
+            {libraryPanelMode === 'objects' && libraryView === 'packs' ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, marginTop: PLANNING_SPACING.xs }}>
                   <button
@@ -15184,13 +15456,15 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               {/* 2026-11-18 用户两轮实测拍板：排布开关回退为胶囊右侧圆钮（比分段导航更好），
                   灵动岛搜索胶囊保留。 */}
               {/* 2026-11-28 用户指令：有内容时整枚胶囊变品牌色（has-value），不搜时浅色底。 */}
+              {/* 2026-11-30 用户：「规划里面东西其实不方便用户点击。因为一直折叠着。」
+                  搜索胶囊从物件档扩到规划档——这一档原来没有搜索框，三十件物料只能靠点开折叠找。 */}
               <div className={`sc-catalog-search${libraryQuery.trim() !== '' ? ' has-value' : ''}`} style={{ marginTop: PLANNING_SPACING.xs }}>
                 <Search size={15} aria-hidden className="sc-catalog-search-icon" />
                 <input
                   value={libraryQuery}
                   onChange={event => setLibraryQuery(event.target.value)}
-                  placeholder="搜索物件（中文 / English / slug）"
-                  aria-label="搜索物件"
+                  placeholder={libraryPanelMode === 'planning' ? '搜索规划物料（区域 / 入口 / 路线）' : '搜索物件（中文 / English / slug）'}
+                  aria-label={libraryPanelMode === 'planning' ? '搜索规划物料' : '搜索物件'}
                 />
                 <button
                   type="button"
@@ -15204,7 +15478,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                 </button>
               </div>
                 <div style={{ marginTop: PLANNING_SPACING.xs, overflowY: 'auto', overflowX: 'hidden', paddingRight: 2, ...(panelInline ? { flex: 1, minHeight: 0 } : { maxHeight: 430 }) }}>
-                  {libraryQuery.trim() !== '' ? (
+                  {libraryPanelMode === 'objects' && libraryQuery.trim() !== '' ? (
                     /* 搜索态：跨三段的结果，按用户目录分组（不再走 17 类折叠）。 */
                     librarySearchResults.length === 0 ? (
                       <div style={{ opacity: 0.75, fontSize: PLANNING_TYPOGRAPHY.hint }}>没有匹配「{libraryQuery}」的物件。</div>
@@ -15221,125 +15495,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                     )
                   ) : (
                     <>
-                      {/* 1. 区域、路线及交通 → 区域（9 语义）/ 入口和通道图标 / 路线（3 类） */}
-                      {renderOneplanGroupHeader({
-                        id: 'areas',
-                        label: AREA_ROW_LABEL,
-                        count: planZoneSemantics.length + libraryEntranceIcons.length + 1 + planRouteKinds.length,
-                        icon: 'route',
-                      })}
-                      {openLibrarySections.includes('areas') && (
-                        <>
-                          {renderOneplanSubgroupHeader({ sectionId: 'areas', key: '区域', label: '区域', count: 2, icon: 'hexagon' })}
-                          {openLibrarySubgroups.includes('areas:区域') && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              {/* 2026-11-11：边界重画入口回归（起步矩形是自动送的，用户可以整体重画）。 */}
-                              {renderOneplanItemRow({
-                                key: 'catalog-boundary',
-                                testId: 'catalog-boundary',
-                                label: plan.boundary.length > 0 ? '用地红线（重画）' : '用地红线',
-                                active: mode === 'boundary',
-                                onClick: () => armOrDisarm(mode === 'boundary', () => startAreaTool('boundary')),
-                                title: '沿用地单击加顶点，闭合后替换旧红线',
-                                icon: <BoundarySwatch size={22} />,
-                              })}
-                              {/* 2026-11-18 用户拍板「设计范围闭环」：这里不再摆「重拖设计范围」——
-                                  白框由红线自动送（外扩 20 m）、红线顶出去自动重置，微调直接在画布上
-                                  拖白框的边/角（可锁定）。拖矩形入口撤掉后 mode='scope' 那条路径没有
-                                  入口了，画布代码先原样留着（用户：死代码先不清理）。 */}
-                              {plan.boundary.length >= 3 && renderOneplanItemRow({
-                                key: 'catalog-scope-expand',
-                                testId: 'catalog-scope-expand',
-                                label: '重置设计范围',
-                                active: false,
-                                onClick: () => {
-                                  if (readOnly) return;
-                                  // 手画十几点太贵：先给一个精确可用的外框，再拖顶点微调。
-                                  // 矩形口径：取场地外接矩形四周各外扩，永远 4 个角。
-                                  const next = expandRect(plan.boundary, DEFAULT_SCOPE_MARGIN_M);
-                                  commitPlan({ ...planRef.current, designScope: next });
-                                  setMode('view');
-                                  // 生成即框住：刚生成的范围如果大半在视口外，压暗区会盖满屏幕，看着像没画。
-                                  focusDesignScope(next);
-                                  setEditMessage(`设计范围已恢复为红线四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m（约 ${Math.round(scopeAreaM2(next))} m²）。要微调就直接拖白框的边或角。`);
-                                },
-                                title: '把框丢回默认：红线外接矩形四边各外扩 20 m。平时直接拖白框的边/角微调，可锁定',
-                                icon: <ScopeSwatch size={22} plus />,
-                              })}
-                              {/* 2026-11-18 用户拍板「设计范围闭环」：这里不再摆「清除设计范围」——
-                                  和自动机制自相矛盾（红线一动框就回来），没有稳定用途。
-                                  框外压暗就是设计范围的唯一表达，去掉它等于回到没有取景框的状态。 */}
-                              {/* 2026-11-18 用户澄清：分区类型色板是「画分区」才要的东西；
-                                  用地红线只要确认或重画，不该一点开卡片就摊一屏舞台区/观众区…。
-                                  所以色板折进自己的子组，默认收起，进 zone 模式才自动展开。 */}
-                              {renderOneplanSubgroupHeader({ sectionId: 'areas', key: '分区类型', label: '分区类型', count: planZoneSemantics.length, icon: 'hexagon' })}
-                              {/* 2026-11-18 全局网格：分区色板跟随 oneplanGrid 开关（开关在搜索框旁），不再单独设钮。 */}
-                              {openLibrarySubgroups.includes('areas:分区类型') && (
-                              <div style={oneplanGrid
-                                ? { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2, paddingLeft: 18, paddingRight: 2 }
-                                : { display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                {planZoneSemantics.map(s => {
-                                  const zoneActive = mode === 'zone' && zoneSemantic === s;
-                                  return renderOneplanItemRow({
-                                  key: `zone-${s}`,
-                                  testId: `catalog-zone-${s}`,
-                                  label: planZoneSemanticLabels[s],
-                                  active: zoneActive,
-                                  onClick: () => armOrDisarm(zoneActive, () => { setZoneSemantic(s); startAreaTool('zone'); }),
-                                  tile: true,
-                                  icon: <span aria-hidden style={{ width: 22, height: 22, flex: '0 0 auto', borderRadius: 6, background: PLANNING_ZONE_COLORS[s], boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.55)' }} />,
-                                });
-                                })}
-                              </div>
-                              )}
-                            </div>
-                          )}
-                          {renderOneplanSubgroupHeader({ sectionId: 'areas', key: '入口和通道图标', label: '入口和通道图标', count: libraryEntranceIcons.length + 1, icon: 'door-open' })}
-                          {openLibrarySubgroups.includes('areas:入口和通道图标') && (
-                            <>
-                              <div style={oneplanGrid
-                                ? { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2, paddingLeft: 18, paddingRight: 2 }
-                                : { display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                {NODE_KIND_OPTIONS.map(option => {
-                                  const nodeActive = mode === 'node' && nodeKind === option.kind;
-                                  return renderOneplanItemRow({
-                                    key: `node-${option.kind}`,
-                                    testId: `catalog-node-${option.kind}`,
-                                    label: option.label,
-                                    active: nodeActive,
-                                    onClick: () => armOrDisarm(nodeActive, () => { nodeKindRef.current = option.kind; setNodeKind(option.kind); draw(); startAreaTool('node'); }),
-                                    title: option.label,
-                                    icon: nodeKindToolIcon(option.kind),
-                                    tile: true,
-                                  });
-                                })}
-                              </div>
-                              {renderOneplanStickerRows(libraryEntranceIcons)}
-                            </>
-                          )}
-                          {renderOneplanSubgroupHeader({ sectionId: 'areas', key: '路线', label: '路线', count: planRouteKinds.length, icon: 'route' })}
-                          {openLibrarySubgroups.includes('areas:路线') && (
-                            <div style={oneplanGrid
-                              ? { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2, paddingLeft: 18, paddingRight: 2 }
-                              : { display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              {planRouteKinds.map(k => {
-                                const routeActive = mode === 'route' && routeKind === k && !routePresetRef.current;
-                                return renderOneplanItemRow({
-                                key: `route-${k}`,
-                                testId: `catalog-route-${k}`,
-                                label: planRouteKindLabels[k],
-                                active: routeActive,
-                                onClick: () => armOrDisarm(routeActive, () => { routeKindRef.current = k; setRouteKind(k); draw(); startAreaTool('route'); }),
-                                title: planRouteKindLabels[k],
-                                tile: true,
-                                icon: <span aria-hidden style={{ width: 22, height: 22, flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 16, height: 5, borderRadius: 3, background: PLANNING_ROUTE_KIND_COLORS[k] }} /></span>,
-                              });
-                              })}
-                            </div>
-                          )}
-                        </>
-                      )}
+                      {/* 独立规划入口：只收区域、入口与路线行为；对象素材仍在 3D 物料卡。
+                          2026-11-30 起这一档不再折叠：一屏铺完，见 renderPlanningCatalog()。 */}
+                      {libraryPanelMode === 'planning' && renderPlanningCatalog()}
 
+                      {libraryPanelMode === 'objects' && <>
                       {/* 2026-11-16 用户：车与「基础设施」同级、单独一行；行内是图标素材 */}
                       {renderOneplanGroupHeader({ id: 'vehicles', label: CAR_ROW_LABEL, count: VEHICLE_TYPES.length + libraryVehicleIcons.length, icon: 'truck' })}
                       {openLibrarySections.includes('vehicles') && (
@@ -15366,19 +15526,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         </>
                       )}
 
-                      {/* 2026-11-18 用户：「门在这里啊，把该挪出来的挪出来」——「室内」放楼梯/电梯/墙体/窗户/门系列；
-                          入口和通道图标只留入口、出口、通道、闸门、储物柜这类通行符号；其余构筑物回「基础设施 · 建筑物」。 */}
-                      {renderOneplanGroupHeader({
-                        id: 'indoor',
-                        label: INDOOR_ROW_LABEL,
-                        count: libraryIndoor.length,
-                        icon: 'brick-wall',
-                      })}
-                      {openLibrarySections.includes('indoor') && (
-                        libraryIndoor.length > 0
-                          ? renderOneplanStickerRows(libraryIndoor)
-                          : <div style={{ marginTop: PLANNING_SPACING.xs, opacity: 0.75, fontSize: PLANNING_TYPOGRAPHY.hint }}>室内这几件还没载入。</div>
-                      )}
+                      {/* 2026-11-30 用户 m00852：「室内」这 10 件（楼梯/电梯/墙体/窗户 + 6 种门）原在
+                          这一段，现已整段搬去规划档（见 renderPlanningCatalog() 的「室内构件」块）。
+                          物件档不再重复摆一遍；物料库本身没动，物件档搜索照样找得到它们。 */}
 
                       {/* 2. 基础设施 → 17 个子组（OnePlan Infrastructure 镜像） */}
                       {renderOneplanGroupHeader({
@@ -15430,42 +15580,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         </>
                       )}
 
-                      {/* 3. 工作人员 → 9 个岗位行（OnePlan Workforce 图标；主题色走物件库同一张调色板，同岗位永远同色） */}
-                      {renderOneplanGroupHeader({ id: 'labor', label: LABOR_ROW_LABEL, count: LABOR_ROLES.length, icon: 'users' })}
-                      {openLibrarySections.includes('labor') && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          {LABOR_ROLES.map(role => {
-                            const sticker = workerSticker(role) ?? { kind: 'icon' as const, slug: 'information-point', icon: 'users' as const };
-                            return renderOneplanItemRow({
-                              key: `labor-${role}`,
-                              testId: `catalog-labor-${role}`,
-                              label: role,
-                              active: mode === 'worker' && workerRole === role,
-                              onClick: () => armOrDisarm(mode === 'worker' && workerRole === role, () => startLaborRole(role)),
-                              icon: (
-                                <span
-                                  aria-hidden
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    width: 22,
-                                    height: 22,
-                                    flex: '0 0 auto',
-                                    borderRadius: 999,
-                                    background: workerRoleColor(role) ?? libraryEntryColor({ slug: sticker.slug }),
-                                    boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)',
-                                  }}
-                                >
-                                  <img src={oneplanStickerSrc(sticker)} alt="" width={16} height={16} loading="lazy" style={{ display: 'block' }} />
-                                </span>
-                              ),
-                            });
-                          })}
-                        </div>
-                      )}
+                      {/* 2026-11-30 用户 m00864：原「工作人员」9 岗位段（OnePlan Workforce）已搬去规划档
+                          （见 renderPlanningCatalog() 的「工作人员」块）。素材侧同一批岗位在素材面板
+                          「人群」页签里（那边是人物模型），两边从此各管一头，不再重名摆两遍。 */}
 
-                      {/* 4. 活动包与图元：OnePlan marketplace 的五个活动包（物件级）+ 中国节庆包按包分列，
+                      {/* 3. 活动包与图元：OnePlan marketplace 的五个活动包（物件级）+ 中国节庆包按包分列，
                           图元/未映射条目收进「图元与其它」子组，不再拍平混排。 */}
                       {renderOneplanGroupHeader({
                         id: 'extra',
@@ -15497,11 +15616,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                           )}
                         </>
                       )}
+                      </>}
                     </>
                   )}
                 </div>
             {/* 底部条（OnePlan "Object library" 镜像）：点击进包浏览视图。 */}
-            <button
+            {libraryPanelMode === 'objects' && <button
               type="button"
               data-testid="library-footer"
               onClick={() => { setLibraryView('packs'); setOpenPackId(null); }}
@@ -15526,7 +15646,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               <span style={{ opacity: 0.7, fontWeight: 400, fontSize: PLANNING_TYPOGRAPHY.hint }}>
                 {libraryStatus === 'ready' ? `${libraryTotal} 件` : libraryStatus === 'loading' ? '载入中…' : ''}
               </span>
-            </button>
+            </button>}
             </>
             )}
           </div>

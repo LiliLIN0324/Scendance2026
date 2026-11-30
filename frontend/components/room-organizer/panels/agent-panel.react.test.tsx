@@ -1584,9 +1584,6 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); mem?.clear(); vi.restoreAllMocks(); vi.unstubAllEnvs(); clearStagedMaterialGenerateForTests(); });
 
-/** 例句行末的 ⌄ 把输入框上方这一格换成能力卡。要用能力卡的用例先点它。 */
-const expandCapabilityCards = () => { fireEvent.click(screen.getByRole('button', { name: '展开你可以做什么' })); };
-
 describe('T-04 delivery narrative in the Agent panel', () => {
   it('T3 封门：评审模式右栏不再渲染钉议卡槽，面板内没有「打开客户评审」', () => {
     callbacks.workbenchMode = 'review';
@@ -1731,18 +1728,20 @@ describe('T-UI visible interaction', () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
-  it('suggests a sentence above the composer, with chips behind adjust', () => {
+  it('does not render the retired activity-example strip above the composer', () => {
     render(ui(INITIAL_LAYOUT));
     const home = screen.getByLabelText('生成活动方案');
     expect(home).toBeTruthy();
-    // 例句行搬到输入框上方那一格，首页里不再自带一组例句卡。
-    expect(within(home).queryByRole('group', { name: '需求例句' })).toBeNull();
-    expect(screen.getByRole('group', { name: '需求例句' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '试试这样描述你的活动：80 人发布会，户外广场 30×20' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '需求例句' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '你可以做什么' })).toBeNull();
+    expect(document.getElementById('ap-capabilities')).toBeNull();
     expect(within(home).getByRole('button', { name: '生成方案' })).toBeTruthy();
+    // 2026-11-30 用户拍板：编出来的「活动 × 场地 × 人数」搭配不摆；纠偏里也不再有活动 chips。
     expect(within(home).queryByRole('button', { name: '品牌快闪' })).toBeNull();
-    fireEvent.click(within(home).getByRole('button', { name: '改类型或人数' }));
-    expect(within(home).getByRole('button', { name: '品牌快闪' })).toBeTruthy();
+    fireEvent.click(within(home).getByRole('button', { name: '改场地或人数' }));
+    expect(within(home).queryByRole('button', { name: '品牌快闪' })).toBeNull();
+    expect(within(home).queryByRole('button', { name: '发布会' })).toBeNull();
+    expect(within(home).getByRole('button', { name: '自定义场地' })).toBeTruthy();
   });
 
   it('restores 活动 bubbles when switching sessions and clears them on a new one', async () => {
@@ -2107,8 +2106,7 @@ describe('T-UI visible interaction', () => {
     useRealLayoutStore=true;const onApply=vi.fn(),onPreview=vi.fn();
     const base=makeLayout({width:12,height:9,backendVenue:{shape:'rectangle',entrances:[],width:12,depth:9,height:3},floors:[makeFloor({id:'floor-a'}),makeFloor({id:'floor-b'})]});state.layout=base;layoutStore.setState({layout:base,activeFloorIndex:0});
     render(<LayoutAgentProvider callbacks={callbacks} onApply={onApply} onPreview={onPreview}><AgentPanel/></LayoutAgentProvider>);
-    expandCapabilityCards();
-    fireEvent.click(within(screen.getByRole('group',{name:'你可以做什么'})).getByRole('button',{name:'选风格'}));
+    send('按风格配一套');
     fireEvent.click(screen.getByRole('button',{name:'按奶油会客配一套'}));const confirm=await screen.findByRole('button',{name:'确认布置'},{timeout:15000}),previous=onPreview.mock.calls.at(-1)?.[0];
     act(()=>{layoutStore.setState({activeFloorIndex:1});layoutStore.setState({activeFloorIndex:0});fireEvent.click(confirm);});
     expect(onApply).not.toHaveBeenCalled();expect(await screen.findByText(/楼层换了，这版只能回原楼层用/)).toBeTruthy();expect(onPreview.mock.calls.at(-1)?.[0]).toBe(previous);
@@ -2144,12 +2142,7 @@ describe('T-UI visible interaction', () => {
     const onApply = vi.fn(), onPreview = vi.fn();
     state.layout = makeLayout({ backendVenue: { shape: 'rectangle', entrances: [], width: 12, depth: 9, height: 3 }, floors: [makeFloor({ items: [] })] });
     render(<LayoutAgentProvider onApplyResearchArea={vi.fn()} callbacks={callbacks} onPreview={onPreview} onApply={onApply}><AgentPanel/></LayoutAgentProvider>);
-    expandCapabilityCards();
-    const group = screen.getByRole('group', { name: '你可以做什么' });
-    expect(within(group).getByRole('button', { name: /按风格配一套/ })).toBeTruthy();
-    expect(within(group).getByRole('button', { name: /地图选址/ })).toBeTruthy();
-    expect(within(group).queryByRole('button', { name: /生成物件/ })).toBeNull();
-    fireEvent.click(within(group).getByRole('button', { name: '选风格' }));
+    send('按风格配一套');
     expect(screen.getByRole('dialog', { name: '按风格配一套' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '按奶油会客配一套' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '按奶油会客配一套' }));
@@ -2170,8 +2163,7 @@ describe('T-UI visible interaction', () => {
     const onApply = vi.fn();
     state.layout = makeLayout({ backendVenue: { shape: 'rectangle', entrances: [], width: 12, depth: 9, height: 3 }, floors: [makeFloor({ items: [] })] });
     render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={onApply}><AgentPanel/></LayoutAgentProvider>);
-    expandCapabilityCards();
-    fireEvent.click(within(screen.getByRole('group', { name: '你可以做什么' })).getByRole('button', { name: '选风格' }));
+    send('按风格配一套');
     fireEvent.click(screen.getByRole('button', { name: '按奶油会客配一套' }));
     const confirm = await screen.findByRole('button', { name: '确认布置' }, { timeout: 15000 });
     const storageGetter = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage disabled'); });
@@ -2188,8 +2180,7 @@ describe('T-UI visible interaction', () => {
     const locked = makeItem({ id: 'locked-chair', type: 'chair', name: '锁定椅', position: { x: 7, z: 5 }, locked: true });
     const base = makeLayout({ width: 20, height: 16, backendVenue: { shape: 'rectangle', entrances: [], width: 20, depth: 16, height: 3 }, floors: [makeFloor({ items: [locked] })] });
     const view = render(ui(base, onApply, onPreview));
-    expandCapabilityCards();
-    fireEvent.click(within(screen.getByRole('group', { name: '你可以做什么' })).getByRole('button', { name: '选风格' }));
+    send('按风格配一套');
     fireEvent.click(screen.getByRole('button', { name: '按奶油会客配一套' }));
     await screen.findByRole('button', { name: '确认布置' }, { timeout: 15000 });
     const candidate = onPreview.mock.calls.map(([value]) => value as RoomLayout | null).find(value => value && value.floors[0]!.items.length > 1)!;
@@ -2215,8 +2206,7 @@ describe('T-UI visible interaction', () => {
     }
     try {
       render(<HistoryHarness/>);
-      expandCapabilityCards();
-      fireEvent.click(within(screen.getByRole('group', { name: '你可以做什么' })).getByRole('button', { name: '选风格' }));
+      send('按风格配一套');
       fireEvent.click(screen.getByRole('button', { name: '按奶油会客配一套' }));
       fireEvent.click(await screen.findByRole('button', { name: '确认布置' }, { timeout: 15000 }));
       await waitFor(() => expect(layoutStore.getState().layout.floors[0]!.items.length).toBeGreaterThan(1));
@@ -2230,8 +2220,7 @@ describe('T-UI visible interaction', () => {
     state.layout = makeLayout({ backendVenue: { shape: 'rectangle', entrances: [], width: 12, depth: 9, height: 3 }, floors: [makeFloor({ items: [] })] });
     const node = (zoneDraftRevision: number) => <LayoutAgentProvider callbacks={callbacks} onPreview={onPreview} onApply={onApply} zoneDraftRevision={zoneDraftRevision}><AgentPanel/></LayoutAgentProvider>;
     const view = render(node(0));
-    expandCapabilityCards();
-    fireEvent.click(within(screen.getByRole('group', { name: '你可以做什么' })).getByRole('button', { name: '选风格' }));
+    send('按风格配一套');
     fireEvent.click(screen.getByRole('button', { name: '按奶油会客配一套' }));
     const confirm = await screen.findByRole('button', { name: '确认布置' }, { timeout: 15000 });
     view.rerender(node(1));
@@ -2239,51 +2228,6 @@ describe('T-UI visible interaction', () => {
     expect(onApply).not.toHaveBeenCalled();
     expect(await screen.findByText(/区域草案或楼层已经变化/)).toBeTruthy();
   }, 20000);
-
-  it('keeps map选址 on the 活动 face together with the style chip', () => {
-    state.layout = makeLayout({ backendVenue: { shape: 'rectangle', entrances: [], width: 12, depth: 9, height: 3 }, floors: [makeFloor({ items: [] })] });
-    render(<LayoutAgentProvider onApplyResearchArea={vi.fn()}callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel activeAgent="door"/><MapVenueOverlay/></LayoutAgentProvider>);
-    expandCapabilityCards();
-    const group = screen.getByRole('group', { name: '你可以做什么' });
-    expect(within(group).getByRole('button', { name: /地图选址/ })).toBeTruthy();
-    expect(within(group).getByRole('button', { name: /按风格配一套/ })).toBeTruthy();
-    fireEvent.click(within(group).getByRole('button', { name: '打开地图圈地' }));
-    expect(screen.getByRole('dialog', { name: '地图选址' })).toBeTruthy();
-  });
-
-  it('keeps the capability cards collapsed by default and remembers the choice', () => {
-    state.layout = makeLayout({ floors: [makeFloor({ items: [] })] });
-    render(<LayoutAgentProvider onApplyResearchArea={vi.fn()}callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel/></LayoutAgentProvider>);
-    // 默认收起：这一格只有一行例句，没有单独的能力卡折叠行。
-    expect(screen.getByRole('group', { name: '需求例句' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: '你可以做什么' })).toBeNull();
-    expect(localStorage.getItem('sc.ap-capabilities-open')).toBeNull();
-    expandCapabilityCards();
-    // 展开后卡片占同一格；选择写进本机，下次保持。
-    expect(screen.getByRole('group', { name: '你可以做什么' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: '需求例句' })).toBeNull();
-    expect(localStorage.getItem('sc.ap-capabilities-open')).toBe('1');
-    cleanup();
-    render(<LayoutAgentProvider onApplyResearchArea={vi.fn()}callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel/></LayoutAgentProvider>);
-    expect(screen.getByRole('group', { name: '你可以做什么' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '收起你可以做什么' }));
-    expect(screen.queryByRole('group', { name: '你可以做什么' })).toBeNull();
-    expect(screen.getByRole('group', { name: '需求例句' })).toBeTruthy();
-    expect(localStorage.getItem('sc.ap-capabilities-open')).toBe('0');
-  });
-
-  it('swaps the 例句 row for the capability cards in the same slot', () => {
-    state.layout = makeLayout({ floors: [makeFloor({ items: [] })] });
-    render(<LayoutAgentProvider onApplyResearchArea={vi.fn()}callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel/></LayoutAgentProvider>);
-    // 收起时这一格只有例句，没有额外的折叠行。
-    expect(screen.getByRole('group', { name: '需求例句' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '展开你可以做什么' }));
-    // 同一格换成两张能力卡，例句行让位。
-    expect(screen.queryByRole('group', { name: '需求例句' })).toBeNull();
-    expect(screen.getByRole('group', { name: '你可以做什么' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '收起你可以做什么' }));
-    expect(screen.getByRole('group', { name: '需求例句' })).toBeTruthy();
-  });
 
   it('keeps the left rail on 布置 and sends review or delivery elsewhere', async () => {
     const { WORKBENCH_MODES, demoteLegacyMode } = await import('../lib/workbench-mode');
@@ -4111,10 +4055,9 @@ describe('活动在左侧工作台（S1 后默认脸）', () => {
       expect(composer!.querySelectorAll('.ap-field-note, .ap-field-alert')).toHaveLength(0);
     } finally { vi.unstubAllEnvs(); }
   });
-  it('会话头展示标题，能力芯片与输入框可用', () => {
+  it('会话头展示标题，输入框可用', () => {
     render(ui(makeLayout()));
-    expandCapabilityCards();
-    expect(screen.getByRole('group', { name: '你可以做什么' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '你可以做什么' })).toBeNull();
     const input = screen.getByLabelText('告诉 Agent 要改的');
     input.focus();
     expect(document.activeElement).toBe(input);
@@ -4147,7 +4090,7 @@ describe('执行资料入口', () => {
 });
 
 describe('S1 活动归位：活动脸接走唯一生成对话，假分派拆除', () => {
-  it('活动脸集齐例句卡、会话操作与两枚能力芯片', () => {
+  it('活动脸保留方案与会话操作，不再挂旧能力卡', () => {
     state.layout = INITIAL_LAYOUT;
     render(<LayoutAgentProvider onApplyResearchArea={vi.fn()}callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel/></LayoutAgentProvider>);
     // 默认脸即活动：布置生成例句卡归活动脸。
@@ -4155,10 +4098,7 @@ describe('S1 活动归位：活动脸接走唯一生成对话，假分派拆除'
     // 会话历史与新开随生成主对话一起归活动脸。
     expect(screen.getByRole('button', { name: '会话历史' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '新开会话' })).toBeTruthy();
-    expandCapabilityCards();
-    const group = screen.getByRole('group', { name: '你可以做什么' });
-    expect(within(group).getByRole('button', { name: /地图选址/ })).toBeTruthy();
-    expect(within(group).getByRole('button', { name: /说出地点/ })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: '你可以做什么' })).toBeNull();
     // 面板身份文案已改名「活动」（标题显示会话名，名字落在 aside aria-label）。
     expect(document.getElementById('agent-panel')?.getAttribute('aria-label')).toBe('活动');
   });
@@ -5373,13 +5313,6 @@ describe('registered capabilities through the atomic outdoor Agent',()=>{
  });
  it('an unapplied outdoor proposal blocks export instead of serializing the wrong version',async()=>{
   const app=mountCommon();studioMock.controller.assistantChat.mockResolvedValueOnce({status:'ok',answer:JSON.stringify({action:'scope',reply:'',references:[],facts:{}})});send('先核对实际活动场地');await waitFor(()=>expect(app.current().outdoorWorkflow.proposal?.kind).toBe('scope'));send('导出给搭建方');expect(app.current().exportPreview).toBe(false);expect(app.download).not.toHaveBeenCalled();expect(app.current().outdoorWorkflow.proposal?.kind).toBe('scope');
- });
- it.each([false])('style capability prefill -> submit -> picker uses one contract (atomic=%s)',async atomic=>{
-  if(atomic)mountCommon();else render(ui(makeLayout({ backendVenue: { shape: 'rectangle', entrances: [], width: 12, depth: 9, height: 3 } })));
-  const capabilityToggle = screen.queryByRole('button', { name: '展开你可以做什么' }); if (capabilityToggle) fireEvent.click(capabilityToggle);
-  fireEvent.click(within(screen.getByRole('group',{name:'你可以做什么'})).getByRole('button',{name:/按风格配一套/}));
-  const input=screen.getByLabelText('告诉 Agent 要改的') as HTMLTextAreaElement;expect(input.value).toBe('帮我按这块场地的气质配一套现成风格');expect(screen.queryByRole('dialog',{name:'按风格配一套'})).toBeNull();
-  fireEvent.keyDown(input,{key:'Enter'});expect(await screen.findByRole('dialog',{name:'按风格配一套'})).toBeTruthy();expect(studioMock.controller.assistantChat).not.toHaveBeenCalled();
  });
  it('atomic style is a same-plan cosmetic proposal, not a legacy furniture template',async()=>{
   const app=mountCommon(true);const before=structuredClone(app.plan());send('按风格配一套');

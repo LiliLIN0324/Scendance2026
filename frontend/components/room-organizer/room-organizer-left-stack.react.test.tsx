@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { layoutStore } from './hooks/use-layout-store';
 import { makeFloor, makeLayout } from './lib/__testfixtures__/fixtures';
 import { STORAGE_KEY } from './lib/constants';
-import { resetGenerationSheetForTests } from './lib/generation-sheet';
+import { openGenerationSheet, resetGenerationSheetForTests } from './lib/generation-sheet';
 import { INITIAL_LAYOUT } from './lib/initial-layout';
 import { RoomOrganizer } from './room-organizer';
 import { MemoryStorage } from '../../lib/test-support-memory-storage';
@@ -40,13 +40,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('创作与户外规划同开时两张卡都留在左栏，并给出一根分隔条', async () => {
+it('生成卡与规划卡同开时两张卡都留在左栏，并给出一根分隔条', async () => {
   render(<RoomOrganizer />);
-  fireEvent.click(screen.getByRole('button', { name: '创作：重建真实场地、文生 3D 或图生 3D' }));
+  // 2026-11-30：左轨不再有「创作」钮（生成入口并进素材面板的页首），开卡改走生成卡自己的 store；
+  // 而且只有规划卡先占住 outdoorPanel，生成卡才是独立卡（generationEmbedded 要求 outdoorPanel === null）。
+  fireEvent.click(screen.getByRole('button', { name: '规划' }));
+  const outdoor = await screen.findByTestId('outdoor-left-card');
+  act(() => openGenerationSheet({ scope: 'venue' }));
   expect(await screen.findByTestId('generation-sheet')).toBeTruthy();
 
-  fireEvent.click(screen.getByRole('button', { name: '户外规划' }));
-  const outdoor = await screen.findByTestId('outdoor-left-card');
   expect(outdoor.hasAttribute('hidden')).toBe(false);
   expect(screen.getByTestId('generation-sheet').hasAttribute('hidden')).toBe(false);
   expect(screen.getByTestId('left-stack-splitter')).toBeTruthy();

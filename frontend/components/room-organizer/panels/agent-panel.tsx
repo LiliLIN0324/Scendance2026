@@ -35,7 +35,6 @@ import { AgentSupervisionPicker } from './agent-supervision-picker';
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AgentTaskExamples } from '@/components/agent-task-examples';
 import { ArrowUp, Check, ChevronDown, Clock, Download, FileImage, HelpCircle, Loader2, Lock, Map as MapIcon, Maximize2, MessageCirclePlus, Minimize2, RotateCw, Sparkles, Square, TriangleAlert, X } from '@/components/solid-icons';
 import { modelEnabled, resolveBriefTurn } from '../../../lib/agent-resolver';
 import { conversationProjectId, conversationTurnKey, recordConversationTurn, type ConversationTraceTransport } from '../lib/conversation-recorder';
@@ -162,6 +161,7 @@ import { describeModelFailure } from '../lib/turn-failure-diag';
 import { absorbLayeredInstruction, layeredBounceText } from '../lib/outdoor-layered-task';
 import { loginBlockedPlaceholder } from '../lib/outdoor-login-copy';
 import { ApplyOnce, applyTicketKey } from '../lib/outdoor-apply-once';
+import { listPlanVenueOptions } from '../lib/plan-venue-options';
 import { BingoAuditCard } from './bingo-audit-card';
 import { failOpenLocalStep, finishLocalLayoutRun, formatDurationClock, notePriorLayoutTool, pushAgentSteerNote, pushLocalLayoutStep, removeAgentSteerNote, requestAgentStop, resetAgentRun } from './agent-chat-store';
 import { subscribeComposerPrefill } from './composer-prefill-bus';
@@ -169,8 +169,7 @@ import { AgentRunPanel, useAgentRun } from './agent-run-panel';
 import { PlanHome, isPlanHome } from './plan-flow';
 import { SiteCaptureCard } from './site-capture-card';
 import { StyleBundlePanel } from './style-bundle-panel';
-import { CapabilitySuggestionCards } from './capability-suggestion-cards';
-import { AGENT_INPUT_SUGGESTIONS, BANQUET_INPUT_SUGGESTIONS, PLACE_INPUT_SUGGESTIONS, SuggestionGhost, useSuggestion } from './typed-suggestion';
+import { BANQUET_INPUT_SUGGESTIONS, PLACE_INPUT_SUGGESTIONS, SuggestionGhost, agentInputSuggestions, useSuggestion } from './typed-suggestion';
 import { OutdoorStageSuggestion } from './outdoor-stage-suggestion';
 import { buildStyleBundleItems, matchStyleBundleCommand, saveStyleRun, STYLE_RUNS_KEY, type StyleBundle } from '../lib/style-bundles';
 import { EDITOR_ITEM_LIMIT } from '../lib/item-limits';
@@ -4292,38 +4291,6 @@ export function MapRailButton(): JSX.Element {
   </nav>;
 }
 
-const CAPABILITY_PANEL_OPEN_KEY = 'sc.ap-capabilities-open';
-
-/**
- * 输入框上方只有一格建议：收起是例句行，展开在同一格换成两张能力卡（不另留折叠行）。
- * 展开的选择记在本机，之后保持常驻；首帧与 SSR 一致，读本机选择放在渲染后。
- */
-function AgentSuggestionSlot({ open, onToggle, showExample, onPickExample, onPrefill, placeFirst }: {
-  open: boolean;
-  onToggle(): void;
-  /** 收起态只有例句行，且只在空会话/空闲时出现。 */
-  showExample: boolean;
-  onPickExample(sentence: string): void;
-  onPrefill(text: string): void;
-  /** 地图优先：地点未定时，例句与能力卡都只给选址入口。 */
-  placeFirst: boolean;
-}): JSX.Element | null {
-  if (!open && !showExample) return null;
-  return (
-    <div id="ap-capabilities" className={`ap-suggestion-slot${open ? ' is-open' : ''}`}>
-      {open ? <>
-        <div id="ap-capability-cards" className="ap-suggestion-cards">
-          <CapabilitySuggestionCards onPrefill={onPrefill} placeFirst={placeFirst}/>
-        </div>
-        <button type="button" className="ap-suggestion-toggle" aria-expanded="true" aria-controls="ap-capability-cards"
-          aria-label="收起你可以做什么" title="收起能力卡" onClick={onToggle}>
-          <ChevronDown size={14} aria-hidden="true" className="ap-suggestion-chevron is-open"/>
-        </button>
-      </> : <AgentTaskExamples onPick={onPickExample} onExpand={onToggle}/>}
-    </div>
-  );
-}
-
 /**
  * 盖住画布的地图浮层：圈边界要看得清地块，左栏那条窄缝里一个像素就是一米多。
  * 场地已经立起来时同样进这里重圈——替换走 raiseVenue 那条老规矩，放得下的物料留着，放不下才撤并报数。
@@ -4572,19 +4539,6 @@ export function AgentPanel({ onClose, headerAvatarRef, headerAvatarVisible = tru
   // 也不会「切去空间再切回物料」时整块重建（那会让缩略图全部回到 ◇ 等加载）。
   const visitedLanes = useRef<Set<AgentId>>(new Set([activeAgent]));
   visitedLanes.current.add(activeAgent);
-  // 「你可以做什么」的展开状态提到面板这一层：展开时顶掉上方的例句行，两处建议不并排。
-  const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
-  // 渲染后再读本机选择：首帧与 SSR 一致，避免水合不一致。
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(CAPABILITY_PANEL_OPEN_KEY) === '1') setCapabilitiesOpen(true);
-    } catch { /* 读不到就保持收起 */ }
-  }, []);
-  const toggleCapabilities = () => {
-    const next = !capabilitiesOpen;
-    setCapabilitiesOpen(next);
-    try { window.localStorage.setItem(CAPABILITY_PANEL_OPEN_KEY, next ? '1' : '0'); } catch { /* 存不住就只在本会话生效 */ }
-  };
   // 候选卡决策留痕：只在本机这一轮内存里，刷新/换会话即清，不写后端。
   const [proposalDecision, setProposalDecision] = useState<ProposalDecision | null>(null);
   const { layout, activeFloor, actions: layoutActions, outdoorPlan } = useRoomEditor();
@@ -4854,7 +4808,7 @@ useEffect(() => {
   // 任务卡的 working/done/stopped 也收进默认收起的「任务过程」，只保留可操作子卡与停止钮。
   const traceActive = mode === 'layout' && Boolean(processText || agent.streamPreview || traceRows.some(row => row.status === 'running'));
   const outdoorTaskHistorical = Boolean(traceActive && agent.outdoorTask && ['working', 'done', 'stopped'].includes(agent.outdoorTask.state));
-  // 每格只说它自己那一层的事：活动、Bingo、空间、物料共用同一份配置。
+  // 每格只说它自己那一层的事：活动、空间、物料共用同一份配置；Bingo 脸没有引导句。
   // 地图优先：地址没定就只给选址句，不给无地点的设计句；定完地点再回到活动/布置句。
   const placePending = placeStillPending({ hasOutdoorPlan: agent.outdoorBridgeReady, stage: agent.outdoorWorkflow.state.stage, venueUp: agent.venueUp });
   // 登录卡已经说明原因时，输入框不再收消息：避免发出去被吞、卡片停在「正在处理」。
@@ -4863,7 +4817,7 @@ useEffect(() => {
   const loginBlocked = agent.outdoorWorkflow.loginRequired && !agent.outdoorWorkflow.loginSatisfied;
   const loginLocalCommand = loginBlocked && matchesLocalOutdoorCommand(draft.trim(), null);
   const composerEnabled = !loginBlocked || loginLocalCommand;
-  const suggestion = useSuggestion(placePending ? PLACE_INPUT_SUGGESTIONS : activeAgent === 'door' && agent.banquetChat ? BANQUET_INPUT_SUGGESTIONS : AGENT_INPUT_SUGGESTIONS[activeAgent]);
+  const suggestion = useSuggestion(placePending ? PLACE_INPUT_SUGGESTIONS : activeAgent === 'door' && agent.banquetChat ? BANQUET_INPUT_SUGGESTIONS : agentInputSuggestions(activeAgent));
   // 2026-11-20 用户：执行权限是常驻设置，不是一行裸文字——折行标题要自己说出当前档位。
   const supervisionLevel = useAgentSupervision();
   // 引导层与 placeholder 只能出现一个，否则两层灰字会叠在一起。
@@ -4916,13 +4870,8 @@ useEffect(() => {
   );
   const showPlanHome = activity && mode === 'layout' && !agent.outdoorBridgeReady
     && isPlanHome(agent.state, layout, agent.proposal !== null);
-  // 例句行占的就是输入框上方那一格；能力卡展开时同一格换成卡片，不再另占一行。
-  const showTaskExamples = activity && mode === 'layout' && !showHistory && preStates
-    && !agent.bubbles.some(bubble => !bubble.review)
-    && !agent.briefBusy && !agent.understanding && !agent.generationQueued
-    && !cloudRunRunning && !agent.cloudBusy && !agent.recovering && !studio?.applyRecovery
-    && !agent.outdoorTask && !agent.outdoorWorkflow.busy && !agent.outdoorWorkflow.proposal
-    && !agent.proposal && !agent.pendingFiles.length && !agent.issue && !agent.venuePick && !agent.mapPickerOpen;
+  // 冷启动卡的场地候选只吃真实扫描（本地带米制尺寸的那些）：没有就不摆，不编场地。
+  const planVenues = useMemo(() => (showPlanHome ? listPlanVenueOptions() : []), [showPlanHome]);
   const pickTaskExample = (sentence: string): void => {
     setDraft(sentence);
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -5025,6 +4974,7 @@ useEffect(() => {
       {showPlanHome && (
         <PlanHome
           draft={draft}
+          venues={planVenues}
           onGenerate={sentence => { if (!agent.isSessionCurrent()) return; setDraft(''); void agent.send(sentence); }}
         />
       )}
@@ -5241,7 +5191,6 @@ useEffect(() => {
             onPick={bundle => agent.placeStyleBundle(bundle)}
           />
         )}
-        {mode === 'layout' && activity && <AgentSuggestionSlot open={capabilitiesOpen} onToggle={toggleCapabilities} placeFirst={placePending} showExample={showTaskExamples && !draft.trim()} onPickExample={pickTaskExample} onPrefill={text => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()); }}/>}
         <AgentResearchSources research={agent.venueResearch}/>
         <AgentDocumentSources documents={agent.documents}/>
         <form id="composer" className="ap-composer ap-composer-panel" onSubmit={event => { event.preventDefault(); submitComposer(); }}>
@@ -5267,10 +5216,10 @@ useEffect(() => {
           </div>)}
         </div>}
         {/* 引导句是绝对定位的整句打字机：有附件时收掉，免得和上方的附件条叠在一起。 */}
-        {ghostVisible && !agent.pendingFiles.length && <SuggestionGhost className="ap-ghost" full={suggestion.full} shown={suggestion.shown} onPick={text => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()); }}/>}
+        {ghostVisible && suggestion.full && !agent.pendingFiles.length && <SuggestionGhost className="ap-ghost" full={suggestion.full} shown={suggestion.shown} onPick={text => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()); }}/>}
         <textarea id="ap-input" data-tour="chat-input" ref={inputRef} rows={2} value={draft} maxLength={600} disabled={!composerEnabled} placeholder={ghostVisible ? '' : composerPlaceholder} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Tab' && !agent.outdoorBridgeReady && mode === 'layout' && !draft.trim()) { event.preventDefault(); setDraft(suggestion.full); return; }
+          if (event.key === 'Tab' && suggestion.full && !agent.outdoorBridgeReady && mode === 'layout' && !draft.trim()) { event.preventDefault(); setDraft(suggestion.full); return; }
           if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitComposer(); }
         }}/>
         {/* 2026-11-21 文案纪律：输入框下方只放条件性状态行（排队 / 没存上 / 结果未知）。

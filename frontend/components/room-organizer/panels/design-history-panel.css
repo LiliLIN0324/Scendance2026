@@ -37,3 +37,10 @@ body.is-theme-dark .dh-item { background: var(--paper) !important; border-color:
 body.is-theme-dark .dh-item.is-active { border-color: var(--ink) !important; }
 body.is-theme-dark .dh-item-name, body.is-theme-dark .dh-current { color: var(--ink) !important; }
 body.is-theme-dark .dh-item-meta, body.is-theme-dark .dh-note, body.is-theme-dark .dh-empty, body.is-theme-dark .dh-item-note, body.is-theme-dark .dh-item-summary { color: var(--ink-soft) !important; }
+
+/* 2026-11-30 夜间适配：错误红 #973e30 没有等值 L1 token（--err 浅色是 #B4443C），
+   直接在浅色声明里换 token 会改浅色档，所以保留字面量、只在暗色覆盖文字色。
+   .dh-remove 的禁用态另有 --faint 灰，这里用 :not(:disabled) 避开，别把禁用按钮染红。 */
+body.is-theme-dark .dh-error { color: var(--err); }
+body.is-theme-dark .dh-stale { color: var(--err); }
+body.is-theme-dark .dh-remove:not(:disabled) { color: var(--err); }

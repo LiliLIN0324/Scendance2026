@@ -40,3 +40,17 @@ it('没有场景物件时不多出这一行', () => {
   render(<Canvas ref={ref} plan={createStarterOutdoorPlan()} onPlanChange={vi.fn()} />);
   expect(screen.queryByText('场景物件（只读）')).toBeNull();
 });
+
+/**
+ * 2026-11-30 用户「删掉」：地图左下那枚图例里列着「用地红线 1」，而红线、动线、分区这些
+ * 已画出来的实体在「已放置物件」树里本来就逐条列着——同一件事不在两处说。
+ */
+it('红线画好后地图图例里不再重复列一遍', () => {
+  const ref = createRef<OutdoorPlanCanvasHandle>();
+  const plan = {
+    ...createStarterOutdoorPlan(),
+    boundary: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 14 }, { x: 0, y: 14 }],
+  };
+  render(<Canvas ref={ref} plan={plan} onPlanChange={vi.fn()} />);
+  expect(screen.queryByTestId('map-legend')).toBeNull();
+});

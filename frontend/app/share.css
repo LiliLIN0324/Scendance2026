@@ -41,7 +41,7 @@
 .sc-review-composer label{display:grid;gap:4px;font-size:12px}
 .sc-review-composer input,.sc-review-composer textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--sc-share-line,#2f3b34);border-radius:var(--r-sm);background:#101614;color:inherit;font:inherit}
 .sc-review-replying{display:flex;gap:10px;align-items:center}
-@media(max-width:600px){.sc-share-page{padding:20px 16px 36px}.sc-share-title{display:block}.sc-share-title button{margin-top:14px}.sc-preview-tools{top:10px;left:10px}.sc-preview-tools button{padding:8px 10px}.sc-preview-help{font-size:10px;bottom:10px;right:10px}.sc-share-materials td,.sc-share-materials th{padding:12px 8px}.sc-share-heading{align-items:baseline}.sc-share-masthead>span:last-child{font-size:10px}}
+@media(max-width:768px){.sc-share-page{padding:20px 16px 36px}.sc-share-title{display:block}.sc-share-title button{margin-top:14px}.sc-preview-tools{top:10px;left:10px}.sc-preview-tools button{padding:8px 10px}.sc-preview-help{font-size:10px;bottom:10px;right:10px}.sc-share-materials td,.sc-share-materials th{padding:12px 8px}.sc-share-heading{align-items:baseline}.sc-share-masthead>span:last-child{font-size:10px}}
 
 /* 客户只读 /view：浅色纸面页（与工作台同一套色系），只补结构，不另起一套配色。
    2026-11-18：撤掉 10-19 那层纯换色的深色覆盖（页眉/标题/物料被刷成同色实心卡，
@@ -65,4 +65,5 @@
 .sc-share-outdoor h2,.sc-share-resources h2{font-size:18px;margin:0 0 16px}
 .sc-share-outdoor figure{margin:0}.sc-share-outdoor-map{display:block;width:100%;height:clamp(280px,50vw,600px);background:var(--sc-canvas);border:1px solid var(--sc-line);border-radius:var(--r-md)}
 .sc-share-outdoor figcaption,.sc-share-outdoor details,.sc-share-resources li{font-size:13px;line-height:1.8;margin-top:10px}.sc-share-resources a{color:var(--sc-accent-ink);text-decoration:underline;text-underline-offset:3px}
-@media(max-width:600px){.sc-preview-shell{height:clamp(300px,72vw,460px)}.sc-preview-note{right:14px;bottom:38px}}
+@media(max-width:768px){.sc-preview-shell{height:clamp(300px,72vw,460px)}.sc-preview-note{right:14px;bottom:38px}}
+@media(max-width:480px){.sc-share-page{padding:16px 12px 32px}}

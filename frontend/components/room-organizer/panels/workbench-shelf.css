@@ -246,7 +246,7 @@
   background: var(--sc-accent-soft);
   color: var(--sc-accent-ink);
 }
-@media (max-width: 640px), (max-height: 580px) {
+@media (max-width: 480px), (max-height: 580px) {
   .sc-compact-shelf.sc-library {
     --sc-shelf-tab-height: 26px;
     --sc-shelf-toolbar-height: 26px;
@@ -462,7 +462,10 @@ body.is-theme-dark .sc-shelf-grip { background: var(--paper); }
 .sc-space-env .sc-material-preview { position:relative; aspect-ratio:4 / 3; min-height:0; overflow:hidden; border-radius:6px; }
 .sc-space-env .sc-material-thumb { width:100%; height:100%; object-fit:contain; }
 .sc-space-env .sc-material-name { font-size:11px; line-height:15px; }
-.sc-space-env .sc-material-sample { position:absolute; left:3px; top:3px; padding:0 4px; border-radius:4px; background:rgba(255,255,255,.94); color:var(--wk-muted); font-size:10px; line-height:15px; box-shadow:inset 0 0 0 1px var(--wk-hair); }
+/* 缩略图角上的示例小签：底原本是 94% 白（压在照片上带一点透底，不是纯白）。
+   为原样保住浅色档观感，走组件私有 L2 变量：浅色仍是原来的 94% 白，
+   只在暗色里把变量本身换成 --paper，不去动浅色档的写法。 */
+.sc-space-env .sc-material-sample { --material-sample-bg: rgba(255,255,255,.94); position:absolute; left:3px; top:3px; padding:0 4px; border-radius:4px; background:var(--material-sample-bg); color:var(--wk-muted); font-size:10px; line-height:15px; box-shadow:inset 0 0 0 1px var(--wk-hair); }
 /* 轻量空状态：图标 + 短句，细说明进 ⓘ。 */
 .sc-lib-empty { display:flex; align-items:center; gap:6px; margin:0; padding:5px 2px; color:var(--wk-muted); font-size:var(--fs-cap); line-height:18px; }
 .sc-lib-empty > svg { flex:none; }
@@ -928,7 +931,8 @@ body.is-theme-dark .sc-shelf-grip { background: var(--paper); }
 .sc-env-scenes .sc-env-meta small { font-size:10px; line-height:14px; }
 .sc-env-scenes select { max-width:54px; height:28px; padding:0 4px; border:1px solid var(--wk-hair); border-radius:6px; background:var(--wk-paper); color:var(--wk-ink-soft); font-size:11px; }
 .sc-env-scene-remove { display:grid; place-items:center; flex:none; width:25px; height:25px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--wk-muted); font-size:18px; cursor:pointer; }
-.sc-env-scene-remove:hover { background:#f9e9e7; color:#a63d32; }
+/* 撤销删除的 hover：暖红底走 --tint-err（暗色自动翻），文字 #a63d32 的暗色覆盖见文件末尾。 */
+.sc-env-scene-remove:hover { background:var(--tint-err); color:#a63d32; }
 /* 显隐/Solo：行内动作钮，纯本地查看状态（SuperSplat 行语言）。 */
 .sc-env-scene-eye { display:grid; place-items:center; flex:none; width:25px; height:25px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--wk-muted); cursor:pointer; }
 .sc-env-scene-eye:hover { background:var(--wk-plane); color:var(--wk-ink); }
@@ -1027,6 +1031,45 @@ body.is-theme-dark .sc-shelf-grip { background: var(--paper); }
   font-family:inherit; font-size:12.5px; color:inherit;
 }
 .sc-lib-search > input::placeholder { color:#71767e; opacity:1; }
+
+/* ── 暗色档：面板里的这枚胶囊跟随面板，不做浅色岛 ──────────────
+   2026-11-30 用户指正：「这里的搜索你就没适配啊」——物料库在暗色面板里还是一枚白胶囊。
+   户外那一枚（.sc-catalog-search 不带 .sc-lib-search）按 2026-11-28 指令仍是浅色岛，
+   由 globals.css 的 `:not(.sc-lib-search)` 规则接管；面板内的这一枚在这里就近覆盖。
+   注意基础规则里有三处会骗人：`> svg` 与 `> input::placeholder` 的 #71767e 特异性高于
+   globals.css 的 .sc-catalog-search-icon / input::placeholder；排布钮 aria-pressed 用的是
+   var(--sc-ink)（暗色下是浅墨）+ 白字，会白压白。三处都在下面各自压掉。 */
+/* 容器三态沿用上面 1022-1023 行那条既有做法：重复一次类名抬高特异性。
+   基线在 1013/1017/1018/1024-1026 用的是 .sc-lib-search.sc-lib-search（0,2,0 / 0,2,1），
+   若不重复，聚焦环的 box-shadow 会与 1026 行同特异性打平、胜负取决于两份 CSS 的打包顺序。 */
+body.is-theme-dark .sc-lib-search.sc-lib-search {
+  background:var(--plane);
+  border-color:var(--hair);
+  color:var(--ink);
+}
+body.is-theme-dark .sc-lib-search.sc-lib-search:hover { border-color:var(--hair-strong); }
+body.is-theme-dark .sc-lib-search.sc-lib-search:focus-within {
+  border-color:var(--hair-strong);
+  box-shadow:0 0 0 3px rgba(237, 240, 242, 0.10);
+}
+/* 下面四条的特异性已高过对应的浅色档基础规则（> svg 0,1,1；> input::placeholder 0,1,2；
+   .sc-catalog-search-toggle 0,1,0 / :hover 0,1,1），不需要重复类名。 */
+body.is-theme-dark .sc-lib-search > svg { color:var(--ink-soft); }
+body.is-theme-dark .sc-lib-search:focus-within > svg { color:var(--ink); }
+body.is-theme-dark .sc-lib-search > input::placeholder { color:var(--wk-muted); opacity:1; }
+body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle { color:var(--ink-soft); }
+body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle:hover {
+  background:rgba(255, 255, 255, 0.08);
+  color:var(--ink);
+}
+/* 按下态：浅色档是「墨底白字」（.sc-catalog-search-toggle[aria-pressed='true'] 用 var(--sc-ink)）。
+   暗色下 --sc-ink 是浅墨，原样会白图标压白底；按本仓墨底控件在暗色里反转的既有做法
+   （globals.css 的 .sc-button.is-primary：hsl(var(--primary)) + hsl(var(--primary-foreground))）
+   换成「浅底深字」，与浅色档同一套语义，而不是借用品牌绿。 */
+body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle[aria-pressed='true'] {
+  background:hsl(var(--primary));
+  color:hsl(var(--primary-foreground));
+}
 
 /* 一行四张：搜索框右侧圆钮打开，整库平铺（不再一层层展开分类）。 */
 .sc-lib-browse { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 8px; margin:0; padding:0; list-style:none; }
@@ -1257,3 +1300,8 @@ body.is-theme-dark .sc-shelf-grip { background: var(--paper); }
 .sc-lib-tree-panel {
   padding: 4px 0 10px;
 }
+
+/* 暗色：撤销删除的 hover 文字 #a63d32 在暗底读不出，换语义红 --err；底已用 --tint-err
+   自动翻转。另外把示例小签的 94% 白换成暗纸面（只覆盖 L2 变量本身，浅色档写法不动）。 */
+body.is-theme-dark .sc-env-scene-remove:hover { color: var(--err); }
+body.is-theme-dark .sc-space-env .sc-material-sample { --material-sample-bg: var(--paper); }

@@ -1,4 +1,4 @@
-﻿.sc-delivery-panel h3 { margin: 18px 0 0; font-size: 14px; font-weight: 600; }
+.sc-delivery-panel h3 { margin: 18px 0 0; font-size: 14px; font-weight: 600; }
 .sc-handoff-list { display: grid; gap: 8px; margin: 12px 0; }
 .sc-handoff-item { border: 1px solid var(--sc-line, #d6d6d2); border-radius: 8px; padding: 10px; background: #ffffff80; }
 .sc-handoff-item summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; font-size: 13px; }
@@ -36,7 +36,9 @@
 .dl-empty, .dl-hint { margin-top: 0; }
 .dl-draft-label { margin: 14px 0 0; color: #A6AAB2; font-size: 12px; }
 .dl-drafts .sc-material-intake, .dl-drafts .ats-view { margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.dl-drafts details > summary { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid #E4E4E7; cursor: pointer; list-style: none; font-size: 14px; color: #141416; }
+/* 2026-11-30 夜间适配：发丝线与正文色改用 L1 token（浅色取值与 #E4E4E7 / #141416 完全一致，
+   浅色档零变化），暗色下随 token 自动翻转，不再只靠下方补遗规则的 !important。 */
+.dl-drafts details > summary { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--hair); cursor: pointer; list-style: none; font-size: 14px; color: var(--ink); }
 .dl-drafts details > summary::-webkit-details-marker { display: none; }
 .dl-drafts details > summary::after { content: '›'; color: #A6AAB2; font-size: 16px; }
 .dl-drafts .ats-step { margin: 0 0 8px; color: #71767E; font-size: 12px; }
@@ -47,7 +49,9 @@
 .dl-version-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; }
 .dl-version-number { font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; color: #141416; }
 .dl-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; line-height: 18px; font-weight: 500; }
-.dl-badge.is-warn { color: #96651F; background: #F8F1E3; }
+/* 2026-11-30 夜间适配：警告徽章的深黄字与浅黄底本就是 L1 语义档（--warn / --tint-warn），
+   浅色档取值一致，换 token 后深色下自动翻转。 */
+.dl-badge.is-warn { color: var(--warn); background: var(--tint-warn); }
 .dl-badge.is-confirmed { color: #55585F; background: #fff; border: 1px solid #E4E4E7; }
 .dl-badge.is-muted { color: #71767E; background: #fff; }
 .dl-version-more { margin-top: 10px; }
@@ -58,7 +62,9 @@
 .dl-version-more p { margin: 6px 0 0; color: #71767E; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .dl-brief-name { margin: 0 0 4px; font-size: 16px; font-weight: 600; color: #141416; }
 .sc-delivery-panel .dl-kind { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 12px; color: #71767E; font-size: 13px; }
-.sc-delivery-panel .dl-kind select { width: auto; min-width: 96px; min-height: 32px; padding: 4px 28px 4px 10px; border: 1px solid #E4E4E7; border-radius: 10px; background: #fff; color: #141416; }
+/* 2026-11-30 夜间适配：下拉三件套（边框 / 底 / 字）换成同值 L1 token（--hair / --paper / --ink），
+   浅色档零变化，暗色下自动翻转。 */
+.sc-delivery-panel .dl-kind select { width: auto; min-width: 96px; min-height: 32px; padding: 4px 28px 4px 10px; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper); color: var(--ink); }
 .dl-package { margin: 0 0 8px; padding: 0 2px; }
 .dl-package-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .dl-package-wait { color: #A6AAB2; font-size: 12px; }
@@ -138,3 +144,10 @@ body.is-theme-dark .sc-delivery-panel .dl-primary {
 
 body.is-theme-dark .dl-review-item { background: var(--paper) !important; border-color: var(--hair) !important; }
 body.is-theme-dark .dl-review-details { color: var(--ink-soft) !important; }
+
+/* 2026-11-30 夜间适配：核对/错误文字色 #835a16、#973e30 的浅色值没有等值的 L1 token
+   （--warn 浅色是 #96651F、--err 是 #B4443C），换 token 会改浅色档观感，所以浅色保留字面量，
+   只在暗色覆盖文字色，借用会翻转的 --warn / --err。 */
+body.is-theme-dark .sc-handoff-status.needs-review,
+body.is-theme-dark .sc-handoff-review { color: var(--warn); }
+body.is-theme-dark .sc-handoff-error { color: var(--err); }

@@ -108,7 +108,13 @@ describe('tour scripts (2026-11-20 全局引导内容)', () => {
       expect(copy, `文案停在旧形态：${stale}`).not.toContain(stale);
     }
     expect(copy).toContain('左轨');
-    expect(copy).toContain('添加物件');
+    expect(copy).toContain('3D 物品');
+    expect(copy).toContain('规划图标');
     expect(copy).toContain('已放置物件');
+    expect(TOUR_ANCHORS.outdoorNav).toBe(TOUR_ANCHORS.materialNav);
+    expect(copy).not.toContain('户外规划');
+    expect(copy).not.toContain('在左轨「空间」');
+    expect(copy).toContain('点左轨「素材」');
+    expect(copy).toContain('左轨「规划」');
   });
 });

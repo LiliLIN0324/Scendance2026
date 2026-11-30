@@ -10,9 +10,9 @@ function prefersStill(): boolean {
 }
 
 /**
- * 四格输入框共用这一份引导句：活动、Bingo、空间、物料。
+ * 三格输入框共用这一份引导句：活动、空间、物料。
  * 每格只说它自己那一层的事，句子短到一行放得下；生成条另有自己的清单。
- * S1 起布置生成例句归活动脸；Bingo 的审校引导留待 S2 重排。
+ * Bingo 脸没有引导句：不留空槽，也不再渲染一个点不动的空按钮。
  */
 /** Once this session is a banquet, the composer must not keep offering the launch-party example. */
 export const BANQUET_INPUT_SUGGESTIONS = ['加座，再排一版', '圆桌再小一号', '换一版'] as const;
@@ -27,12 +27,16 @@ export const PLACE_INPUT_SUGGESTIONS = [
   '杭州国际博览中心，核对可用范围',
 ] as const;
 
-export const AGENT_INPUT_SUGGESTIONS: Record<ChatAgent, readonly string[]> = {
-  door: ['80 人发布会，户外广场 30×20，安排签到和主舞台', '按奶油会客配一套', '这场活动的目标和限制是……'],
-  bingo: ['80 人发布会，户外广场 30×20，安排签到和主舞台', '按墨金发布配一套', '按奶油会客配一套'],
+export const AGENT_INPUT_SUGGESTIONS: Record<Exclude<ChatAgent, 'bingo'>, readonly string[]> = {
+  door: ['这场活动的目标和限制是……'],
   space: ['用 Aholo 世界模型生成一个户外婚礼花园', '用现场照片或视频重建这座真实场地', '切换到传统空间模板'],
   material: ['生成 20 把适合户外的折叠椅', '把主桌模型换成圆桌', '再加一张茶几'],
 };
+
+/** Bingo 脸没有引导句；取不到就是空，由调用方决定不渲染。 */
+export function agentInputSuggestions(agent: ChatAgent): readonly string[] | undefined {
+  return agent === 'bingo' ? undefined : AGENT_INPUT_SUGGESTIONS[agent];
+}
 
 /**
  * 空输入时框里那句引导句：逐字打出来，轮换几条；按 Tab 一次填整句。

@@ -3,40 +3,18 @@
 /**
  * Bingo 冷启动：主路径是说话 + 可点整句示例；听懂了再回显。
  * chips 只在「改一下」里纠偏，不当首页主角。
+ *
+ * 2026-11-30 用户拍板：卡片里的「活动 × 场地 × 人数」搭配不该是编出来的 ——
+ * 预设表（5 活动 / 3 场地 / 3 人数）整体删掉；场地候选改从本机真实扫描派生
+ * （见 lib/plan-venue-options），活动与人数只能靠说一句或自己填，没有真实来源就不摆。
  */
 import { useEffect, useMemo, useState } from 'react';
 import { INITIAL_LAYOUT } from '../lib/initial-layout';
 import { sameLayoutContent } from '../lib/persistence';
+import type { PlanVenueOption } from '../lib/plan-venue-options';
 import type { RoomLayout } from '../lib/types';
 import { formatArea, parseBriefSentence, type AgentState } from '../lib/workbench-agent';
 import './plan-flow.css';
-
-export const PLAN_ACTIVITIES = [
-  { id: 'popup', label: '品牌快闪', phrase: '快闪' },
-  { id: 'workshop', label: '工作坊', phrase: '工作坊' },
-  { id: 'market', label: '展览市集', phrase: '市集' },
-  { id: 'launch', label: '发布会', phrase: '发布会' },
-  { id: 'wedding', label: '婚礼聚会', phrase: '婚礼' },
-] as const;
-
-export const PLAN_VENUES = [
-  { id: 'hall', label: '室内 12×9', phrase: '室内 12×9', length: 12, depth: 9, io: 'indoor' },
-  { id: 'room', label: '室内 10×8', phrase: '室内 10×8', length: 10, depth: 8, io: 'indoor' },
-  { id: 'yard', label: '户外 20×14', phrase: '户外 20×14', length: 20, depth: 14, io: 'outdoor' },
-] as const;
-
-export const PLAN_HEADCOUNTS = [30, 80, 120] as const;
-
-/** 解析结果里的活动名 → 纠偏芯片；对不上的仍可当短语出方案。 */
-const EVENT_TO_ACTIVITY: Readonly<Record<string, (typeof PLAN_ACTIVITIES)[number]['id']>> = {
-  快闪: 'popup',
-  工作坊: 'workshop',
-  市集: 'market',
-  展览: 'market',
-  发布会: 'launch',
-  婚礼: 'wedding',
-  派对: 'wedding',
-};
 
 /** 回显优先用人说的词，不把「圆桌晚宴」收成「派对」。 */
 const EVENT_ECHO_PATTERN = /(圆桌晚宴|品牌快闪|新品发布|发布会|工作坊|展览市集|市集|婚礼聚会|婚礼|晚宴|派对|沙龙|酒会|快闪|年会|路演|黑客松)/;
@@ -45,27 +23,20 @@ const HOME_HIDDEN: ReadonlySet<AgentState> = new Set([
   'generating', 'generatePaused', 'generateFailed', 'planProposed', 'planReady', 'planEdited',
 ]);
 
-type TouchedField = 'activity' | 'venue' | 'headcount';
+type TouchedField = 'venue' | 'headcount';
 
 export type PlanHeard = {
-  activityId: string | null;
   activityPhrase: string | null;
-  venueId: string | null;
   venuePhrase: string | null;
   customVenue: boolean;
   venueWidth: string;
   venueDepth: string;
   headcount: number | null;
-  customHeadcount: boolean;
   headcountInput: string;
   heardParts: string[];
   missing: string[];
   ready: boolean;
 };
-
-function dimsMatch(a: number, b: number, length: number, depth: number): boolean {
-  return (a === length && b === depth) || (a === depth && b === length);
-}
 
 function eventEcho(raw: string, event: string | null): string | null {
   if (!event) return null;
@@ -79,44 +50,32 @@ function missingLabel(slot: 'activity' | 'venue' | 'headcount'): string {
   return '人数';
 }
 
-/** 把输入框里那句需求折成听懂状态；纠偏 chips 与「生成方案」共用。 */
+/** 把输入框里那句需求折成听懂状态；卡片回显与「生成方案」共用。 */
 export function planSelectionFromText(raw: string): PlanHeard {
   const empty: PlanHeard = {
-    activityId: null, activityPhrase: null, venueId: null, venuePhrase: null,
+    activityPhrase: null, venuePhrase: null,
     customVenue: false, venueWidth: '', venueDepth: '',
-    headcount: null, customHeadcount: false, headcountInput: '',
+    headcount: null, headcountInput: '',
     heardParts: [], missing: [missingLabel('activity'), missingLabel('venue'), missingLabel('headcount')], ready: false,
   };
   const text = raw.trim();
   if (!text) return empty;
   const extraction = parseBriefSentence(text);
-  const activityId = extraction.event ? (EVENT_TO_ACTIVITY[extraction.event] ?? null) : null;
   const activityPhrase = eventEcho(text, extraction.event);
-  let venueId: string | null = null;
   let venuePhrase: string | null = null;
   let customVenue = false;
   let venueWidth = '';
   let venueDepth = '';
   if (extraction.lengthM !== null && extraction.widthM !== null) {
-    const preset = PLAN_VENUES.find(item =>
-      dimsMatch(extraction.lengthM!, extraction.widthM!, item.length, item.depth)
-      && (extraction.venueIO === null || extraction.venueIO === item.io));
-    if (preset) {
-      venueId = preset.id;
-      venuePhrase = preset.phrase;
-    } else {
-      customVenue = true;
-      venueWidth = formatArea(extraction.lengthM);
-      venueDepth = formatArea(extraction.widthM);
-      const io = extraction.venueIO === 'outdoor' ? '户外' : extraction.venueIO === 'indoor' ? '室内' : null;
-      venuePhrase = io
-        ? `${io} ${formatArea(extraction.lengthM)}×${formatArea(extraction.widthM)}`
-        : `${formatArea(extraction.lengthM)}×${formatArea(extraction.widthM)} 米`;
-    }
+    customVenue = true;
+    venueWidth = formatArea(extraction.lengthM);
+    venueDepth = formatArea(extraction.widthM);
+    const io = extraction.venueIO === 'outdoor' ? '户外' : extraction.venueIO === 'indoor' ? '室内' : null;
+    venuePhrase = io
+      ? `${io} ${formatArea(extraction.lengthM)}×${formatArea(extraction.widthM)}`
+      : `${formatArea(extraction.lengthM)}×${formatArea(extraction.widthM)} 米`;
   }
   const headcount = extraction.headcount;
-  const presetCount = headcount !== null && (PLAN_HEADCOUNTS as readonly number[]).includes(headcount);
-  const customHeadcount = headcount !== null && !presetCount;
   // 回显顺序：人数 · 活动 · 场地 —— 跟人说话的习惯对齐。
   const heardParts = [
     headcount !== null ? `${headcount} 人` : null,
@@ -129,16 +88,13 @@ export function planSelectionFromText(raw: string): PlanHeard {
     headcount === null ? missingLabel('headcount') : null,
   ].filter((part): part is string => Boolean(part));
   return {
-    activityId,
     activityPhrase,
-    venueId,
     venuePhrase,
     customVenue,
     venueWidth,
     venueDepth,
-    headcount: presetCount ? headcount : null,
-    customHeadcount,
-    headcountInput: customHeadcount && headcount !== null ? String(headcount) : '',
+    headcount,
+    headcountInput: headcount !== null ? String(headcount) : '',
     heardParts,
     missing,
     ready: missing.length === 0,
@@ -170,19 +126,18 @@ export function planHeardStatus(heardParts: string[], missing: string[]): string
   return `${heardParts.join(' · ')} · 还差${missing.join('、')}`;
 }
 
-export function PlanHome({ draft = '', onGenerate }: {
+export function PlanHome({ draft = '', onGenerate, venues = [] }: {
   draft?: string;
   onGenerate(sentence: string): void;
+  /** 真实场地候选（本机扫描里有米制尺寸的那些）；没有就只留自定义输入。 */
+  venues?: readonly PlanVenueOption[];
 }): JSX.Element {
   const heard = useMemo(() => planSelectionFromText(draft), [draft]);
-  const [activityId, setActivityId] = useState<string | null>(null);
   const [venueId, setVenueId] = useState<string | null>(null);
-  const [headcount, setHeadcount] = useState<number | null>(null);
   const [customVenue, setCustomVenue] = useState(false);
   const [venueWidth, setVenueWidth] = useState('');
   const [venueDepth, setVenueDepth] = useState('');
-  const [customHeadcount, setCustomHeadcount] = useState(false);
-  const [headcountInput, setHeadcountInput] = useState('');
+  const [countInput, setCountInput] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [touched, setTouched] = useState<Partial<Record<TouchedField, boolean>>>({});
@@ -193,34 +148,30 @@ export function PlanHome({ draft = '', onGenerate }: {
     if (!draft.trim()) setAdjusting(false);
   }, [draft]);
 
-  const activityTouched = Boolean(touched.activity);
   const venueTouched = Boolean(touched.venue);
-  const headcountTouched = Boolean(touched.headcount);
+  const countTouched = Boolean(touched.headcount);
 
-  const effectiveActivityId = activityTouched ? activityId : (heard.activityId ?? activityId);
   const effectiveCustomVenue = venueTouched ? customVenue : (heard.customVenue || customVenue);
-  const effectiveVenueId = venueTouched ? venueId : (heard.venueId ?? venueId);
+  const effectiveVenueId = venueId;
   const effectiveVenueWidth = venueTouched ? venueWidth : (heard.venueWidth || venueWidth);
   const effectiveVenueDepth = venueTouched ? venueDepth : (heard.venueDepth || venueDepth);
-  const effectiveHeadcount = headcountTouched ? headcount : (heard.headcount ?? headcount);
-  const effectiveCustomHeadcount = headcountTouched ? customHeadcount : (heard.customHeadcount || customHeadcount);
-  const effectiveHeadcountInput = headcountTouched ? headcountInput : (heard.headcountInput || headcountInput);
+  const effectiveCountInput = countTouched ? countInput : (heard.headcountInput || countInput);
 
-  const activity = PLAN_ACTIVITIES.find(item => item.id === effectiveActivityId);
-  const venue = PLAN_VENUES.find(item => item.id === effectiveVenueId);
+  const venue = venues.find(item => item.id === effectiveVenueId);
   const width = Number.parseFloat(effectiveVenueWidth);
   const depth = Number.parseFloat(effectiveVenueDepth);
   const customVenueOk = Number.isFinite(width) && Number.isFinite(depth) && width >= 2 && depth >= 2 && width <= 200 && depth <= 200;
-  const customCount = Number.parseInt(effectiveHeadcountInput, 10);
-  const customCountOk = Number.isInteger(customCount) && customCount >= 1 && customCount <= 5000;
-  // 没点纠偏时优先回显人说的词（「圆桌晚宴」），别被芯片短语收成「婚礼」。
-  const activityPhrase = activityTouched
-    ? (activity?.phrase ?? null)
-    : (heard.activityPhrase ?? activity?.phrase ?? null);
+  const count = Number.parseInt(effectiveCountInput, 10);
+  const countOk = Number.isInteger(count) && count >= 1 && count <= 5000;
+  // 活动只认人说的词：没有真实来源就不摆预制项。
+  const activityPhrase = heard.activityPhrase;
   const venueReady = Boolean(venue) || (effectiveCustomVenue && customVenueOk);
+  // 选了真实场地用它的尺寸短语；人自己填的只报数字（室内外靠那句需求里的词）。
   const venuePhrase = venue?.phrase
-    ?? (effectiveCustomVenue && customVenueOk ? `${width}×${depth} 米` : (!venueTouched ? heard.venuePhrase : null));
-  const resolvedCount = effectiveHeadcount !== null ? effectiveHeadcount : customCountOk ? customCount : null;
+    ?? (venueTouched
+      ? (effectiveCustomVenue && customVenueOk ? `${width}×${depth} 米` : null)
+      : (heard.venuePhrase ?? (effectiveCustomVenue && customVenueOk ? `${width}×${depth} 米` : null)));
+  const resolvedCount = countOk ? count : null;
   const ready = Boolean(activityPhrase && venueReady && venuePhrase && resolvedCount !== null);
   const missing = [
     !activityPhrase ? missingLabel('activity') : null,
@@ -232,7 +183,7 @@ export function PlanHome({ draft = '', onGenerate }: {
     activityPhrase,
     venuePhrase,
   ].filter((part): part is string => Boolean(part));
-  const fromDraft = Boolean(draft.trim()) && !activityTouched && !venueTouched && !headcountTouched;
+  const fromDraft = Boolean(draft.trim()) && !venueTouched && !countTouched;
   const echo = planHeardStatus(heardParts, missing);
   const statusText = attempted && !ready
     ? `先补齐${missing.join('、')}，再生成方案。`
@@ -261,26 +212,17 @@ export function PlanHome({ draft = '', onGenerate }: {
       className={`sc-plan-adjust${adjusting ? ' is-open' : ''}`}
       aria-expanded={adjusting}
       onClick={() => setAdjusting(value => !value)}
-    >{adjusting ? '收起选项' : '改类型或人数'}</button>
+    >{adjusting ? '收起选项' : '改场地或人数'}</button>
 
     {adjusting && <>
       <fieldset>
-        <legend>活动</legend>
-        <div className="sc-plan-chips">
-          {PLAN_ACTIVITIES.map(item => <button key={item.id} type="button" aria-pressed={effectiveActivityId === item.id} onClick={() => {
-            touch('activity');
-            setActivityId(item.id);
-          }}>{item.label}</button>)}
-        </div>
-      </fieldset>
-      <fieldset>
         <legend>场地</legend>
         <div className="sc-plan-chips">
-          {PLAN_VENUES.map(item => <button key={item.id} type="button" aria-pressed={effectiveVenueId === item.id && !effectiveCustomVenue} onClick={() => {
+          {venues.map(item => <button key={item.id} type="button" title={item.phrase} aria-label={`${item.label} ${item.phrase}`} aria-pressed={effectiveVenueId === item.id && !effectiveCustomVenue} onClick={() => {
             touch('venue');
             setVenueId(item.id);
             setCustomVenue(false);
-          }}>{item.label}</button>)}
+          }}>{item.label}<span className="sc-plan-chip-hint">{item.phrase}</span></button>)}
           <button type="button" aria-label="自定义场地" aria-pressed={effectiveCustomVenue} onClick={() => {
             touch('venue');
             setCustomVenue(true);
@@ -305,26 +247,12 @@ export function PlanHome({ draft = '', onGenerate }: {
       </fieldset>
       <fieldset>
         <legend>人数</legend>
-        <div className="sc-plan-chips">
-          {PLAN_HEADCOUNTS.map(count => <button key={count} type="button" aria-pressed={effectiveHeadcount === count && !effectiveCustomHeadcount} onClick={() => {
+        <div className="sc-plan-custom">
+          <label>人数 <input aria-label="人数（人）" inputMode="numeric" min={1} max={5000} placeholder="200" value={effectiveCountInput} onChange={event => {
             touch('headcount');
-            setHeadcount(count);
-            setCustomHeadcount(false);
-          }}>{count} 人</button>)}
-          <button type="button" aria-label="自定义人数" aria-pressed={effectiveCustomHeadcount} onClick={() => {
-            touch('headcount');
-            setCustomHeadcount(true);
-            setHeadcount(null);
-          }}>自定义</button>
-        </div>
-        {effectiveCustomHeadcount && <div className="sc-plan-custom">
-          <label>人数 <input aria-label="人数（人）" inputMode="numeric" min={1} max={5000} placeholder="200" value={effectiveHeadcountInput} onChange={event => {
-            touch('headcount');
-            setCustomHeadcount(true);
-            setHeadcount(null);
-            setHeadcountInput(event.target.value);
+            setCountInput(event.target.value);
           }}/> 人</label>
-        </div>}
+        </div>
       </fieldset>
     </>}
   </form>;

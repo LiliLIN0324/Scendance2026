@@ -15,6 +15,7 @@
     "sync:manifest": "node ../scripts/sync-oneplan-manifest.mjs",
     "check:artifacts": "node ../scripts/check-oneplan-artifacts.mjs",
     "test": "vitest run",
+    "test:theme": "vitest run lib/theme-dark-coverage.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

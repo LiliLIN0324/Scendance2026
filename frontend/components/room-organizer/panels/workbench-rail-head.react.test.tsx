@@ -7,55 +7,39 @@ import { describe, expect, it } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-describe('左轨四形与共用 Agent 面板', () => {
-  it('keeps 门厅 / Bingo / 空间 / 物料 as four rail controls over one agent panel', () => {
+describe('左轨素材入口与共用面板', () => {
+  it('keeps 门厅 / Bingo / 素材 and merges all three asset entries', () => {
     const source = readFileSync(join(here, '../room-organizer.tsx'), 'utf8');
     const brand = source.indexOf('<WorkbenchBrandToggle');
     const primaryStart = source.indexOf('sc-mode-rail-primary');
     const primaryEnd = source.indexOf('sc-mode-rail-foot');
     const primary = source.slice(primaryStart, primaryEnd);
     const bingo = source.indexOf('<BingoRailButton', primaryStart);
-    const material = source.indexOf('aria-label="物料"', primaryStart);
+    const material = source.indexOf('aria-label="素材"', primaryStart);
     expect(brand).toBeGreaterThan(-1);
     expect(primaryStart).toBeGreaterThan(brand);
     expect(bingo).toBeGreaterThan(primaryStart);
     expect(material).toBeGreaterThan(bingo);
     expect(primary).not.toContain('aria-label="空间与物料"');
-    const materialBlock = source.slice(material, primaryEnd);
+    const materialBlock = source.slice(source.lastIndexOf('<button', material), primaryEnd);
     expect(materialBlock).toContain('<RailCrate size={28}');
     expect(primary).not.toContain('<House');
     expect(primary).not.toContain('<Boxes');
-    // 物料、创作、户外规划共用圆钮。创作钮打开同一页两张卡片。
-    // 标签不再写「拍摄场地」——否则用户会以为点开只有拍摄。
-    expect(primary.match(/sc-rail-disc/g)).toHaveLength(4);
-    expect(primary).toContain('aria-label="创作：重建真实场地、文生 3D 或图生 3D"');
+    // 左轨只留素材、规划；生成已经归入高斯场景/物料/人群页首。
+    expect(primary.match(/sc-rail-disc/g)).toHaveLength(2);
+    expect(primary).not.toContain('aria-label="创作：重建真实场地、文生 3D 或图生 3D"');
     expect(primary).not.toContain('生成新场景');
-    expect(primary).toContain('sc-rail-3d-tag');
-    // 点开的是统一生成面板首层，再点一次收起。
-    expect(primary).toContain("onClick={() => {");
-    expect(primary).toContain("openGenerationSheet({ scope: 'venue' })");
-    expect(primary).toContain('closeGenerationSheet()');
-    expect(primary).toContain('data-tip=');
-    expect(primary).toContain('>创作</span>');
+    expect(primary).not.toContain('sc-rail-3d-tag');
+    expect(primary).not.toContain('>创作</span>');
     expect(primary).not.toContain('data-tip="场地"');
     expect(primary).not.toContain('>场地</span>');
-    expect(primary).toContain('>空间</span>');
-    expect(primary).toContain('>物料</span>');
-    // 被占栏盖住的车道进次级「待切回」态，和空钮区分。
-    expect(primary).toContain('is-retained');
-    // 户外钮：面板仍在但被业务卡盖住时降 retained 次级态；active 只在没被盖住时。
-    const outdoorLabel = source.indexOf('aria-label="户外规划"', primaryStart);
-    const outdoorStart = source.lastIndexOf('<button', outdoorLabel);
-    const outdoorEnd = source.indexOf('<RailMessagesButton', outdoorStart);
-    expect(outdoorStart).toBeGreaterThan(-1);
-    expect(outdoorEnd).toBeGreaterThan(outdoorStart);
-    const outdoorBlock = source.slice(outdoorStart, outdoorEnd);
-    expect(outdoorBlock).toContain("outdoorPanel !== null && !businessCardOpen ? ' is-active'");
-    expect(outdoorBlock).toContain("outdoorPanel !== null ? ' is-retained'");
-    expect(outdoorBlock).toContain('aria-expanded={outdoorPanel !== null && !businessCardOpen}');
-    expect(outdoorBlock).toContain('被业务卡盖住，点按切回');
-    // 图标实心高亮同样只在没被盖住时；retained 下描边降次级，不能跟着 active 仍点亮。
-    expect(outdoorBlock).toContain('active={outdoorPanel !== null && !businessCardOpen}');
+    expect(primary).not.toContain('>空间</span>');
+    expect(primary).toContain('>素材</span>');
+    expect(primary).toContain('aria-label="规划"');
+    expect(primary).toContain('>规划</span>');
+    expect(materialBlock).toContain('aria-expanded={assetBrowserOpen}');
+    expect(materialBlock).toContain('active={assetBrowserOpen}');
+    expect(primary).not.toContain('aria-label="户外规划"');
     expect(primary).not.toContain('sc-space-chevron');
     expect(primary).not.toContain('sc-rail-word');
     expect(primary).toContain('sc-rail-label');
@@ -111,11 +95,11 @@ describe('左轨四形与共用 Agent 面板', () => {
     expect(css).not.toContain('sc-rail-agent-brand-slot');
     expect(css).not.toContain('sc-bingo-ball');
     expect(source).not.toContain('<VenueLibraryPanel');
-    // 2026-11-25 用户拍板：恢复左轨「空间」入口，扫描库回到空间页；户外卡只剩物件与清单。
-    expect(source).toContain('aria-label="空间"');
+    // 2026-11-29 用户拍板：对象入口合并；规划行为单列，扫描库仍在空间分类。
+    expect(source).toContain('aria-label="素材"');
     expect(source).not.toContain('id="outdoor-panel-host-scan"');
     expect(source).toContain('<SpacePanel variant="card"');
-    expect(source).toContain('spaceSlot={');
+    expect(source).toContain('<AssetBrowser category={assetCategory}');
     expect(source).toContain('<ScendanceLibrary variant="card"');
     expect(source).toContain("onToggle={() => toggleAgent('door')}");
     expect(source).not.toContain('<MapRailButton />');

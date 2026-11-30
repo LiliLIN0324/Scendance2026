@@ -279,7 +279,7 @@
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 768px) {
   .pay-skus {
     grid-template-columns: 1fr;
   }

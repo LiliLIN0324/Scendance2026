@@ -50,11 +50,13 @@
 .sc-cloud-dialog button.sc-file-hit{display:grid;grid-template-rows:auto 1fr;align-items:stretch;width:100%;min-width:0;margin:0;padding:0;border:0;border-radius:12px;background:transparent;box-shadow:none;text-align:left;color:inherit;cursor:pointer;overflow:hidden}
 .sc-cloud-dialog button.sc-file-hit:disabled{opacity:1;cursor:default;background:transparent;color:inherit}
 .sc-file-thumb{position:relative;display:grid;place-items:center;height:120px;background:var(--wk-plane);color:var(--sc-muted);overflow:hidden;border-radius:12px 12px 0 0}
-.sc-file-thumb.has-preview{background:#e8ebe3}
+.sc-file-thumb.has-preview{background:var(--plane-deep)}
 .sc-file-thumb img,.sc-file-thumb>div,.sc-file-thumb>svg,.sc-file-thumb>canvas{position:absolute;inset:0;width:100%;height:100%}
 /* 2026-11-18：本机平面缩略（project-thumb 的 PlanThumb）与本机户外规划线稿，同一个框、同一底色。 */
-.sc-file-thumb>canvas.sc-project-plan{object-fit:cover;background:#eef2ef}
-.sc-project-thumb{background:#eef2ef;color:var(--sc-muted)}
+/* 2026-11-30 夜间适配：占位底原先写死 #e8ebe3 / #eef2ef，深色下缩略图没加载出来前仍是一块浅绿；
+   改走 --plane-deep（浅色档同为灰绿系，观感不变），随 L1 token 一起翻转。 */
+.sc-file-thumb>canvas.sc-project-plan{object-fit:cover;background:var(--plane-deep)}
+.sc-project-thumb{background:var(--plane-deep);color:var(--sc-muted)}
 .sc-file-thumb img{object-fit:cover;transition:transform var(--sc-slow) var(--sc-ease)}
 .sc-file-card:hover .sc-file-thumb img{transform:scale(1.02)}
 /* 没有画布快照时用名字首字色块占位：同一个占位图形会让所有方案看起来一模一样 */
@@ -66,7 +68,9 @@
 .sc-file-info strong{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc-file-info small{display:block;margin-top:4px;font-size:11px;color:var(--sc-muted)}
 .sc-file-more{position:absolute;top:8px;right:8px;z-index:2}
-.sc-file-more>summary{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#fffdf8e6;color:var(--sc-muted);list-style:none;cursor:pointer;backdrop-filter:blur(4px)}
+/* 2026-11-30 夜间适配：磨砂底原为暖白 #fffdf8e6（α≈0.9），没有等值的浅色 token；
+   改成 --paper 调 90% 透明——浅色档与 #fffdf8e6 肉眼不可分辨，深色下跟着纸面一起翻深。 */
+.sc-file-more>summary{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--paper) 90%,transparent);color:var(--sc-muted);list-style:none;cursor:pointer;backdrop-filter:blur(4px)}
 .sc-file-more>summary::-webkit-details-marker{display:none}
 .sc-file-more>summary:hover,.sc-file-more[open]>summary{background:var(--wk-paper);color:var(--sc-ink)}
 .sc-file-more-menu{position:absolute;top:calc(100% + 4px);right:0;z-index:3;display:grid;min-width:120px;padding:4px;border:1px solid var(--wk-hair);border-radius:10px;background:var(--wk-paper);box-shadow:var(--e2)}
@@ -113,12 +117,12 @@
 .sc-boot-mark,.sc-boot-line,.sc-boot-dot,.sc-boot-tile,.sc-boot-canvas,.sc-boot-card,.sc-boot-thumb{background:var(--wk-plane);animation:sc-boot-breathe 1.2s var(--sc-ease) infinite}
 @keyframes sc-boot-breathe{0%,100%{opacity:1}50%{opacity:.55}}
 @media(max-width:1100px){.sc-boot-main{grid-template-columns:64px minmax(0,1fr)}.sc-boot-aside{display:none}}
-@media(max-width:720px){.sc-boot-main{grid-template-columns:minmax(0,1fr)}.sc-boot-rail{display:none}}
+@media(max-width:768px){.sc-boot-main{grid-template-columns:minmax(0,1fr)}.sc-boot-rail{display:none}}
 @media(prefers-reduced-motion:reduce){.sc-boot-mark,.sc-boot-line,.sc-boot-dot,.sc-boot-tile,.sc-boot-canvas,.sc-boot-card,.sc-boot-thumb{animation:none}}
 @media(hover:hover) and (pointer:fine){.sc-cloud-trigger:hover:not(:active){background:var(--wk-paper);transform:translateY(-1px)}.sc-cloud-dialog button:not(:disabled):hover,.sc-recovery-button:hover{background:var(--wk-paper);border-color:var(--wk-hair)}.sc-cloud-dialog button.sc-cloud-primary:not(:disabled):hover,.sc-recovery-button--primary:hover{background:var(--wk-ink);border-color:var(--wk-ink)}.sc-cloud-dialog button.sc-cloud-close:hover{background:var(--wk-plane);color:var(--sc-ink)}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.sc-cloud-dialog{background:#f8f9fb}.sc-cloud-dialog::backdrop{background:#20252d80}}
 @media(prefers-reduced-motion:reduce){.sc-cloud-trigger,.sc-cloud-dialog button,.sc-cloud-dialog input,.sc-cloud-dialog select,.sc-recovery-button{transition:none}.sc-cloud-trigger:hover:not(:active),.sc-cloud-trigger:active,.sc-cloud-dialog button:not(:disabled):active,.sc-recovery-button:active{transform:none}.sc-cloud-dialog[open]{animation:none}}
-@media(max-width:600px){.sc-cloud-dialog{padding:20px}.sc-cloud-heading h2{font-size:21px}.sc-recovery-card{padding:24px}}
+@media(max-width:480px){.sc-cloud-dialog{padding:20px}.sc-cloud-heading h2{font-size:21px}.sc-recovery-card{padding:24px}}
 
 .sc-cloud-dialog a.sc-cloud-primary{text-align:center;text-decoration:none}
 
@@ -146,7 +150,7 @@
 .sc-account-dialog.is-auth{width:min(400px,calc(100vw - 48px));height:fit-content;min-width:0;min-height:0;max-width:min(400px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow:auto;padding:0}
 .sc-account-dialog.is-auth .sc-auth-card{display:block;width:auto;max-width:none;margin:0;padding:24px 28px 0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:left}
 .sc-account-dialog.is-auth .sc-auth-footer{margin-inline:-28px}
-@media(max-width:600px){.sc-account-dialog.is-auth{width:calc(100vw - 24px)}.sc-account-dialog.is-auth .sc-auth-card{padding-inline:22px}.sc-account-dialog.is-auth .sc-auth-footer{margin-inline:-22px}}
+@media(max-width:480px){.sc-account-dialog.is-auth{width:calc(100vw - 24px)}.sc-account-dialog.is-auth .sc-auth-card{padding-inline:22px}.sc-account-dialog.is-auth .sc-auth-footer{margin-inline:-22px}}
 .sc-account-title{display:flex;align-items:center;gap:6px;min-width:0}
 .sc-account-title h2{min-width:0}
 /* 两栏：左栏只说"现在是谁、在哪个团队"，右栏放项目与素材。分隔线绝对定位画满两栏高度。 */
@@ -170,7 +174,10 @@
 .sc-account-main:has(.sc-account-team-page) .sc-account-body{display:flex;flex-direction:column;overflow:hidden;padding:0}
 .sc-account-main:has(.sc-account-team-page) .sc-account-team-page{flex:1;min-height:0;margin:0}
 .sc-team-danger{margin-top:18px}
-.sc-team-danger .sc-settings-outline{color:#b4413a;border-color:color-mix(in srgb,#b4413a 38%,var(--wk-hair,#E4E4E7))}
+/* 2026-11-30 夜间适配：危险区描边字原本写死 #b4413a，与 --err 浅色值 #B4443C 肉眼不可分辨，
+   换成 token 后深色下自动变亮红；同一规则里的 border-color / hover 底在 color-mix 里做染色层，
+   门禁不判为字面色，且浅深两档都只是把红色调到低比例，故原样保留。 */
+.sc-team-danger .sc-settings-outline{color:var(--err);border-color:color-mix(in srgb,#b4413a 38%,var(--wk-hair,#E4E4E7))}
 .sc-team-danger .sc-settings-outline:hover:not([disabled]){background:color-mix(in srgb,#b4413a 8%,var(--wk-paper,#fff))}
 .sc-account-side-links{display:grid;gap:2px;margin-top:auto;padding-top:12px}
 .sc-cloud-dialog .sc-account-side-links button{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:7px 8px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--sc-muted);font-size:12px;font-weight:500;text-align:left}
@@ -288,7 +295,7 @@
 .sc-cloud-dialog .sc-info-trigger:hover,.sc-cloud-dialog .sc-info-trigger[aria-expanded=true]{background:var(--wk-plane-deep);color:var(--wk-ink)}
 .sc-info-pop{position:absolute;top:calc(100% + 6px);left:-6px;z-index:6;display:grid;gap:4px;width:min(300px,calc(100vw - 80px));padding:10px 12px;background:var(--wk-paper);border:1px solid var(--wk-hair);border-radius:8px;box-shadow:var(--e1);font-size:12px;line-height:1.65;color:var(--sc-muted);text-align:left}
 .sc-info-pop strong{font-size:11px;font-weight:600;color:var(--wk-ink)}
-@media(max-width:600px){.sc-info-pop{position:fixed;left:16px;right:16px;bottom:16px;top:auto;width:auto;z-index:9;box-shadow:var(--e2)}}
+@media(max-width:768px){.sc-info-pop{position:fixed;left:16px;right:16px;bottom:16px;top:auto;width:auto;z-index:9;box-shadow:var(--e2)}}
 .sc-settings-count{font-size:11px;color:var(--sc-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sc-settings-count.is-chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--wk-plane-deep);font-size:10px;color:var(--wk-ink)}
 .sc-settings-group{min-width:0;background:var(--wk-paper);border:1px solid var(--wk-hair);border-radius:10px;overflow:hidden}
@@ -305,9 +312,13 @@
 .sc-account-prefs-nav .sc-settings-scope:first-child{margin-top:0}
 .sc-cloud-dialog .sc-account-prefs-nav button.sc-settings-linkout{color:var(--sc-muted)}
 .sc-setting-source{display:inline-flex;align-items:center;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--wk-plane);color:var(--sc-muted);font-size:10px;font-weight:600;line-height:18px;vertical-align:1px}
-.sc-setting-source.is-plan{color:#1f6b45}
-.sc-setting-source.is-personal{color:#2458a6}
-.sc-setting-source.is-team{color:#8a4b08}
+/* 2026-11-30 夜间适配：「计划/个人/团队」是一组三色来源芯片，属于组件私有语义色，全局没有对应 L1
+   token，所以用 L2 逃生口：浅色档在这里声明原值，暗色只覆盖变量本身（同色相提亮，保证深底可读）。 */
+.sc-setting-source{--setting-plan-ink:#1f6b45;--setting-personal-ink:#2458a6;--setting-team-ink:#8a4b08}
+.sc-setting-source.is-plan{color:var(--setting-plan-ink)}
+.sc-setting-source.is-personal{color:var(--setting-personal-ink)}
+.sc-setting-source.is-team{color:var(--setting-team-ink)}
+body.is-theme-dark .sc-setting-source{--setting-plan-ink:#93C7A3;--setting-personal-ink:#8AB4F0;--setting-team-ink:#E0B478}
 .sc-settings-row-actions select,.sc-settings-row-actions input[type="number"],.sc-settings-row-actions input[type="text"],.sc-settings-row input:not([type="checkbox"]):not([type="file"]),.sc-settings-row select{height:32px;min-width:0;max-width:180px;padding:0 8px;border:1px solid var(--wk-hair);border-radius:8px;background:var(--wk-paper);color:var(--wk-ink);font-size:12px}
 .sc-settings-row{flex-wrap:wrap}
 .sc-settings-row-actions{flex-wrap:wrap;justify-content:flex-end}
@@ -335,7 +346,7 @@
 /* 分区标签删掉后（2026-11-29 用户要求），默认值卡片自己撑出与成员名单的间距；
    否则两张卡片会挨在一起，看起来是一块。数值对齐下方 .sc-team-danger 的 18px。 */
 .sc-team-defaults{margin-top:18px}
-@media(max-width:700px){.sc-inline-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:768px){.sc-inline-grid{grid-template-columns:minmax(0,1fr)}}
 .sc-cloud-dialog .sc-account-prefs-nav button{display:flex;width:100%;margin:0;padding:7px 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--ink-soft,#55585F);font-size:13px;font-weight:500;text-align:left}
 .sc-cloud-dialog .sc-account-prefs-nav button[aria-pressed=true]{background:var(--plane,#F4F5F7);color:var(--ink,#141416);font-weight:600}
 .sc-account-prefs-main h3{margin:0 0 16px;font-size:16px;font-weight:600;letter-spacing:-.01em}
@@ -417,7 +428,7 @@
 .sc-shortcut-coach .sc-shortcut-group{overflow:hidden;border:1px solid var(--wk-hair);border-radius:10px;background:var(--wk-paper)}
 .sc-shortcut-coach .sc-shortcut-groups{gap:8px}
 
-@media(max-width:680px){
+@media(max-width:768px){
   .sc-shortcut-coach-backdrop{padding:8px}
   .sc-shortcut-coach{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:14px 12px 10px;border-radius:12px}
   .sc-shortcut-coach-head{padding-bottom:10px}
@@ -474,9 +485,9 @@
 .sc-settings-preview li>span:last-child{display:flex;align-items:center;gap:4px;color:var(--sc-muted)}
 .sc-settings-preview li[data-allowed=true]>span:last-child{color:var(--wk-ink)}
 .sc-settings-preview>small{font-size:11px;color:var(--sc-muted);padding-top:2px}
-@media(max-width:880px){.sc-account-shell{grid-template-columns:minmax(0,1fr);border-top:0}.sc-account-shell::before{display:none}.sc-account-side{position:static;display:block;padding:16px 32px 18px;border-bottom:1px solid var(--sc-line)}.sc-account-profile{max-width:460px}.sc-account-teams{margin-top:16px}.sc-account-teams ul{display:flex;flex-wrap:wrap;gap:6px}.sc-account-team-role{display:none}.sc-cloud-dialog button.sc-account-team{width:auto;padding:4px 10px;border-color:var(--sc-line);border-radius:999px}.sc-cloud-dialog button.sc-account-team[aria-pressed=true]{box-shadow:none;border-color:var(--wk-green-pale)}}
-@media(max-width:800px){.sc-settings-permissions{grid-template-columns:1fr}.sc-settings-group .sc-settings-input{width:220px}.sc-settings-invite{grid-template-columns:minmax(0,1fr) auto}.sc-settings-invite-icon{display:none}.sc-account-dialog{width:calc(100vw - 24px);height:min(750px,calc(100dvh - 24px));min-width:0;min-height:0;max-width:calc(100vw - 24px)}.sc-account-body{padding:20px}.sc-account-dialog .sc-cloud-heading{padding:24px 20px 0}.sc-account-side{padding:14px 12px 16px}.sc-account-subnav{margin-inline:20px}.sc-account-dialog .sc-cloud-footer{padding:15px 20px}}
-@media(max-width:700px){.sc-account-prefs{grid-template-columns:1fr;gap:16px}.sc-account-prefs-nav{display:flex;flex-wrap:wrap;gap:6px}.sc-cloud-dialog .sc-account-prefs-nav button{width:auto;padding:6px 10px;border:1px solid var(--wk-hair);border-radius:999px}.sc-shortcut-row{grid-template-columns:1fr;gap:3px;padding:9px 12px}.sc-shortcut-group-head{padding:10px 12px}.sc-shortcut-notes{padding-inline:12px}}
+@media(max-width:768px){.sc-account-shell{grid-template-columns:minmax(0,1fr);border-top:0}.sc-account-shell::before{display:none}.sc-account-side{position:static;display:block;padding:16px 32px 18px;border-bottom:1px solid var(--sc-line)}.sc-account-profile{max-width:460px}.sc-account-teams{margin-top:16px}.sc-account-teams ul{display:flex;flex-wrap:wrap;gap:6px}.sc-account-team-role{display:none}.sc-cloud-dialog button.sc-account-team{width:auto;padding:4px 10px;border-color:var(--sc-line);border-radius:999px}.sc-cloud-dialog button.sc-account-team[aria-pressed=true]{box-shadow:none;border-color:var(--wk-green-pale)}}
+@media(max-width:768px){.sc-settings-permissions{grid-template-columns:1fr}.sc-settings-group .sc-settings-input{width:220px}.sc-settings-invite{grid-template-columns:minmax(0,1fr) auto}.sc-settings-invite-icon{display:none}.sc-account-dialog{width:calc(100vw - 24px);height:min(750px,calc(100dvh - 24px));min-width:0;min-height:0;max-width:calc(100vw - 24px)}.sc-account-body{padding:20px}.sc-account-dialog .sc-cloud-heading{padding:24px 20px 0}.sc-account-side{padding:14px 12px 16px}.sc-account-subnav{margin-inline:20px}.sc-account-dialog .sc-cloud-footer{padding:15px 20px}}
+@media(max-width:768px){.sc-account-prefs{grid-template-columns:1fr;gap:16px}.sc-account-prefs-nav{display:flex;flex-wrap:wrap;gap:6px}.sc-cloud-dialog .sc-account-prefs-nav button{width:auto;padding:6px 10px;border:1px solid var(--wk-hair);border-radius:999px}.sc-shortcut-row{grid-template-columns:1fr;gap:3px;padding:9px 12px}.sc-shortcut-group-head{padding:10px 12px}.sc-shortcut-notes{padding-inline:12px}}
 @media(max-width:480px){.sc-account-dialog{width:calc(100vw - 16px);height:calc(100dvh - 16px);min-width:0;min-height:0;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:14px}.sc-account-profile{gap:10px}.sc-account-profile-actions>button,.sc-account-profile-actions>a.sc-cloud-primary{height:30px;padding:0 12px}.sc-account-avatar{width:34px;height:34px;font-size:15px}.sc-account-section-heading{align-items:flex-start}.sc-settings-row{flex-wrap:wrap;padding:12px}.sc-settings-row-actions{flex:1 0 100%;justify-content:flex-end}.sc-settings-studio-row .sc-settings-input{width:100%}.sc-settings-group .sc-settings-select{width:104px}.sc-settings-invite{grid-template-columns:1fr;padding:12px}.sc-settings-invite-icon{display:none}.sc-settings-add{justify-self:stretch}.sc-settings-contact{white-space:normal;overflow-wrap:anywhere}.sc-settings-perms{grid-template-columns:1fr}.sc-settings-role{padding:12px}.sc-settings-preview{padding:12px}}
 
 /* 头像短菜单：浅色卡片，从左轨向右展开。支持在桌面悬停、触控点开。 */
@@ -513,7 +524,7 @@
 .sc-settings-kicker:first-of-type{margin-top:0}
 .sc-settings-dialog .sc-settings-outline{height:30px;padding:0 12px;border:1px solid var(--wk-hair);border-radius:8px;background:var(--wk-paper);color:var(--wk-ink);font-size:12px;font-weight:500;cursor:pointer}
 .sc-settings-dialog .sc-settings-group{background:var(--wk-paper)}
-@media(max-width:680px){.sc-settings-dialog{flex-direction:column;width:calc(100vw - 24px)}.sc-settings-nav{display:flex;width:auto;gap:6px;padding:12px;border-right:0;border-bottom:1px solid var(--wk-hair);overflow:auto}.sc-settings-nav button{width:auto}}
+@media(max-width:768px){.sc-settings-dialog{flex-direction:column;width:calc(100vw - 24px)}.sc-settings-nav{display:flex;width:auto;gap:6px;padding:12px;border-right:0;border-bottom:1px solid var(--wk-hair);overflow:auto}.sc-settings-nav button{width:auto}}
 
 /* 反馈与关于：比设置更小的浅色窗。 */
 .sc-mini-backdrop{position:fixed;inset:0;z-index:1150;display:grid;place-items:center;padding:24px;background:rgba(20,20,22,.28)}
@@ -679,7 +690,7 @@ body.is-theme-dark .sc-file-more > summary {
 .sc-archive-badge-demo{display:inline-flex;padding:2px 8px;border:1px dashed var(--sc-line);border-radius:999px;color:var(--sc-muted);font-size:10.5px;line-height:1.6;white-space:nowrap}
 
 /* 窄屏：行内三栏折成两行，状态落到名称下面，动作按钮等分 */
-@media(max-width:640px){
+@media(max-width:768px){
   .sc-archive-card,.sc-archive-overview{padding:12px}
   .sc-archive-group{padding:10px 12px 4px}
   .sc-archive-row{flex-wrap:wrap;row-gap:4px}
@@ -698,3 +709,8 @@ body.is-theme-dark .sc-archive-metric,
 body.is-theme-dark .legend-dot{background:var(--wk-plane)}
 body.is-theme-dark .sc-archive-card .sc-account-empty,
 body.is-theme-dark .sc-archive-groups .sc-account-empty{background:var(--wk-plane-deep)}
+
+/* 2026-11-30 夜间适配：「邮件提醒 开」按钮按下态的字色 #3E6B4B 在浅色档没有等值 L1 token
+   （--green-deep 浅色是 #35624A，直接换会改浅色档观感），所以浅色保留字面量，
+   只在暗色覆盖文字色，借用随 L1 一起翻转的 --wk-green-deep（暗色 #93C7A3）。 */
+body.is-theme-dark .sc-cloud-dialog .sc-account-mail button[aria-pressed=true]{color:var(--wk-green-deep)}

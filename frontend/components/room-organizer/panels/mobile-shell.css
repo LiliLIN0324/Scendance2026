@@ -16,7 +16,8 @@
 
 @media (max-width: 768px) {
   .sc-workbench {
-    --sc-mobile-dock-h: 96px;
+    /* 底部一级条 ~64px + 下缘悬浮 12px；画布、右下胶囊壳、工具岛都从它推算 */
+    --sc-mobile-dock-h: 76px;
     --sc-mobile-safe-b: env(safe-area-inset-bottom, 0px);
     --sc-mobile-strip-h: 54px;
     /* 顶部安全区：viewport 未开 cover，浏览器本身已避开刘海；开 cover 后这行会自动加高 */
@@ -37,11 +38,12 @@
     background: var(--wk-canvas);
   }
 
-  /* 画布：占满对话栏上方剩余空间，全出血无圆角 */
+  /* 画布：占满对话胶囊上方空间；下缘只让出胶囊的悬浮高度，
+     地图从胶囊两侧与下缘的缝隙里透出来（高德悬浮搜索条的层次感） */
   .sc-workbench .is-docked-layout.is-mode-rail > .sc-canvas-stage,
   .sc-workbench .is-docked-layout.is-mode-rail.has-left-column > .sc-canvas-stage {
     position: absolute !important;
-    inset: 0 0 var(--sc-mobile-bottom) 0 !important;
+    inset: 0 0 calc(var(--sc-mobile-safe-b) + 12px) 0 !important;
     display: block !important;
     grid-area: unset !important;
     padding: 0 !important;
@@ -89,10 +91,78 @@
      控制列抬到拍摄钮上方，隐藏工具栏抬到比例尺上方，互不压字。 */
   .sc-workbench .sc-tool-column.is-outdoor .oc-cluster.oc-br.oc-gmaps {
     right: 12px !important;
-    bottom: calc(var(--sc-mobile-dock-h) + 24px) !important;
+    bottom: calc(var(--sc-mobile-dock-h) + 12px) !important;
   }
   .sc-workbench .sc-tool-column.is-outdoor .oc-dock {
-    bottom: calc(var(--sc-mobile-dock-h) + 24px) !important;
+    bottom: var(--sc-mobile-dock-h) !important;
+  }
+  /* ── 2026-11-29 参考高德 App 三图的大刀阔斧编排（docs/67 §四.1）──
+     图1：右上 = 分享 → 图层 → 缩放 一族竖排贴右缘 12px；右下 = 一枚胶囊壳包住视图列。
+     图2：Agent 对话全屏化；图3：业务卡仍是底部升起 sheet。左下只留 FAB。 */
+  /* 右上三件（导出 / 图层 / 缩放）同宽 44、同右缘 12px：桌面口径是 46 / 48 / 29 三种宽度，
+     挤在 390px 时左缘会错成 332 / 330 / 349 三级台阶，看起来像三块补丁。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-cluster.oc-tr {
+    right: 12px !important;
+    width: 44px !important; height: 44px !important; padding: 6px !important;
+  }
+  /* 缩放连体条脱离右下列，fixed 到图层卡下方（触屏也有 +/-，不靠捏合）；
+     组件根上它是 .oc-gmaps 的 flex 子项，fixed 相对视口定位，干净看图态一并隐藏。
+     桌面给鼠标的 29×58 在触屏上低于 44 触控口径，手机上按 Google 的 44×88 出。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom {
+    position: fixed !important;
+    right: 12px !important; bottom: auto !important;
+    top: calc(var(--sc-mobile-safe-t) + 118px) !important;
+    width: 44px !important; height: 88px !important;
+    min-width: 44px !important; min-height: 88px !important;
+    z-index: 36;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom button.oc-gm-zoom-btn {
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom .oc-gm-zoom-btn .sc-material-symbol {
+    width: 20px !important; height: 20px !important; font-size: 20px !important;
+  }
+  .sc-workbench .sc-canvas-stage.is-chrome-hidden .oc-gm-zoom { display: none !important; }
+  /* 图层入口搬右上（share 钮下方 4px），压过组件内联的 left/bottom。
+     注意它挂在户外覆盖层自己的宿主下、不在 .sc-tool-column 里，选择器不能带那一截；
+     快速换底图条改从右缘向下展开，不再向上顶出屏。 */
+  .sc-workbench .oc-layer-dock {
+    left: auto !important; right: 12px !important;
+    bottom: auto !important; top: calc(var(--sc-mobile-safe-t) + 62px) !important;
+    align-items: flex-end !important;
+  }
+  .sc-workbench .oc-layer-entry { width: 44px; height: 44px; border-radius: 10px; }
+  /* 桌面 64 方块给文案 38px 渐变带；缩到 48 时同一套 padding 会吃掉 32px，
+     缩略图只剩顶上 16px 一条边，看着像文字钮。手机上把文案带收到 20px 上下。 */
+  .sc-workbench .oc-layer-entry__caption { padding: 7px 2px 3px; gap: 2px; font-size: 9px; line-height: 11px; }
+  .sc-workbench .oc-layer-strip {
+    left: auto !important; right: 0 !important;
+    bottom: auto !important; top: calc(100% + 8px) !important;
+  }
+  /* 右下视图列收成一枚胶囊壳（高德右中竖胶囊），罗盘/2D/定位/漫游/干净看图进壳，
+     钮透明化吃壳底色；触控仍 44。分隔线撤掉。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-cluster.oc-br.oc-gmaps {
+    right: 12px !important;
+    bottom: var(--sc-mobile-dock-h) !important;
+    width: auto !important; align-items: center !important;
+    gap: 4px !important; padding: 6px !important;
+    background: var(--wk-paper);
+    border: 1px solid var(--wk-hair) !important; border-radius: 22px !important;
+    box-shadow: var(--e1) !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps .oc-gm-round,
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps .oc-gm-compass-wrap {
+    width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
+    border-radius: 12px !important; background: transparent !important; box-shadow: none !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass { width: 44px !important; height: 44px !important; }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass > svg { width: 100%; height: 100%; }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-divider { display: none !important; }
+  /* 图2：对话卡全屏化（业务卡仍是底部 sheet）。 */
+  .sc-workbench .is-docked-layout.is-mode-rail.has-left-column:has(> .sc-left-column > .sc-agent-panel) > .sc-left-column {
+    inset: 0 !important; height: auto !important; max-height: none !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
   }
   /* 手机只留一行：隐藏分隔线、收紧间距，给右侧控制列让出位置。 */
   .sc-workbench .sc-tool-column .oc-dock .oc-cluster.oc-bb {
@@ -143,65 +213,58 @@
   /* 画布左下角的空间标定角标：手机上让位给入口钮与工具条，同一条信息由对话输入区承接 */
   .sc-workbench .is-docked-layout.is-mode-rail [data-testid="site-calibration-hud"] { display: none !important; }
 
-  /* ── 左轨入口：默认只露一颗 48px 圆钮，展开成四格弹层 ── */
-  .sc-mobile-agent-entry {
-    position: fixed;
-    left: 12px; bottom: var(--sc-mobile-fab-bottom);
-    display: grid; place-items: center;
-    width: 48px; height: 48px; padding: 0;
-    border: 1px solid var(--wk-hair); border-radius: 50%;
-    background: var(--wk-paper); color: var(--wk-ink);
-    box-shadow: var(--e1);
-    cursor: pointer; z-index: 77;
-    will-change: transform;
-  }
-  .sc-mobile-agent-entry[aria-expanded="true"] {
-    background: var(--wk-green-pale); border-color: var(--hair); color: var(--wk-green-deep);
-  }
+  /* ── 底部一级条（2026-11-29 用户拍板，对齐高德底部栏）：左轨那排钮不再藏进
+     FAB 弹层，直接展开成常驻底部悬浮条，每格都是一级按钮；
+     agent 对话 = Bingo 格（进全屏对话）。FAB 与收起态输入胶囊退役。 ── */
+  .sc-mobile-agent-entry { display: none !important; }
   .sc-workbench .is-docked-layout.is-mode-rail > .sc-mode-rail {
     position: fixed !important;
     left: 12px; right: 12px;
-    bottom: calc(var(--sc-mobile-fab-bottom) + 56px);
+    bottom: calc(var(--sc-mobile-safe-b) + 12px);
     width: auto !important; max-width: none !important;
     flex: none !important; height: auto !important;
-    display: flex !important; flex-direction: row !important; align-items: center; gap: 10px;
+    display: flex !important; flex-direction: row !important; align-items: center; gap: 6px;
     padding: 6px; box-sizing: border-box;
-    background: var(--wk-paper); border: 1px solid var(--wk-hair); border-radius: 18px;
+    background: var(--wk-paper); border: 1px solid var(--wk-hair); border-radius: 22px;
     box-shadow: 0 12px 32px rgb(20 20 22 / 14%);
     z-index: 78; overflow: visible;
-    opacity: 0; visibility: hidden; pointer-events: none;
-    transform: translateY(8px) scale(.98);
-    transition: opacity .16s ease, transform .16s ease, visibility .16s;
+    opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
+    transform: none !important;
+    transition: none;
     will-change: transform;
   }
-  .sc-workbench .is-docked-layout.is-mode-rail > .sc-mode-rail[data-mobile-open="true"] {
-    opacity: 1; visibility: visible; pointer-events: auto; transform: none;
-  }
-  /* 手机五格：品牌 + 三个 agent 钮 + 拍场链接（桌面端该格由上面的 display:none 收起） */
+  /* 一级条单行自动铺格（auto-fit 对并行中的轨道格子数免疫）：
+     总控 / Bingo(=agent 对话) / 素材 / 3D创作 / 消息 …… 有几格铺几格 */
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-head {
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0;
     flex: 1 1 auto; min-width: 0; align-items: stretch;
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-primary { display: contents; }
-  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-messages { display: none; }
-  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-draft { display: none; }
-  /* 五格：图标 28 + 标签 16，格高 64，整格即触控区 */
+  /* 一级条里消息格回归正式一格；草稿状态文字仍收。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-draft { display: none !important; }
+  /* 团队成员头像列是桌面轨道的私聊快捷入口，手机弹层只留六格 + 脚部按钮。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-team { display: none !important; }
+  /* 首次开图引导气泡的锚点坐标按桌面栅格算的，手机上会悬成空圈，整体不进手机壳。 */
+  .sc-workbench [data-testid="guide-bubble"] { display: none !important; }
+  /* 七格：图标 24 + 标签 10px 单行，格高 52，整格即触控区 */
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture {
-    display: flex !important; flex-direction: column !important; align-items: center; justify-content: center; gap: 4px;
-    width: auto; min-width: 0; height: 64px; min-height: 64px;
-    margin: 0; padding: 4px; border: 0; border-radius: 12px; background: transparent;
+    display: flex !important; flex-direction: column !important; align-items: center; justify-content: center; gap: 3px;
+    width: auto; min-width: 0; height: 52px; min-height: 52px;
+    margin: 0; padding: 2px; border: 0; border-radius: 10px; background: transparent;
   }
-  /* 图标槽统一 28×28，四个形体在同一基线上 */
+  /* 图标槽统一 24×24，各形体缩到同一基线；创作格的 3D 角标在一级条里不占地 */
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand > .sc-brand-mark,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc > .sc-rail-avatar,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc > .sc-bingo-badge {
-    display: grid; flex: none; width: 28px; height: 28px; margin: 0;
+    display: grid; flex: none; width: 24px; height: 24px; margin: 0;
   }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc > svg { width: 24px; height: 24px; }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-3d-tag { display: none; }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button > span.sc-rail-label,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture > span.sc-rail-label {
-    display: block; flex: none; color: var(--wk-ink-soft); font-size: 12px; line-height: 16px; white-space: nowrap;
+    display: block; flex: none; color: var(--wk-ink-soft); font-size: 10px; line-height: 14px; white-space: nowrap;
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.is-active > span.sc-rail-label { color: var(--wk-ink); font-weight: 600; }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail [data-tip]::after { display: none !important; }
@@ -267,38 +330,36 @@
     width: 44px; height: 44px; min-width: 44px; min-height: 44px;
   }
 
-  /* ── 收起态对话条：一条最新消息 + 一行输入（点一下展开抽屉）── */
-  .sc-mobile-dock {
-    position: fixed; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-rows: auto auto; gap: 6px;
-    height: var(--sc-mobile-bottom);
-    padding: 8px 12px calc(8px + var(--sc-mobile-safe-b));
-    box-sizing: border-box; text-align: left;
-    background: var(--wk-paper); border: 0; border-top: 1px solid var(--wk-hair);
-    color: var(--wk-ink); font: inherit;
-    z-index: 76; cursor: pointer;
-    will-change: transform;
+  /* ── 收起态输入胶囊退役（2026-11-29 用户拍板）：对话入口在底部一级条的
+     Bingo 格，输入在全屏对话（图2）里。 ── */
+  .sc-mobile-dock { display: none !important; }
+
+  /* ── 底部物料 shelf：手机压成 116px 横滚带（卡 96px），给画布让高度（docs/67 §四.1-f）。
+     26/26 的 tab/toolbar 沿用 ≤640 紧凑带已验证的取值，这里扩到整个手机档。 ── */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-canvas-column { --sc-shelf-height: 116px; }
+  .sc-workbench .sc-compact-shelf.sc-library {
+    --sc-shelf-tab-height: 26px;
+    --sc-shelf-toolbar-height: 26px;
+    --sc-shelf-card-width: 96px;
   }
-  .sc-mobile-dock-msg {
-    display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px;
-    font-size: 13px; line-height: 18px;
-  }
-  .sc-mobile-dock-msg > span:nth-child(2) {
-    flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-    color: var(--wk-ink-soft);
-  }
-  .sc-mobile-dock-msg > svg { flex: none; color: var(--wk-ink-faint); }
-  .sc-mobile-dock-field {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    height: 44px; padding: 0 6px 0 12px;
-    border: 1px solid var(--wk-hair); border-radius: 12px;
-    background: var(--wk-plane); color: var(--wk-muted);
-  }
-  .sc-mobile-dock-field > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .sc-mobile-dock-send {
-    display: grid; place-items: center; flex: none;
-    width: 32px; height: 32px; border-radius: 50%;
-    background: var(--wk-green); color: #fff;
+  /* 新建物料弹层：手机上左右钉满视口，不再按 240–320px 锚定（docs/67 §四.1-G5）；
+     垂直锚点仍由 JS 给，避免与 shelf 本体猜层。 */
+  .sc-workbench .sc-material-create-menu {
+    left: 8px !important; right: 8px !important;
+    min-width: 0 !important; max-width: none !important;
   }
 
+}
+
+/* ≤480：一级条收纯图标——七格 + 脚部两钮在 375px 放不下带字版本 */
+@media (max-width: 480px) {
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button > span.sc-rail-label,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture > span.sc-rail-label { display: none; }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture { height: 48px; min-height: 48px; }
+  /* 44 方块里再挤「图层」两个字，字号只能到 9px 且压掉一半缩略图；
+     按钮自己的 aria-label 已念「图层，当前底图 xxx」，这里只留居中的图层字形。 */
+  .sc-workbench .oc-layer-entry__caption { inset: 0; display: grid; place-items: center; padding: 0; }
+  .sc-workbench .oc-layer-entry__caption > span { display: none; }
 }

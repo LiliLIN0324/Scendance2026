@@ -125,7 +125,7 @@
   text-align: center;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 768px) {
   .upm {
     grid-template-columns: 1fr;
     height: calc(100vh - 48px);

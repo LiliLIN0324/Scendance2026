@@ -5,7 +5,7 @@
  * 只做必要接线（LOD hook、primaryVisible、自动挂载门、一个 POI 标记），未重构其他部分。
  */
 
-import { ArrowUpDown, Loader2, Minimize2, PanelLeftClose, RailCrate, RailMap, RailPlus, RailSpace, Scan, X } from '@/components/solid-icons';
+import { ArrowUpDown, Loader2, Minimize2, PanelLeftClose, RailCrate, RailMap, Scan, X } from '@/components/solid-icons';
 import dynamic from 'next/dynamic';
 import '@/components/capture-guide/capture-guide.css';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -233,6 +233,8 @@ import { ReferenceImageControls } from './panels/reference-image-controls';
 import { ScendanceLibrary, ScendanceViewTools } from './panels/scendance-workspace';
 import { GmCompassHost } from './components/gm-compass-host';
 import { SpacePanel } from './panels/space-panel';
+import { AssetBrowser, type AssetCategory } from './panels/asset-browser';
+import { FileBrowser } from './panels/file-browser';
 import { SHARE_READ_ONLY_LINE, sharePublishReadOnly, type ShareMenuActions } from './panels/share-menu';
 import { type ServerShare } from './lib/share-records';
 import { StatusToastHost } from './panels/status-toast';
@@ -582,7 +584,8 @@ export function RoomOrganizer({ controller: providedController, isActive = true,
   // 左轨「消息」打开左栏消息面板：列表 / 私信 / 官方通知的切换留在面板内部；再点同一颗收起。
   const [messagesOpen, setMessagesOpen] = useState(false);
   // 2026-11-15 用户：「不要弹窗」——生成面板作为左栏卡片存在，所以这里只订阅它开没开。
-  const generationOpen = useSyncExternalStore(subscribeGenerationSheet, () => getGenerationSheetState().open, () => false);
+  const generationState = useSyncExternalStore(subscribeGenerationSheet, getGenerationSheetState, getGenerationSheetState);
+  const generationOpen = generationState.open;
   // 拍摄向导卡：'new' 从未打开，'open' 占栏，'hidden' 已收起。
   const [capturePanel, setCapturePanel] = useState<'new' | 'open' | 'hidden'>('new');
   const captureOpen = capturePanel === 'open';
@@ -655,6 +658,7 @@ export function RoomOrganizer({ controller: providedController, isActive = true,
   // 2026-11-13 用户指令：左栏「户外规划」卡片默认收起，只有点左轨「户外规划」钮才展开；
   // 右侧地图仍是常驻画面，不受这张卡的开合影响。
   const [outdoorPanel, setOutdoorPanel] = useState<OutdoorPanelKind | null>(null);
+  const [lastAssetCategory, setLastAssetCategory] = useState<AssetCategory>('space');
   // 2026-11-16 用户拍板「属性卡只留一句点选提示 + 打开物件库」：
   // 画布（右侧）不持有左栅状态，所以发事件，这里把户外卡切到「添加物件」页签。
   // 2026-11-18 提升到组件级：agent 面板（LayoutAgentProvider）也要这个入口，effect 内局部定义够不着。
@@ -996,9 +1000,8 @@ useEffect(() => {
   businessOpenRef.current = businessOpen;
   const businessToolsRef = useRef<BusinessToolsApi | null>(null);
   const toolsEntryRef = useRef<HTMLButtonElement>(null);
-  // 2026-11-25 用户拍板：恢复左轨独立「空间」入口；扫描库从户外卡搬回空间页，户外卡只留物件/清单。
-  const spaceEntryRef = useRef<HTMLButtonElement>(null);
-  const agentRailRefs = { door: brandRailRef, bingo: bingoRailRef, space: spaceEntryRef, material: toolsEntryRef } as const;
+  // 2026-11-29：空间与物料共用左轨素材入口；扫描库仍留在空间分类。
+  const agentRailRefs = { door: brandRailRef, bingo: bingoRailRef, space: toolsEntryRef, material: toolsEntryRef } as const;
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const media = window.matchMedia('(max-width:1080px)');
@@ -1012,7 +1015,7 @@ useEffect(() => {
   }, []);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia('(max-width:680px)');
+    const media = window.matchMedia('(max-width:768px)');
     const update = () => setCompactViewport(media.matches);
     update(); media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
@@ -1077,6 +1080,10 @@ useEffect(() => {
       setOutdoor2DOpen(true);
     }
     if (id === 'material') setWorkbenchMode('layout');
+    if (id === 'space' || id === 'material') {
+      setLastAssetCategory(id);
+      setOutdoorPanel(null);
+    }
     // 点四格任意一格 = 栏里换回那个 agent 的卡，私信与消息面板先收起。
     setChatPeerId(null);
     setMessagesOpen(false);
@@ -2453,14 +2460,70 @@ useEffect(() => {
   // 安全退化为均分。captureOpen 不再独占左栏：拍摄场地卡与户外卡/私聊卡堆叠共存
   //（Bingo 保持让位，避免三卡同屏）。
   const businessCardOpen = businessOpen && leftMode === 'business';
+  const assetLane = activeAgent === 'space' || activeAgent === 'material';
+  const generationEmbedded = generationOpen && generationState.scope !== 'facility' && assetLane && outdoorPanel === null && !businessCardOpen;
+  const generationStandalone = generationOpen && !generationEmbedded;
+  const assetLaneOpen = assetLane && agentPanelOpen && !captureOpen && !generationStandalone && !personChat && !messagesOpen && !businessCardOpen;
+  const planningOpen = outdoorPanel === 'library' && !businessCardOpen;
+  const assetBrowserOpen = (outdoorPanel !== null && outdoorPanel !== 'library' && !businessCardOpen) || (outdoorPanel === null && assetLaneOpen);
+  const resourcePanelOpen = assetBrowserOpen || planningOpen;
+  const assetCategory: AssetCategory = outdoorPanel !== null
+    ? outdoorPanel === 'inventory' ? 'inventory' : 'layers'
+    : activeAgent === 'space'
+      ? (lastAssetCategory === 'gaussian' ? 'gaussian' : 'space')
+      : activeAgent === 'material'
+        ? (lastAssetCategory === 'people' ? 'people' : 'material')
+        : lastAssetCategory;
+  useEffect(() => { if (assetBrowserOpen) setLastAssetCategory(assetCategory); }, [assetBrowserOpen, assetCategory]);
+  const selectAssetCategory = (category: AssetCategory): void => {
+    setLastAssetCategory(category);
+    if (category !== 'layers' && category !== 'inventory') {
+      showAgent(category === 'material' || category === 'people' ? 'material' : 'space');
+      setLastAssetCategory(category);
+      return;
+    }
+    clearPendingPlacement();
+    closeGenerationSheet();
+    setCapturePanel(value => value === 'open' ? 'hidden' : value);
+    setChatPeerId(null);
+    setMessagesOpen(false);
+    hideBusinessCard();
+    if (assetLane) { setAgentClosing(false); setAgentCollapsed(true); }
+    setOutdoorPanel(category);
+    if (!outdoor2DOpen && !outdoor3dTakeoverActive) {
+      setView(current => ({ ...current, view2D: false }));
+      applyPresetRef.current('iso');
+      setOutdoor3dTakeoverActive(false);
+      setOutdoor2DOpen(true);
+    }
+  };
+  const closeAssetBrowser = (): void => {
+    setOutdoorPanel(null);
+    if (assetLane) { setAgentClosing(false); setAgentCollapsed(true); }
+    toolsEntryRef.current?.focus();
+  };
+  const togglePlanning = (): void => {
+    if (planningOpen) { closeAssetBrowser(); return; }
+    clearPendingPlacement();
+    closeGenerationSheet();
+    hideBusinessCard();
+    setOutdoorPanel('library');
+    if (!outdoor2DOpen && !outdoor3dTakeoverActive) {
+      setView(current => ({ ...current, view2D: false }));
+      applyPresetRef.current('iso');
+      setOutdoor3dTakeoverActive(false);
+      setOutdoor2DOpen(true);
+    }
+  };
+
   const leftStackCards: LeftStackPanelId[] = [
     // 2026-11-19：创作卡也进堆栈——与户外规划同开时上下分屏，不再把户外卡藏起来。
-    ...(generationOpen && !businessCardOpen ? ['generation' as const] : []),
+    ...(generationStandalone && !businessCardOpen ? ['generation' as const] : []),
     // 拍摄/私聊/Bingo 与生成卡仍互斥：生成卡占栏时它们不参与成对（渲染侧也已让位）。
-    ...(captureOpen && !generationOpen && !businessCardOpen ? ['capture' as const] : []),
-    ...((personChat || messagesOpen) && !generationOpen && !businessCardOpen ? ['chat' as const] : []),
-    ...((outdoorPanel !== null && !businessCardOpen) ? ['outdoor' as const] : []),
-    ...(!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen ? ['bingo' as const] : []),
+    ...(captureOpen && !generationStandalone && !businessCardOpen ? ['capture' as const] : []),
+    ...((personChat || messagesOpen) && !generationStandalone && !businessCardOpen ? ['chat' as const] : []),
+    ...(resourcePanelOpen ? ['outdoor' as const] : []),
+    ...(!captureOpen && !generationStandalone && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane ? ['bingo' as const] : []),
   ];
   leftStackPairRef.current = leftStackCards.length === 2 ? leftStackCards : null;
   const leftStackPair = leftStackPairRef.current;
@@ -2478,7 +2541,7 @@ useEffect(() => {
   // 全浮走时左栏只留一个白底空壳——此时把列宽/底/调节条收起，fixed 浮窗仍挂在列内不受影响。
   const dockedCards = leftStackCards.filter(id => !isLeftStackDetached(leftStack, id));
   const drawerDocked = ((!sidebarCollapsed && !captureOpen) || businessCardOpen);
-  const dockColumnOccupied = dockedCards.length > 0 || drawerDocked || generationOpen;
+  const dockColumnOccupied = dockedCards.length > 0 || drawerDocked || generationStandalone;
   // P2-g 修复：户外卡片开着时左栏必须撑着。此前左栏只看 navExpanded/私信/拍摄，
   // 开户外会先关掉室内面板把栏收起 → 图层栈卡片整片被地图盖住（用户实测反馈）。
   // 2026-11-12「3D 的时候也要可编辑」：接管态同样撑着——工具卡 portal 用的宿主都挂在
@@ -3610,6 +3673,20 @@ useEffect(() => {
     return `已删除本机活动「${before.name?.trim() || '未命名活动'}」，画布已换成新的空白活动。`;
   }, [workspaceWriteGuards, activitySession.isCurrent, sessionToken, controller, commitFreshActivityLayout]);
 
+  const createBlankCase = useCallback(async (): Promise<void> => {
+    workspaceWriteGuards?.assertLayoutWrite();
+    if (!activitySession.isCurrent(sessionToken)) throw new Error('活动已变化，未新建案例。');
+    if (controller.getSnapshot().project || hasRequestedCloudProject()) throw new Error('当前页面已连接云项目，请先回到本地工作台。');
+    const before = layoutStore.getState().layout;
+    if (!before.id?.trim()) throw new Error('当前案例缺少编号，未新建案例。');
+    const candidate = parseLocalProjectBackupJson(JSON.stringify(createLocalActivityBackup(before, '未命名案例', 'empty')));
+    const nextId = candidate.layout.id;
+    if (!nextId) throw new Error('新案例编号未能生成。');
+    const clearance = await proveFreshActivityScopeUnused(nextId, before.id);
+    commitFreshActivityLayout(candidate.layout, clearance);
+    notify('已新建空白案例。', 'info');
+  }, [workspaceWriteGuards, activitySession.isCurrent, sessionToken, controller, commitFreshActivityLayout, notify]);
+
   const onApplyCreative = useCallback((next: RoomLayout, options?: { preserveProvenance?: boolean; expectedBase?: RoomLayout; expectedFloor?: FloorSessionToken }) => {
     workspaceWriteGuards?.assertLayoutWrite();
     if(!activitySession.isCurrent(sessionToken))throw new Error('活动已变化，请重新核对方案。');
@@ -4582,91 +4659,30 @@ useEffect(() => {
           <div className="sc-mode-rail" id="sc-agent-rail" data-mobile-open={mobileRailOpen ? 'true' : 'false'}>
             <div className="sc-rail-head">
               <WorkbenchBrandToggle open={isLaneOpen('door')} retained={isLaneRetained('door')} onToggle={() => toggleAgent('door')} buttonRef={brandRailRef} />
-              <nav className="sc-mode-rail-primary" aria-label="活动、Bingo、空间、物料">
+              <nav className="sc-mode-rail-primary" aria-label="活动、Bingo、素材、规划">
                 <BingoRailButton open={isLaneOpen('bingo')} retained={isLaneRetained('bingo')} onOpen={() => toggleAgent('bingo')} buttonRef={bingoRailRef} />
                 <button
                   type="button"
-                  ref={spaceEntryRef}
-                  className={`sc-rail-tool sc-rail-disc${isLaneOpen('space') ? ' is-active' : isLaneRetained('space') ? ' is-retained' : ''}`}
-                  aria-pressed={isLaneOpen('space') || isLaneRetained('space')}
-                  aria-expanded={isLaneOpen('space')}
-                  aria-controls="agent-panel"
-                  aria-label="空间"
-                  data-tour="nav-space"
-                  data-tip={isLaneRetained('space') ? '空间：切回当前面板' : '空间'}
-                  onClick={() => toggleAgent('space')}
-                >
-                  <RailSpace size={28} active={isLaneOpen('space')} aria-hidden="true" />
-                  <span className="sc-rail-label" aria-hidden="true">空间</span>
-                </button>
-                <button
-                  type="button"
                   ref={toolsEntryRef}
-                  className={`sc-rail-tool sc-rail-disc${isLaneOpen('material') ? ' is-active' : isLaneRetained('material') ? ' is-retained' : ''}`}
-                  aria-pressed={isLaneOpen('material') || isLaneRetained('material')}
-                  aria-expanded={isLaneOpen('material')}
-                  aria-controls="agent-panel"
-                  aria-label="物料"
+                  className={`sc-rail-tool sc-rail-disc${assetBrowserOpen ? ' is-active' : ''}`}
+                  aria-pressed={assetBrowserOpen}
+                  aria-expanded={assetBrowserOpen}
+                  aria-controls="asset-browser"
+                  aria-label="素材"
                   data-tour="nav-material"
-                  data-tip={isLaneRetained('material') ? '物料：切回当前面板' : '物料'}
-                  onClick={() => toggleAgent('material')}
+                  data-tip="素材"
+                  onClick={() => assetBrowserOpen ? closeAssetBrowser() : selectAssetCategory(lastAssetCategory)}
                 >
-                  <RailCrate size={28} active={isLaneOpen('material')} aria-hidden="true" />
-                  <span className="sc-rail-label" aria-hidden="true">物料</span>
+                  <RailCrate size={28} active={assetBrowserOpen} aria-hidden="true" />
+                  <span className="sc-rail-label" aria-hidden="true">素材</span>
                 </button>
                 <button type="button"
-                  className={`sc-rail-tool sc-rail-disc sc-rail-capture${generationOpen ? ' is-active' : captureOpen ? ' is-retained' : ''}`}
-                  /* 2026-11-18：创作钮打开同一页两张卡片。文生 / 图生在卡片上完成，不再打开第二层窗口。 */
-                  aria-pressed={generationOpen || captureOpen}
-                  aria-expanded={generationOpen}
-                  aria-controls="generation-sheet workbench-capture-card"
-                  aria-label="创作：重建真实场地、文生 3D 或图生 3D"
-                  data-tour="nav-capture"
-                  data-tip={captureOpen && !generationOpen ? '创作：拍摄向导开着，点按切到生成' : '创作'}
-                  onClick={() => {
-                    // 再点一次收起，和拍摄卡/户外卡同一种手感。
-                    if (generationOpen) { closeGenerationSheet(); return; }
-                    openGenerationSheet({ scope: 'venue' });
-                  }}
-                >
-                  <RailPlus size={28} active={generationOpen} aria-hidden="true" />
-                  <span className="sc-rail-3d-tag" aria-hidden="true">3D</span>
-                  <span className="sc-rail-label" aria-hidden="true">创作</span>
-                </button>
-                <button
-                  type="button"
-                  className={`sc-rail-tool sc-rail-disc${outdoorPanel !== null && !businessCardOpen ? ' is-active' : outdoorPanel !== null ? ' is-retained' : ''}`}
-                  aria-pressed={outdoorPanel !== null}
-                  aria-expanded={outdoorPanel !== null && !businessCardOpen}
-                  aria-label="户外规划"
-                  data-tour="nav-outdoor"
-                  data-tip={outdoorPanel !== null && businessCardOpen ? '户外规划：被业务卡盖住，点按切回' : '户外规划'}
-                  onClick={() => {
-                    // 2026-11-13 用户拍板：右侧地图是唯一常驻画面，这个钮只控制左栏户外物料面板的
-                    // 展开/收起，不收回地图。面板开 → 再点只收左栏面板（地图保留）；面板收 → 展开。
-                    const panelOpen = outdoorPanel !== null && !businessCardOpen;
-                    if (!panelOpen) {
-                      // 展开左栏户外物料面板；先清待放置：地图点击只服务边界/分区/动线。
-                      clearPendingPlacement();
-                      // 2026-11-19：开户外不再收生成卡——两张都进左栏堆栈，按分隔条上下分。
-                      hideBusinessCard();
-                      setOutdoorPanel('library');
-                      // 仅当地图已不在出镜形态（异常兜底）时把它带回 2D；正常常驻态这里不动地图。
-                      if (!outdoor2DOpen && !outdoor3dTakeoverActive) {
-                        setView(viewCurrent => ({ ...viewCurrent, view2D: false }));
-                        applyPresetRef.current('iso');
-                        if (agentPanelOpen && !agentCollapsed) closeBingo();
-                        setOutdoor3dTakeoverActive(false);
-                        setOutdoor2DOpen(true);
-                      }
-                      return;
-                    }
-                    // 面板已开：只收起左栏户外面板，右侧地图保持常驻，不回室内场景、不做空屏回落。
-                    setOutdoorPanel(null);
-                  }}
-                >
-                  <RailMap size={28} active={outdoorPanel !== null && !businessCardOpen} aria-hidden="true" />
-                  <span className="sc-rail-label" aria-hidden="true">户外规划</span>
+                  className={`sc-rail-tool sc-rail-disc${planningOpen ? ' is-active' : ''}`}
+                  aria-pressed={planningOpen} aria-expanded={planningOpen}
+                  aria-controls="planning-browser" aria-label="规划" data-tour="nav-planning" data-tip="规划"
+                  onClick={togglePlanning}>
+                  <RailMap size={28} active={planningOpen} aria-hidden="true" />
+                  <span className="sc-rail-label" aria-hidden="true">规划</span>
                 </button>
                 <RailMessagesButton controller={controller} team={team} open={messagesOpen}
                   onToggle={() => {
@@ -4689,7 +4705,7 @@ useEffect(() => {
               {!outdoor2DOpen && draftFoot && <p role="status" className={`sc-rail-draft${saveError ? ' has-error' : ''}`} title={draftTitle}>{draftFoot}</p>}
               {/* 2026-11-13 用户指令：左轨底部「标注」开关移除；手动绘制入口收掉后，
                   绘制态只能由流程内部进入，Esc 仍是统一退出。 */}
-              <CloudPanel sessionToken={sessionToken} isSessionCurrent={activitySession.isCurrent} onBeforeActivitySwitch={flushPendingBeforeSwitch} onDeleteCurrentActivity={deleteCurrentActivity} getCurrentLayout={()=>layoutStore.getState().layout} controller={controller} layout={layout} preferences={{ lengthUnit: view.lengthUnit, showMeasurements: view.showMeasurements, lengthPrecisionM: view.lengthPrecisionM ?? 0.01, snapToGrid: view.snapToGrid, snapToWall: view.snapToWall, snapToItems: view.snapToItems }} onPreferenceChange={updatePreference} onPlanSettingsChange={actions.setPlanSettings} {...(outdoorPlanState?.plan.quote ? { siteQuote: outdoorPlanState.plan.quote } : {})} outdoorPlan={outdoorPlanState?.plan ?? null} draftNote={{ label: draftLabel, error: !!saveError, ...(draftTitle ? { title: draftTitle } : {}) }} onLoadLayout={onLoadLayout} onApplyLayout={onApplyCreative} {...(accountOpenRequest ? { openRequest: accountOpenRequest } : {})} planContext={feedbackPlan} onCapturePlan={captureSharePreview} onClose={()=>{if(conversationOpen&&window.innerWidth<=680)headerRef.current?.parentElement?.querySelector<HTMLButtonElement>('.cr-chat-header-actions button')?.focus();}}/>
+              <CloudPanel sessionToken={sessionToken} isSessionCurrent={activitySession.isCurrent} onBeforeActivitySwitch={flushPendingBeforeSwitch} onDeleteCurrentActivity={deleteCurrentActivity} getCurrentLayout={()=>layoutStore.getState().layout} controller={controller} layout={layout} preferences={{ lengthUnit: view.lengthUnit, showMeasurements: view.showMeasurements, lengthPrecisionM: view.lengthPrecisionM ?? 0.01, snapToGrid: view.snapToGrid, snapToWall: view.snapToWall, snapToItems: view.snapToItems }} onPreferenceChange={updatePreference} onPlanSettingsChange={actions.setPlanSettings} {...(outdoorPlanState?.plan.quote ? { siteQuote: outdoorPlanState.plan.quote } : {})} outdoorPlan={outdoorPlanState?.plan ?? null} draftNote={{ label: draftLabel, error: !!saveError, ...(draftTitle ? { title: draftTitle } : {}) }} onLoadLayout={onLoadLayout} onApplyLayout={onApplyCreative} {...(accountOpenRequest ? { openRequest: accountOpenRequest } : {})} planContext={feedbackPlan} onCapturePlan={captureSharePreview} onClose={()=>{if(conversationOpen&&window.innerWidth<=768)headerRef.current?.parentElement?.querySelector<HTMLButtonElement>('.cr-chat-header-actions button')?.focus();}}/>
             </div>
           </div>
           {/* 手机端左轨唯一入口；桌面由 CSS 隐藏，不影响三栏。 */}
@@ -4717,7 +4733,7 @@ useEffect(() => {
           {leftStackDragging && leftStackDockHover && !dockColumnOccupied && <div className="sc-dock-ghost" aria-hidden="true">放回左栏</div>}
           {/* 2026-11-15 统一生成面板：左栏卡片（同拍摄场地/户外规划），不是弹窗。
               2026-11-19：接入左栏双卡堆栈——与户外规划同开时各占一半，可拖分隔条/换序/抓成小窗。 */}
-          <GenerationSheetHost
+          {!generationEmbedded && <GenerationSheetHost
             onOpenCapture={openCapturePanel}
             controller={controller}
             onAddLocalGlb={item => { const id = placeFromCatalog(item); if (id) selectOnly(id, { keepPanel: true }); }}
@@ -4737,7 +4753,7 @@ useEffect(() => {
             } : {
               onHeaderPointerDown: (event: React.PointerEvent<HTMLElement>) => beginLeftStackPull('generation', event),
             })}
-          />
+          />}
           {capturePanel !== 'new' && <aside ref={capturePanelRef} id="workbench-capture-card" aria-hidden={!captureOpen}
             className={`sc-workbench-capture${isLeftStackDetached(leftStack, 'capture') ? ' is-detached' : leftStackSplit && leftStackFirst === 'capture' ? ' is-stack-first' : leftStackSplit && leftStackSecond === 'capture' ? ' is-stack-second' : ''}`}
             style={{
@@ -4799,13 +4815,14 @@ useEffect(() => {
               } : {}),
               onHeaderPointerDown: event => beginLeftStackPull('chat', event),
             })} />}
-          {/* 2026-11-13 用户指令：这张户外卡片默认收起，只有点左轨「户外规划」才展开。
+          {/* 2026-11-29：空间/物料/户外合为素材卡，左轨只留一个入口。
               DOM 仍常驻（hidden 只做视觉隐藏）：画布的图层/物件库/清单浮窗宿主挂在这里，
               卸载会让这些面板回落到画布内浮窗，等于又「自动打开」了。 */}
             <aside
+              id={planningOpen ? 'planning-browser' : 'asset-browser'} aria-label={planningOpen ? '规划' : '素材'}
               className={`sc-left-drawer sc-float-layer is-outdoor-card${isLeftStackDetached(leftStack, 'outdoor') ? ' is-detached' : leftStackSplit && leftStackFirst === 'outdoor' ? ' is-stack-first' : leftStackSplit && leftStackSecond === 'outdoor' ? ' is-stack-second' : ''}`}
               data-testid="outdoor-left-card"
-              hidden={outdoorPanel === null || businessCardOpen}
+              hidden={!resourcePanelOpen}
               style={{
                 position: 'relative', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden',
                 // 堆栈态高度交给 CSS（is-stack-first 吃 --sc-left-stack-percent，第二张吃剩余）；
@@ -4823,8 +4840,8 @@ useEffect(() => {
                   className={`sc-agent-float-bar${leftStackDragging ? ' is-dragging' : ''}`}
                   onPointerDown={event => beginLeftStackDrag('move', 'outdoor', event)}
                 >
-                  <strong>户外规划</strong><span>独立小窗</span><span className="spacer" />
-                  <button type="button" aria-label="收回户外规划面板" title="收回左栏" onClick={() => toggleLeftStackDetach('outdoor')}><Minimize2 size={12}/>收回</button>
+                  <strong>{planningOpen ? '规划' : '资源'}</strong><span>独立小窗</span><span className="spacer" />
+                  <button type="button" aria-label="收回素材面板" title="收回左栏" onClick={() => toggleLeftStackDetach('outdoor')}><Minimize2 size={12}/>收回</button>
                 </div>
               )}
               <div
@@ -4835,27 +4852,77 @@ useEffect(() => {
                 style={{ cursor: 'grab', touchAction: 'none' }}
                 title="抓住这里往左栏外拖，可以变成独立小窗；上下拖可以换顺序"
               >
-                {!isLeftStackDetached(leftStack, 'outdoor') && <strong>户外规划</strong>}
-                <button type="button" className="sc-left-close" aria-label="收起左侧面板" onClick={() => setOutdoorPanel(null)}><X size={18}/></button>
+                {!isLeftStackDetached(leftStack, 'outdoor') && (planningOpen ? <strong>规划</strong> : <span className="spacer" />)}
+                <button type="button" className="sc-left-close" aria-label={planningOpen ? '关闭规划面板' : '关闭素材面板'} onClick={closeAssetBrowser}><X size={18}/></button>
               </div>
-              {/* 2026-11-11 图层行宿主（Level = 独立设计方案，非楼层高度）：
-                  行本体由户外画布经 PanelPortal 挂进来（含切换/重命名/删除/新建）。 */}
-              <div id="outdoor-panel-host-levels" style={{ flex: '0 0 auto' }} />
-              {/* 2026-11-11 用户指令：测量区宿主——图层行下方、添加物件/已放置物件页签上方（常驻）。 */}
-              <div id="outdoor-panel-host-measure" style={{ flex: '0 0 auto' }} />
-              {/* 2026-11-11 用户指令：标注区宿主——测量区下方、页签上方（常驻，OnePlan 工具栏 T/形状同款功能）。 */}
-              <div id="outdoor-panel-host-annotate" style={{ flex: '0 0 auto' }} />
-              {/* 2026-11-11 OnePlan 分段式页签（Add Objects/Placed Objects 同款交互）：激活=深底白字胶囊。 */}
-              <nav className="sc-left-context is-oneplan-tabs" aria-label="户外规划面板">
-                <button type="button" aria-pressed={outdoorPanel === 'library'} onClick={() => setOutdoorPanel('library')}>添加物件</button>
-                <button type="button" aria-pressed={outdoorPanel === 'layers'} onClick={() => setOutdoorPanel('layers')}>已放置物件</button>
-                <button type="button" aria-pressed={outdoorPanel === 'inventory'} onClick={() => setOutdoorPanel('inventory')}>清单</button>
-              </nav>
-              <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
-                <div id="outdoor-panel-host-layers" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', padding: 10, display: outdoorPanel === 'layers' ? 'flex' : 'none', flexDirection: 'column', gap: 10 }} />
-
-                <div id="outdoor-panel-host-library" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', padding: 10, display: outdoorPanel === 'library' ? 'flex' : 'none', flexDirection: 'column', gap: 10 }} />
-                <div id="outdoor-panel-host-inventory" style={{ position: 'absolute', inset: 0, overflowY: 'auto', overflowX: 'hidden', padding: '4px 12px 12px', display: outdoorPanel === 'inventory' ? 'block' : 'none' }} />
+              <div id="outdoor-panel-host-library" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: 10, display: planningOpen ? 'flex' : 'none', flexDirection: 'column', gap: 10 }} />
+              <div style={{ display: planningOpen ? 'none' : 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+              <AssetBrowser category={assetCategory} open={assetBrowserOpen} onCategory={category => { closeGenerationSheet(); selectAssetCategory(category); }}
+                onCreate={category => {
+                  selectAssetCategory(category);
+                  if (category === 'space') { void createBlankCase().catch(error => notify(error instanceof Error ? error.message : '未能新建案例。', 'error')); return; }
+                  openGenerationSheet(category === 'gaussian'
+                    ? { scope: 'venue' }
+                    : { task: 'model', scope: 'material', ...(category === 'people' ? { prompt: '人物角色' } : {}) });
+                }}
+                creationOpen={generationEmbedded}
+                creation={<GenerationSheetHost
+                  controller={controller}
+                  onAddLocalGlb={item => { const id = placeFromCatalog(item); if (id) selectOnly(id, { keepPanel: true }); }}
+                  className="is-inline"
+                />}
+                space={<><SpacePanel variant="card" view="cases" showUploadAction={false} controller={controller} layout={layout}
+                onOpenCapture={openCapturePanel}
+                onAddSampleScene={addSampleScene}
+                onMoveScan={moveScanTo3d}
+                onPlaceScan={placeScanOnSite}
+                workflow={spaceWorkflow}
+                failedScanIds={Object.keys(failedScans)}
+                currentScanId={environment?.assetId}
+                environment={{
+                  preview: splatState,
+                  current: environment,
+                  environments,
+                  floors: layout.floors.map(floor => ({ id: floor.id, name: floor.name })),
+                  onSelect: (assetId, name) => selectEnvironment(assetId, name, { restoreItems: false }),
+                  onRemove: removeEnvironment,
+                  onSetFloor: setEnvironmentFloor,
+                  onClear: dropEnvironment,
+                  thumbnails: projectSceneThumbnails,
+                  onPreview: previewProjectScene,
+                }}/><AgentChat agent="space" /></>}
+                gaussian={<><SpacePanel variant="card" view="gaussian" showUploadAction={false} controller={controller} layout={layout}
+                onOpenCapture={openCapturePanel}
+                onAddSampleScene={addSampleScene}
+                onMoveScan={moveScanTo3d}
+                onPlaceScan={placeScanOnSite}
+                workflow={spaceWorkflow}
+                failedScanIds={Object.keys(failedScans)}
+                currentScanId={environment?.assetId}
+                environment={{
+                  preview: splatState,
+                  current: environment,
+                  environments,
+                  floors: layout.floors.map(floor => ({ id: floor.id, name: floor.name })),
+                  onSelect: (assetId, name) => selectEnvironment(assetId, name, { restoreItems: false }),
+                  onRemove: removeEnvironment,
+                  onSetFloor: setEnvironmentFloor,
+                  onClear: dropEnvironment,
+                  thumbnails: projectSceneThumbnails,
+                  onPreview: previewProjectScene,
+                }}/><AgentChat agent="space" /></>}
+                material={<><ScendanceLibrary variant="card" assetKind={assetCategory === 'people' ? 'crowd' : 'material'} dimPlanIcons={outdoor3dTakeover} capturePlacement={capturePlacement} capturePlacementBatch={capturePlacementBatch} controller={controller} placeCatalogItem={placeFromCatalog} placeCatalogItemResult={placeCatalogItemResult} onArmCatalogItem={armCatalogFromLibrary} walkRoles={WALK_ROLES.map(role => ({ id: role.assetId, name: role.name, image: role.image, walkable: role.walkable, ...(role.note ? { note: role.note } : {}), ...(role.crowdType ? { crowdType: role.crowdType } : {}), selected: role.assetId === walkRoleId, onSelect: () => setWalkRoleId(role.assetId) }))}/><AgentChat agent="material" /></>}
+                layers={<>
+                  {/* ArcGIS 式单一图层树：底图、设计层、红线和已放置物件共居，不再套一层页签。 */}
+                  <div id="outdoor-panel-host-levels" className="sc-asset-portal-stack" />
+                  <div id="outdoor-panel-host-measure" className="sc-asset-portal-stack" />
+                  <div id="outdoor-panel-host-annotate" className="sc-asset-portal-stack" />
+                  <div className="sc-asset-portal-fill">
+                    <div id="outdoor-panel-host-layers" />
+                  </div>
+                </>}
+                inventory={<div id="outdoor-panel-host-inventory" className="sc-asset-portal-scroll" />}
+                files={<FileBrowser scope={sessionScope} generated={<ScendanceLibrary variant="card" assetKind="files" dimPlanIcons={outdoor3dTakeover} capturePlacement={capturePlacement} capturePlacementBatch={capturePlacementBatch} controller={controller} placeCatalogItem={placeFromCatalog} placeCatalogItemResult={placeCatalogItemResult} onArmCatalogItem={armCatalogFromLibrary}/>}/>}/>
               </div>
               {isLeftStackDetached(leftStack, 'outdoor') && <div className="sc-float-resize" role="separator" aria-label="调整独立窗口大小" onPointerDown={event => beginLeftStackDrag('resize', 'outdoor', event)} />}
             </aside>
@@ -4881,7 +4948,7 @@ useEffect(() => {
               </div>
             </div>
           )}
-          {!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && <AgentPanel onClose={closeBingo} activeAgent={activeAgent} {...(isLeftStackDetached(leftStack, 'bingo') ? {} : { onHeaderPointerDown: (event: React.PointerEvent<HTMLElement>) => beginLeftStackPull('bingo', event) })} {...(isLeftStackDetached(leftStack, 'bingo') ? { className: 'is-detached', style: leftStackFloatStyle('bingo') } : leftStackSplit ? { className: leftStackFirst === 'bingo' ? 'is-stack-first' : 'is-stack-second', style: { order: leftStackFirst === 'bingo' ? 0 : 2 } } : {})}{...(isLeftStackDetached(leftStack, 'bingo') ? {
+          {!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane && <AgentPanel onClose={closeBingo} activeAgent={activeAgent} {...(isLeftStackDetached(leftStack, 'bingo') ? {} : { onHeaderPointerDown: (event: React.PointerEvent<HTMLElement>) => beginLeftStackPull('bingo', event) })} {...(isLeftStackDetached(leftStack, 'bingo') ? { className: 'is-detached', style: leftStackFloatStyle('bingo') } : leftStackSplit ? { className: leftStackFirst === 'bingo' ? 'is-stack-first' : 'is-stack-second', style: { order: leftStackFirst === 'bingo' ? 0 : 2 } } : {})}{...(isLeftStackDetached(leftStack, 'bingo') ? {
                 floatBar: (
                   <div
                     className={`sc-agent-float-bar${leftStackDragging ? ' is-dragging' : ''}`}
@@ -4892,27 +4959,8 @@ useEffect(() => {
                   </div>
                 ),
                 floatFooter: <div className="sc-float-resize" role="separator" aria-label="调整独立窗口大小" onPointerDown={event => beginLeftStackDrag('resize', 'bingo', event)} />,
-              } : {})}spaceSlot={<SpacePanel variant="card" controller={controller} layout={layout}
-                onOpenCapture={openCapturePanel}
-                onAddSampleScene={addSampleScene}
-                onMoveScan={moveScanTo3d}
-                onPlaceScan={placeScanOnSite}
-                workflow={spaceWorkflow}
-                failedScanIds={Object.keys(failedScans)}
-                currentScanId={environment?.assetId}
-                environment={{
-                  preview: splatState,
-                  current: environment,
-                  environments,
-                  floors: layout.floors.map(floor => ({ id: floor.id, name: floor.name })),
-                  onSelect: (assetId, name) => selectEnvironment(assetId, name, { restoreItems: false }),
-                  onRemove: removeEnvironment,
-                  onSetFloor: setEnvironmentFloor,
-                  onClear: dropEnvironment,
-                  thumbnails: projectSceneThumbnails,
-                  onPreview: previewProjectScene,
-                }}/>} materialSlot={<ScendanceLibrary variant="card" dimPlanIcons={outdoor3dTakeover} capturePlacement={capturePlacement} capturePlacementBatch={capturePlacementBatch} controller={controller} placeCatalogItem={placeFromCatalog} placeCatalogItemResult={placeCatalogItemResult} onArmCatalogItem={armCatalogFromLibrary} walkRoles={WALK_ROLES.map(role => ({ id: role.assetId, name: role.name, image: role.image, walkable: role.walkable, ...(role.note ? { note: role.note } : {}), ...(role.crowdType ? { crowdType: role.crowdType } : {}), selected: role.assetId === walkRoleId, onSelect: () => setWalkRoleId(role.assetId) }))}/>} chatSlot={<AgentChat agent={activeAgent}/>} headerAvatarRef={bingoHeaderAvatarRef} headerAvatarVisible={bingoHeaderAvatarVisible}/>}
-          <BingoAvatarFlight open={agentPanelOpen} railRef={agentRailRefs[activeAgent]} headerAvatarRef={bingoHeaderAvatarRef} />
+              } : {})} chatSlot={<AgentChat agent={activeAgent}/>} headerAvatarRef={bingoHeaderAvatarRef} headerAvatarVisible={bingoHeaderAvatarVisible}/>}
+          <BingoAvatarFlight open={agentPanelOpen && !assetLane} railRef={agentRailRefs[activeAgent]} headerAvatarRef={bingoHeaderAvatarRef} />
           <LeftCardResizer width={leftColumnWidth} onWidth={rememberLeftCardWidth} onDragging={setLeftCardResizing} />
           </div>
           <div className={`sc-canvas-stage ${selectedItem ? 'has-selection' : ''}${workbenchMode === 'review' ? ' is-review' : ''}${chromeHidden ? ' is-chrome-hidden' : ''}`} onPointerEnter={() => { if (previewCandidate) setCaptionEpoch(value => value + 1); }} onPointerDownCapture={event => {
@@ -4974,6 +5022,7 @@ useEffect(() => {
               {...(layout.planSettings ? { planEditor: layout.planSettings } : {})}
               // 保活隐藏：接管态下覆盖层只留 2D 画布句柄（编辑桥），画面不给看。
               dormant={!outdoor2DOpen}
+              libraryPanelMode={planningOpen ? 'planning' : 'objects'}
               // 2026-11-12「3D 的时候也要可编辑」：接管态把右轨三张工具卡的出镜宿主交给画布，
               // 卡片 portal 出隐藏覆盖层；2D 卡内不传，浮窗照旧画在画布内。
               {...(outdoor3dTakeover ? { inspectorHostId: 'outdoor-inspector-host' } : {})}
