@@ -1,8 +1,8 @@
 # Plan 契约评审 R1–R6 与云端子资源表需求
 
-> 复核基线：HEAD `9740c313`，与 `origin/main` 同步（ahead 0 / behind 0），2026-11-30 复核。本文只整理代码实测现状与供人工 review 的决定项；**不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI**。行号以当前工作树为准。
+> 复核基线：HEAD `2c8d1194`，与 `origin/main` 同步（ahead 0 / behind 0），2026-11-30 复核。本文只整理代码实测现状与供人工 review 的决定项；**不写 DB 迁移、不部署 Edge、不改 shared zod / 根依赖 / CI**。行号以当前工作树为准。
 >
-> review 状态（2026-11-30）：R1–R6 与 6.1 / 6.3 / 6.4 / 6.5 / 6.6 共 11 条已逐条拍板放行，结论见各条目「review 结论」；6.2 已由 `09a6d929` 落地、待上线复核。闸门内生产码 / 迁移 / shared zod 本轮未改，待 DB / Edge review 放行后按推荐口径落码并补回环测试。
+> review 状态（2026-11-30）：R1–R6 与 6.1 / 6.3 / 6.4 / 6.5 / 6.6 / 6.7 已逐条拍板放行，结论见各条目「review 结论」。**本地已落码、待线上发布前复核**：R3/R4 契约护栏、6.3 终态归类、6.4 开放闸与回执定位、6.5 brief fail-closed、6.6 归类夹具；**仍纯闸门未落地**（未写 SQL / 未部署）：6.1 锁二元、6.7 events 函数合并、R5 plan 子表、R3 DB 兜底检查。6.2 已由 `09a6d929` 落地、待上线复核。
 >
 > 关联台账：`docs/evidence/decouple-2026-11-26/residual-ledger-2026-11-28.md` §B（R1–R6）、§E（解锁顺序）。
 
@@ -54,6 +54,7 @@
 
 **现状（实测）**
 
+- 状态注记（2026-11-30）：本段为落码前实测快照。**Edge 入参已本地收窄**为 `sitePlanDataSchema`（现役 `api.ts` L454，见下方「本地落码复核」）；**DB 层仍仅 object 检查**，DB 侧窄校验归闸门未改。
 - HTTP 入参：`supabase/functions/_shared/api.ts` L455–466，`plan: z.unknown()`（L463），只约束 `activityId / localActivityId / baseRevision / force / name`。
 - DB 层：`supabase/migrations/20261117180000_outdoor_plans.sql` L64，仅 `jsonb_typeof(plan) = 'object'` 检查，不跑 `sitePlanDataSchema`。
 
@@ -84,6 +85,7 @@
 
 **现状（实测）**
 
+- 状态注记（2026-11-30）：本段为落码前实测快照。**现役已分层护栏**——写入槽 `completeManifestSchema.outdoor = sitePlanDataSchema.nullable()`（L42）；公开读取槽 `completeManifestPublicSchema.outdoor = z.unknown().nullable()`（L110），旧包旧形状/record 回落 unknown 只读视图，详见下方「本地落码复核」。
 - `supabase/functions/_shared/cloud-storage-contract.ts` L39（complete manifest）与 L105（草稿 manifest）：`outdoor: z.record(z.string(), z.unknown()).nullable()`，key → 不透明值，无服务端结构护栏。
 - 对照：同 manifest 内 `scene: sceneSchema` 有结构校验。
 
@@ -241,6 +243,7 @@ D 片桶逐个并轨：云面板状态机 / IDB 族 / 参考图键 / 台账 / �
 - **闸门归属**：Edge 运行时回执码（函数契约回执），review 放行后改；不擅自把旧断言改成匹配现役 `INVALID_TOOL_INPUT`。
 - **review 结论（2026-11-30）**：✅ 放行，同意推荐口径——终态优先 `AGENT_NO_VALID_CANDIDATE`，`INVALID_TOOL_INPUT` 降级事件流明细。待 Edge 落地后补回环测试（零候选末轮回无候选方案；事件流仍可查末轮工具错误码；可修复中途错误路径不变）。
 - **回归测试要点**：零候选末轮回 `AGENT_NO_VALID_CANDIDATE`；事件流里仍能查到末轮工具错误码；参数可修复的中途错误路径不变。
+- **落地复核（2026-11-30）**：`finishCandidates` 零候选终态固定抛 `AGENT_NO_VALID_CANDIDATE`（`agent-runner.ts` L650–653）；过程层 `lastError`（含 `INVALID_TOOL_INPUT`，L793）只降为 `detail.message` 留证，不顶终态回执码；可修复中途错误路径不变。回环 `tests/agent-runs.test.ts` **81 passed**。生产归类已符合拍板口径；Edge 未部署，线上行为待发布前复核。
 
 ### 6.4 改道人数回传（agent-steering 1 例）
 
