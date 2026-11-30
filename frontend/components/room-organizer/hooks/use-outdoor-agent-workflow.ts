@@ -80,7 +80,7 @@ import {
 } from "../lib/outdoor-agent-planning";
 import { readOutdoorPersonalLibrary, readOutdoorBuiltinLibrary } from "../lib/outdoor-personal-library";
 // 换场判定与画布 canReanchorOutdoorPlan 同口径（≥1cm 位移=换场）。
-import { anchorMovedMeters } from "../lib/outdoor-plan-protection";
+import { anchorMovedMeters, boundaryAtNewAnchor } from "../lib/outdoor-plan-protection";
 // 2026-11-17 用户拍板「AI 先当设计师，先出一版他看看」：没有清单时按分区用途出默认方案。
 import { draftDemand } from "../lib/outdoor-draft-design";
 // docs/46 V-P2：虚拟场地意图切纸面（ground-mode store，2D/3D 同步跟随）。
@@ -165,6 +165,8 @@ export interface OutdoorWorkflowProposal {
   warnings: string[];
   references: OutdoorTurn["references"];
   preserveOriginal?: boolean;
+  /** 已有活动范围再换到另一处锚点：必须先选「清空并换场」或「保留原方案并新建」。 */
+  venueSwitch?: boolean;
   venueSwitchWithContent?: boolean;
   approvalReason?: string;
   actorId?: string | null;
@@ -302,6 +304,43 @@ const ERROR_CODE_NOTICES: Record<string, string> = {
 function friendlyErrorNotice(text: string): string {
   if (!/^[A-Z][A-Z0-9_]*$/u.test(text)) return text;
   return ERROR_CODE_NOTICES[text] ?? "请求没有完成，本次未执行；请稍后重试。";
+}
+
+/** 地图核对或写入不能无限挂着：超时、取消都要落成一句人话，调用方据此收口。 */
+function withDeadline<T>(signal: AbortSignal, work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("写入画布超时，当前场地未改。请重试。")), ms);
+    const onAbort = () => reject(new DOMException("Cancelled", "AbortError"));
+    if (signal.aborted) {
+      clearTimeout(timer);
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    });
+  });
+}
+
+/** 换场确认卡上的两句事实：清掉什么、留下什么。分区用途记在任务里，不跟旧红线一起清。 */
+function venueSwitchNotes(base: SitePlanData, oldName?: string): string[] {
+  const canvas: string[] = [];
+  const zoneNames = base.zones.map((zone: { name?: string }) => zone.name).filter((name): name is string => !!name);
+  if (zoneNames.length) canvas.push(`画在旧场地上的分区 ${zoneNames.slice(0, 4).join("、")}${zoneNames.length > 4 ? "等" : ""}`);
+  if (base.facilities.length) canvas.push(`物料 ${base.facilities.length} 件`);
+  if (base.routes.length) canvas.push(`流线 ${base.routes.length} 条`);
+  if (base.nodes.length) canvas.push(`出入口 ${base.nodes.length} 个`);
+  if (base.workers.length) canvas.push(`岗位 ${base.workers.length} 个`);
+  if (base.vehicles?.length) canvas.push(`车辆 ${base.vehicles.length} 项`);
+  if (base.annotations?.length) canvas.push(`标注 ${base.annotations.length} 条`);
+  if (base.measurements?.length) canvas.push(`测量 ${base.measurements.length} 条`);
+  const range = `当前活动范围${oldName ? `「${oldName}」` : ""}`;
+  return [
+    `会清掉：${range}${canvas.length ? `，以及${canvas.join("、")}` : ""}。`,
+    "会保留：已记下的分区用途和活动需求。",
+  ];
 }
 
 /** 提案基座与当前画布做「纯新增」比对时要逐条对齐的实体表。 */
@@ -567,6 +606,8 @@ export function useOutdoorAgentWorkflow(input: {
   const [boundaryReady, setBoundaryReady] = useState(false);
   /** 已经自动签发过确认预览的那份边界；同一份边界撤回后不再自动弹回。 */
   const autoScopeSig = useRef<string | null>(null);
+  // 轮询把「还没确认的范围」重新出示时置位：offer 不能把它当成「画布已经就是这一版」而直接落地。
+  const reshowPendingRef = useRef(false);
   const [notice, setNotice] = useState("");
   const [designSteps, setDesignSteps] = useState<string[]>([]);
   /** 2026-11-17：画布规模并进思考卡摘要（一行），不再作为一条步骤占一行。 */
@@ -672,6 +713,17 @@ export function useOutdoorAgentWorkflow(input: {
   }
   function designStep(text: string) {
     setDesignSteps(steps => steps.at(-1) === text ? steps : [...steps.slice(-9), text]);
+  }
+  /** 「正在把…写入画布」只是进行态。成功、失败、取消都换成终态，避免这句一直挂着。 */
+  function replaceWritingStep(label: string, next: string) {
+    const writing = `正在把「${label}」写入画布…`;
+    setDesignSteps(steps => {
+      const index = steps.lastIndexOf(writing);
+      if (index < 0) return steps.at(-1) === next ? steps : [...steps.slice(-9), next];
+      const copy = steps.slice();
+      copy[index] = next;
+      return copy;
+    });
   }
   function start(continueDesign = false) {
     if (!continueDesign) {
@@ -871,7 +923,20 @@ export function useOutdoorAgentWorkflow(input: {
       const visibleReady = !!visible && checkBoundaryRing(visible.boundary).ok;
       const ready = !!planNow && (visibleReady || (stateRef.current.stage === "scope" && checkBoundaryRing(planNow.boundary).ok));
       setBoundaryReady(ready);
-      if (!ready || !planNow) return;
+      if (!planNow) return;
+      // 未确认的候选（含刷新后恢复的）只重新出示确认卡。轮询、重开、轮廓晚到都不许把它写成红线。
+      const pending = stateRef.current.pendingBoundary;
+      if (pending && checkBoundaryRing(pending.boundary).ok) {
+        const pendingSig = JSON.stringify({ pending: true, anchor: pending.anchor, boundary: pending.boundary, name: pending.name });
+        if (autoScopeSig.current === pendingSig) return;
+        autoScopeSig.current = pendingSig;
+        reshowPendingRef.current = true;
+        offerBoundary(pending.anchor, pending.boundary, pending.name, pending.basis);
+        return;
+      }
+      // 已经有活动范围时，搜索轮廓只是预览。换场必须点「设为活动场地」，不能被轮询盖掉。
+      if (visibleReady && planNow.boundary.length >= 3) return;
+      if (!ready) return;
       const sig = JSON.stringify({ anchor: visibleReady ? visible.anchor : planNow.anchor,
         boundary: visibleReady ? visible.boundary : planNow.boundary });
       if (autoScopeSig.current === sig) return;
@@ -1063,6 +1128,9 @@ export function useOutdoorAgentWorkflow(input: {
 ): void | Promise<void> {
   // 有了一版可看的预览就不再记账：追问预算只数“毫无进展”的那几轮。
   askStreakRef.current = 0;
+  // 先消费，避免中途返回把「只出示、不落地」标志留给下一次普通确认。
+  const reshowPending = reshowPendingRef.current;
+  reshowPendingRef.current = false;
   const base = callbacks.current.bridge()?.getPlan();
   if (!base || !live(job)) return;
   try {
@@ -1090,18 +1158,20 @@ export function useOutdoorAgentWorkflow(input: {
     // 「确认并应用这一版」，两击确认的是同一份数据（核对阶段对有效红线就是原样重发一份提案）。
     // 提案与画布完全一致且监督档不另要求复核时不再立检查点，点一下就落地推进；
     // 边界/锚点真变了（搜索候选、手画重画、按尺寸改线）或监督档要求时，照常停在预览卡上。
-    const unchangedScope = kind === "scope" && !afterConfirmRequest && JSON.stringify(next) === JSON.stringify(base);
+    // 轮询把仍待确认的范围重新出示时，不能走「和画布一样就直接落地」。
+    const unchangedScope = kind === "scope" && !afterConfirmRequest && !reshowPending && JSON.stringify(next) === JSON.stringify(base);
     // 2026-11-21 用户拍板「候选点选直接落地」：候选是用户刚亲手选的，锚定写入不再单独立核对卡；
-    // 严格档仍由 gate 拦下核对。
-    const pickedScope = kind === "scope" && directApply && !afterConfirmRequest;
-    // 2026-11-28 用户拍板（换场死路拆除）：已有场地（红线已确认）再换到新锚点是删除/覆盖动作，
-    // 必须出确认卡写明「原场地的相关内容会被清掉」，用户点了确认按钮才落地——
+    // 严格档仍由 gate 拦下核对。只适用于还没有活动范围的首次设场，且必须是真实轮廓（调用方决定 directApply）。
+    // 2026-11-28 用户拍板（换场死路拆除）：已有场地（红线已在）再换到新锚点是删除/覆盖动作，
+    // 必须出确认卡写明会清掉什么、留下什么，用户点了确认才落地——
     // 点选候选直落（pickedScope）不再绕过这一步；空白活动首次选址照旧直落。
-    const venueSwitch = kind === "scope" && !!base.anchor && !!next.anchor
+    // 2026-11-30：没有物料的已设场地同样要确认。只看「有没有物件」会把 4 点概念框直接盖掉。
+    const establishedVenue = (base.boundary?.length ?? 0) >= 3;
+    const venueSwitch = kind === "scope" && establishedVenue && !!base.anchor && !!next.anchor
       && anchorMovedMeters(base.anchor, next.anchor) >= 0.01;
     const venueSwitchWithContent = venueSwitch && PLAN_ENTITY_KEYS.some(key => (base[key]?.length ?? 0) > 0);
-    const emptyVenueSwitch = venueSwitch && !venueSwitchWithContent && (base.boundary?.length ?? 0) >= 3;
-    const checkpoint = venueSwitchWithContent || (!emptyVenueSwitch && ((kind === 'scope' && !afterConfirmRequest) || kind === 'verify-access' || !!objectsLayoutRef.current?.packed) && !unchangedScope && !pickedScope);
+    const pickedScope = kind === "scope" && directApply && !afterConfirmRequest && !venueSwitch && !reshowPending;
+    const checkpoint = venueSwitch || (((kind === 'scope' && !afterConfirmRequest) || kind === 'verify-access' || !!objectsLayoutRef.current?.packed) && !unchangedScope && !pickedScope);
     const approvalReason = gate.required ? gate.why : checkpoint
       ? kind === 'verify-access' ? '真实出入口的通行状态需要你核对。' : kind === 'scope' ? '请核对本次活动要使用的场地范围。' : '这版采用了压缩通道的摆放方式，需要核对。'
       : '';
@@ -1115,6 +1185,7 @@ export function useOutdoorAgentWorkflow(input: {
     warnings,
     references: [...refsRef.current],
     preserveOriginal: preserveOriginal || risk.kind === 'destructive',
+    venueSwitch,
     venueSwitchWithContent,
     approvalReason,
     actorId: job.actorId??null,
@@ -1136,12 +1207,12 @@ export function useOutdoorAgentWorkflow(input: {
     status(`${label}预览已就绪；核对后确认才写入，可整批撤销。`, "confirm");
     liveTurn.current.markPreview();
     liveTurn.current.log();
-    if (!checkpoint && (!gate.required || emptyVenueSwitch)) {
+    if (!checkpoint && !gate.required) {
       // 直接落地没有核对卡：范围类的提醒（如超界淘汰）改走设计过程留痕，不静默丢。
       if (kind === "scope") for (const w of warnings) designStep(w);
       // unchangedScope/pickedScope 都是「用户刚亲手确认」的落地，不是监督档代跑：按手动确认走收尾文案，
-      // 不多念「已按监督档自动执行」。
-      return confirm(p, !(unchangedScope || pickedScope || emptyVenueSwitch));
+      // 不多念「已按监督档自动执行」。已设场地的换场不走这里。
+      return confirm(p, !(unchangedScope || pickedScope));
     }
   }
   async function confirm(expected?: OutdoorWorkflowProposal, automatic = false, clearVenue = false) {
@@ -1153,7 +1224,7 @@ export function useOutdoorAgentWorkflow(input: {
     let p = proposalRef.current,
       bridge = callbacks.current.bridge(),
       plan = bridge?.getPlan();
-    if (p?.venueSwitchWithContent && !clearVenue) {
+    if ((p?.venueSwitch || p?.venueSwitchWithContent) && !clearVenue) {
       status("请选择清空换场或保留原方案并新建。", "confirm");
       return;
     }
@@ -1235,9 +1306,14 @@ export function useOutdoorAgentWorkflow(input: {
     if (bridge?.mapContext && p.mapVersion !== "map:unavailable") {
       let map: OutdoorMapContext;
       try {
-        map = await bridge.mapContext(check!.signal);
+        map = await withDeadline(check!.signal, bridge.mapContext(check!.signal), 20000);
       } catch (error) {
-        if (!owns()) return;
+        const cancelled = check!.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
+        if (cancelled || !owns()) {
+          if (!check!.signal.aborted) status("这次写入已取消，当前场地未改。", "stopped");
+          setBusy(false);
+          return;
+        }
         liveTurn.current.settle("failed");
         status(
           error instanceof Error
@@ -1245,9 +1321,13 @@ export function useOutdoorAgentWorkflow(input: {
             : "当前地图依据无法核对，未应用。",
           "blocked",
         );
+        setBusy(false);
         return;
       }
-      if (!owns()) return;
+      if (!owns()) {
+        setBusy(false);
+        return;
+      }
       if (
         p.mapVersion !== map.version ||
         !baseStillIntact(baseObj, bridge.getPlan() ?? plan)
@@ -1269,10 +1349,12 @@ export function useOutdoorAgentWorkflow(input: {
       return;
     }
     designStep(`正在把「${p.label}」写入画布…`);
+    const writingLabel = p.label;
     try {
       validateWorkflowPlan(plan, p.next);
       bridge?.validateMapPlan?.(plan, p.next);
     } catch (error) {
+      replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
       setProposal(null);
       proposalRef.current = null;
       const reason = error instanceof Error ? error.message : "当前几何依据无法核对，未应用。";
@@ -1283,34 +1365,73 @@ export function useOutdoorAgentWorkflow(input: {
         outcome: 'failed', errorCode: 'APPLY_BLOCKED',
       });
       status(reason, "blocked");
+      setBusy(false);
       return;
     }
-    if (!owns()) return;
+    if (!owns()) {
+      if (!check?.signal.aborted) {
+        replaceWritingStep(writingLabel, "写入已取消，当前场地未改。");
+        status("这次写入已取消，当前场地未改。", "stopped");
+      }
+      setBusy(false);
+      return;
+    }
     const applyBase = bridge?.getPlan();
     // 应用前按最新画布再并一次：新增实体已带进 p.next，所以应用基准就是当前画布（仍是同一条 undo）。
     if (!applyBase) {
+      replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
       status("画布当前不可用，未应用；原规划保留。", "blocked");
+      setBusy(false);
       return;
     }
-    if (!mergeLatest(applyBase)) return; // 基座已被改：mergeLatest 内部已给出失效提示
+    if (!mergeLatest(applyBase)) {
+      replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
+      setBusy(false);
+      return;
+    } // 基座已被改：mergeLatest 内部已给出失效提示
     if(automatic){
       const latestGate=gateAction(currentSupervision(),outdoorActionRisk(applyBase,p.next,p.label));
       if(latestGate.required){
+        replaceWritingStep(writingLabel, "这一步要先核对，尚未写入。");
         p={...p,approvalReason:latestGate.why};proposalRef.current=p;setProposal(p);
-        status(latestGate.why,'confirm');return;
+        status(latestGate.why,'confirm');
+        setBusy(false);
+        return;
       }
     }
     let recoveryProjectId: string | undefined;
-    if(p.preserveOriginal){
-      recoveryProjectId=`agent-before-${crypto.randomUUID()}`;
-      const now=new Date().toISOString();
-      saveOutdoorProjectRecord({v:1,projectId:recoveryProjectId,name:`${p.label}前方案`,createdAt:now,updatedAt:now,plan:applyBase},undefined,false);
-      if(!readOutdoorProjectRecord(recoveryProjectId)?.plan){
-        status('原方案恢复副本未能保存，新方案未应用；请释放本机存储空间后重试。','blocked');return;
+    try {
+      if(p.preserveOriginal){
+        recoveryProjectId=`agent-before-${crypto.randomUUID()}`;
+        const now=new Date().toISOString();
+        saveOutdoorProjectRecord({v:1,projectId:recoveryProjectId,name:`${p.label}前方案`,createdAt:now,updatedAt:now,plan:applyBase},undefined,false);
+        if(!readOutdoorProjectRecord(recoveryProjectId)?.plan){
+          replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
+          status('原方案恢复副本未能保存，新方案未应用；请释放本机存储空间后重试。','blocked');
+          setBusy(false);
+          return;
+        }
       }
-    }
-    if (!bridge?.applyPlan?.(p.next, JSON.stringify(applyBase))) {
-      status("画布未接受这次写入，未应用；原规划保留。请检查图层锁定或保存身份后重试。", "blocked");
+      // 确认范围不是换场：已定锚点不动，画在上面的分区用途也不被这份范围盖掉。
+      // 真正换场只走 clearVenue（「清空并换场」）。
+      if (p.kind === "scope" && !clearVenue && applyBase.boundary.length >= 3 && applyBase.anchor && p.next.anchor && anchorMovedMeters(applyBase.anchor, p.next.anchor) >= 0.01) {
+        const boundary = boundaryAtNewAnchor(p.next.boundary, p.next.anchor, applyBase.anchor);
+        const designScope = p.next.designScope ? boundaryAtNewAnchor(p.next.designScope, p.next.anchor, applyBase.anchor) : applyBase.designScope;
+        p = { ...p, next: { ...applyBase, boundary, ...(designScope ? { designScope } : {}) } };
+        proposalRef.current = p;
+        setProposal(p);
+      }
+      if (!bridge?.applyPlan?.(p.next, JSON.stringify(applyBase))) {
+        replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
+        status("画布未接受这次写入，未应用；原规划保留。请检查图层锁定或保存身份后重试。", "blocked");
+        setBusy(false);
+        return;
+      }
+    } catch (error) {
+      replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
+      const reason = error instanceof Error && error.message ? error.message : "写入没有完成，当前场地未改。请重试。";
+      status(reason.includes("未改") ? reason : `${reason} 当前场地未改。`, "blocked");
+      setBusy(false);
       return;
     }
     setAppliedHighlight(mapEditHighlight(p.kind, applyBase, p.next));
@@ -1326,6 +1447,7 @@ export function useOutdoorAgentWorkflow(input: {
           : prev,
       );
     }
+    replaceWritingStep(writingLabel, `已写入「${p.label}」。`);
     if(automatic){p.warnings=[...p.warnings,`已按${currentSupervision()}监督档自动执行；改动可撤销。`];designStep('已按监督设置自动应用这一版，可整批撤销。');}
     if(recoveryProjectId)callbacks.current.say(`已保留优化前的完整本机方案：[打开原方案](?project=${encodeURIComponent(recoveryProjectId)}&mode=outdoor)。当前优化也可整批撤销。`);
     liveTurn.current.log();
@@ -1373,14 +1495,21 @@ export function useOutdoorAgentWorkflow(input: {
           : `已应用「${p.label}」，可以继续调整或撤销。${packedNote}`,
       "done",
     );
+    setBusy(false);
     if (p.kind === "zones" || p.kind === "main-routes" || p.kind === "objects") {
       designStep(`已确认并应用「${p.label}」。`);
     }
-    if (p.afterConfirmRequest) {
-      const request=p.afterConfirmRequest;
-      await act(request.turn,request.message,true,request.documents,request.imageCount);
-    } else if (p.afterConfirm) {
-      await act({ action: p.afterConfirm, reply: "", references: [], facts: {} }, "", true);
+    try {
+      if (p.afterConfirmRequest) {
+        const request=p.afterConfirmRequest;
+        await act(request.turn,request.message,true,request.documents,request.imageCount);
+      } else if (p.afterConfirm) {
+        await act({ action: p.afterConfirm, reply: "", references: [], facts: {} }, "", true);
+      }
+    } catch (error) {
+      const cancelled = check?.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
+      status(cancelled ? "后续请求已取消；已经写入的范围还在。" : error instanceof Error ? error.message : "后续步骤没有完成；已经写入的范围还在。", cancelled ? "stopped" : "blocked");
+      setBusy(false);
     }
   }
   function offerBoundary(
@@ -1392,7 +1521,7 @@ export function useOutdoorAgentWorkflow(input: {
     directApply = false,
   ): void | Promise<void> {
     const base = callbacks.current.bridge()?.getPlan();
-    if (!base) return;
+    if (!base) { reshowPendingRef.current = false; return; }
     const job = start();
     persist({
       ...stateRef.current,
@@ -1411,13 +1540,11 @@ export function useOutdoorAgentWorkflow(input: {
         pruned.droppedFacilities.length ? `物件 ${pruned.droppedFacilities.join("、")}` : "",
         pruned.droppedRoutes.length ? `流线 ${pruned.droppedRoutes.join("、")}` : "",
       ].filter(Boolean);
-      // 2026-11-28 用户拍板：换场地（锚点位移）不再走「画布当前不可写」死路，改为确认卡上
-      // 写明删除/覆盖事实（文案纪律保留族），点「确认并应用这一版」才清场落地（可整批撤销）。
-      // 只在真的有旧场地（红线已确认）时才说这句——空白活动首次选址没有「原场地」可清。
+      // 已有活动范围再换锚点：确认卡写明会清掉什么、会保留什么，点「清空并换场」才落地。
+      // 没有红线的首次选址不说「原场地」。没有物料的概念框同样要确认，不能直接盖掉。
       const oldVenueName = stateRef.current.boundaryName;
-      const sweptWarnings = pruned.swept && PLAN_ENTITY_KEYS.some(key => (base[key]?.length ?? 0) > 0)
-        ? [`应用后原场地${oldVenueName ? `「${oldVenueName}」` : ''}的相关内容会被清掉，可整批撤销。`]
-        : [];
+      const establishedVenue = !!base.anchor && (base.boundary?.length ?? 0) >= 3 && anchorMovedMeters(base.anchor, anchor) >= 0.01;
+      const sweptWarnings = establishedVenue ? venueSwitchNotes(base, oldVenueName) : [];
       const completion = offer(
         // 2026-11-17 「同一标准」：范围确认卡是一个自带红线的方案，落地后必须配白框——
         // 预览与确认走同一份数据，不靠画布那边事后补（那条路留给手画红线和换场地）。
@@ -1431,10 +1558,8 @@ export function useOutdoorAgentWorkflow(input: {
         `确认“${name}”的活动范围`,
         job,
         [
-          // 2026-11-20 用户拍板：范围来源、可用聊天缩小这类交代全部不再进卡；卡上只留“换场后发生了什么”。
-          // 2026-11-28 用户拍板：「候选范围压到水面」「水体数据未取得…待核」两句删——压水与否地图上看得见。
-          // 同日新拍板：换场确认卡必须写明「原场地的相关内容会被清掉」——应用前的删除/覆盖事实句，
-          // 取代此前被删的「换场地已清空旧内容」事后句。
+          // 2026-11-20 用户拍板：范围来源、可用聊天缩小这类交代全部不再进卡；卡上只留换场后会发生什么。
+          // 2026-11-28：压水/待核提示不进卡。换场卡写明会清掉的红线与旧场内容，以及会留下的分区用途和活动需求。
           ...sweptWarnings,
           ...(!pruned.swept && dropped.length ? [`超出新边界已淘汰：${dropped.join("；")}（可整批撤销）。`] : []),
         ],
@@ -4173,7 +4298,7 @@ export function useOutdoorAgentWorkflow(input: {
     confirmVenueSwitch: (p: OutdoorWorkflowProposal) => confirm(p, false, true),
     validateVenueSwitch: (p: OutdoorWorkflowProposal) => {
       const plan = callbacks.current.bridge()?.getPlan();
-      if (proposalRef.current === p && p.venueSwitchWithContent && plan && JSON.stringify(plan) === p.base && callbacks.current.current(p.epoch) && (p.actorId === undefined || p.actorId === currentActorId())) return true;
+      if (proposalRef.current === p && (p.venueSwitch || p.venueSwitchWithContent) && plan && JSON.stringify(plan) === p.base && callbacks.current.current(p.epoch) && (p.actorId === undefined || p.actorId === currentActorId())) return true;
       status("当前规划已变化，旧提案已失效；请基于最新场地重算。", "blocked");
       return false;
     },

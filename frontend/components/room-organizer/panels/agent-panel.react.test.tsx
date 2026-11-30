@@ -4919,6 +4919,46 @@ describe('outdoor V1–V5 real task-state actions', () => {
     expect(current.outdoorWorkflow.state.stage).toBe('zones');
     expect(screen.queryByRole('button', { name: '确认并应用这一版' })).toBeNull();
   });
+  it('没有真实轮廓时不把概念范围自动写入', async () => {
+    const plan = createStarterOutdoorPlan();
+    const place = { id: 'hubin', name: '湖滨公园', address: '杭州市上城区', lng: 120.16, lat: 30.25 };
+    const concept = [{ x: -20, y: -15 }, { x: 20, y: -15 }, { x: 20, y: 15 }, { x: -20, y: 15 }];
+    let resolveShape!: (shape: placeArea.PlaceArea | null) => void;
+    vi.spyOn(placeArea, 'fetchPlaceShape').mockImplementation(() => new Promise(resolve => { resolveShape = resolve; }));
+    const applyPlan = vi.fn(() => true);
+    vi.spyOn(outdoorRange, 'proposeAutomaticVenueRange').mockResolvedValue({ boundary: concept, basis: { kind: 'concept', detail: '未取得真实用地边界，先按 40×30 米建立概念草案' } });
+    let current!: NonNullable<ReturnType<typeof useAgent>>;
+    function Probe() { current = useAgent()!; current.registerRouteBridge({ getPlan: () => plan, applyPlan, applyVenue: () => true, beginVenueBoundary: () => true, applyRoutes: () => true, applyZoneProposal: () => true }); return null; }
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><Probe/><AgentPanel/></LayoutAgentProvider>);
+    setAgentSupervision('auto');
+    act(() => current.confirmOutdoorVenue(place));
+    await act(async () => { resolveShape(null); });
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认并应用这一版' })).toBeTruthy());
+    expect(applyPlan).not.toHaveBeenCalled();
+    expect(plan.boundary).toEqual([]);
+  });
+  it('已有场地再设为活动场地先出换场确认，不直接覆盖', async () => {
+    const plan = createStarterOutdoorPlan();
+    plan.boundary = [{ x: -20, y: -15 }, { x: 20, y: -15 }, { x: 20, y: 15 }, { x: -20, y: 15 }];
+    const before = structuredClone(plan);
+    const place = { id: 'xihu', name: '杭州西湖风景名胜区', address: '杭州市', lng: 120.14, lat: 30.24 };
+    let resolveShape!: (shape: placeArea.PlaceArea) => void;
+    vi.spyOn(placeArea, 'fetchPlaceShape').mockImplementation(() => new Promise(resolve => { resolveShape = resolve as (shape: placeArea.PlaceArea) => void; }));
+    const applyPlan = vi.fn(() => true);
+    const outline = [{ x: -80, y: -60 }, { x: 80, y: -60 }, { x: 80, y: 60 }, { x: -80, y: 60 }];
+    vi.spyOn(outdoorRange, 'proposeAutomaticVenueRange').mockResolvedValue({ boundary: outline, basis: { kind: 'place-outline', detail: 'test' } });
+    let current!: NonNullable<ReturnType<typeof useAgent>>;
+    function Probe() { current = useAgent()!; current.registerRouteBridge({ getPlan: () => plan, applyPlan, applyVenue: () => true, beginVenueBoundary: () => true, applyRoutes: () => true, applyZoneProposal: () => true }); return null; }
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><Probe/><AgentPanel/></LayoutAgentProvider>);
+    setAgentSupervision('auto');
+    act(() => current.confirmOutdoorVenue(place));
+    await act(async () => resolveShape({ id: 'outline', name: place.name, level: '占地范围', lng: place.lng, lat: place.lat, kind: 'area', polygon: [[120.14, 30.24], [120.141, 30.24], [120.141, 30.241], [120.14, 30.241]], bounds: [120.14, 30.24, 120.141, 30.241] }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '清空并换场' })).toBeTruthy());
+    expect(applyPlan).not.toHaveBeenCalled();
+    expect(plan).toEqual(before);
+    expect(screen.getByText(/会清掉：当前活动范围/)).toBeTruthy();
+    expect(screen.getByText(/会保留：已记下的分区用途和活动需求/)).toBeTruthy();
+  });
   it('轮廓到手后锚点吸附进足迹：检索点偏在楼外（西湖美术馆实测 72.5m）也写入轮廓内', async () => {
     const plan = createStarterOutdoorPlan();
     // 天地图检索点在 OSM 足迹西南侧外 ~72m；轮廓才是场地真值。

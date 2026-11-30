@@ -1863,35 +1863,41 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     if (polygon && (anchorPoint.lng !== place.lng || anchorPoint.lat !== place.lat)) {
       routeBridgeRef.current?.correctVenuePin?.({ lng: anchorPoint.lng, lat: anchorPoint.lat, name: place.name });
     }
-    setVenuePick(null);
     if (!bridge) {
+      setVenuePick(null);
       setOutdoorTask({ intent: '确认场地', state: 'blocked', action: '请先打开当前户外规划，未更改场地', steps: [] });
       say({ role: 'agent', amber: true, text: '先打开「户外规划」，场地没改。' });
       return;
     }
     if (bridge.applyPlan && bridge.getPlan()) {
+      // 轮廓还在算时先留着选点卡，任务停在「正在准备范围」，不要把左栏打回空白的「搜索目标地点」。
       setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '根据地点轮廓准备范围提案；未取得轮廓时再给概念草案', steps: ['地点已确认', '准备范围提案'] });
       let range;
       try {
         range = await proposeAutomaticVenueRange({ plan: bridge.getPlan()!, anchor, name: place.name, footprint: boundary, signal: controller.signal });
       } catch (error) {
         if (controller.signal.aborted || !currentOutdoorTask(epoch, 'venue')) return;
+        setVenuePick(null);
         setOutdoorTask({ intent: '自动场地范围', state: 'blocked', action: error instanceof Error ? error.message : '这次没圈出范围，原方案还在。', steps: [] });
         return;
       }
       if (!currentOutdoorTask(epoch, 'venue') || controller.signal.aborted || pickSeq !== venuePickSeq.current) return;
       if (pickBase !== JSON.stringify(bridge.getPlan())) {
+        setVenuePick(null);
         setOutdoorTask({ intent: '确认场地', state: 'blocked', action: '方案变了，旧范围没用上。', steps: [] }); return;
       }
-      // 2026-11-28 用户拍板（青山湖截图实测）：点「设为活动场地」就是亲手把场地定下来，
-      // 不再出「待你核对」二次确认卡，直接写入红线；严格档/破坏性风险仍由监督 gate 拦下核对。
-      // 这覆盖 2026-11-22 的「出草案等确认」改口（Test S4），回到 11-21 的「候选点选直接落地」。
-      // 2026-11-28 文案纪律：压水/水体待核提示整族从范围卡撤下（地图上看得见，待核不改变决定）。
-      outdoorWorkflow.offerBoundary(anchor, range.boundary, place.name, range.basis, undefined, true);
-      // 2026-11-20 用户拍板：范围来源不用念给用户，只留下一步能做什么。
-      say({ role: 'agent', text: '直接说「长40米宽30米」这类，我来更新范围。' });
+      // 2026-11-28 用户拍板：点「设为活动场地」在还没有活动范围、且轮廓是真实占地时直接落红线。
+      // 概念草案（40×30，轮廓还没到或太大）必须停在确认卡，不能因为提示先出来就写进画布。
+      // 已经有活动范围时换场由 offer 出确认卡，这里不再直落。
+      const currentPlan = bridge.getPlan();
+      const firstVenue = (currentPlan?.boundary.length ?? 0) < 3;
+      const mappedOutline = range.basis.kind === 'place-outline';
+      setVenuePick(null);
+      outdoorWorkflow.offerBoundary(anchor, range.boundary, place.name, range.basis, undefined, mappedOutline && firstVenue);
+      if (mappedOutline && firstVenue) say({ role: 'agent', text: '直接说「长40米宽30米」这类，我来更新范围。' });
       return;
     }
+    setVenuePick(null);
     if (!boundary) {
       if (!bridge.beginVenueBoundary(anchor)) { setOutdoorTask({ intent: '确认场地', state: 'blocked', action: '这次没能进入手画，原草稿保持不变', steps: [] }); return; }
       manualVenueAnchorRef.current = anchor;

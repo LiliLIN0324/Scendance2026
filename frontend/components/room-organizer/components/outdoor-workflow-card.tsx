@@ -462,7 +462,7 @@ export function OutdoorWorkflowCard({
           {/* 2026-11-16 用户：「这个确认的卡片做的一坨」——重排成
               标题 → 说明条目 → 一颗主动作 → 一行紧凑次要动作，不再有裸文字按钮和重复的取消入口。 */}
           <div className="ap-proposal-actions">
-            {flow.proposal.venueSwitchWithContent ? <>
+            {flow.proposal.venueSwitch || flow.proposal.venueSwitchWithContent ? <>
               <button className="ap-proposal-confirm" type="button" disabled={flow.busy || keeping} onClick={() => flow.proposal && void flow.confirmVenueSwitch(flow.proposal)}>清空并换场</button>
               {onKeepAndCreate && <button className="btn-outline" type="button" disabled={flow.busy || keeping} onClick={() => {
                 const proposal = flow.proposal;
@@ -489,7 +489,7 @@ export function OutdoorWorkflowCard({
                   : "确认并应用这一版"}
             </button>}
             <div className="ap-proposal-quiet-row">
-              {flow.proposal.kind === "scope" && !flow.proposal.venueSwitchWithContent && (
+              {flow.proposal.kind === "scope" && !(flow.proposal.venueSwitch || flow.proposal.venueSwitchWithContent) && (
                 <button
                   type="button"
                   className="ap-quiet-action"
@@ -502,7 +502,7 @@ export function OutdoorWorkflowCard({
                   在地图上重画实际活动范围
                 </button>
               )}
-              {flow.proposal.kind === "scope" && !flow.proposal.venueSwitchWithContent && (
+              {flow.proposal.kind === "scope" && !(flow.proposal.venueSwitch || flow.proposal.venueSwitchWithContent) && (
                 <button
                   type="button"
                   className="ap-quiet-action"
