@@ -185,6 +185,20 @@ describe('site plan contract', () => {
     expect(sitePlanDataSchema.safeParse(unknown).success).toBe(false);
   });
 
+  it('accepts out-of-Hangzhou global coordinates and rejects out-of-range lng/lat', () => {
+    const remote = samplePlan();
+    remote.anchor = { ...remote.anchor, lng: 119.79, lat: 28.65 }; // 浙西南异地，非杭州围栏
+    expect(sitePlanDataSchema.safeParse(remote).success).toBe(true);
+
+    const badLng = samplePlan();
+    badLng.anchor = { ...badLng.anchor, lng: 181 };
+    expect(sitePlanDataSchema.safeParse(badLng).success).toBe(false);
+
+    const badLat = samplePlan();
+    badLat.anchor = { ...badLat.anchor, lat: -91 };
+    expect(sitePlanDataSchema.safeParse(badLat).success).toBe(false);
+  });
+
   it('allows an empty boundary (2026-11-11 零边界起步：新草稿未画边界) and still rejects oversized rings', () => {
     const empty = samplePlan();
     (empty as { boundary: unknown }).boundary = [];
