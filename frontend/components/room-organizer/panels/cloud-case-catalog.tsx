@@ -30,11 +30,14 @@ export type CloudCatalogState =
   | { phase: 'empty' }
   | { phase: 'ready'; cases: CloudCasePublic[] };
 
+/** 未接通时的那一句：现状 + 下一步。「这套后端」为什么没接不是用户要判断的事，不写在常驻里。 */
+const CATALOG_UNAVAILABLE = '云端案例目录还没接通，先按本机案例管理。';
+
 /** 目录首次加载与重试共用；结果收敛成明确状态，不静默吞错。 */
 export async function loadCloudCatalog(
   session: CloudCaseSessionContract | null,
 ): Promise<CloudCatalogState> {
-  if (!session) return { phase: 'unavailable', message: '云端案例目录需要服务端支持，当前这套后端还没有接通。' };
+  if (!session) return { phase: 'unavailable', message: CATALOG_UNAVAILABLE };
   const result = await listCloudCases(session);
   if (!result.ok) {
     if (result.error.code === 'unavailable') return { phase: 'unavailable', message: result.error.message };
@@ -56,14 +59,14 @@ export function CloudCaseCatalog({ session, onUseCase, useLabel = '使用此案�
   useLabel?: string;
 }): JSX.Element {
   const [state, setState] = useState<CloudCatalogState>(
-    session ? { phase: 'loading' } : { phase: 'unavailable', message: '云端案例目录需要服务端支持，当前这套后端还没有接通。' },
+    session ? { phase: 'loading' } : { phase: 'unavailable', message: CATALOG_UNAVAILABLE },
   );
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(session != null);
   // 目录很小，挂载时拉一次；重试按钮换 key 重取，session 从无到有（接线完成）也重取。
   useEffect(() => {
     if (!session) {
-      setState({ phase: 'unavailable', message: '云端案例目录需要服务端支持，当前这套后端还没有接通。' });
+      setState({ phase: 'unavailable', message: CATALOG_UNAVAILABLE });
       setLoading(false);
       return undefined;
     }

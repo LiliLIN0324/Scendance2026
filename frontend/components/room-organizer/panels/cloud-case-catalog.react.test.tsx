@@ -39,7 +39,10 @@ describe('CloudCaseCatalog', () => {
   it('没接 controller 时如实显示不可用，不发任何请求', () => {
     const onUseCase = vi.fn();
     render(<CloudCaseCatalog session={null} onUseCase={onUseCase}/>);
-    expect(screen.getByTestId('cloud-cases-unavailable').textContent).toContain('还没有接通');
+    // §九 第 4 类：只留一句现状 + 一句下一步，实现原因（这套后端为什么没接）不写在常驻里。
+    expect(screen.getByTestId('cloud-cases-unavailable').textContent).toContain('还没接通');
+    expect(screen.getByTestId('cloud-cases-unavailable').textContent).not.toContain('这套后端');
+    expect(screen.queryByTestId('cloud-cases-empty')).toBeNull();
     expect(document.querySelector('[data-testid="cloud-case-catalog"] li')).toBeNull();
   });
 
@@ -80,6 +83,8 @@ describe('CloudCaseCatalog', () => {
     render(<CloudCaseCatalog session={session} onUseCase={vi.fn()}/>);
     const empty = await screen.findByTestId('cloud-cases-empty');
     expect(empty.textContent).toContain('云端还没有已发布的案例');
+    // 接上了就不再挂「未接通」那一句（按位置断言，不靠句子相似）。
+    expect(screen.queryByTestId('cloud-cases-unavailable')).toBeNull();
   });
 
   it('设了封面的案例未展开时直接用封面图，没封面的仍是空底缩略（C09）', async () => {
