@@ -4666,8 +4666,17 @@ useEffect(() => {
           <div className="sc-mode-rail" id="sc-agent-rail" data-mobile-open={mobileRailOpen ? 'true' : 'false'}>
             <div className="sc-rail-head">
               <WorkbenchBrandToggle open={isLaneOpen('door')} retained={isLaneRetained('door')} onToggle={() => toggleAgent('door')} buttonRef={brandRailRef} />
-              <nav className="sc-mode-rail-primary" aria-label="活动、Bingo、素材、规划">
+              <nav className="sc-mode-rail-primary" aria-label="活动、Bingo、规划、素材">
                 <BingoRailButton open={isLaneOpen('bingo')} retained={isLaneRetained('bingo')} onOpen={() => toggleAgent('bingo')} buttonRef={bingoRailRef} />
+                {/* 2026-12-02 用户指令：手机一级条上「规划」排到「素材」前面，两端同步。 */}
+                <button type="button"
+                  className={`sc-rail-tool sc-rail-disc${planningOpen ? ' is-active' : ''}`}
+                  aria-pressed={planningOpen} aria-expanded={planningOpen}
+                  aria-controls="planning-browser" aria-label="规划" data-tour="nav-planning" data-tip="规划"
+                  onClick={togglePlanning}>
+                  <RailMap size={28} active={planningOpen} aria-hidden="true" />
+                  <span className="sc-rail-label" aria-hidden="true">规划</span>
+                </button>
                 <button
                   type="button"
                   ref={toolsEntryRef}
@@ -4682,14 +4691,6 @@ useEffect(() => {
                 >
                   <RailCrate size={28} active={assetBrowserOpen} aria-hidden="true" />
                   <span className="sc-rail-label" aria-hidden="true">素材</span>
-                </button>
-                <button type="button"
-                  className={`sc-rail-tool sc-rail-disc${planningOpen ? ' is-active' : ''}`}
-                  aria-pressed={planningOpen} aria-expanded={planningOpen}
-                  aria-controls="planning-browser" aria-label="规划" data-tour="nav-planning" data-tip="规划"
-                  onClick={togglePlanning}>
-                  <RailMap size={28} active={planningOpen} aria-hidden="true" />
-                  <span className="sc-rail-label" aria-hidden="true">规划</span>
                 </button>
                 <RailMessagesButton controller={controller} team={team} open={messagesOpen}
                   onToggle={() => {

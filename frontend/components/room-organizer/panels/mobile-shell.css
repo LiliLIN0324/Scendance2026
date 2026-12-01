@@ -395,9 +395,9 @@
     will-change: transform;
   }
   /* 一级条单行自动铺格（auto-fit 对并行中的轨道格子数免疫）：
-     总控 / Bingo(=agent 对话) / 素材 / 3D创作 / 消息 …… 有几格铺几格。
+     总控 / Bingo(=agent 对话) / 规划 / 素材 / 消息 …… 有几格铺几格。
      「?」不在格子里：它收进了「账户」框的脚注（2026-12-01 用户指令），
-     手机上只留总控 / Bingo / 素材 / 规划 / 消息 / 账户六格。 */
+     手机上只留总控 / Bingo / 规划 / 素材 / 消息 / 账户六格。 */
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-head {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0;
     flex: 0 0 calc(100% * 5 / 6); min-width: 0; align-items: stretch;
