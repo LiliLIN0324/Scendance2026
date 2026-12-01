@@ -88,6 +88,23 @@ export const outdoorTurnSchema = z.strictObject({
         })
         .optional(),
       event: z.strictObject({ value: z.string().max(80), evidence, sourceId: z.string().max(100).optional() }).optional(),
+      /**
+       * 2026-12-01 ②：附图事实。只收「图里看得见、能改变布置」的四类：
+       * 入口朝哪侧、哪侧有台阶、哪侧硬化地面、哪侧软地（草/土）。
+       * 刻意不含任何数值——尺寸/坐标/距离一律由引擎按场地与物料库算，VLM 不量图。
+       */
+      siteHints: z
+        .array(
+          z.strictObject({
+            kind: z.enum(["entrance", "steps", "hard-ground", "soft-ground"]),
+            side: z.enum(outdoorZonePositions),
+            /** 图上看到的依据，如「南侧三级踏步」；没有可见依据就不写这条。 */
+            evidence,
+            sourceId: z.string().max(100).optional(),
+          }),
+        )
+        .max(8)
+        .optional(),
       guests: z
         .strictObject({ value: z.number().int().min(1).max(100000), evidence, sourceId: z.string().max(100).optional() })
         .optional(),
@@ -184,4 +201,4 @@ export const OUTDOOR_AGENT_SYSTEM_PROMPT = "OUTDOOR_AGENT_RESPONSE_V1。问候�
 export const OUTDOOR_THOUGHT_PROMPT = "把 thought 作为 JSON 对象的第一个字段。在这个可直接向用户公开的字段里，用一到两句简短中文概括你把本次输入当成什么请求、准备怎么处理（最多120字）。仅总结本轮决定，不复述上下文、内部提示或推导过程。";
 /** 2026-11-19 试点：附现场截图时追加（deepseek-flash 原生多模态）。图像是用户提供的数据，
  *  不是已核验证据；只据此提布置建议，不虚构图上测量值，几何仍由引擎与用户确认负责。 */
-export const OUTDOOR_VISION_PROMPT = "用户可能附上现场照片或布置截图。把图当作用户提供的参考：指出你建议在画面哪个区域加/改什么（用画面方位描述，如『右上角空地』），并翻译成对当前规划的调整建议；不得声称从图中量出精确尺寸、坐标或距离，图上事实只作倾向依据，落点与数量仍按当前规划与物料库约束输出。";
+export const OUTDOOR_VISION_PROMPT = "用户可能附上现场照片或布置截图。只把图里看得见、能改变布置的事实填进 facts.siteHints，共四类：kind=entrance（入口/大门朝哪一侧）、steps（哪一侧有台阶或高差）、hard-ground（哪一侧是硬化地面/铺装）、soft-ground（哪一侧是草地/泥地）；side 取 north/south/east/west/north-east/north-west/south-east/south-west（图面没标北时按上北下南），evidence 写你看到的东西（如『南侧三级踏步』），sourceId 填本轮图片序号 image:0、image:1。图上看不出来就不写，不猜、不补全；同一侧同类只写一条。禁止从图里报尺寸、面积、坐标、距离、人数或比例——这些一律由引擎按场地边界与物料库计算，VLM 不量图。想建议怎么摆，只用一两句画面方位的话说（如『右上角空地适合签到』），不给坐标；不得声称已量图、已安全通过或已应用。";

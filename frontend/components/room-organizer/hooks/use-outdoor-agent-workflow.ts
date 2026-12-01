@@ -5,6 +5,7 @@ import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, ty
 import { describeSiteFacts, isSiteRoadRoute, readSiteFacts } from "../lib/site-facts";
 import { applyRouteWidth, readRouteWidthRequest, ROUTE_WIDTH_MAX_M } from "../lib/route-width";
 import { isImageLedDesignRequest } from "../lib/image-led-design";
+import { describeImageHints, imageHintBands, readImageSiteHints } from "../lib/image-site-hints";
 import { authorizesAutonomousWedding, isWeddingEvent, requestsWeddingOptimization, weddingDesignRequest } from "../lib/wedding-request";
 import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
 import { outdoorCorridorStrips, outdoorRingsOverlap } from "../lib/outdoor-event-logic";
@@ -2228,8 +2229,14 @@ export function useOutdoorAgentWorkflow(input: {
         // 2026-12-01 用户指令「道路需要第一时间进入场地，包括建筑的信息」：
         // 先把场地事实（建筑 + 道路走廊 + 水面）读成禁区，再在它里面分区落位。
         const facts=readSiteFacts({plan,map});
+        // 2026-12-01 ②：附图事实（入口/台阶/硬化/软地）→ 引擎。模型只给方位，边带宽度与
+        // 坐标由这里按边界 bbox 算；台阶前 2 m、软地边 3 m 不落重物，入口与硬化地面不挡。
+        const imageHints=readImageSiteHints(turn.facts);
+        const imageBands=imageHints.length?imageHintBands(imageHints,plan.boundary):[];
+        const imageNote=describeImageHints(imageHints);
+        if(imageNote)designStep(imageNote);
         const hardBlocks=[...facts.buildings,...facts.water,...(graded?.hard??[]).flatMap(feature=>feature.geometry.type==='polygon'
-          ?[feature.geometry.points]:outdoorCorridorStrips(feature.geometry.points,1))];
+          ?[feature.geometry.points]:outdoorCorridorStrips(feature.geometry.points,1)),...imageBands];
         designStep(describeSiteFacts(facts));
         const optimize=requestsWeddingOptimization(message);
         const report=await proposeWeddingLayout({plan,brief:designBrief,library,optimize,strategy:turn.designStrategy??'ceremony-first',hardBlocks,
