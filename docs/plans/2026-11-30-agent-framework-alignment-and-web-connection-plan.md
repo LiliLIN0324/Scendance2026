@@ -270,6 +270,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | P4（第一片） | 名册→座次/人数纯函数 `planRosterSeats`：每人要么有位、要么带原因（declined / opted-out / no-show / waitlisted / no-seat）；随行整体占位；空座与未座人数如实计数 | `32736687`，8 passed |
 | P4（第二片） | 人数与座位供给对账 `checkSeatSupply`：供给数归一（负数/小数/NaN→0）；gap 三态 matched/short/idle；收紧时 `seatsToAdd` 恒等于 `headsUnseated`（有用例钉住两口径同源） | `0bbeae58`，14 passed |
 | P4（第三片） | 纯函数层改吃真实 `Roster`（`noShow`/`role`/ optedOut），补 `seatStart` 与 `notAttending` 归组；新增名单卡 `event-profile/roster-card.tsx`：名单上传后自动排座，缺座/空座/缺席按原因显示且只在真出现时渲染 | `ab180094`，纯层 15 + 卡片 7 passed；build 0 |
+| P4（第四片） | 对话改座地基 `applySeatAssignments`：改座只挪被点名的人、不踢人；四类冲突各有原因（unknown-guest / not-attending / out-of-range / occupied）；卡片标「（改）」并成句说清没成的原因 | `652c99a1`，纯层 21 + 卡片 10 passed；build 0 |
 | A4（第三批） | 运行卡 0 轮时不印「已进行 0 轮模型调用」（当前卡 + 归档条各自按位置加条件）；新用例锚 `.ap-run` 断言副行不渲染 | `ffbf1188`，35 passed / 面板 415 passed |
 
 #### 待做（按新方向重排，上面的先做）
@@ -282,7 +283,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | **A4** | **文案瘦身**：按 §九 只留会改变决定的信息（空状态两行内、删按钮旁提示、删复述副标题） | 常驻提示都有条件，无条件时不渲染（按位置断言） | 与 P3 R7 合并做；首批 `c43b6624`（导出卡侧注）、第二批 `d13f38a5`（教程卡免责尾注「非室内场景 Beta，质量可能不稳」删，重建卡能力边界句保留） |
 | P3 R2 | 旧提案 store（R9/R6/R4 已落地） | 各文件用例全绿；面板不留第二套提案状态 | `agent-panel.tsx` 已清理干净，可开工 |
 | P2-4 | 「计划先行」闸 | —— | **已判（2026-12-01）：保留**。框架 §3「删除或收起」原文是「每个普通动作都要求『批准计划』→ 按监督档位与实际修改风险呈现，普通可撤销布置不逐步弹审批」——指普通动作不弹审批，不等于删用户索取计划的路；该分支只由 `wantsPlanFirst()` 命中才进，普通请求不走。口径见 `ec1ca7b7` |
-| P4 | 个人级名册与座次 | 每位出席者有安排或明确未安排原因；人数与物料一致 | 产品面最大缺口。**口径已定（2026-12-01 用户拍板）：座次走自动排——名单上传后自动排座，对话里再改某人座位**。已落：纯函数层 `planRosterSeats` + `checkSeatSupply`（`32736687`、`0bbeae58`，已改吃真实 `Roster`）与名单卡 `event-profile/roster-card.tsx`（`ab180094`，自动排座 + 按原因显示）。剩下：① 对话里改某人的座（需先定留痕口径）② 名单卡的挂载点 |
+| P4 | 个人级名册与座次 | 每位出席者有安排或明确未安排原因；人数与物料一致 | 产品面最大缺口。**口径已定（2026-12-01）：自动排座为主，对话里改某人座位；改座要留痕**。已落：纯函数层（`32736687`、`0bbeae58`，已改吃真实 `Roster`）、名单卡（`ab180094`）、改座地基（`652c99a1`）。剩下：① 把「把张三换到第 5 席」解析成 assignment 并接入 agent 流程；② 改座留痕写进既有 `agent-decision-log`（字段：谁改 / 何时 / 从第几席到第几席）；③ 名单卡挂载点 |
 | P5 | F1 步数上限（>20 步施工循环）/ F3 双形态 / F5 过程留痕 | 超限走 docs/47 E1 三级降级，不静默截断 | F1 与本轮「少引导」方向一致，可提前 |
 
 #### 与本轮方向冲突、已作废的旧条目
