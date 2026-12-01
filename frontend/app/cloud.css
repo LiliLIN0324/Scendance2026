@@ -228,6 +228,11 @@
 .sc-account-mail{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--sc-muted)}
 .sc-cloud-dialog .sc-account-mail button{border:1px solid var(--wk-hair);border-radius:6px;background:var(--wk-plane);color:var(--wk-ink);padding:1px 9px;font:inherit;font-size:11px;line-height:1.7;cursor:pointer}
 .sc-cloud-dialog .sc-account-mail button[aria-pressed=true]{border-color:color-mix(in srgb,#4A7C59 42%,var(--wk-hair));color:#3E6B4B}
+/* 2026-12-01：账户框补「会员与升级」——手机点头像直接推开本框、不经过头像短菜单，原先没有入口。
+   跟「邮件提醒」同一档：一行值 + 描边胶囊，不做实底主按钮（钱的动作在弹窗里）。 */
+.sc-account-dialog button.sc-account-upgrade{grid-column:1/-1;display:inline-flex;align-items:center;justify-self:start;gap:6px;margin:2px 0 0;padding:4px 10px;border:1px solid var(--wk-hair);border-radius:999px;background:var(--wk-plane);color:var(--wk-ink);font-size:12px;font-weight:500;line-height:1.6;box-shadow:none}
+.sc-account-dialog button.sc-account-upgrade:hover{background:color-mix(in srgb,var(--wk-ink) 6%,var(--wk-plane))}
+.sc-account-dialog button.sc-account-upgrade:active{transform:none}
 .sc-account-team-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 2026-11-18：项目页标题旁带当前团队名，改完名这一行跟着变。 */
 .sc-account-team-current{margin-left:2px;padding:1px 6px;border-radius:2px;background:var(--wk-plane-deep);color:var(--wk-muted);font-size:11px;font-weight:400;line-height:1.6}

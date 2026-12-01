@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import { createPortal } from 'react-dom';
 import { AssetsPanel } from '@/components/business/assets-panel';
 import { AuthCard } from '@/components/intro/auth-card';
+import { openUpgradeModal } from '@/components/pay/upgrade-modal';
 import { SettingsPage, type SettingsPane, type SettingsPreferences } from '@/components/room-organizer/panels/settings-page';
 import { useAppearanceOptional } from '../contexts/appearance-context';
 import { useRoomEditorOptional } from '../contexts/room-editor-context';
@@ -15,7 +16,7 @@ import { rememberStudioSettings } from '../lib/studio-settings-cache';
 import { sanitizeStudioSettings, type StudioSettings, type StudioSettingsPatch } from '../../../../supabase/functions/_shared/plan-editor';
 import type { PlanEditorSettings } from '../../../../supabase/functions/_shared/plan-editor';
 import type { PlanQuote } from '../../../../supabase/functions/_shared/site-plan';
-import { Box, FileImage, FolderOpen, HelpCircle, Images, MapPin, MoreHorizontal, Mountain, RefreshCw, Settings, Trash2, UserRound, UsersRound, X } from '@/components/solid-icons';
+import { Box, Crown, FileImage, FolderOpen, HelpCircle, Images, MapPin, MoreHorizontal, Mountain, RefreshCw, Settings, Trash2, UserRound, UsersRound, X } from '@/components/solid-icons';
 import { openHelpCenter } from '../onboarding/onboarding-host';
 import { safeReturnPath } from '@/lib/auth-provider';
 import {sameRecoveryFormValue} from '@/lib/recovery-form-value';
@@ -1468,6 +1469,9 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           <span>邮件提醒</span>
           <button type="button" aria-pressed={mailReminder} onClick={() => { void toggleMailReminder(); }}>{mailReminder ? '开' : '关'}</button>
         </div> : null}
+        {/* 2026-12-01：窄屏点头像直接推开本框、不经过头像短菜单，"会员与升级"原先整条路径不可达。
+            入口复用同一条全局事件（UpgradeModalMount 挂在 AccountMenu 里，本框与它在同一棵树）。 */}
+        {cloud.user && <button type="button" className="sc-account-upgrade" onClick={() => openUpgradeModal()}><Crown size={14} aria-hidden="true"/>会员与升级</button>}
         {/* 未登录时浮窗整块是 AuthCard，这里不再放第二套登录入口。 */}
       </div>
       <nav className="sc-account-nav" aria-label="账户分区">

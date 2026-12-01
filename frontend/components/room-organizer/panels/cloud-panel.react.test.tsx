@@ -1543,4 +1543,20 @@ describe('窄屏 · 账户中心与底部栏其余每一格走同一枚上拉框
     closeHelpCenter();
     resetHelpCenterForTests();
   });
+
+  it('账户框里补上了「会员与升级」：窄屏不经头像短菜单也能拉起升级弹窗', async () => {
+    vi.stubGlobal('matchMedia', narrowMedia);
+    queue([other]);
+    queue([{ id: studioId, name: '工作室', role: 'owner', displayName: 'A' }]);
+    render(<CloudPanel controller={controller} layout={backendSceneToLayout(scene, { projectId, name: original.name })} onLoadLayout={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '账户菜单' }));
+    const entry = screen.getByRole('button', { name: '会员与升级' });
+    // 按位置断言：入口挂在左栏身份区（.sc-account-studio），不是分区导航里的一项。
+    expect(entry.closest('.sc-account-studio')).toBeTruthy();
+
+    fireEvent.click(entry);
+    // 升级弹窗走全局事件（挂载点在 AccountMenu），这里断言它真的弹出来了。
+    expect(await screen.findByRole('dialog', { name: '升级幕景会员' })).toBeTruthy();
+  });
 });
