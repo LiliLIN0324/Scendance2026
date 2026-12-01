@@ -21,6 +21,34 @@ beforeEach(() => {
 });
 afterEach(() => clearSeatRoster());
 
+describe('getSeatAssignments 快照稳定性', () => {
+  it('同一份快照反复读：返回同一个引用（useSyncExternalStore 的硬要求）', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    takeSeatMoveReply('把张三换到第4席');
+    const first = getSeatAssignments();
+    // 同一次改写之后连续读三次，引用必须同一个——否则 React 判「store 变了」，渲染成死循环。
+    expect(getSeatAssignments()).toBe(first);
+    expect(getSeatAssignments()).toBe(first);
+    expect(first).toEqual([{ guestId: 'a', seatStart: 4 }]);
+  });
+
+  it('`changes` 被替换后才重算：内容更新、引用也换', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    takeSeatMoveReply('把张三换到第4席');
+    const before = getSeatAssignments();
+    takeSeatMoveReply('把李四换到第3席');
+    const after = getSeatAssignments();
+    expect(after).not.toBe(before);
+    expect(after).toEqual([{ guestId: 'a', seatStart: 4 }, { guestId: 'b', seatStart: 3 }]);
+    // 换名单：改座清空，缓存跟着换成新的空数组，而不是继续发旧的那一份。
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    const cleared = getSeatAssignments();
+    expect(cleared).not.toBe(after);
+    expect(cleared).toEqual([]);
+    expect(getSeatAssignments()).toBe(cleared);
+  });
+});
+
 describe('takeSeatMoveReply', () => {
   it('没有名单：不是改座，返回 null（原路交给模型）', () => {
     expect(getSeatRoster()).toBeNull();

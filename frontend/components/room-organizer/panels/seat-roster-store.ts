@@ -21,6 +21,13 @@ export interface SeatRosterSnapshot {
 
 let current: SeatRosterSnapshot | null = null;
 let changes: SeatChange[] = [];
+/**
+ * 派生缓存：`getSeatAssignments` 直接喂给 `useSyncExternalStore`，快照必须是稳定引用。
+ * 每次调用都 filter 会返回新数组，React 判定「store 变了」→ 再渲染 → 再 filter，无限循环。
+ * 只有 `changes` 被整体换掉（换名单、改座成功）才重算，同一份 `changes` 恒返回同一数组。
+ */
+let assignmentsSource: readonly SeatChange[] | null = null;
+let assignmentsCache: RosterSeatAssignment[] = [];
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -44,9 +51,13 @@ export function getSeatRoster(): SeatRosterSnapshot | null {
   return current;
 }
 
-/** 单人改座列表（名单卡目前只认这一种）。 */
+/** 单人改座列表（名单卡目前只认这一种）。引用稳定：同一份 `changes` 只算一次。 */
 export function getSeatAssignments(): readonly RosterSeatAssignment[] {
-  return changes.filter((change): change is RosterSeatAssignment => 'seatStart' in change);
+  if (assignmentsSource !== changes) {
+    assignmentsSource = changes;
+    assignmentsCache = changes.filter((change): change is RosterSeatAssignment => 'seatStart' in change);
+  }
+  return assignmentsCache;
 }
 
 /** 全部座位改动词（含两人对调），按发生顺序——对调不能拆成两条单人改座重放。 */
