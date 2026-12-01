@@ -20,6 +20,7 @@ import {
   planCardAction,
   subscriptionSkuFor,
   formatYuan,
+  PAY_SKUS,
   type BillingCycle,
   type PlanCode,
   type SubscriptionSku,
@@ -38,6 +39,21 @@ interface PlanCard {
   features: [string, boolean][];
   footerFact?: string;
 }
+
+const ENTERPRISE_CARD: PlanCard = {
+  plan: 'free', // 企业版不进线上支付，下单按钮不渲染
+  name: '企业版',
+  tagline: '10 个席位起步，执行团队整包交付。',
+  monthlyCents: null,
+  yearlyCents: null,
+  features: [
+    ['10 个席位', true],
+    ['4K 导出（去水印）', true],
+    ['私有素材库', true],
+    ['对公合同 + 专票', true],
+  ],
+  footerFact: '线下合同，不进线上支付。',
+};
 
 const PLAN_CARDS: PlanCard[] = [
   {
@@ -83,21 +99,13 @@ const PLAN_CARDS: PlanCard[] = [
       ['版本与审批留痕', true],
     ],
   },
-  {
-    plan: 'free', // 企业版不进线上支付，下单按钮不渲染
-    name: '企业版',
-    tagline: '10 个席位起步，执行团队整包交付。',
-    monthlyCents: null,
-    yearlyCents: null,
-    features: [
-      ['10 个席位', true],
-      ['4K 导出（去水印）', true],
-      ['私有素材库', true],
-      ['对公合同 + 专票', true],
-    ],
-    footerFact: '线下合同，不进线上支付。',
-  },
+  ENTERPRISE_CARD,
 ];
+
+/** 弹窗底部「按次重建」入口的价位串，直接读 SKU 真值，不另写一套价。 */
+const TIMES_FACT = PAY_SKUS.map(
+  sku => `${sku.times === 1 ? '单次' : `${sku.times} 次`} ${formatYuan(sku.amountCents)}`,
+).join(' · ');
 
 function planLabel(plan: PlanCode): string {
   if (plan === 'pro') return '专业版';
@@ -353,6 +361,35 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
           );
         })}
       </div>
+
+      {/* 弹窗只放三张可比价的档位卡；企业版与按次重建在卡阵下方收成两条横条，
+          与 /pricing 内容一致，又不把弹窗撑成四列。 */}
+      {variant === 'modal' && (
+        <div className="mem-more">
+          <div className="mem-ent">
+            <div className="mem-ent-main">
+              <p className="mem-ent-head">
+                <span className="mem-ent-name">{ENTERPRISE_CARD.name}</span>
+                <span className="mem-ent-tagline">{ENTERPRISE_CARD.tagline}</span>
+              </p>
+              <p className="mem-ent-features">
+                {ENTERPRISE_CARD.features.map(([text]) => text).join(' · ')}
+              </p>
+            </div>
+            <div className="mem-ent-price">
+              <b>面议</b>
+              <i>{ENTERPRISE_CARD.footerFact}</i>
+            </div>
+          </div>
+          <div className="mem-addon">
+            <span className="mem-addon-name">按次重建</span>
+            <span className="mem-addon-facts">{TIMES_FACT}</span>
+            <a className="mem-addon-link" href="/pricing" target="_blank" rel="noopener noreferrer">
+              去购买 ↗
+            </a>
+          </div>
+        </div>
+      )}
 
       {checkout && (order || checkout.purchaseUrl || checkout.purchased) && (
         <section className="mem-checkout" aria-label="结账">

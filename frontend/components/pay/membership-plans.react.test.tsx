@@ -86,6 +86,31 @@ describe('membership plans', () => {
     expect(screen.queryByRole('button', { name: '升级团队版' })).toBeNull();
   });
 
+  it('弹窗变体：企业版与按次重建收成横条，企业版不出购买按钮', async () => {
+    render(<MembershipPlans variant="modal" />);
+    await waitFor(() => expect(screen.getByText(/当前：免费版/)).toBeTruthy());
+
+    // 企业版不占第四张卡，改一条横条：权益一行、面议与线下事实在右
+    expect(screen.getByText(/10 个席位 · 4K 导出（去水印） · 私有素材库 · 对公合同 \+ 专票/)).toBeTruthy();
+    expect(screen.getByText('面议')).toBeTruthy();
+    expect(screen.getByText('线下合同，不进线上支付。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '升级企业版' })).toBeNull();
+
+    // 按次重建入口：价位直接读 SKU，链接到购买页
+    expect(screen.getByText('按次重建')).toBeTruthy();
+    expect(screen.getByText('单次 ¥4.90 · 3 次 ¥9.90 · 10 次 ¥29.90')).toBeTruthy();
+    const link = screen.getByRole('link', { name: /去购买/ });
+    expect(link.getAttribute('href')).toBe('/pricing');
+  });
+
+  it('全页变体不渲染弹窗底部横条', async () => {
+    render(<MembershipPlans />);
+    await waitFor(() => expect(screen.getByText(/当前：免费版/)).toBeTruthy());
+
+    expect(screen.queryByRole('link', { name: /去购买/ })).toBeNull();
+    expect(screen.queryByText('单次 ¥4.90 · 3 次 ¥9.90 · 10 次 ¥29.90')).toBeNull();
+  });
+
   it('免费权益之外的项目灰显（—），勾选项带对勾', () => {
     render(<MembershipPlans />);
     const off = screen.getAllByText('白标客户分享');

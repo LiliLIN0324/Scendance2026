@@ -146,6 +146,7 @@ body.is-theme-dark .upm-overlay {
    :has() 纯 CSS 切换，弹窗整体尺寸保持不动。 */
 .upm-main:has(.mem-checkout) .mem-toolbar,
 .upm-main:has(.mem-checkout) .mem-grid,
+.upm-main:has(.mem-checkout) .mem-more,
 .upm-main:has(.mem-checkout) .upm-head {
   display: none;
 }
