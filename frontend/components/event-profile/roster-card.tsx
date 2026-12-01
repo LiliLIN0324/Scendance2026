@@ -1,6 +1,6 @@
 import {
-  applySeatAssignments, checkSeatSupply, planRosterSeats,
-  type RosterSeatAssignment, type RosterSeatInput, type RosterSeatReason,
+  replaySeatChanges, checkSeatSupply, planRosterSeats,
+  type SeatChange, type RosterSeatInput, type RosterSeatReason,
 } from '../../lib/roster-seating';
 import type { Roster } from '../../lib/event-roster';
 
@@ -19,7 +19,7 @@ export interface RosterCardProps {
   /** 现场实际摆出的座位数（来自物料或实测）。 */
   seatsSupplied: number;
   /** 对话里改的座位（用户指定）；自动排为主，改不动就报原因。 */
-  assignments?: readonly RosterSeatAssignment[];
+  assignments?: readonly SeatChange[];
 }
 
 const notAttendingLabels: Record<Exclude<RosterSeatReason, 'no-seat'>, string> = {
@@ -35,7 +35,8 @@ function conflictText(conflict: { name: string; seatStart: number; reason: 'unkn
 
 export function RosterCard({ roster, seatsSupplied, assignments }: RosterCardProps) {
   const summary = planRosterSeats(roster, seatsSupplied);
-  const plan = assignments && assignments.length > 0 ? applySeatAssignments(summary, assignments) : { ...summary, conflicts: [] };
+  const replay = replaySeatChanges(summary, assignments ?? []);
+  const plan = { ...replay.summary, conflicts: replay.conflicts };
   const supply = checkSeatSupply(plan, seatsSupplied);
   const empty = plan.rows.length === 0;
   const unseatedNames = plan.rows.filter(row => row.reason === 'no-seat').map(row => row.name);

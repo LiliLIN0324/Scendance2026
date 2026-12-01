@@ -105,7 +105,7 @@ import type { OutdoorAgentBridge, OutdoorBrief } from '../lib/outdoor-agent-cont
 import { parseOutdoorEventTurn } from '../lib/outdoor-event-turn';
 import { isHeadcountOnlyMessage } from '../lib/outdoor-headcount-adjustment';
 import { matchesLocalOutdoorCommand } from '../lib/outdoor-local-commands';
-import { takeSeatMoveReply } from './seat-roster-store';
+import { activateSeatRoster, takeSeatMoveReply } from './seat-roster-store';
 import { outdoorEventIssue, isShorelineEvent, supportedOutdoorEvent, confirmedOutdoorEntrances, outdoorEventSiteSummary, outdoorEventTemplatesSummary } from '../lib/outdoor-event-logic';
 import { buildZoneEventProposal, matchZoneCommand, type ZoneEventProposal } from '../lib/zone-event-proposal';
 import { buildSubEntranceProposal, matchSubEntranceCommand } from '../lib/sub-entrance';
@@ -698,7 +698,8 @@ function layoutMemoryIsBlank(memory: BriefMemory): boolean {
 }
 
 export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy', isSessionCurrent, confirmVenueSource, callbacks, onVenueIOChange, onPreview, onApply, onApplyResearchArea, onApplyZoneRects, onBriefMemoryChange, onDialogueTurnStart, onDialogueIncompleteChange, onDialogueHistoryReview, assertSessionWrite, zoneDraftRevision = 0, getPlanAnnotationSnapshot, getUserRouteProvenance, handoffExportRequest = 0, children }: { pendingCandidates?:PendingCandidateAccess|undefined; sessionScope?: string; isSessionCurrent?: (() => boolean) | undefined; confirmVenueSource?: ((scope: string) => Promise<{status:'observed';scope:string;digest:string}|{status:'unknown'}>) | undefined; callbacks: LayoutAgentCallbacks; onVenueIOChange?(value: VenueIO): void; onPreview(candidate: RoomLayout | null): void; onApply(next: RoomLayout, options?: { expectedBase?: RoomLayout; preserveProvenance?: boolean; expectedFloor?: FloorSessionToken }): void; onApplyResearchArea?(area: NonNullable<RoomLayout['researchArea']>): void; onBriefMemoryChange?(memory: BriefMemory,sessionId:string|null): void; onDialogueTurnStart?: (()=>()=>void)|undefined; onDialogueIncompleteChange?: ((sessionId:string|null,incomplete:boolean)=>void)|undefined; onDialogueHistoryReview?: ((sessionId:string)=>boolean)|undefined; assertSessionWrite?: (() => void) | undefined; zoneDraftRevision?: number; getPlanAnnotationSnapshot?: (()=>{draft:LayoutPlanDraft|null;revision:number}) | undefined; getUserRouteProvenance?: ((annotationId:string)=>UserRouteProvenance|null) | undefined; /** 「回好自动落区」：把提议的 zoneType 列表直接落到 2D 草案，返回拼好的中文标签串（如「签到区、休息区」）；null = 没接上。 */ onApplyZoneRects?(zones: readonly ZoneSemanticType[]): string | null; /** 分享菜单「导出交接」递增此值，打开既有确认卡，不切执行模式。 */ handoffExportRequest?: number; children: ReactNode }): JSX.Element {
-  const { layout, activeFloor, activeFloorIndex, actions, view, setView, collidingIds, outdoorPlan } = useRoomEditor();
+  const { projectId: rosterProjectId, layout, activeFloor, activeFloorIndex, actions, view, setView, collidingIds, outdoorPlan } = useRoomEditor();
+  useEffect(() => { if (rosterProjectId !== undefined) activateSeatRoster(rosterProjectId); }, [rosterProjectId]);
   const studio = useStudioAgent();
   // 「保留原方案并新建」走和活动画廊同一条本机新建事务：归档 + 守卫 + 新身份，不另起一套。
   const localBackup = useLocalProjectBackup();
@@ -3990,6 +3991,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   async function send(text:string,allowUncertainRetry=false,queued=false,queuedAttachment?:{file:File;url:string}|null,queuedHistory?:Array<{role:'user'|'assistant';text:string}>):Promise<void>{
     // 改座先判：名单在场时，「把张三换到第 5 席」这类句子直接落到座位上并回一句回执，
     // 不发给模型（座位是确定性事实，不需要模型猜）。没有名单或不是改座句则原路走。
+    if (rosterProjectId !== undefined) activateSeatRoster(rosterProjectId);
     const seatReply = queued ? null : takeSeatMoveReply(text);
     if (seatReply !== null) {
       if (text.trim()) say({ role: 'user', text: text.trim() });

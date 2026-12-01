@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSyncExternalStore } from 'react';
 import { buildRoster, parseRosterNames, rosterGuestLimit, rosterIsEmpty } from '../../lib/seat-roster-input';
-import { dropSeatRosterDraft, loadSeatRosterDraft, saveSeatRosterDraft } from '../../lib/seat-roster-persist';
+import { dropSeatRosterDraft, loadSeatRosterDraft } from '../../lib/seat-roster-persist';
 import {
-  clearSeatRoster, getSeatAssignments, getSeatRoster, setSeatRoster, subscribeSeatRoster,
+  activateSeatRoster, clearSeatRoster, getSeatChanges, getSeatRoster, getSeatRosterSaveFailed, setSeatRoster, subscribeSeatRoster,
 } from '../room-organizer/panels/seat-roster-store';
 import { RosterCard } from './roster-card';
 
@@ -27,7 +27,8 @@ export interface RosterIntakeProps {
 
 export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps): JSX.Element {
   const snapshot = useSyncExternalStore(subscribeSeatRoster, getSeatRoster, getSeatRoster);
-  const assignments = useSyncExternalStore(subscribeSeatRoster, getSeatAssignments, getSeatAssignments);
+  const assignments = useSyncExternalStore(subscribeSeatRoster, getSeatChanges, getSeatChanges);
+  const saveFailed = useSyncExternalStore(subscribeSeatRoster, getSeatRosterSaveFailed, getSeatRosterSaveFailed);
   const [text, setText] = useState('');
   const [seatsText, setSeatsText] = useState('');
   const [error, setError] = useState('');
@@ -38,18 +39,11 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
   useEffect(() => {
     if (hydrated.current === String(projectId ?? '')) return;
     hydrated.current = String(projectId ?? '');
+    activateSeatRoster(projectId);
     const draft = loadSeatRosterDraft(projectId);
-    if (!draft) return;
-    setText(draft.text);
-    setSeatsText(String(draft.seats));
-    if (getSeatRoster()) return;
-    const parsed = parseRosterNames(draft.text);
-    if (parsed.errors.length || !parsed.entries.length) return;
-    try {
-      setSeatRoster({ roster: buildRoster(parsed.entries), seatsSupplied: draft.seats });
-    } catch {
-      // 草稿坏了就当没有名单：不编造一份排座结果。
-    }
+    setText(draft?.text ?? '');
+    setSeatsText(draft ? String(draft.seats) : '');
+    setError(''); setNotice('');
   }, [projectId]);
 
   function apply(event: FormEvent): void {
@@ -72,9 +66,9 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
     }
     try {
       const roster = buildRoster(parsed.entries);
-      setSeatRoster({ roster, seatsSupplied: seats });
+      setSeatRoster({ roster, seatsSupplied: seats }, { projectId, text });
       setError('');
-      setNotice(saveSeatRosterDraft(projectId, { text, seats }) ? '' : '这份名单只在本页有效：浏览器不允许保存，刷新后要重贴。');
+      setNotice('');
     } catch {
       setError('名单没能落座，请检查姓名是否重复或过长。'); setNotice('');
     }
@@ -82,10 +76,10 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
 
   function clear(): void {
     if (disabled) return;
-    clearSeatRoster();
+    clearSeatRoster(projectId ?? '');
     dropSeatRosterDraft(projectId);
     setText(''); setSeatsText(''); setError('');
-    setNotice('名单已清空，对话改座会回到问模型的老路。');
+    setNotice('名单已清空。');
   }
 
   return (
@@ -120,6 +114,7 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
         <p className="sc-note">每行一人；可写「姓名 角色」。最多 {rosterGuestLimit} 位。</p>
         {!rosterIsEmpty(snapshot?.roster) && <button className="sc-button" type="button" disabled={disabled} onClick={clear}>清空名单</button>}
         {error && <p className="sc-handoff-error" role="alert">{error}</p>}
+        {saveFailed && <p className="sc-note" role="status">名单或改座未保存，刷新后会丢失本次修改。</p>}
         {notice && <p className="sc-note" role="status">{notice}</p>}
       </form>
     </section>

@@ -11,7 +11,8 @@ import { backendSceneToLayout } from '../lib/backend-adapter';
 import * as localPlanModule from '../lib/local-plan';
 import { STORAGE_KEY } from '../lib/constants';
 import { setAgentSupervision } from '../lib/agent-supervision-store';
-import { clearSeatRoster, setSeatRoster } from './seat-roster-store';
+import { clearSeatRoster, getSeatRoster, setSeatRoster } from './seat-roster-store';
+import { buildRoster } from '../../../lib/seat-roster-input';
 import { INITIAL_BRIEF } from '../lib/creative-brief';
 import { INITIAL_LAYOUT } from '../lib/initial-layout';
 import { STAGE_PLATFORM_ASSET_ID } from '../lib/stage-platform-plan';
@@ -41,6 +42,7 @@ import type { LayoutPlanDraft } from '../../../lib/plan-annotation';
 import type { WorkbenchMode } from '../lib/workbench-mode';
 
 const state = vi.hoisted(() => ({
+  projectId: undefined as string | undefined,
   layout: null as unknown as RoomLayout,
   outdoorPlan: null as unknown as SitePlanData | null,
   apply: vi.fn(),
@@ -96,6 +98,7 @@ const studioMock = vi.hoisted(() => ({
 vi.mock('../contexts', () => ({
   useSelectionOptional: () => null,
   useRoomEditor: () => ({
+    projectId: state.projectId,
     layout: state.layout,
     activeFloor: state.layout.floors[0],
     activeFloorIndex: 0,
@@ -560,6 +563,18 @@ describe('chat column', () => {
     send('把张三换到第4席');
     await waitFeed('张三 换到第 4 席。');
     expect(studioMock.controller.briefExtract).not.toHaveBeenCalled();
+    clearSeatRoster();
+  });
+
+  it('名单入口未挂载时，Agent 也按当前项目恢复和切换名单', async () => {
+    setSeatRoster({ roster: buildRoster([{ name: '张三', role: '' }]), seatsSupplied: 4 }, { projectId: 'roster-p1', text: '张三' });
+    clearSeatRoster();
+    state.projectId = 'roster-p1';
+    const view = render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel /></LayoutAgentProvider>);
+    expect(getSeatRoster()?.roster.guests[0]?.name).toBe('张三');
+    state.projectId = 'roster-p2';
+    view.rerender(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel /></LayoutAgentProvider>);
+    expect(getSeatRoster()).toBeNull();
     clearSeatRoster();
   });
 
@@ -1541,6 +1556,7 @@ async function reviewAndFix(): Promise<void> {
 }
 
 beforeEach(() => {
+  state.projectId = undefined;
   // #45 基座：jsdom 在部分 Node 运行时下 localStorage 为 undefined 占位，先注入标准内存 Storage。
   mem = new MemoryStorage();
   vi.stubGlobal('Storage', MemoryStorage);

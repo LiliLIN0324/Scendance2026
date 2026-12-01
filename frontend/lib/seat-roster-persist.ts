@@ -9,6 +9,8 @@
  * 由调用方按「没有草稿」处理；不把存储异常说成名单已保存。
  */
 
+import { rosterSchema, type Roster } from './event-roster';
+import { planRosterSeats, replaySeatChanges, type SeatChange } from './roster-seating';
 import { resolveProjectScope } from './project-scope';
 
 export interface SeatRosterDraft {
@@ -16,6 +18,8 @@ export interface SeatRosterDraft {
   text: string;
   /** 现场实际摆出的座位数。 */
   seats: number;
+  roster?: Roster;
+  changes?: readonly SeatChange[];
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -49,7 +53,24 @@ export function loadSeatRosterDraft(projectId: string | null | undefined, storag
     if (typeof record.text !== 'string' || record.text.length > MAX_TEXT) return null;
     const seats = Number(record.seats);
     if (!Number.isInteger(seats) || seats < 0 || seats > MAX_SEATS) return null;
-    return { text: record.text, seats };
+    if (record.roster === undefined && record.changes === undefined) return { text: record.text, seats };
+    const roster = rosterSchema.safeParse(record.roster);
+    if (!roster.success || !Array.isArray(record.changes)) return null;
+    const ids = new Set(roster.data.guests.map(guest => guest.id));
+    const changes: SeatChange[] = [];
+    for (const change of record.changes) {
+      if (!change || typeof change !== 'object' || !ids.has(change.guestId)) return null;
+      if ('swapWith' in change) {
+        if (!ids.has(change.swapWith)) return null;
+        changes.push({ guestId: change.guestId, swapWith: change.swapWith });
+      } else {
+        if (!Number.isInteger(change.seatStart) || change.seatStart < 1 || change.seatStart > seats) return null;
+        changes.push({ guestId: change.guestId, seatStart: change.seatStart });
+      }
+    }
+    const replay = replaySeatChanges(planRosterSeats(roster.data, seats), changes);
+    if (replay.conflicts.length || replay.refusals.length) return null;
+    return { text: record.text, seats, roster: roster.data, changes };
   } catch {
     return null;
   }
@@ -58,10 +79,10 @@ export function loadSeatRosterDraft(projectId: string | null | undefined, storag
 export function saveSeatRosterDraft(projectId: string | null | undefined, draft: SeatRosterDraft, storage?: StorageLike | null): boolean {
   const target = storage ?? store();
   if (!target) return false;
-  const text = draft.text.slice(0, MAX_TEXT);
-  const seats = Math.min(MAX_SEATS, Math.max(0, Math.floor(Number(draft.seats) || 0)));
+  const { text, seats } = draft;
+  if (text.length > MAX_TEXT || !Number.isInteger(seats) || seats < 0 || seats > MAX_SEATS) return false;
   try {
-    target.setItem(seatRosterKey(projectId), JSON.stringify({ text, seats }));
+    target.setItem(seatRosterKey(projectId), JSON.stringify({ text, seats, ...(draft.roster ? { roster: draft.roster, changes: draft.changes ?? [] } : {}) }));
     return true;
   } catch {
     return false;

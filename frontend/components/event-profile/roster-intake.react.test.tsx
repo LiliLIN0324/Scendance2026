@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSeatRosterDraft } from '../../lib/seat-roster-persist';
 import { clearSeatRoster, getSeatRoster, takeSeatMoveReply } from '../room-organizer/panels/seat-roster-store';
 import { RosterIntake } from './roster-intake';
@@ -105,4 +105,52 @@ describe('RosterIntake', () => {
     expect(getSeatRoster()).toBeNull();
     expect(loadSeatRosterDraft('p1')).toBeNull();
   });
+  it('切项目不沿用名单；切回后恢复原项目及改座', () => {
+    const view = render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四', '4');
+    act(() => { takeSeatMoveReply('把李四换到第 4 席'); });
+    view.rerender(<RosterIntake projectId="p2" />);
+    expect(getSeatRoster()).toBeNull();
+    expect(card().textContent).toContain('还没有名单。');
+    expect((screen.getByLabelText('名单') as HTMLTextAreaElement).value).toBe('');
+    expect(takeSeatMoveReply('把李四换到第 3 席')).toBeNull();
+    fill('王五', '1');
+    view.rerender(<RosterIntake projectId="p1" />);
+    expect(getSeatRoster()?.roster.guests.map(guest => guest.name)).toEqual(['张三', '李四']);
+    expect(screen.getByText('李四').closest('li')?.textContent).toContain('第 4 席');
+    expect(card().textContent).not.toContain('王五');
+  });
+
+  it('对调与单人改座按顺序显示；刷新保留嘉宾 ID 和最终座次', () => {
+    const view = render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四', '4');
+    const ids = getSeatRoster()?.roster.guests.map(guest => guest.id);
+    act(() => { expect(takeSeatMoveReply('把张三和李四换个座')).toContain('张三第 2 席'); });
+    expect(screen.getByText('张三').closest('li')?.textContent).toContain('第 2 席');
+    expect(screen.getByText('李四').closest('li')?.textContent).toContain('第 1 席');
+    act(() => { takeSeatMoveReply('把李四换到第 4 席'); });
+    expect(screen.getByText('李四').closest('li')?.textContent).toContain('第 4 席');
+    view.unmount();
+    clearSeatRoster();
+    render(<RosterIntake projectId="p1" />);
+    expect(getSeatRoster()?.roster.guests.map(guest => guest.id)).toEqual(ids);
+    expect(screen.getByText('张三').closest('li')?.textContent).toContain('第 2 席');
+    expect(screen.getByText('李四').closest('li')?.textContent).toContain('第 4 席');
+    act(() => { expect(takeSeatMoveReply('把张三换到第 4 席')).toContain('李四'); });
+  });
+
+  it('改座持久化失败才在名单入口显示数据丢失提示', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四', '4');
+    expect(screen.queryByRole('status')).toBeNull();
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    try {
+      act(() => { takeSeatMoveReply('把李四换到第 4 席'); });
+      expect(screen.getByRole('status').textContent).toContain('刷新后会丢失');
+      expect(screen.getByText('李四').closest('li')?.textContent).toContain('第 4 席');
+    } finally { write.mockRestore(); }
+    act(() => { takeSeatMoveReply('把李四换到第 3 席'); });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
 });
