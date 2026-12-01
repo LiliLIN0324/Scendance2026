@@ -208,6 +208,7 @@ import {
 } from '../lib/site-plan-editing';
 import { planBoundaryFromSearchArea } from '../lib/outdoor-venue-sync';
 import {
+  CUSTOM_ZONE_LABEL,
   PLANNING_BLOCK_KEYWORDS,
   PLANNING_CATALOG_BLOCK_LABEL,
   PLANNING_LABOR_KEYWORDS,
@@ -215,11 +216,13 @@ import {
   PLANNING_NODE_KIND_KEYWORDS,
   PLANNING_ROUTE_KEYWORDS,
   PLANNING_ZONE_KEYWORDS,
+  nextCustomZoneName,
   planningBlockAliasMatches,
   planningEntryMatches,
   suggestPlanningBlock,
   type PlanningCatalogBlock,
 } from '../lib/planning-catalog-view';
+import { boundaryThumb } from '../lib/plan-boundary-thumb';
 import {
   RING_DRAFT_MIN_VERTICES,
   appendRingDraftVertex,
@@ -442,6 +445,7 @@ import {
 import { indoorItems, withoutIndoor } from '../lib/indoor-catalog';
 import {
   PLANNING_BOUNDARY_LINE_COLOR,
+  PLANNING_CANVAS_INK,
   PLANNING_CONFLICT_COLORS,
   PLANNING_EDIT_MODE_ICONS,
   PLANNING_EDIT_MODE_LABELS,
@@ -734,51 +738,6 @@ function BoundarySwatch({ size = 22 }: { size?: number }) {
   );
 }
 
-/** 设计范围缩略：白纸 + 四角角标；plus = 中间加一个「+」（“按场地外扩”那条用）。 */
-function ScopeSwatch({ size = 22, plus = false }: { size?: number; plus?: boolean }) {
-  const inset = Math.max(2, size * 0.16);
-  const arm = Math.max(3, size * 0.3);
-  const ink = 'rgba(17,19,23,0.82)';
-  const corners: [number, number, number, number][] = [
-    [inset, inset, 1, 1],
-    [size - inset, inset, -1, 1],
-    [size - inset, size - inset, -1, -1],
-    [inset, size - inset, 1, -1],
-  ];
-  return (
-    <span
-      aria-hidden
-      style={{
-        width: size,
-        height: size,
-        flex: '0 0 auto',
-        borderRadius: 4,
-        background: 'rgba(255,255,255,0.94)',
-        boxShadow: 'inset 0 0 0 1px rgba(17,19,23,0.16)',
-      }}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {corners.map(([x, y, sx, sy]) => (
-          <path
-            key={`${x}-${y}`}
-            d={`M ${x + sx * arm} ${y} L ${x} ${y} L ${x} ${y + sy * arm}`}
-            fill="none"
-            stroke={ink}
-            strokeWidth={1.8}
-            strokeLinecap="square"
-          />
-        ))}
-        {plus && (
-          <path
-            d={`M ${size / 2 - 3} ${size / 2} L ${size / 2 + 3} ${size / 2} M ${size / 2} ${size / 2 - 3} L ${size / 2} ${size / 2 + 3}`}
-            stroke={ink}
-            strokeWidth={1.6}
-          />
-        )}
-      </svg>
-    </span>
-  );
-}
 /**
  * 2026-11-11 用户反馈「放大倍数不够」：按图源分档放大上限——具体数字与实测依据全部收敛在
  * `lib/basemap-zoom-caps.ts` 的 `BASEMAP_NATIVE_MAX_ZOOM`，2D 画布 / 3D 贴地 / 瓦片金字塔共用一张表。
@@ -1295,7 +1254,7 @@ function drawVehicleMarkers(
       // 白底托一下：压在正射底图/航拍上也读得出来。
       ctx.fillStyle = 'rgba(255,255,255,0.86)';
       ctx.fillRect(textX - 4, textY - 8, textWidth + 8, 16);
-      ctx.fillStyle = PLANNING_SURFACE.panelText;
+      ctx.fillStyle = PLANNING_CANVAS_INK;
       ctx.fillText(spec.label, textX, textY);
     }
   }
@@ -1935,6 +1894,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   // setMode 统一清空；pickPackEntry 在切模式之后写入。
   const routePresetRef = useRef<{ id?: string; kind: PlanningRouteKind; color?: string; name?: string; carrier?: 'walk' | 'trolley' | 'vehicle' | 'mixed' } | null>(null);
   const zonePresetRef = useRef<{ color?: string; name?: string } | null>(null);
+  /**
+   * 2026-12-01 用户：「分区可以紧凑一些…很多分区会有自定义的名字」。
+   * customZoneArmed = 这一片是从「自定义」那一格进的；画完先落在 reserved 语义 + 中性色，
+   * 再在面板里就地命名（pendingZoneName 存待改名的那一片）。ref 给同步路径读，state 只管渲染。
+   */
+  const customZoneArmedRef = useRef(false);
+  const [customZoneArmed, setCustomZoneArmed] = useState(false);
+  const [pendingZoneName, setPendingZoneName] = useState<{ id: string; value: string } | null>(null);
   const workerPresetColorRef = useRef<string | null>(null);
   // 2026-11-17 #118 补录入 UI：布车模式的待放车型与台数（面板值 → 落点时读取）。
   const vehicleTypeRef = useRef<PlanVehicle['type']>('business');
@@ -4331,11 +4298,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const changed=<T extends {id:string}>(next:T[],before:T[])=>next.filter(a=>JSON.stringify(a)!==JSON.stringify(before.find(b=>b.id===a.id)));
       drawZoneProposalLayer({ctx:planCtx,viewport},{zones:changed(workflow.zones,current.zones),facilities:changed(workflow.facilities,current.facilities)});
       drawRouteProposalLayer({ctx:planCtx,viewport},{routes:changed(workflow.routes,current.routes),nodes:changed(workflow.nodes,current.nodes)});
-      for(const worker of changed(workflow.workers,current.workers)){const pt=planPointToPixel(worker.position,viewport);planCtx.save();planCtx.setLineDash([4,3]);planCtx.strokeStyle=PLANNING_SURFACE.panelText;planCtx.beginPath();planCtx.arc(pt.x,pt.y,7,0,Math.PI*2);planCtx.stroke();planCtx.fillStyle=PLANNING_SURFACE.panelText;planCtx.fillText(`${worker.role} ×${worker.count}（预览）`,pt.x+9,pt.y);planCtx.restore();}
+      for(const worker of changed(workflow.workers,current.workers)){const pt=planPointToPixel(worker.position,viewport);planCtx.save();planCtx.setLineDash([4,3]);planCtx.strokeStyle=PLANNING_CANVAS_INK;planCtx.beginPath();planCtx.arc(pt.x,pt.y,7,0,Math.PI*2);planCtx.stroke();planCtx.fillStyle=PLANNING_CANVAS_INK;planCtx.fillText(`${worker.role} ×${worker.count}（预览）`,pt.x+9,pt.y);planCtx.restore();}
     }
     for(const highlight of evidenceHighlightsRef.current??[]){
       const pts=highlight.geometry.points.map(p=>planPointToPixel(p,viewport));if(!pts.length)continue;
-      planCtx.save();planCtx.strokeStyle=PLANNING_SURFACE.panelText;planCtx.lineWidth=3;planCtx.setLineDash([6,4]);planCtx.beginPath();
+      planCtx.save();planCtx.strokeStyle=PLANNING_CANVAS_INK;planCtx.lineWidth=3;planCtx.setLineDash([6,4]);planCtx.beginPath();
       if(highlight.geometry.type==='point')planCtx.arc(pts[0]!.x,pts[0]!.y,11,0,Math.PI*2);
       else{planCtx.moveTo(pts[0]!.x,pts[0]!.y);for(const pt of pts.slice(1))planCtx.lineTo(pt.x,pt.y);if(highlight.geometry.type==='polygon')planCtx.closePath();}
       planCtx.stroke();planCtx.restore();
@@ -6479,6 +6446,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       setMode('view');
       const hint = result.issues && result.issues.length > 0 ? `，注意：${result.issues.map(i => i.message).join('。')}` : '';
       setEditMessage(`分区「${name}」已添加${hint}`);
+      // 自定义分区：画完先不锁死默认名，面板里就地给个名字；ram 标记随即清掉，
+      // 否则下一片用普通格子画出来的区域也会被问名字。
+      if (customZoneArmedRef.current) {
+        customZoneArmedRef.current = false;
+        setCustomZoneArmed(false);
+        zonePresetRef.current = null;
+        setPendingZoneName({ id: result.value.id, value: name });
+      }
     }
   }
 
@@ -7303,7 +7278,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                   // 2026-11-12 主题色：icon 类彩色圆底 + 白字形（OnePlan marketplace 同款）；
                   // scale/area 浅底 + 主题色线稿（mask 染色），无色回落原样。
                   // 2026-11-16：`chipStyle: 'icon'`（车组）强制走彩底 + 白字形，icon / scale 混排也同一套视觉。
-                  background: entry.kind === 'icon' || entry.chipStyle === 'icon' ? libraryEntryColor(entry) : '#eef1f4',
+                  // 2026-12-01 夜间适配：浅灰底改成输入井 token，暗色下不再每格一块亮点。
+                  background: entry.kind === 'icon' || entry.chipStyle === 'icon' ? libraryEntryColor(entry) : PLANNING_SURFACE.fieldBg,
                 }}
               >
                 {entry.kind !== 'icon' ? (
@@ -7376,48 +7352,198 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const boundaryShown = hitBlock('scope') || planningEntryMatches({ label: '用地红线', keywords: PLANNING_BLOCK_KEYWORDS.scope }, libraryQuery);
     const scopeResetShown = plan.boundary.length >= 3
       && (hitBlock('scope') || planningEntryMatches({ label: '重置设计范围', keywords: '设计范围 取景框 外扩 白框 scope' }, libraryQuery));
+    // 卡面缩略：真实轮廓等比装进 60×44，不足 3 点 / 退化图为 null，走虚线空态。
+    const scopeThumb = boundaryThumb(plan.boundary);
+    const boundaryAreaM2 = plan.boundary.length >= 3 ? Math.round(scopeAreaM2(plan.boundary)) : 0;
 
-    const paletteStyle: React.CSSProperties = oneplanGrid
-      ? { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 2 }
-      : { display: 'flex', flexDirection: 'column', gap: 2 };
+    /** 规划档统一的瓦片底：三列紧凑格，选中只靠描边与淡底。
+     * 尺寸对齐 2026-12-01 设计稿 ②（44 高 / 9 圆角 / 7 内边 / 11px 字）：
+     * 选中是墨色描边 + 中性灰底，字重只在选中时变 600；不用品牌绿。 */
+    const catalogTileStyle = (active: boolean): React.CSSProperties => ({
+      all: 'unset',
+      boxSizing: 'border-box',
+      cursor: 'pointer',
+      height: 44,
+      padding: '0 7px',
+      display: 'flex',
+      alignItems: 'center',
+      gap: 5,
+      minWidth: 0,
+      borderRadius: 9,
+      border: `1px solid ${active ? PLANNING_SURFACE.panelText : PLANNING_SURFACE.panelBorder}`,
+      background: active ? PLANNING_SURFACE.fieldBg : PLANNING_SURFACE.panelBg,
+      color: PLANNING_SURFACE.panelText,
+      fontSize: PLANNING_TYPOGRAPHY.row,
+      fontWeight: active ? 600 : 400,
+    });
+    /** 三列网格：分区 / 出入口 / 室内构件 / 路线 / 工作人员 共用一套密度。 */
+    const tileGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5 };
+    /** 规划档的统一瓦片：前导图形 + 类名；不报件数，不排成一行一行。 */
+    const planningTile = (input: {
+      key: string;
+      testId: string;
+      label: string;
+      active: boolean;
+      onClick: () => void;
+      icon: React.ReactNode;
+      title?: string;
+      dashed?: boolean;
+      draggable?: boolean;
+      onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
+      onDragEnd?: () => void;
+    }) => (
+      <div
+        key={input.key}
+        role="button"
+        tabIndex={0}
+        data-testid={input.testId}
+        aria-pressed={input.active}
+        title={input.title}
+        draggable={input.draggable}
+        onDragStart={input.onDragStart}
+        onDragEnd={input.onDragEnd}
+        onClick={input.onClick}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            input.onClick();
+          }
+        }}
+        style={{
+          ...catalogTileStyle(input.active),
+          ...(input.dashed ? { borderStyle: 'dashed' as const, justifyContent: 'center', color: PLANNING_TEXT.muted } : null),
+        }}
+      >
+        {input.icon}
+        <span
+          style={{
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >{input.label}</span>
+      </div>
+    );
+    /** 库条目的瓦片图标（16px）：与物件档同一套贴纸染色，只是缩进格子里。 */
+    const stickerDot = (entry: LibraryEntry) => (
+      <span
+        aria-hidden
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 16,
+          height: 16,
+          flex: '0 0 auto',
+          borderRadius: entry.kind === 'icon' || entry.chipStyle === 'icon' ? 999 : 5,
+          background: entry.kind === 'icon' || entry.chipStyle === 'icon' ? libraryEntryColor(entry) : PLANNING_SURFACE.fieldBg,
+        }}
+      >
+        {entry.kind !== 'icon' ? (
+          <span
+            aria-hidden
+            style={{
+              display: 'block',
+              width: 12,
+              height: 12,
+              backgroundColor: entry.chipStyle === 'icon' ? '#ffffff' : libraryEntryColor(entry),
+              WebkitMaskImage: `url("${oneplanStickerSrc(entry.sticker)}")`,
+              maskImage: `url("${oneplanStickerSrc(entry.sticker)}")`,
+              WebkitMaskSize: 'contain',
+              maskSize: 'contain',
+              WebkitMaskRepeat: 'no-repeat',
+              maskRepeat: 'no-repeat',
+              WebkitMaskPosition: 'center',
+              maskPosition: 'center',
+            }}
+          />
+        ) : (
+          <img src={oneplanStickerSrc(entry.sticker)} alt="" width={12} height={12} loading="lazy" style={{ display: 'block' }} />
+        )}
+      </span>
+    );
 
     const blocks: { block: PlanningCatalogBlock; count: number; body: React.ReactNode }[] = [
       {
         block: 'scope',
         count: (boundaryShown ? 1 : 0) + (scopeResetShown ? 1 : 0),
         body: (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {/* 2026-11-11：边界重画入口回归（起步矩形是自动送的，用户可以整体重画）。 */}
-            {boundaryShown && renderOneplanItemRow({
-              key: 'catalog-boundary',
-              testId: 'catalog-boundary',
-              label: plan.boundary.length > 0 ? '用地红线（重画）' : '用地红线',
-              active: mode === 'boundary',
-              onClick: () => armOrDisarm(mode === 'boundary', () => startAreaTool('boundary')),
-              title: '沿用地单击加顶点，闭合后替换旧红线',
-              icon: <BoundarySwatch size={22} />,
-            })}
-            {/* 2026-11-18 用户拍板「设计范围闭环」：这里不再摆「重拖设计范围」/「清除设计范围」——
-                白框由红线自动送（外扩 20 m）、红线顶出去自动重置，微调直接在画布上拖白框。 */}
-            {scopeResetShown && renderOneplanItemRow({
-              key: 'catalog-scope-expand',
-              testId: 'catalog-scope-expand',
-              label: '重置设计范围',
-              active: false,
-              onClick: () => {
-                if (readOnly) return;
-                // 手画十几点太贵：先给一个精确可用的外框，再拖顶点微调。
-                // 矩形口径：取场地外接矩形四周各外扩，永远 4 个角。
-                const next = expandRect(plan.boundary, DEFAULT_SCOPE_MARGIN_M);
-                commitPlan({ ...planRef.current, designScope: next });
-                setMode('view');
-                // 生成即框住：刚生成的范围如果大半在视口外，压暗区会盖满屏幕，看着像没画。
-                focusDesignScope(next);
-                setEditMessage(`设计范围已恢复为红线四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m（约 ${Math.round(scopeAreaM2(next))} m²）。要微调就直接拖白框的边或角。`);
-              },
-              title: '把框丢回默认：红线外接矩形四边各外扩 20 m。平时直接拖白框的边/角微调，可锁定',
-              icon: <ScopeSwatch size={22} plus />,
-            })}
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 9,
+            padding: 9,
+            borderRadius: 12,
+            border: `1px solid ${PLANNING_SURFACE.panelBorder}`,
+            background: PLANNING_SURFACE.panelBg,
+          }}>
+            {/* 2026-12-01 用户：「看见这块地」比一枚红方块有用——卡面画真实轮廓缩略，
+                下面报闭合状态、点数与面积；没圈地时走虚线空态，只留一个主按钮。 */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {/* 缩略框与框内描边随主题：SVG 的 fill/stroke 属性不认 var()，颜色一律走 style。 */}
+              <span aria-hidden style={{ width: 60, height: 44, flex: '0 0 auto', overflow: 'hidden', borderRadius: PLANNING_RADIUS.sm, border: `1px solid ${PLANNING_SURFACE.panelBorder}`, background: PLANNING_SURFACE.fieldBg }}>
+                <svg viewBox="0 0 60 44" width={60} height={44}>
+                  {scopeThumb ? <>
+                    <polygon points={scopeThumb.points} fill={withAlphaHex(PLANNING_BOUNDARY_LINE_COLOR, 0.12)} stroke={PLANNING_BOUNDARY_LINE_COLOR} strokeWidth={1.4} strokeLinejoin="round" />
+                    {scopeThumb.vertices.map((point, index) => (
+                      <circle key={index} cx={point.x} cy={point.y} r={1.6} style={{ fill: PLANNING_SURFACE.panelBg }} stroke={PLANNING_BOUNDARY_LINE_COLOR} strokeWidth={1.2} />
+                    ))}
+                  </> : <rect x={3.5} y={3.5} width={53} height={37} rx={4} fill="none" style={{ stroke: PLANNING_SURFACE.panelBorder }} strokeWidth={1.4} strokeDasharray="4 3" />}
+                </svg>
+              </span>
+              <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong style={{ fontSize: PLANNING_TYPOGRAPHY.panel + 1, fontWeight: 650 }}>用地红线</strong>
+                <span style={{ fontSize: PLANNING_TYPOGRAPHY.hint, color: PLANNING_TEXT.muted }}>
+                  {plan.boundary.length >= 3
+                    ? <><b style={{ color: PLANNING_SURFACE.boundaryInk, fontWeight: 600 }}>已闭合</b>{` · ${plan.boundary.length} 个点 · ${boundaryAreaM2.toLocaleString('zh-CN')} m²`}</>
+                    : '还没圈地'}
+                </span>
+                {plan.boundary.length >= 3 && <span style={{ fontSize: PLANNING_TYPOGRAPHY.hint, color: PLANNING_TEXT.muted }}>设计范围四边外扩 {DEFAULT_SCOPE_MARGIN_M} m</span>}
+              </span>
+            </div>
+            {boundaryShown && <div style={{ display: 'flex', gap: 6 }}>
+              {/* sc-plan-solid-btn：墨底按钮。暗色下底色翻成浅墨，字必须跟着翻回纸面（见 globals.css）——
+                  否则被「户外卡片按钮一律浅字」那条 !important 压成白字压白底，整枚按钮看上去是空的。 */}
+              <button
+                type="button"
+                className="sc-plan-solid-btn"
+                data-testid="catalog-boundary"
+                aria-pressed={mode === 'boundary'}
+                onClick={() => armOrDisarm(mode === 'boundary', () => startAreaTool('boundary'))}
+                title="沿用地单击加顶点，闭合后替换旧红线"
+                style={{
+                  all: 'unset', boxSizing: 'border-box', cursor: 'pointer', height: 28, padding: '0 10px',
+                  display: 'inline-flex', alignItems: 'center', borderRadius: PLANNING_RADIUS.sm,
+                  background: mode === 'boundary' ? PLANNING_BOUNDARY_LINE_COLOR : PLANNING_SURFACE.panelText,
+                  color: PLANNING_SURFACE.panelBg, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600,
+                }}
+              >{plan.boundary.length > 0 ? '重画红线' : '画红线'}</button>
+              {/* 2026-11-18 用户拍板「设计范围闭环」：不再摆「重拖 / 清除」，白框由红线自动送
+                  （外扩 20 m）、红线顶出去自动重置，微调直接在画布上拖白框；这里只留一键回默认。 */}
+              {scopeResetShown && <button
+                type="button"
+                data-testid="catalog-scope-expand"
+                title="把框丢回默认：红线外接矩形四边各外扩 20 m。平时直接拖白框的边/角微调，可锁定"
+                onClick={() => {
+                  if (readOnly) return;
+                  // 手画十几点太贵：先给一个精确可用的外框，再拖顶点微调。
+                  // 矩形口径：取场地外接矩形四周各外扩，永远 4 个角。
+                  const next = expandRect(plan.boundary, DEFAULT_SCOPE_MARGIN_M);
+                  commitPlan({ ...planRef.current, designScope: next });
+                  setMode('view');
+                  // 生成即框住：刚生成的范围如果大半在视口外，压暗区会盖满屏幕，看着像没画。
+                  focusDesignScope(next);
+                  setEditMessage(`设计范围已恢复为红线四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m（约 ${Math.round(scopeAreaM2(next))} m²）。要微调就直接拖白框的边或角。`);
+                }}
+                style={{
+                  all: 'unset', boxSizing: 'border-box', cursor: 'pointer', height: 28, padding: '0 10px',
+                  display: 'inline-flex', alignItems: 'center', borderRadius: PLANNING_RADIUS.sm,
+                  border: `1px solid ${PLANNING_SURFACE.panelBorder}`, background: PLANNING_SURFACE.panelBg,
+                  color: PLANNING_TEXT.soft, fontSize: PLANNING_TYPOGRAPHY.row,
+                }}
+              >重置范围</button>}
+            </div>}
           </div>
         ),
       },
@@ -7425,69 +7551,184 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         block: 'zone',
         count: zoneItems.length,
         body: (
-          <div style={paletteStyle}>
-            {zoneItems.map(s => {
-              const zoneActive = mode === 'zone' && zoneSemantic === s;
-              return renderOneplanItemRow({
-                key: `zone-${s}`,
-                testId: `catalog-zone-${s}`,
-                label: planZoneSemanticLabels[s],
-                active: zoneActive,
-                onClick: () => armOrDisarm(zoneActive, () => { setZoneSemantic(s); startAreaTool('zone'); }),
-                tile: true,
-                icon: <span aria-hidden style={{ width: 22, height: 22, flex: '0 0 auto', borderRadius: 6, background: PLANNING_ZONE_COLORS[s], boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.55)' }} />,
-              });
-            })}
-          </div>
+          <>
+            {/* 2026-12-01 用户：「分区可以紧凑一些」「点哪个选哪个」——
+                十类铺成三列瓦片，格子里只有色点与类名，不报片数（数字不是统计，没用）。
+                单选：点哪一格就举着那一类去画，换一格自动切过去，同一格再点取消。 */}
+            <div role="group" aria-label="分区" style={tileGridStyle}>
+              {zoneItems.map(s => {
+                const zoneActive = mode === 'zone' && zoneSemantic === s;
+                return <button
+                  key={`zone-${s}`}
+                  type="button"
+                  data-testid={`catalog-zone-${s}`}
+                  aria-pressed={zoneActive}
+                  title={planZoneSemanticLabels[s]}
+                  onClick={() => armOrDisarm(zoneActive, () => {
+                    customZoneArmedRef.current = false;
+                    setCustomZoneArmed(false);
+                    setZoneSemantic(s);
+                    startAreaTool('zone');
+                  })}
+                  style={{ ...catalogTileStyle(zoneActive), justifyContent: 'flex-start' }}
+                >
+                  <span aria-hidden style={{ width: 8, height: 8, flex: '0 0 auto', borderRadius: 3, background: PLANNING_ZONE_COLORS[s] }} />
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{planZoneSemanticLabels[s]}</span>
+                </button>;
+              })}
+              {/* 第 11 格：不属于这十类的区域。契约只有十个语义，所以落 reserved + 自定义名字 + 中性色，
+                  不扩枚举（要新语义得单独改 site-plan 契约）。 */}
+              <button
+                type="button"
+                data-testid="catalog-zone-custom"
+                aria-pressed={mode === 'zone' && customZoneArmed}
+                title="画一片不属于这十类的区域，画完就地命名"
+                onClick={() => {
+                  const zoneActive = mode === 'zone' && customZoneArmed;
+                  armOrDisarm(zoneActive, () => {
+                    const nextName = nextCustomZoneName(plan.zones.map(zone => zone.name));
+                    zonePresetRef.current = { name: nextName, color: PLANNING_ZONE_COLORS.reserved };
+                    customZoneArmedRef.current = true;
+                    setCustomZoneArmed(true);
+                    setZoneSemantic('reserved');
+                    startAreaTool('zone');
+                  });
+                }}
+                style={{ ...catalogTileStyle(mode === 'zone' && customZoneArmed), borderStyle: 'dashed', justifyContent: 'center', color: PLANNING_TEXT.muted }}
+              >
+                <span aria-hidden style={{ fontSize: 13, lineHeight: 1 }}>+</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{CUSTOM_ZONE_LABEL}</span>
+              </button>
+            </div>
+            {/* 画完自定义那一片就地命名：回车确定，Esc 用默认名（自定义区域 N）。 */}
+            {pendingZoneName && <div style={{ marginTop: 6, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                autoFocus
+                value={pendingZoneName.value}
+                aria-label="分区名称"
+                onChange={event => setPendingZoneName({ id: pendingZoneName.id, value: event.target.value })}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') { event.preventDefault(); setPendingZoneName(null); }
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    const text = pendingZoneName.value.trim();
+                    if (text) updateZone(pendingZoneName.id, { name: text });
+                    setPendingZoneName(null);
+                  }
+                }}
+                style={{
+                  flex: 1, minWidth: 0, height: 28, padding: '0 8px', borderRadius: PLANNING_RADIUS.sm,
+                  border: `1px solid ${PLANNING_SURFACE.fieldBg}`, background: PLANNING_SURFACE.fieldBg,
+                  color: PLANNING_SURFACE.panelText, fontSize: PLANNING_TYPOGRAPHY.row, fontFamily: 'inherit', outline: 'none',
+                }}
+              />
+              <button
+                type="button"
+                className="sc-plan-solid-btn"
+                onClick={() => {
+                  const text = pendingZoneName.value.trim();
+                  if (text) updateZone(pendingZoneName.id, { name: text });
+                  setPendingZoneName(null);
+                }}
+                style={{
+                  all: 'unset', boxSizing: 'border-box', cursor: 'pointer', height: 28, padding: '0 10px',
+                  display: 'inline-flex', alignItems: 'center', borderRadius: PLANNING_RADIUS.sm,
+                  background: PLANNING_SURFACE.panelText, color: PLANNING_SURFACE.panelBg,
+                  fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600,
+                }}
+              >确定</button>
+            </div>}
+          </>
         ),
       },
       {
         block: 'entrance',
         count: nodeKindItems.length + entranceIconItems.length,
         body: (
-          <>
-            <div style={paletteStyle}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <div style={tileGridStyle}>
               {nodeKindItems.map(option => {
                 const nodeActive = mode === 'node' && nodeKind === option.kind;
-                return renderOneplanItemRow({
+                return planningTile({
                   key: `node-${option.kind}`,
                   testId: `catalog-node-${option.kind}`,
                   label: option.label,
                   active: nodeActive,
-                  onClick: () => armOrDisarm(nodeActive, () => { nodeKindRef.current = option.kind; setNodeKind(option.kind); draw(); startAreaTool('node'); }),
                   title: option.label,
+                  onClick: () => armOrDisarm(nodeActive, () => { nodeKindRef.current = option.kind; setNodeKind(option.kind); draw(); startAreaTool('node'); }),
                   icon: nodeKindToolIcon(option.kind),
-                  tile: true,
                 });
               })}
             </div>
-            {renderOneplanStickerRows(entranceIconItems as LibraryEntry[])}
-          </>
+            {entranceIconItems.length > 0 && <div style={tileGridStyle}>
+              {(entranceIconItems as readonly LibraryEntry[]).map(entry => {
+                const template = libraryFacilityTemplate(entry);
+                const active = mode === 'facility' && facilityTemplateId === template.templateId;
+                return planningTile({
+                  key: entry.id,
+                  testId: `library-item-${entry.kind}-${entry.slug}`,
+                  label: entry.nameZh,
+                  active,
+                  title: `${entry.nameZh} / ${entry.nameEn}（默认 ${entry.width}×${entry.depth} m）`,
+                  draggable: true,
+                  onDragStart: event => {
+                    setPlanFacilityDrag(template.templateId);
+                    event.dataTransfer.setData('text/plain', template.templateId);
+                    event.dataTransfer.effectAllowed = 'copy';
+                  },
+                  onDragEnd: clearPlanFacilityDrag,
+                  onClick: () => armOrDisarm(active, () => pickLibraryEntry(entry)),
+                  icon: stickerDot(entry),
+                });
+              })}
+            </div>}
+          </div>
         ),
       },
       {
         block: 'indoor',
         count: indoorRows.length,
-        // 门 / 楼梯 / 墙体本来就是库里的家具条目，走物件档同一条渲染（含拖放与默认尺寸提示），
-        // 不为规划档再造一份瓦片。
-        body: <>{renderOneplanStickerRows(indoorRows as LibraryEntry[])}</>,
+        // 门 / 楼梯 / 墙体本来就是库里的条目；现在和分区同一种瓦片（含拖放与默认尺寸提示）。
+        body: (
+          <div style={tileGridStyle}>
+            {(indoorRows as readonly LibraryEntry[]).map(entry => {
+              const template = libraryFacilityTemplate(entry);
+              const active = mode === 'facility' && facilityTemplateId === template.templateId;
+              return planningTile({
+                key: entry.id,
+                testId: `library-item-${entry.kind}-${entry.slug}`,
+                label: entry.nameZh,
+                active,
+                title: `${entry.nameZh} / ${entry.nameEn}（默认 ${entry.width}×${entry.depth} m）`,
+                draggable: true,
+                onDragStart: event => {
+                  setPlanFacilityDrag(template.templateId);
+                  event.dataTransfer.setData('text/plain', template.templateId);
+                  event.dataTransfer.effectAllowed = 'copy';
+                },
+                onDragEnd: clearPlanFacilityDrag,
+                onClick: () => armOrDisarm(active, () => pickLibraryEntry(entry)),
+                icon: stickerDot(entry),
+              });
+            })}
+          </div>
+        ),
       },
       {
         block: 'route',
         count: routeItems.length,
         body: (
-          <div style={paletteStyle}>
+          <div style={tileGridStyle}>
             {routeItems.map(k => {
               const routeActive = mode === 'route' && routeKind === k && !routePresetRef.current;
-              return renderOneplanItemRow({
+              return planningTile({
                 key: `route-${k}`,
                 testId: `catalog-route-${k}`,
                 label: planRouteKindLabels[k],
                 active: routeActive,
-                onClick: () => armOrDisarm(routeActive, () => { routeKindRef.current = k; setRouteKind(k); draw(); startAreaTool('route'); }),
                 title: planRouteKindLabels[k],
-                tile: true,
-                icon: <span aria-hidden style={{ width: 22, height: 22, flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 16, height: 5, borderRadius: 3, background: PLANNING_ROUTE_KIND_COLORS[k] }} /></span>,
+                onClick: () => armOrDisarm(routeActive, () => { routeKindRef.current = k; setRouteKind(k); draw(); startAreaTool('route'); }),
+                icon: <span aria-hidden style={{ width: 18, height: 18, flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 14, height: 5, borderRadius: 3, background: PLANNING_ROUTE_KIND_COLORS[k] }} /></span>,
               });
             })}
           </div>
@@ -7498,16 +7739,17 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         count: laborRows.length,
         // 岗位瓦片沿用物件档那张调色板（同岗位永远同色），点一下 = 举着「布人员」工具。
         body: (
-          <div style={paletteStyle}>
+          <div style={tileGridStyle}>
             {laborRows.map(role => {
               const sticker = workerSticker(role) ?? { kind: 'icon' as const, slug: 'information-point', icon: 'users' as const };
-              return renderOneplanItemRow({
+              const active = mode === 'worker' && workerRole === role;
+              return planningTile({
                 key: `labor-${role}`,
                 testId: `catalog-labor-${role}`,
                 label: role,
-                active: mode === 'worker' && workerRole === role,
-                onClick: () => armOrDisarm(mode === 'worker' && workerRole === role, () => startLaborRole(role)),
-                tile: true,
+                active,
+                title: role,
+                onClick: () => armOrDisarm(active, () => startLaborRole(role)),
                 icon: (
                   <span
                     aria-hidden
@@ -7515,15 +7757,15 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      width: 22,
-                      height: 22,
+                      width: 16,
+                      height: 16,
                       flex: '0 0 auto',
                       borderRadius: 999,
                       background: workerRoleColor(role) ?? libraryEntryColor({ slug: sticker.slug }),
                       boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)',
                     }}
                   >
-                    <img src={oneplanStickerSrc(sticker)} alt="" width={16} height={16} loading="lazy" style={{ display: 'block' }} />
+                    <img src={oneplanStickerSrc(sticker)} alt="" width={12} height={12} loading="lazy" style={{ display: 'block' }} />
                   </span>
                 ),
               });
@@ -7548,14 +7790,13 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
 
     return (
       <>
-        {visible.map(({ block, count, body }) => (
-          <div key={block} style={{ marginTop: PLANNING_SPACING.sm }}>
-            <div style={{ display: 'flex', gap: PLANNING_SPACING.xs, fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: 600 }}>
+        {visible.map(({ block, body }) => (
+          <div key={block} style={{ marginTop: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, paddingBottom: 6, fontSize: PLANNING_TYPOGRAPHY.panel, fontWeight: 650, color: PLANNING_TEXT.soft }}>
               <span style={{ flex: 1 }}>{PLANNING_CATALOG_BLOCK_LABEL[block]}</span>
               {suggested === block && (
-                <span data-testid="catalog-next-hint" style={{ background: PLANNING_SURFACE.selectedBorder, color: '#ffffff', borderRadius: 999, padding: '0 6px' }}>{PLANNING_NEXT_LABEL}</span>
+                <span data-testid="catalog-next-hint" style={{ background: PLANNING_SURFACE.accentStrong, color: '#ffffff', borderRadius: 999, padding: '0 6px' }}>{PLANNING_NEXT_LABEL}</span>
               )}
-              <span style={{ opacity: 0.7, fontWeight: 400 }}>{count}</span>
             </div>
             {body}
           </div>
@@ -12349,6 +12590,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     color: PLANNING_SURFACE.panelText,
     fontSize: PLANNING_TYPOGRAPHY.panel,
     pointerEvents: 'auto',
+    // 原生控件（select 下拉 / 日期时间选择器 / 滑杆）跟卡片外观走，见 globals.css --plan-scheme。
+    colorScheme: 'var(--plan-scheme, light)',
   };
   const panelStyle: React.CSSProperties = panelInline ? hostedPanelStyle : {
     position: 'absolute',
@@ -12368,6 +12611,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     pointerEvents: 'auto',
     maxHeight: 'calc(100% - 16px)',
     overflowY: 'auto',
+    colorScheme: 'var(--plan-scheme, light)',
   };
   const sectionTitle: React.CSSProperties = { marginTop: PLANNING_SPACING.sm, marginBottom: PLANNING_SPACING.xs, fontWeight: 600, opacity: 0.9 };
   const inventoryHostStyle: React.CSSProperties = {
@@ -12376,6 +12620,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     color: PLANNING_SURFACE.panelText,
     fontSize: PLANNING_TYPOGRAPHY.panel,
     pointerEvents: 'auto',
+    colorScheme: 'var(--plan-scheme, light)',
   };
   const inventoryRowButtonStyle = (selected: boolean): React.CSSProperties => ({
     all: 'unset',
@@ -14417,7 +14662,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         dropFacilityAtPoint(dragged, hit.pt);
       }}
     >
-      {scanError && <div role="alert" className="sc-scan-error-toast" style={{ position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 10, maxWidth: 440, padding: '12px 16px', background: '#fff', border: '1px solid #e4e4e7', borderRadius: 8, color: '#b4443c' }}>{scanError}</div>}
+      {/* 扫描失败提示：白底字面色改走 token，暗色下不再是一块白浮条（2026-12-01 夜间适配）。 */}
+      {scanError && <div role="alert" className="sc-scan-error-toast" style={{ position: 'absolute', top: 64, left: '50%', transform: 'translateX(-50%)', zIndex: 10, maxWidth: 440, padding: '12px 16px', background: PLANNING_SURFACE.panelBg, border: `1px solid ${PLANNING_SURFACE.panelBorder}`, borderRadius: 8, color: PLANNING_SURFACE.dangerText }}>{scanError}</div>}
       {/* 2026-11-30 用户报「手机上捏合缩放的是整个页面，地图没动」：底图是接触摸的那一层，
           在它上面关掉浏览器原生手势（捏合页面缩放 / 双指拖动页面），手势改由 handleStagePointerDown
           起的双指捏合会话接管。只加在 canvas 上：属性卡等 [data-plan-panel] 面板就挂在 stage 里，
@@ -14747,7 +14993,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
             display: 'flex',
             flexDirection: 'column',
             gap: 4,
-            margin: levelsPanelHost ? '0 10px' : 0,
+            /* 2026-12-01 用户：「这个图层紧挨着线也很不舒服」——portal 进左栏时上方留出与分割线的距离。 */
+            margin: levelsPanelHost ? '10px 10px 0' : 0,
             pointerEvents: 'auto',
           }}
           onMouseDown={stopPanelMouse}
@@ -15651,7 +15898,17 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               {/* 2026-11-28 用户指令：有内容时整枚胶囊变品牌色（has-value），不搜时浅色底。 */}
               {/* 2026-11-30 用户：「规划里面东西其实不方便用户点击。因为一直折叠着。」
                   搜索胶囊从物件档扩到规划档——这一档原来没有搜索框，三十件物料只能靠点开折叠找。 */}
-              <div className={`sc-catalog-search${libraryQuery.trim() !== '' ? ' has-value' : ''}`} style={{ marginTop: PLANNING_SPACING.xs }}>
+              {/* is-plan-panel：规划档这枚胶囊长在深色面板里，表面色走 --plan-surface，
+                  不当地图上的白色「浅色岛」——globals.css 里岛内钉死的深墨对它放开。 */}
+              <div className={`sc-catalog-search${libraryQuery.trim() !== '' ? ' has-value' : ''}${libraryPanelMode === 'planning' ? ' is-plan-panel' : ''}`} style={libraryPanelMode === 'planning' ? {
+                marginTop: PLANNING_SPACING.xs,
+                height: 34,
+                padding: '0 11px',
+                gap: 7,
+                border: `1px solid ${PLANNING_SURFACE.panelBorder}`,
+                background: PLANNING_SURFACE.panelBg,
+                boxShadow: 'none',
+              } : { marginTop: PLANNING_SPACING.xs }}>
                 <Search size={15} aria-hidden className="sc-catalog-search-icon" />
                 <input
                   value={libraryQuery}
@@ -15659,7 +15916,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                   placeholder={libraryPanelMode === 'planning' ? '搜索规划物料（区域 / 入口 / 路线）' : '搜索物件（中文 / English / slug）'}
                   aria-label={libraryPanelMode === 'planning' ? '搜索规划物料' : '搜索物件'}
                 />
-                <button
+                {/* 规划档不摆排布开关：这一档是三列瓦片，切单列/多列对它没作用（2026-12-01 用户：按钮失效，删了）。 */}
+                {libraryPanelMode !== 'planning' && <button
                   type="button"
                   className="sc-catalog-search-toggle"
                   data-testid="catalog-grid-toggle"
@@ -15668,7 +15926,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                   onClick={() => setOneplanGrid(!oneplanGrid)}
                 >
                   {oneplanGrid ? '▦' : '☰'}
-                </button>
+                </button>}
               </div>
                 <div style={{ marginTop: PLANNING_SPACING.xs, overflowY: 'auto', overflowX: 'hidden', paddingRight: 2, ...(panelInline ? { flex: 1, minHeight: 0 } : { maxHeight: 430 }) }}>
                   {libraryPanelMode === 'objects' && libraryQuery.trim() !== '' ? (

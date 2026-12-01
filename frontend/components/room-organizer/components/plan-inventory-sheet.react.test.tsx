@@ -38,7 +38,7 @@ describe('plan inventory sheet', () => {
 
   it('keeps four stat rows on an empty plan and lets a zero issue count enter the filter', () => {
     const onShowIssues = vi.fn();
-    render(
+    const { container } = render(
       <PlanStatRows
         areaM2={0}
         hasClosedBoundary={false}
@@ -66,8 +66,14 @@ describe('plan inventory sheet', () => {
 
     const issue = screen.getByTestId('info-issue-count');
     expect(issue.tagName).toBe('BUTTON');
+    expect(issue.getAttribute('title')).toBe('只看有问题的行');
     fireEvent.click(issue);
     expect(onShowIssues).toHaveBeenCalledOnce();
+
+    // §九：统计块只留四行数值，其下不再挂常驻解释句（位置断言，换话术也挡得住）。
+    const statsBlock = container.querySelector('.sc-plan-stats');
+    expect(statsBlock?.children).toHaveLength(1);
+    expect(statsBlock?.querySelector('p')).toBeNull();
   });
 
   it('shows the measured area once a boundary exists, and the route length once routes exist', () => {

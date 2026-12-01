@@ -1,5 +1,6 @@
 ﻿import { describe, expect, it } from 'vitest';
 import {
+  PLANNING_CANVAS_INK,
   PLANNING_EDIT_MODE_ICONS,
   PLANNING_EDIT_MODE_LABELS,
   PLANNING_ICON_SIZES,
@@ -21,19 +22,23 @@ describe('outdoor 2D planning visual tokens (H4-a)', () => {
     expect(PLANNING_TYPOGRAPHY.panel).toBeLessThanOrEqual(14);
   });
 
-  it('sources every panel surface colour from tokens (hex or translucent rgba)', () => {
+  it('sources every panel surface colour from theme-aware CSS variables with light fallbacks', () => {
+    // 2026-12-01 夜间适配：值改成 var(--x, 浅色回退)，浅色回退仍是合法的 hex / rgba；
+    // 暗色由 body.is-theme-dark 重映射一次，组件层不再判主题。
     for (const value of Object.values(PLANNING_SURFACE)) {
-      expect(value).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, (0|\d?\.\d+)\))$/);
+      expect(value).toMatch(/^var\(--[a-z0-9-]+, (#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, (0|\d?\.\d+)\))\)$/);
     }
     // 冷石画廊白（v5 收敛）：选中描边 = 品牌绿 --green #4A7C59（绿仅点睛）。
-    expect(PLANNING_SURFACE.selectedBorder).toBe('#4a7c59');
+    expect(PLANNING_SURFACE.selectedBorder).toBe('var(--green, #4a7c59)');
+    // 画布 2D 不认 var()，必须仍有字面量墨色可用。
+    expect(PLANNING_CANVAS_INK).toBe('#141416');
   });
 
   it('keeps text tiers aligned to global ink/ink-soft/muted/faint variables', () => {
-    expect(PLANNING_TEXT.soft).toBe('#55585f');
-    expect(PLANNING_TEXT.muted).toBe('#71767e');
+    expect(PLANNING_TEXT.soft).toBe('var(--ink-soft, #55585f)');
+    expect(PLANNING_TEXT.muted).toBe('var(--wk-muted, #71767e)');
     // 占位 / 禁用灰对齐全局 --faint #A6AAB2。
-    expect(PLANNING_TEXT.faint).toBe('#a6aab2');
+    expect(PLANNING_TEXT.faint).toBe('var(--faint, #a6aab2)');
   });
 
   it('derives rgba from hex via withAlphaHex without inventing new colours', () => {

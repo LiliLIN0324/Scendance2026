@@ -143,42 +143,57 @@ export const PLANNING_TYPOGRAPHY = {
 } as const;
 
 /**
- * 面板表面色（H4-a 建立，v5 收敛冷石画廊白）：画布左右面板 / 输入控件 / 激活态 /
- * 选中态 / 状态文案的唯一来源。值对齐主产品设计规范 docs/05-设计规范.md §一.1
- * 与 globals.css 的 CSS 变量（--paper/--hair/--ink/--plane/--green/--warn/--err），
- * 户外规划不再是独立深色产品——视觉完全服从主产品「冷石画廊白」：
- * 纯白纸面、发丝线分区、近黑墨字、品牌绿仅点睛（选中/激活）。
- * rgba 允许（面板底/选中底），hex 一律小写。
+ * 面板表面色（H4-a 建立，v5 收敛冷石画廊白；2026-12-01 夜间适配改为引用 CSS 变量）：
+ * 画布左右面板 / 输入控件 / 激活态 / 选中态 / 状态文案的唯一来源。
+ *
+ * 值一律是 `var(--x, 浅色回退值)`：浅色下与原来逐个 hex 完全一致，暗色由
+ * `body.is-theme-dark` 在 globals.css 里重映射一次（--plan-surface / --plan-field /
+ * --plan-select / --ink / --hair / --green / --warn / --err …）。组件层零分支，
+ * 也不需要在 globals.css 里为每张浮卡写 `!important` 长手覆盖。
+ *
+ * 回退值必须保留：单测/SSR 里没有 body.is-theme-dark，读到的仍是可读的浅色字面量。
+ * 画布 2D（ctx.fillStyle 不认 var()）不要用这里，用 PLANNING_CANVAS_INK。
  */
 export const PLANNING_SURFACE = {
-  /** 面板底 = --paper 纯白（发丝线分区，不用深色底）。 */
-  panelBg: '#ffffff',
-  /** 面板描边 = --hair #E4E4E7 发丝线。 */
-  panelBorder: '#e4e4e7',
-  /** 面板正文 = --ink #141416 近黑墨字。 */
-  panelText: '#141416',
-  /** 输入控件底 = --plane #F4F5F7。 */
-  fieldBg: '#f4f5f7',
-  /** 激活态底 = --green-pale #EEF3EF（绿仅点睛：激活/选中/确认）。 */
-  activeBg: '#eef3ef',
-  /** 选中描边 = --green #4A7C59。 */
-  selectedBorder: '#4a7c59',
-  /** 选中底 = 品牌绿 12% 透明。 */
-  selectedBg: 'rgba(74, 124, 89, 0.12)',
-  /** 警示文字 = --warn #96651F。 */
-  warnText: '#96651f',
-  /** 危险文字 = --err #B4443C。 */
-  dangerText: '#b4443c',
+  /** 面板底：浅色纯白，暗色抬到 --plane 一档。 */
+  panelBg: 'var(--plan-surface, #ffffff)',
+  /** 面板描边 = --hair 发丝线。 */
+  panelBorder: 'var(--hair, #e4e4e7)',
+  /** 面板正文 = --ink 墨字（暗色翻浅）。 */
+  panelText: 'var(--ink, #141416)',
+  /** 输入控件底 = --plan-field（浅色 #F4F5F7 / 暗色再亮半档）。 */
+  fieldBg: 'var(--plan-field, #f4f5f7)',
+  /** 激活态底 = --green-pale（绿仅点睛：激活/选中/确认）。 */
+  activeBg: 'var(--green-pale, #eef3ef)',
+  /** 选中描边 = --green。 */
+  selectedBorder: 'var(--green, #4a7c59)',
+  /** 选中底 = --plan-select（品牌绿半透明纱）。 */
+  selectedBg: 'var(--plan-select, rgba(74, 124, 89, 0.12))',
+  /** 警示文字 = --warn。 */
+  warnText: 'var(--warn, #96651f)',
+  /** 危险文字 = --err。 */
+  dangerText: 'var(--err, #b4443c)',
+  /** 实底绿徽标（「下一步」等白字小胶囊）：暗色压成深绿，白字仍有对比。 */
+  accentStrong: 'var(--plan-accent-strong, #4a7c59)',
+  /** 用地红线色用在文字上时（「已闭合」）：暗色换浅红，别用画布线色硬顶。 */
+  boundaryInk: 'var(--plan-boundary-ink, #c8362c)',
 } as const;
 
-/** 冷石画廊白文字层级（v5 新增）：面板内次级文字 / 弱化说明，对齐 --ink-soft / --muted。 */
+/**
+ * 画布 2D 专用墨色：`ctx.fillStyle` / `strokeStyle` 不认 CSS 变量，传 var() 会被静默忽略
+ * （上一笔颜色继续用，图上会出现颜色串台的怪现象）。所以画在底图上的字与描边仍用字面量：
+ * 底图（卫星/正射）在两种外观下都是亮的，深墨色永远是对的。
+ */
+export const PLANNING_CANVAS_INK = '#141416';
+
+/** 冷石画廊白文字层级：面板内次级文字 / 弱化说明，对齐 --ink-soft / --faint。 */
 export const PLANNING_TEXT = {
-  /** 次级文字 = --ink-soft #55585F。 */
-  soft: '#55585f',
-  /** 弱化说明 = --muted #71767E。 */
-  muted: '#71767e',
-  /** 占位 / 禁用灰 = --faint #A6AAB2，比 muted 更浅，仅占位与禁用态。 */
-  faint: '#a6aab2',
+  /** 次级文字 = --ink-soft。 */
+  soft: 'var(--ink-soft, #55585f)',
+  /** 弱化说明 = --wk-muted（工作台别名，暗色 #9BA1AC）。 */
+  muted: 'var(--wk-muted, #71767e)',
+  /** 占位 / 禁用灰 = --faint，比 muted 更浅，仅占位与禁用态。 */
+  faint: 'var(--faint, #a6aab2)',
 } as const;
 
 /** 图标尺寸（H4-a）：图例条目 / 类型胶囊 / 工具按钮三档（px）。 */

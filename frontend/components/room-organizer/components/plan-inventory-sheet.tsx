@@ -75,6 +75,7 @@ export function PlanStatRows({
               type="button"
               className={issues > 0 ? 'is-alert' : undefined}
               data-testid="info-issue-count"
+              title="只看有问题的行"
               aria-pressed={issuesOnly}
               onClick={onShowIssues}
             >
@@ -83,7 +84,6 @@ export function PlanStatRows({
           </dd>
         </div>
       </dl>
-      <p className="sc-plan-stats-hint">点问题数只看有问题的行。隐藏图层不改这些数字。</p>
     </div>
   );
 }

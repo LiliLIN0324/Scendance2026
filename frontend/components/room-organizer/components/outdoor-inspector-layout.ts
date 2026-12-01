@@ -108,6 +108,8 @@ export function inspectorCardStyle(options: {
     overflow: key === 'annotate' ? 'visible' : 'hidden',
     color: PLANNING_SURFACE.panelText,
     fontSize: PLANNING_TYPOGRAPHY.panel,
+    // 暗色下让原生 select / 日期时间 / 滑杆跟卡片一起翻，否则下拉列表是亮底浅字。
+    colorScheme: 'var(--plan-scheme, light)',
     ...(width ? { width } : {}),
     ...(anchored
       ? {
