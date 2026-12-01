@@ -294,6 +294,7 @@ import {
   buildRoute,
   buildVehicle,
   buildWorker,
+  crossingAddedHint,
   detachNodeFromRoutes,
   insertRouteVertex,
   movePlanNode,
@@ -8739,11 +8740,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     routeCursorRef.current = null;
     setRouteDraftCount(0);
     selectRoute(result.value.id);
-    const snapHint = startSnap || endSnap ? '，端点已连接到出入口节点' : '';
-    const crossingHint = withCrossings.added.length > 0
-      ? `。交界处已自动加${withCrossings.added.map(node => `「${node.name}」（${nodeKindLabel(node.kind)}）`).join('、')}`
-      : '';
-    setEditMessage(`动线「${result.value.name}」已添加${snapHint}${crossingHint}。继续画下一条或 Esc 结束。`);
+    // 2026-12-01 用户：「这个属性是不是太宽了」——回执原来把每个自动节点写成
+    // 「出入口 5」（出入口），类型括注与名字重复（§九 第 5 条），而属性卡宽度由内容决定，
+    // 这一句就把卡撑到 ~840px。压缩成一句，事实（自动加了什么、怎么继续）都在。
+    const snapHint = startSnap || endSnap ? ' · 端点已接到出入口' : '';
+    const crossingHint = crossingAddedHint(withCrossings.added);
+    setEditMessage(`已加「${result.value.name}」${snapHint}${crossingHint} · 继续画或 Esc 结束`);
   }
 
   /** 放节点模式单击：类型取当前工具箱选择，落点自动归属分区，自动编号命名，连续放置。 */
@@ -11131,13 +11133,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
             const dragged = planWithCrossingNodes(dragBase, nextRoute);
             commitPlan(dragged.plan);
             selectRoute(route.id);
-            const crossingHint = dragged.added.length > 0
-              ? `。交界处已自动加${dragged.added.map(node => `「${node.name}」（${nodeKindLabel(node.kind)}）`).join('、')}`
-              : '';
+            const crossingHint = crossingAddedHint(dragged.added);
             setEditMessage(
               mergedNow
-                ? `已把这个折点并到相邻折点上（剩 ${preview.points.length} 个）${crossingHint}。撤销可找回。`
-                : `「${route.name}」路线已更新（${preview.points.length} 个折点）${crossingHint}。`,
+                ? `已把这个折点并到相邻折点上（剩 ${preview.points.length} 个）${crossingHint} · 可撤销`
+                : `「${route.name}」路线已更新（${preview.points.length} 个折点）${crossingHint} · 可撤销`,
             );
           }
           draw();
@@ -15941,6 +15941,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                   onWheel={stopPanelWheel}
                   // 2026-11-20 用户：「这个标注为什么搞那么宽」——标注浮卡按 286 定宽（ANNOTATE_CARD_WIDTH），
                   // 不再被列表里的长文本行撑到近满屏；长文本在卡内省略号收尾。
+                  // 2026-12-01 用户：「这个属性是不是太宽了」——属性卡同样定宽（SELECTION_CARD_WIDTH，
+                  // 缺省值在 outdoor-inspector-layout 里按 key 给），状态回执在卡内折行。
                   style={inspectorCardStyle({ key: card.key, annotateAnchor, fixedWidth: card.key === 'annotate' ? ANNOTATE_CARD_WIDTH : undefined })}
                   onMouseDown={stopPanelMouse}
                   onPointerDown={stopPanelMouse}

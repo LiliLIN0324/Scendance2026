@@ -23,6 +23,11 @@
  * 5) 「生成或导入模型」三颗按钮在卡片体内常驻底部（sticky）—— 用户 2026-11-15
  *    就说过「生成和导入模型不应该收在下方，因为这个很重要」；收在滚动区折叠线
  *    以下时，它既看不见也点不到。
+ *
+ * 2026-12-01 用户：「这个属性是不是太宽了」：属性卡的宽度仍然由内容决定，卡里最长的
+ * 一行是底部状态回执（一句 60 字就 ~730px），于是卡片被撑到 ~840px。属性卡也改成定宽
+ * （SELECTION_CARD_WIDTH = 268，按 key 给缺省值），长回执在卡内折行；判据钉在
+ * `outdoor-inspector-layout.test.ts`：宽度不随文案变长，且不超过设计宽度。
  */
 import type { CSSProperties } from 'react';
 import { PLANNING_SPACING, PLANNING_SURFACE, PLANNING_TYPOGRAPHY } from '@/lib/outdoor-plan-tokens';
@@ -57,6 +62,23 @@ export function inspectorStackStyle(position?: InspectorPanelPosition | null): C
   };
 }
 
+/**
+ * 属性卡（右轨「属性」）的定宽。
+ *
+ * 2026-12-01 用户：「这个属性是不是太宽了」——卡片宽度还是内容决定的（maxWidth 只到
+ * 视口级），卡里最长的一行是底部那条状态回执；一句「动线「后勤动线 3」已添加……
+ * 交界处已自动加「出入口 5」（出入口）、「出入口 6」（出入口）。继续画下一条或 Esc 结束。」
+ * 就把整张卡撑到 ~840px（占地图可视宽度六成），`通行` 那组 flex:1 的分段控件跟着
+ * 被拉到每颗 ~258px。标注卡 11-20 已用 ANNOTATE_CARD_WIDTH 定宽挡过同一类问题，
+ * 属性卡补上同一条护栏：宽 268，长回执在卡内折行，不再向外撑。
+ */
+export const SELECTION_CARD_WIDTH = 268;
+
+/** 各卡的定宽缺省值（调用方可用 fixedWidth 覆盖）。 */
+const CARD_DEFAULT_WIDTH: Record<string, number> = {
+  selection: SELECTION_CARD_WIDTH,
+};
+
 /** 单张卡片的外壳。 */
 export function inspectorCardStyle(options: {
   key: string;
@@ -70,6 +92,7 @@ export function inspectorCardStyle(options: {
 }): CSSProperties {
   const { key, annotateAnchor, fixedWidth } = options;
   const anchored = key === 'annotate' && annotateAnchor;
+  const width = fixedWidth ?? CARD_DEFAULT_WIDTH[key];
   return {
     // 允许收缩：内容再宽也不许冲出宿主/视口（2026-11-17「文字生成点不动」的修法）。
     flex: '0 1 auto',
@@ -85,7 +108,7 @@ export function inspectorCardStyle(options: {
     overflow: key === 'annotate' ? 'visible' : 'hidden',
     color: PLANNING_SURFACE.panelText,
     fontSize: PLANNING_TYPOGRAPHY.panel,
-    ...(fixedWidth ? { width: fixedWidth } : {}),
+    ...(width ? { width } : {}),
     ...(anchored
       ? {
           position: 'fixed' as const,

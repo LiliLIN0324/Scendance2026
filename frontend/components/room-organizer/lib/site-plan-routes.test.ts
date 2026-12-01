@@ -5,6 +5,7 @@ import {
   buildRoute,
   buildVehicle,
   buildWorker,
+  crossingAddedHint,
   crossingNodeKind,
   detachNodeFromRoutes,
   inferNodeZoneId,
@@ -343,5 +344,34 @@ describe('crossingNodeKind：双向不分进出口，单向按进出分入口/�
   it('splits a one-way crossing into entry or exit', () => {
     expect(crossingNodeKind(true, true)).toBe('entry');
     expect(crossingNodeKind(true, false)).toBe('exit');
+  });
+});
+
+describe('crossingAddedHint：交界处自动补节点的回执（2026-12-01 压缩）', () => {
+  const node = (name: string, kind: PlanNode['kind'], index: number): PlanNode => ({
+    id: `d4000000-0000-4000-8000-0000000000${String(index).padStart(2, '0')}`,
+    kind,
+    name,
+    position: { x: 0, y: 0 },
+    notes: '',
+  });
+
+  it('没有新增节点时不出提示（条件不成立就不渲染这一段）', () => {
+    expect(crossingAddedHint([])).toBe('');
+  });
+
+  it('两只以内报名字，且不再重复类型：名字里已经带了类型', () => {
+    const hint = crossingAddedHint([node('出入口 5', 'both', 1), node('出入口 6', 'both', 2)]);
+    expect(hint).toContain('「出入口 5」「出入口 6」');
+    // 旧写法「出入口 5」（出入口）——括注与名字重复，§九 第 5 条不要。
+    expect(hint).not.toContain('（出入口）');
+    expect(hint).not.toContain('、');
+  });
+
+  it('再多只报数量，句子不随节点数线性变长', () => {
+    const many = Array.from({ length: 6 }, (_, index) => node(`出入口 ${index + 1}`, 'both', index + 1));
+    const hint = crossingAddedHint(many);
+    expect(hint).toContain('6 个节点');
+    expect(hint).not.toContain('出入口 1');
   });
 });

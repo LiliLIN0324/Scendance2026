@@ -900,3 +900,20 @@ export function planWorkerIssues(plan: Pick<SitePlanData, 'boundary' | 'workers'
   }
   return issues;
 }
+
+/**
+ * 交界处自动补节点的状态回执（2026-12-01 用户拍板压缩）。
+ *
+ * 原来写成「出入口 5」（出入口）逐个列——名字里已经带类型，括注是纯重复
+ * （AGENTS.md §九 第 5 条：同一句不出现两次）；而这句又是属性卡里最长的一行，
+ * 卡片宽度由内容决定，一句 60 字的回执把整张卡撑到 ~840px，`通行` 那组
+ * 分段控件跟着被拉到每颗 ~258px。现在只报「自动加了什么」这一个事实：
+ * 两只以内列名字，再多就只报数量，句子不随节点数线性变长。
+ *
+ * 保留的信息：自动创建发生过、在哪（交界处）、加了几只、叫什么（≤2 只）。
+ */
+export function crossingAddedHint(added: readonly PlanNode[]): string {
+  if (added.length === 0) return '';
+  const names = added.map(node => `「${node.name}」`).join('');
+  return ` · 交界处自动加了${added.length <= 2 ? names : ` ${added.length} 个节点`}`;
+}
