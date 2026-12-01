@@ -35,6 +35,8 @@ export interface RosterSeatRow {
   /** 排到的第一个座位序号（1 起）；未入座为 null。 */
   seatStart: number | null;
   seated: boolean;
+  /** 这席是对话里改来的（用户指定），不是自动排的。 */
+  manual: boolean;
   /** 没入座的原因；`seated` 为 true 时是 null。永远不为「未说明」。 */
   reason: RosterSeatReason | null;
   dietary: string;
@@ -74,17 +76,17 @@ export function planRosterSeats(roster: RosterSeatInput | Roster | null | undefi
     };
     if (blocked) {
       notAttending[blocked].push(guest.name);
-      rows.push({ ...keep, heads: 0, seatStart: null, seated: false, reason: blocked });
+      rows.push({ ...keep, heads: 0, seatStart: null, seated: false, manual: false, reason: blocked });
       continue;
     }
     const heads = 1 + Math.max(0, guest.plusOnes ?? 0);
     if (heads > left) {
-      rows.push({ ...keep, heads, seatStart: null, seated: false, reason: 'no-seat' });
+      rows.push({ ...keep, heads, seatStart: null, seated: false, manual: false, reason: 'no-seat' });
       continue;
     }
     left -= heads;
     seatCursor += 1;
-    rows.push({ ...keep, heads, seatStart: seatCursor, seated: true, reason: null });
+    rows.push({ ...keep, heads, seatStart: seatCursor, seated: true, manual: false, reason: null });
     seatCursor += heads - 1;
   }
 
@@ -138,5 +140,101 @@ export function checkSeatSupply(summary: RosterSeatSummary, seatsSupplied: numbe
     gap,
     verdict: gap < 0 ? 'short' : gap > 0 ? 'idle' : 'matched',
     seatsToAdd: gap < 0 ? -gap : 0,
+  };
+}
+
+/** 对话里改座：把某位客人挪到指定起始席（1 起，含随行整体）。 */
+export interface RosterSeatAssignment {
+  guestId: string;
+  seatStart: number;
+}
+
+export type RosterSeatConflictReason = 'unknown-guest' | 'not-attending' | 'out-of-range' | 'occupied';
+
+/** 改座没成功的确切原因；不静默失败。 */
+export interface RosterSeatConflict {
+  guestId: string;
+  name: string;
+  seatStart: number;
+  reason: RosterSeatConflictReason;
+  /** `occupied` 时占着那席的人；其他为 null。 */
+  occupiedBy: string | null;
+}
+
+export interface RosterSeatPlan extends RosterSeatSummary {
+  conflicts: readonly RosterSeatConflict[];
+}
+
+/**
+ * 在自动排座结果上应用用户（对话里）指定的座位。
+ *
+ * 规则（用户口径：自动排为主，对话里能改某人的座位）：
+ * - 改座只挪被点名的人，不自动给别人让位；目标席被占就报冲突，不踢人。
+ * - 改到的新席位不够容纳随行时算越界，不做半组入座。
+ * - 不来的人（已拒绝/已退出/未到场/候补）不能改座，报原因。
+ * - 名单里没有的人报 `unknown-guest`，不凭空造一位。
+ * 冲突只增不减：一条没成功就原席不动，避免两张椅子里坐出三个人。
+ */
+export function applySeatAssignments(
+  summary: RosterSeatSummary,
+  assignments: readonly RosterSeatAssignment[],
+): RosterSeatPlan {
+  const rows = summary.rows.map(row => ({ ...row }));
+  const conflicts: RosterSeatConflict[] = [];
+  const owners = new Map<number, string>();
+  const occupy = (row: RosterSeatRow) => {
+    if (row.seatStart === null) return;
+    for (let seat = row.seatStart; seat < row.seatStart + row.heads; seat += 1) owners.set(seat, row.id);
+  };
+  rows.forEach(occupy);
+
+  for (const assignment of assignments) {
+    const row = rows.find(item => item.id === assignment.guestId);
+    const start = Math.floor(Number(assignment.seatStart));
+    if (!row) {
+      conflicts.push({ guestId: assignment.guestId, name: '', seatStart: start, reason: 'unknown-guest', occupiedBy: null });
+      continue;
+    }
+    if (row.heads === 0) {
+      conflicts.push({ guestId: row.id, name: row.name, seatStart: start, reason: 'not-attending', occupiedBy: null });
+      continue;
+    }
+    if (!Number.isFinite(start) || start < 1 || start + row.heads - 1 > summary.seatsPlanned) {
+      conflicts.push({ guestId: row.id, name: row.name, seatStart: start, reason: 'out-of-range', occupiedBy: null });
+      continue;
+    }
+    let blocker: RosterSeatRow | undefined;
+    for (let seat = start; seat < start + row.heads; seat += 1) {
+      const ownerId = owners.get(seat);
+      if (ownerId && ownerId !== row.id) {
+        blocker = rows.find(item => item.id === ownerId);
+        break;
+      }
+    }
+    if (blocker) {
+      conflicts.push({ guestId: row.id, name: row.name, seatStart: start, reason: 'occupied', occupiedBy: blocker.name });
+      continue;
+    }
+    // 先腾旧席，再占新席：同一人连续改两次也不会占出重叠。
+    if (row.seatStart !== null) {
+      for (let seat = row.seatStart; seat < row.seatStart + row.heads; seat += 1) {
+        if (owners.get(seat) === row.id) owners.delete(seat);
+      }
+    }
+    row.seatStart = start;
+    row.seated = true;
+    row.reason = null;
+    row.manual = true;
+    occupy(row);
+  }
+
+  const headsSeated = rows.reduce((total, row) => total + (row.seated ? row.heads : 0), 0);
+  return {
+    ...summary,
+    rows,
+    headsSeated,
+    headsUnseated: rows.reduce((total, row) => total + (row.seated || row.heads === 0 ? 0 : row.heads), 0),
+    seatsIdle: Math.max(0, summary.seatsPlanned - headsSeated),
+    conflicts,
   };
 }

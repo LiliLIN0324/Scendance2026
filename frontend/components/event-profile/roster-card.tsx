@@ -1,4 +1,7 @@
-import { checkSeatSupply, planRosterSeats, type RosterSeatInput, type RosterSeatReason } from '../../lib/roster-seating';
+import {
+  applySeatAssignments, checkSeatSupply, planRosterSeats,
+  type RosterSeatAssignment, type RosterSeatInput, type RosterSeatReason,
+} from '../../lib/roster-seating';
 import type { Roster } from '../../lib/event-roster';
 
 /**
@@ -15,36 +18,46 @@ export interface RosterCardProps {
   roster: Roster | RosterSeatInput | null;
   /** 现场实际摆出的座位数（来自物料或实测）。 */
   seatsSupplied: number;
+  /** 对话里改的座位（用户指定）；自动排为主，改不动就报原因。 */
+  assignments?: readonly RosterSeatAssignment[];
 }
 
 const notAttendingLabels: Record<Exclude<RosterSeatReason, 'no-seat'>, string> = {
   declined: '已拒绝', 'opted-out': '已退出', 'no-show': '未到场', waitlisted: '候补',
 };
 
-export function RosterCard({ roster, seatsSupplied }: RosterCardProps) {
+function conflictText(conflict: { name: string; seatStart: number; reason: 'unknown-guest' | 'not-attending' | 'out-of-range' | 'occupied'; occupiedBy: string | null }, seatsPlanned: number): string {
+  if (conflict.reason === 'occupied') return `${conflict.name} 改到第 ${conflict.seatStart} 席没成：${conflict.occupiedBy ?? '已有人'} 占着`;
+  if (conflict.reason === 'out-of-range') return `${conflict.name} 改到第 ${conflict.seatStart} 席没成：只有 ${seatsPlanned} 席`;
+  if (conflict.reason === 'not-attending') return `${conflict.name} 不来，不能改座`;
+  return '名单里没有这位，改座没生效';
+}
+
+export function RosterCard({ roster, seatsSupplied, assignments }: RosterCardProps) {
   const summary = planRosterSeats(roster, seatsSupplied);
-  const supply = checkSeatSupply(summary, seatsSupplied);
-  const empty = summary.rows.length === 0;
-  const unseatedNames = summary.rows.filter(row => row.reason === 'no-seat').map(row => row.name);
+  const plan = assignments && assignments.length > 0 ? applySeatAssignments(summary, assignments) : { ...summary, conflicts: [] };
+  const supply = checkSeatSupply(plan, seatsSupplied);
+  const empty = plan.rows.length === 0;
+  const unseatedNames = plan.rows.filter(row => row.reason === 'no-seat').map(row => row.name);
   const absentGroups = (Object.keys(notAttendingLabels) as (keyof typeof notAttendingLabels)[])
-    .map(reason => ({ reason, label: notAttendingLabels[reason], names: summary.notAttending[reason] }))
+    .map(reason => ({ reason, label: notAttendingLabels[reason], names: plan.notAttending[reason] }))
     .filter(group => group.names.length > 0);
 
   return (
     <section className="event-roster-card" aria-label="出席名单">
       <header>
         <h3>出席名单</h3>
-        {!empty && <span>{`应到 ${summary.headsExpected} 人 · 已排 ${summary.headsSeated} 人`}</span>}
+        {!empty && <span>{`应到 ${plan.headsExpected} 人 · 已排 ${plan.headsSeated} 人`}</span>}
       </header>
       {empty ? <p className="event-roster-empty">还没有名单。<br />上传名单后会自动排座。</p> : <>
         <ul className="event-roster-rows">
-          {summary.rows.map(row => (
-            <li key={row.id} data-seat-state={row.seated ? 'seated' : row.reason ?? 'unknown'}>
+          {plan.rows.map(row => (
+            <li key={row.id} data-seat-state={row.seated ? 'seated' : row.reason ?? 'unknown'} data-manual={row.manual ? 'true' : undefined}>
               <span className="event-roster-name">{row.name}</span>
               {row.role ? <small>{row.role}</small> : null}
               <span className="event-roster-seat">
                 {row.seated
-                  ? row.heads > 1 ? `第 ${row.seatStart}–${(row.seatStart ?? 0) + row.heads - 1} 席` : `第 ${row.seatStart} 席`
+                  ? `${row.heads > 1 ? `第 ${row.seatStart}–${(row.seatStart ?? 0) + row.heads - 1} 席` : `第 ${row.seatStart} 席`}${row.manual ? '（改）' : ''}`
                   : row.reason === 'no-seat' ? '缺座' : row.reason ? notAttendingLabels[row.reason] : '未排'}
               </span>
             </li>
@@ -63,6 +76,11 @@ export function RosterCard({ roster, seatsSupplied }: RosterCardProps) {
             {`${group.label} ${group.names.length} 人：${group.names.join('、')}`}
           </p>
         ))}
+        {plan.conflicts.length > 0 && <div className="event-roster-conflicts" role="status">
+          {plan.conflicts.map(conflict => (
+            <p key={`${conflict.guestId}-${conflict.seatStart}-${conflict.reason}`}>{conflictText(conflict, plan.seatsPlanned)}</p>
+          ))}
+        </div>}
       </>}
     </section>
   );

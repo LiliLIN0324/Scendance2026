@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkSeatSupply, planRosterSeats, type RosterSeatGuest } from './roster-seating';
+import { applySeatAssignments, checkSeatSupply, planRosterSeats, type RosterSeatGuest } from './roster-seating';
 import type { Roster } from './event-roster';
 
 /**
@@ -119,5 +119,46 @@ describe('checkSeatSupply', () => {
   it('与 planRosterSeats 接得上：未座人数与缺座数同源', () => {
     const tight = planRosterSeats(roster([guest({ id: 'a' }), guest({ id: 'b' })]), 1);
     expect(checkSeatSupply(tight, 1).seatsToAdd).toBe(tight.headsUnseated);
+  });
+});
+
+describe('applySeatAssignments（对话里改座）', () => {
+  const two = () => planRosterSeats(roster([guest({ id: 'a', name: '张三' }), guest({ id: 'b', name: '李四' })]), 4);
+
+  it('改到空席：记成用户改的，旧席空出', () => {
+    const plan = applySeatAssignments(two(), [{ guestId: 'a', seatStart: 4 }]);
+    expect(plan.rows[0]).toMatchObject({ seatStart: 4, seated: true, manual: true });
+    expect(plan.rows[1]).toMatchObject({ seatStart: 2, manual: false });
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.seatsIdle).toBe(2);
+  });
+
+  it('目标席被占：报冲突并点名占着的人，原席不动（不踢人）', () => {
+    const plan = applySeatAssignments(two(), [{ guestId: 'a', seatStart: 2 }]);
+    expect(plan.rows[0]).toMatchObject({ seatStart: 1, manual: false });
+    expect(plan.conflicts).toEqual([{ guestId: 'a', name: '张三', seatStart: 2, reason: 'occupied', occupiedBy: '李四' }]);
+  });
+
+  it('越界：座位不够容纳随行时报 out-of-range', () => {
+    const plan = applySeatAssignments(planRosterSeats(roster([guest({ id: 'a', name: '王五', plusOnes: 1 })]), 3), [{ guestId: 'a', seatStart: 3 }]);
+    expect(plan.conflicts[0]).toMatchObject({ reason: 'out-of-range', seatStart: 3 });
+    expect(plan.rows[0]).toMatchObject({ seatStart: 1, manual: false });
+  });
+
+  it('不来的人不能改座', () => {
+    const plan = applySeatAssignments(planRosterSeats(roster([guest({ id: 'a', name: '甲', status: 'declined' })]), 2), [{ guestId: 'a', seatStart: 1 }]);
+    expect(plan.conflicts[0]).toMatchObject({ reason: 'not-attending', name: '甲' });
+  });
+
+  it('名单里没有的人：报 unknown-guest，不凭空造一位', () => {
+    const plan = applySeatAssignments(two(), [{ guestId: 'ghost', seatStart: 3 }]);
+    expect(plan.conflicts[0]).toMatchObject({ reason: 'unknown-guest', guestId: 'ghost' });
+    expect(plan.rows).toHaveLength(2);
+  });
+
+  it('同一人连改两次不会占出重叠', () => {
+    const plan = applySeatAssignments(two(), [{ guestId: 'a', seatStart: 4 }, { guestId: 'a', seatStart: 3 }]);
+    expect(plan.rows[0]).toMatchObject({ seatStart: 3, manual: true });
+    expect(plan.conflicts).toEqual([]);
   });
 });
