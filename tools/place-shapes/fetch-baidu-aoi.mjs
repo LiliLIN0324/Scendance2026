@@ -12,8 +12,10 @@
  *   不要在运行时按用户请求实时调用（产品里那条链路会因此变慢且不可控）。
  * - 抓到的框是**百度认定的 POI 范围**（景区/园区整体），不是活动作业面；
  *   入库后仍要人工收边。`--apply` 前请先看 `--geojson` 导出的形状。
- * - 换算：百度 MC（墨卡托米）→ GCJ-02 用控制点标定（见 CALIBRATION），
- *   残差约 ±50 m，主要来自控制点自身的真值精度，不是投影误差。
+ * - 换算：百度 MC（墨卡托米）→ GCJ-02 直接复用服务端 `functions/api/baidu-aoi.ts`
+ *   的 `mcToGcj`（百度官方 MC2LL 分段常量 + 标准 BD09→GCJ 反偏移），全国一套公式。
+ *   旧版是按杭州三点线性拟合的直线，出了杭州就漂：上海东方明珠实测偏 172 m
+ *   （东 60 / 北 162），纬度再拉开会到公里级——不要再往回改。
  *
  * 用法：
  *   node tools/place-shapes/fetch-baidu-aoi.mjs --name "青山湖水上森林"          # 预演，只打印
@@ -21,6 +23,8 @@
  *   node tools/place-shapes/fetch-baidu-aoi.mjs --from-file names.txt --geojson .temp/aoi.geojson
  *   node tools/place-shapes/fetch-baidu-aoi.mjs --name "青山湖水上森林" --apply   # 真写库
  *   node tools/place-shapes/fetch-baidu-aoi.mjs --name "X" --apply --overwrite    # 覆盖已有行
+ *   node tools/place-shapes/fetch-baidu-aoi.mjs --reconvert                      # 按现行换算重算库里 baidu:* 行（预演）
+ *   node tools/place-shapes/fetch-baidu-aoi.mjs --reconvert --apply               # 同上，真写库
  *
  * 安全默认：库里已有**同名**行（含人工描边）时跳过，不覆盖——自动抓的 AOI
  * 面积通常大于人工收过边的作业面，覆盖等于把好数据换成糙数据。
@@ -29,6 +33,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// Node ≥24 直接跑 .ts（与 extract-aoi.mjs 同一做法）：换算只有一份实现，脚本不再另抄一套。
+import { mcToGcj } from '../../functions/api/baidu-aoi.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
@@ -38,29 +44,16 @@ const SUGGEST_DELAY_MS = 250;
 /** 与 functions/api/place-stock-config.ts 的默认库一致（线上 Function 读的就是它）。 */
 const DEFAULT_SUPABASE_URL = 'https://wkhfvnzgopjdzxlmycks.supabase.co';
 
-/**
- * MC → GCJ-02 标定（2026-11-27 实测，两点/三点最小二乘）。
- * 控制点真值来源：杭州植物园（高德 GCJ 120.117009, 30.252910，仓库调研文档）、
- * 江寺公园（WGS 120.26694, 30.16565 → wgs84ToGcj02）、临安钱王陵园
- * （高德 GCJ 119.725502, 30.235717）。三点拟合残差 16–26 m，留一 49–153 m。
- */
-const CALIBRATION = {
-  lng: { a: 8.978697066554e-6, b: 0.05171037435591567 },
-  lat: { a: 7.778292870121e-6, b: 2.910385526248087 },
-  note: 'MC(BD09 墨卡托米) → GCJ-02；误差约 ±50 m，来自控制点真值精度',
-};
-
 const MIN_AREA_M2 = 200;          // 比这更小的多半是单个亭子/门牌，不当场地
 const MAX_AREA_M2 = 5_000_000;    // 5 km² 以上多半是区域级地块，不当场地
 const MIN_POINTS = 3;
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+/** MC → GCJ-02：[lng, lat]，实现见 `functions/api/baidu-aoi.ts` 的 `mcToGcj`。 */
 function toGcj(x, y) {
-  return [
-    Number((CALIBRATION.lng.a * x + CALIBRATION.lng.b).toFixed(6)),
-    Number((CALIBRATION.lat.a * y + CALIBRATION.lat.b).toFixed(6)),
-  ];
+  const gcj = mcToGcj(x, y);
+  return [gcj.lng, gcj.lat];
 }
 
 /** 与服务端 normalizeShapeName 完全一致（functions/api/place-shape.ts）。 */
@@ -175,11 +168,14 @@ function credentials() {
 }
 
 function parseArgs(argv) {
-  const out = { names: [], apply: false, overwrite: false, geojson: '', out: '', file: '', limit: 0 };
+  const out = { names: [], apply: false, overwrite: false, reconvert: false, find: '', recent: 0, geojson: '', out: '', file: '', limit: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--apply') out.apply = true;
     else if (arg === '--overwrite') out.overwrite = true;
+    else if (arg === '--reconvert') out.reconvert = true;
+    else if (arg === '--find') out.find = String(argv[++i] ?? '').trim();
+    else if (arg === '--recent') out.recent = Math.max(1, Number(argv[++i] ?? 10));
     else if (arg === '--name') out.names.push(String(argv[++i] ?? '').trim());
     else if (arg === '--names') out.names.push(...String(argv[++i] ?? '').split(',').map(s => s.trim()));
     else if (arg === '--from-file') out.file = resolve(process.cwd(), argv[++i] ?? '');
@@ -255,8 +251,7 @@ export async function fetchAoi(name) {
   };
 }
 
-async function existingRow(url, readKey, nameNorm) {
-  if (!url || !readKey) return null;
+async function existingRow(url, readKey, nameNorm) {  if (!url || !readKey) return null;
   try {
     const response = await fetch(`${url}/rest/v1/place_shapes?name_norm=eq.${encodeURIComponent(nameNorm)}&select=name,pts,polygon`, {
       headers: { apikey: readKey, ...(readKey.startsWith('eyJ') ? { Authorization: `Bearer ${readKey}` } : {}) },
@@ -294,8 +289,164 @@ async function upsertRow(url, writeKey, row) {
   return { ok: response.ok, status: response.status, text: text.slice(0, 200) };
 }
 
+/**
+ * 把库里所有 `baidu:<uid>` 行按**现行换算**重算一遂（修旧版杭州拟合写下的漂移）。
+ *
+ * 为什么不用 --overwrite 重跑名字：名字链要再过一道百度 suggest，同名/别名会换 uid；
+ * 库里 id 里已经带着 uid，按 uid 重新取形是同一个对象，改完新旧可比（打出位移米数）。
+ * 默认只读预演；加 --apply 才 PATCH。位移 < 0.5 m 的行不动。
+ */
+/**
+ * 只读查库：--recent N 看最近写入的行，--find 关键词 按名字模糊查。
+ * 用来回答「刚加的那条到底进没进库、id 前缀是 osm 还是 baidu」。
+ */
+async function inspectRows({ find, recent }) {
+  const { url, readKey } = credentials();
+  if (!url || !readKey) {
+    console.log('缺少读库凭据：需要 SUPABASE_URL + anon/SERVICE_ROLE key。');
+    process.exitCode = 1;
+    return;
+  }
+  const params = new URLSearchParams({
+    select: 'id,name,name_norm,bounds,created_at',
+    order: 'created_at.desc',
+    limit: String(recent || 10),
+  });
+  if (find) params.set('name', `ilike.*${find}*`);
+  const response = await fetch(`${url}/rest/v1/place_shapes?${params}`, {
+    headers: { apikey: readKey, Authorization: `Bearer ${readKey}` },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    console.log(`查库失败 ${response.status}：${(await response.text()).slice(0, 200)}`);
+    process.exitCode = 1;
+    return;
+  }
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    console.log(find ? `库里没有名字含「${find}」的行。` : '库里没读到行。');
+    return;
+  }
+  console.log(`共 ${rows.length} 行（${find ? `名字含「${find}」` : '按 created_at 倒序'}）：`);
+  for (const row of rows) {
+    const b = Array.isArray(row.bounds) ? row.bounds.slice(0, 4).join(',') : '?';
+    console.log(`  ${row.created_at}  ${row.id}  ${row.name}  [${b}]`);
+  }
+}
+
+async function reconvertBaiduRows({ apply, limit, find }) {
+  const { url, writeKey, readKey } = credentials();
+  if (!url || !readKey) {
+    console.log('缺少读库凭据：需要 SUPABASE_URL + anon/SERVICE_ROLE key。');
+    process.exitCode = 1;
+    return;
+  }
+  if (apply && !writeKey) {
+    console.log('缺少写库凭据：--apply 需要 SUPABASE_SERVICE_ROLE_KEY。');
+    process.exitCode = 1;
+    return;
+  }
+  // 这张表**没有主键/索引**（迁移 20261112191350 已记明），按 id 区间/前缀查都是全表扫，
+  // 30 万行直接 57014 超时。只能按 created_at 窗口取，或按名字模糊查（走 pg_trgm）。
+  const params = new URLSearchParams({
+    select: 'id,name,name_norm,bounds',
+    order: 'created_at.desc',
+    limit: String(limit > 0 ? limit : 500),
+  });
+  if (find) params.set('name', `ilike.*${find}*`);
+  const response = await fetch(`${url}/rest/v1/place_shapes?${params}`, {
+    headers: { apikey: readKey, Authorization: `Bearer ${readKey}` },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    console.log(`读库失败 ${response.status}：${(await response.text()).slice(0, 200)}`);
+    process.exitCode = 1;
+    return;
+  }
+  const all = await response.json();
+  const rows = Array.isArray(all) ? all.filter(row => String(row.id ?? '').startsWith('baidu:')) : [];
+  if (rows.length === 0) {
+    // 区分「真没有」和「读不到」：还能拿到样本 id 就说明读得动，只是没这类行。
+    const probe = await fetch(`${url}/rest/v1/place_shapes?select=id,name&limit=3`, {
+      headers: { apikey: readKey, Authorization: `Bearer ${readKey}` },
+      signal: AbortSignal.timeout(15000),
+    });
+    const sample = probe.ok ? await probe.json() : null;
+    console.log(Array.isArray(sample) && sample.length
+      ? `库里没有 baidu:* 行，无需重算。样本 id：${sample.map(r => r.id).join(', ')}`
+      : `库里没有 baidu:* 行，且样本读数失败（${probe.status}）：${(await probe.text()).slice(0, 160)}`);
+    return;
+  }
+  console.log(`取到 ${rows.length} 条 baidu 行（${apply ? '写入' : '预演，不写库'}）：\n`);
+  let changed = 0;
+  for (const row of rows) {
+    const uid = String(row.id ?? '').slice('baidu:'.length);
+    if (!uid) continue;
+    const aoi = await baiduAoi(uid);
+    if (!aoi) {
+      console.log(`  跳过 ${row.name}：百度现在取不到 AOI`);
+      continue;
+    }
+    const polygon = aoi.polygon;
+    if (polygon.length < MIN_POINTS || !isSimpleRing(polygon)) {
+      console.log(`  跳过 ${row.name}：新几何不合格（${polygon.length} 点/自交）`);
+      continue;
+    }
+    const { bounds } = meterBox(polygon);
+    const old = Array.isArray(row.bounds) ? row.bounds : null;
+    const move = old && old.length === 4
+      ? Math.hypot(
+        ((bounds[0] + bounds[2]) / 2 - (old[0] + old[2]) / 2) * 111320 * Math.cos((bounds[1] * Math.PI) / 180),
+        ((bounds[1] + bounds[3]) / 2 - (old[1] + old[3]) / 2) * 110540,
+      )
+      : Infinity;
+    if (move < 0.5) {
+      console.log(`  = ${row.name}：已是最新换算（位移 ${move.toFixed(1)} m）`);
+      continue;
+    }
+    // 旧拟合的偏差随距离增长，但不会到公里以上（国内最多几公里）。位移特别大的
+    // 基本都是 uid 现在指向了另一个对象（改名/合并/取到区域面），不能默默覆盖。
+    if (move > 2000) {
+      console.log(`  ! ${row.name}：位移 ${move.toFixed(0)} m 超 2 km，疑似 uid 换了对象，跳过等人工核对`);
+      continue;
+    }
+    changed += 1;
+    console.log(`  ${apply ? '改' : '将改'} ${row.name}：位移 ${Number.isFinite(move) ? move.toFixed(0) + ' m' : '（无旧 bounds）'}`);
+    if (!apply) continue;
+    const patch = await fetch(`${url}/rest/v1/place_shapes?id=eq.${encodeURIComponent(row.id)}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: writeKey,
+        Authorization: `Bearer ${writeKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        polygon,
+        bounds,
+        center_lng: Number(((bounds[0] + bounds[2]) / 2).toFixed(6)),
+        center_lat: Number(((bounds[1] + bounds[3]) / 2).toFixed(6)),
+        pts: polygon.length,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    console.log(`     ${patch.status}`);
+    if (!patch.ok) console.log(`     失败：${(await patch.text()).slice(0, 160)}`);
+    await sleep(SUGGEST_DELAY_MS);
+  }
+  console.log(`\n${apply ? '已改' : '待改'} ${changed} 条，共 ${rows.length} 条。${apply ? '' : ' 加 --apply 写库。'}`);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.reconvert) {
+    await reconvertBaiduRows({ apply: args.apply, limit: args.limit, find: args.find });
+    return;
+  }
+  if (args.find || args.recent) {
+    await inspectRows({ find: args.find, recent: args.recent });
+    return;
+  }
   const names = [...args.names];
   if (args.file) {
     // 两种来源都吃：一行一个名字（手写清单），或 {name,lng,lat} 的 JSONL / JSON 数组

@@ -104,6 +104,28 @@ describe('shared place shape inventory', () => {
     const response = await handlePlaceShape(new Request(`https://example.test/api/place-shape?${params}`), fetchImpl, env);
     expect((await response.json()).shape.id).toBe('stock:sh');
   });
+  it('同名行整体偏 1.1 km 不认（钉子与红框错位的根因）', async () => {
+    // 用户实测：上海东方明珠一带，红框与钉子整体错 1118.8 m。旧门是固定 0.01°（≈1.1 km），
+    // 这种行刚好卡在门线上被当成命中，于是「框在钉子旁边一公里」。
+    // 名字用合成值：进程内有 shapeCache，别和前面东方明珠的用例撞键。
+    const stored = { id: 'stock:shifted', name: '漂移测试场地', kind: 'area',
+      bounds: [121.4985, 31.2496, 121.5015, 31.2526],
+      polygon: [[121.4985, 31.2496], [121.5015, 31.2496], [121.5015, 31.2526], [121.4985, 31.2526]] };
+    const fetchImpl = vi.fn<typeof fetch>(async input => String(input).includes('/rest/v1/place_shapes')
+      ? Response.json([stored]) : new Response('', { status: 404 }));
+    const params = new URLSearchParams({ name: '漂移测试场地', near: '121.4998,31.2397' });
+    const response = await handlePlaceShape(new Request(`https://example.test/api/place-shape?${params}`), fetchImpl, env);
+    expect(await response.json()).toEqual({ shape: null });
+  });
+  it('大场地自己就有公里级半径时，钉在边上仍算命中（门按轮廓尺度开，不按固定值）', async () => {
+    const stored = { id: 'stock:bigpark', name: '大公园', kind: 'area',
+      bounds: [121.46, 31.22, 121.54, 31.27],
+      polygon: [[121.46, 31.22], [121.54, 31.22], [121.54, 31.27], [121.46, 31.27]] };
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json([stored]));
+    const params = new URLSearchParams({ name: '大公园', near: '121.4998,31.2397' });
+    const response = await handlePlaceShape(new Request(`https://example.test/api/place-shape?${params}`), fetchImpl, env);
+    expect((await response.json()).shape.id).toBe('stock:bigpark');
+  });
   it('包含关系不算同一地点：「西湖」不命中「西湖国宾馆」', async () => {
     const stored = { ...stocked, id: 'stock:xihu', name: '西湖国宾馆' };
     const fetchImpl = vi.fn<typeof fetch>(async input => String(input).includes('/rest/v1/place_shapes')

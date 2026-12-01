@@ -171,12 +171,12 @@ describe('fetchBaiduAoiRow（全国召回 + near 选同城）', () => {
     expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('cid=0'))).toBe(true);
   });
 
-  it('外地坐标换算不再按杭州直线：上海 MC 落在上海范围', () => {
+  it('外地坐标换算不再按杭州直线：上海 MC 解出东方明珠一带的 GCJ', () => {
+    // 官方 MC2LL 分段常量。旧版杭州三点线性拟合在这里会落到 121.499617 / 31.242399，
+    // 偏 172 m（东 60 / 北 162），纬度再拉开会到公里级——这组断言就是防它被改回去。
     const gcj = mcToGcj(SHANGHAI_MC.x, SHANGHAI_MC.y);
-    expect(gcj.lng).toBeGreaterThan(121.3);
-    expect(gcj.lng).toBeLessThan(121.7);
-    expect(gcj.lat).toBeGreaterThan(31.0);
-    expect(gcj.lat).toBeLessThan(31.5);
+    expect(gcj.lng).toBeCloseTo(121.498192, 5);
+    expect(gcj.lat).toBeCloseTo(31.237497, 5);
   });
 });
 

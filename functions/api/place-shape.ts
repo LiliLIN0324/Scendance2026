@@ -726,7 +726,8 @@ async function lookupPlaceStock(
       const [west, south, east, north] = row.bounds as [number, number, number, number];
       if (!(west < east && south < north)) continue;
       // near 是硬门：库里有同名但隔了几公里的行，不能拿来当这个点位的轮廓。
-      if (near && !(near.lng >= west - 0.01 && near.lng <= east + 0.01 && near.lat >= south - 0.01 && near.lat <= north + 0.01)) continue;
+      // 2026-12-02：原来是固定 0.01°，恰好放过「整体偏 1.1 km」的那种行；改按轮廓尺度判。
+      if (near && !nearFitsShapeBounds([west, south, east, north], near)) continue;
       scored.push({
         row: row as PlaceShape,
         rank,
@@ -741,6 +742,29 @@ async function lookupPlaceStock(
   } catch {
     return null;
   }
+}
+
+/**
+ * near 与库存轮廓的「同一块地」判定（2026-12-02 用户：钉子与红框整体错 1 公里）。
+ *
+ * 不能用固定 0.01°（≈1.1 km）：偏移刚好 1.1 km 的行会卡在门线上被当成命中，
+ * 于是画布把红框画在钉子旁边一公里——这正是用户看到的现象。改成按轮廓自身尺度算：
+ * 小场地给 400 m 固定宽限（POI 钉常落在门口/外沿），大场地按半对角线 ×1.5 放宽。
+ * 判的是「钉子到轮廓中心的距离」，与坐标系无关——哪条链漏了转换都会被挡住。
+ */
+export const SHAPE_NEAR_MIN_M = 400;
+export function nearFitsShapeBounds(
+  bounds: readonly [number, number, number, number],
+  near: { lng: number; lat: number },
+): boolean {
+  const [west, south, east, north] = bounds;
+  const latMid = (north + south) / 2;
+  const mPerDegLng = 111320 * Math.cos((latMid * Math.PI) / 180);
+  const mPerDegLat = 110540;
+  const dx = (near.lng - (west + east) / 2) * mPerDegLng;
+  const dy = (near.lat - latMid) * mPerDegLat;
+  const halfDiagonals = Math.hypot(((east - west) * mPerDegLng) / 2, ((north - south) * mPerDegLat) / 2);
+  return Math.hypot(dx, dy) <= Math.max(SHAPE_NEAR_MIN_M, halfDiagonals * 1.5);
 }
 
 export async function handlePlaceShape(
