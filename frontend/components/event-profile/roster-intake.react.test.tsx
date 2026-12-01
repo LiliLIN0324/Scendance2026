@@ -11,7 +11,8 @@ import { RosterIntake } from './roster-intake';
  * 名单入口按位置断言：
  * - 贴名单 + 座位数 → 卡上真排出座次，且快照进 store（发送口才拦得住改座）；
  * - 出错只在对应条件出现（重名 / 座位数空 / 没名单）；
- * - 刷新（store 清空）后从本机草稿接回来；清空后一个都不剩。
+ * - 刷新（store 清空）后从本机草稿接回来；清空后一个都不剩；
+ * - 「名单只在这台设备」只在真有名单且确实存下时出现。
  */
 function fill(text: string, seats: string): void {
   fireEvent.change(screen.getByLabelText('名单'), { target: { value: text } });
@@ -167,6 +168,15 @@ describe('RosterIntake', () => {
     act(() => { expect(takeSeatMoveReply('把张三换到第 4 席')).toContain('李四'); });
   });
 
+  it('名单只在本机这句话：没名单不说，排好才说一句', () => {
+    render(<RosterIntake projectId="p1" />);
+    expect(screen.queryByText(/只存在这台设备/)).toBeNull();
+    fill('张三\n李四', '2');
+    expect(screen.getByText('名单只存在这台设备，换设备或清缓存要重新贴一次。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '清空名单' }));
+    expect(screen.queryByText(/只存在这台设备/)).toBeNull();
+  });
+
   it('改座持久化失败才在名单入口显示数据丢失提示', () => {
     render(<RosterIntake projectId="p1" />);
     fill('张三\n李四', '4');
@@ -175,6 +185,8 @@ describe('RosterIntake', () => {
     try {
       act(() => { takeSeatMoveReply('把李四换到第 4 席'); });
       expect(screen.getByRole('status').textContent).toContain('刷新后会丢失');
+      // 存不下时只说「没保存」，不再说「只在这台设备」（那句话会暗示已经存住了）。
+      expect(screen.queryByText(/只存在这台设备/)).toBeNull();
       expect(screen.getByText('李四').closest('li')?.textContent).toContain('第 4 席');
     } finally { write.mockRestore(); }
     act(() => { takeSeatMoveReply('把李四换到第 3 席'); });

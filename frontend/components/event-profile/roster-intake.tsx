@@ -18,7 +18,8 @@ import { RosterCard } from './roster-card';
  * 模块快照，发送口据此拦改座句，不交给模型猜。
  *
  * 文案纪律（§九）：格式与条数上限保留一句；成功不报喜（卡上已经排出来了）；
- * 只在「存不下 / 没排成」时说话。
+ * 只在「存不下 / 没排成」时说话。名单只落本机 localStorage（`seat-roster-persist`），
+ * 属于必须保留的「数据丢失」事实句：有名单且确实存下了，才说一句它只在这台设备。
  */
 export interface RosterIntakeProps {
   /** 项目 scope：本地草稿按项目分开存，不跨项目串用。 */
@@ -123,6 +124,9 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
         seatsSupplied={snapshot?.seatsSupplied ?? 0}
         assignments={assignments}
       />
+      {/* 名单只在本机：没有名单时无话可说；存不下时由下方 saveFailed 那句负责，别两句话说同一件事。 */}
+      {!rosterIsEmpty(snapshot?.roster) && !saveFailed
+        && <p className="sc-note">名单只存在这台设备，换设备或清缓存要重新贴一次。</p>}
       <form className="event-roster-form" onSubmit={apply}>
         <label className="sc-field">名单
           <textarea
