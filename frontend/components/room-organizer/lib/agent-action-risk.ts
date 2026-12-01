@@ -30,10 +30,8 @@ export function outdoorActionRisk(base: SitePlanData, next: SitePlanData, label 
     return !!replacement && (item.templateId !== replacement.templateId || item.sourceAssetId !== replacement.sourceAssetId || item.modelOverride !== replacement.modelOverride);
   });
   // 分区多边形是已确认的边界：改形状等于覆盖既有实体，不能当普通写入放行（P2-3）。
-  destructive ||= base.zones.some(item => {
-    const replacement = next.zones.find(other => other.id === item.id);
-    return !!replacement && changed(item.polygon, replacement.polygon);
-  });
+  // 单一真值：这段判定只留一处（原先同一条判断原样写了两遍，改一处漏一处就会让
+  // 分区改形静默降级成普通写入）。
   destructive ||= base.zones.some(item => {
     const replacement = next.zones.find(other => other.id === item.id);
     return !!replacement && changed(item.polygon, replacement.polygon);

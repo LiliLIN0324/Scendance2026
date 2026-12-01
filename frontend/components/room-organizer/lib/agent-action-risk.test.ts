@@ -45,3 +45,19 @@ it('自动档同样不能修改锁定物件，更新加载URL不算修改锁定�
   const refreshed=structuredClone(base);refreshed.floors[0].items[0].glbUrl='https://example.test/refreshed.glb';
   expect(lockedLayoutChange(base,refreshed)).toBeNull();
 });
+
+it('分区改形按 id 对位，不靠数组顺序（去重后仍是同一判定）',()=>{
+  const first=crypto.randomUUID(),second=crypto.randomUUID();
+  const square=(size:number)=>[{x:0,y:0},{x:size,y:0},{x:size,y:5},{x:0,y:5}];
+  const base=createStarterOutdoorPlan();
+  base.zones=[
+    {id:first,semantic:'reserved',name:'后勤带',polygon:square(10),notes:''},
+    {id:second,semantic:'stage',name:'主台',polygon:square(8),notes:''},
+  ];
+  // 只把数组顺序颠倒、多边形一律不动：不是破坏。
+  const reordered=structuredClone(base);reordered.zones=[reordered.zones[1]!,reordered.zones[0]!];
+  expect(outdoorActionRisk(base,reordered).kind).toBe('write');
+  // 顺序颠倒且后排那个改了形：仍然按破坏类处理，并且计数只算改的那一个。
+  const resized=structuredClone(reordered);resized.zones[1]!.polygon=square(14);
+  expect(outdoorActionRisk(base,resized)).toMatchObject({kind:'destructive',affectedCount:1});
+});
