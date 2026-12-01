@@ -69,8 +69,12 @@ describe('统一素材面板', () => {
     fireEvent.click(screen.getByRole('button', { name: '文件' }));
     expect(screen.getByTestId('file-browser')).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
+    // 2026-12-01 用户截图：分类图标条在文件页还挂着。CSS 的 display:grid 不会读 hidden，
+    // 所以这里钉住属性本身（真浏览器里由 .sc-asset-categories[hidden] 收口）。
+    expect(screen.getByLabelText('素材分类').getAttribute('hidden')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '素材' }));
     expect(screen.getByRole('tab', { name: '案例' })).toBeTruthy();
+    expect(screen.getByLabelText('素材分类').getAttribute('hidden')).toBeNull();
   });
 
   it('shows people as a peer category while reusing the retained material page', () => {

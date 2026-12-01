@@ -45,6 +45,10 @@
   pointer-events: none;
   transition: transform 180ms var(--ease-spec, ease);
 }
+
+/* 切到「文件」页时整条分类图标必须真的消失：作者样式里的 display:grid 会压过
+   [hidden] 的 UA 规则，光挂 hidden 属性在真浏览器里仍会画出一排图标（2026-12-01 用户截图）。 */
+.sc-asset-categories[hidden] { display: none; }
 .sc-asset-categories > button {
   position: relative;
   z-index: 1;
@@ -197,3 +201,6 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
+/* 清单宿主里的规划卡吃满面板宽度：卡是 portal 过来的块级元素，遇上收缩上下文会退回
+   min-content，统计行的标签就被挤成一字一行。 */
+.sc-asset-portal-scroll > .sc-plan-sheet { width: 100%; box-sizing: border-box; }
