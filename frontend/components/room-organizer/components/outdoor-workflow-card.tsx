@@ -126,33 +126,6 @@ export function OutdoorThoughtRecord({ thought, request, awaiting = false, draft
   );
 }
 
-/** 分区卡里的输入框：跟画布 ZoneEventInput 同一套口径——保留输入空格，失焦/回车才提交一次。 */
-function ZoneCardField({ label, value, placeholder, maxLength, onCommit }: {
-  label: string;
-  value: string;
-  placeholder: string;
-  maxLength: number;
-  onCommit(text: string): void;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => { setDraft(value); }, [value]);
-  return <input
-    aria-label={label}
-    value={draft}
-    placeholder={placeholder}
-    maxLength={maxLength}
-    onChange={(event) => setDraft(event.target.value)}
-    onBlur={() => onCommit(draft)}
-    onKeyDown={(event) => {
-      if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-        event.preventDefault();
-        onCommit(draft);
-        event.currentTarget.blur();
-      }
-    }}
-  />;
-}
-
 export function OutdoorWorkflowCard({
   flow,
   onCancelPreview,
@@ -851,9 +824,10 @@ export function OutdoorWorkflowCard({
             </div>
           </section>
         ))}
-      {/* 2026-11-18 用户指令「随画随出卡」：手画模式下每闭合一个分区轮廓，下方清单就多一张
-          分区卡；名称/用途/室内外可直改、可删，走画布同一条 commitPlan（可撤销）。
-          zones 阶段画布上已有分区时同样列出，编辑不限于手画中。 */}
+      {/* 2026-12-01 用户拍板走「激进」版：分区不在对话卡里编辑。
+          卡里只留清单与状态（名称 / 用途 / 室内外），改名、改用途、改室内外、删除
+          全部回到画布上「选中分区」后的属性卡——同一份数据只有一条写入口，
+          不再让对话卡和画布各摆一套控件、各写一次。 */}
       {flow.state.stage === "zones" &&
       !flow.proposal &&
       !flow.busy &&
@@ -861,79 +835,34 @@ export function OutdoorWorkflowCard({
         <section className="ap-card ap-zones-list" role="group" aria-label="已画分区">
           <header className="ap-card-head">
             <strong>已画分区 · {flow.drawnZones.length}</strong>
-            <span>
-              {flow.drawingMode === "zone"
-                ? "闭合一个轮廓就多一张卡"
-                : "改完即生效，预览按这里的用途排"}
-            </span>
+            {flow.drawingMode === "zone" && <span>闭合一个轮廓就多一条</span>}
           </header>
-          {flow.drawnZones.map((zone) => (
-            <div className="ap-zone-card" key={zone.id}>
-              <div className="ap-zone-card-row">
-                <ZoneCardField
-                  label={`分区「${zone.name}」名称`}
-                  value={zone.name}
-                  placeholder="分区名称"
-                  maxLength={60}
-                  onCommit={(text) => {
-                    if (text.trim() && text.trim() !== zone.name)
-                      flow.zoneEdits.renameZone(zone.id, text);
-                  }}
-                />
+          <ul className="ap-zones-summary">
+            {flow.drawnZones.map((zone) => (
+              <li className="ap-zones-summary-row" key={zone.id}>
+                {/* 2026-12-01：清单接上选中通道——点哪条，画布就选中并飞到哪个分区。
+                    选中只是既有画布状态的一次读取，不在卡片里另存一份。 */}
                 <button
                   type="button"
-                  className="ap-zone-card-delete"
-                  aria-label={`删除分区「${zone.name}」`}
-                  disabled={flow.busy}
-                  onClick={() => flow.zoneEdits.deleteZone(zone.id)}
+                  className="ap-zones-summary-pick"
+                  onClick={() => flow.selectZone(zone.id)}
+                  aria-label={`在画布上定位分区：${zone.name}`}
                 >
-                  删除
+                  <span className="ap-zones-summary-name" title={zone.name}>{zone.name}</span>
+                  <span
+                    className={`ap-zones-summary-use${zone.event?.trim() ? "" : " is-unset"}`}
+                    title={zone.event ?? undefined}
+                  >
+                    {zone.event?.trim() || "用途未定"}
+                  </span>
+                  <span className="ap-zones-summary-env" data-env={zone.environment ?? "unknown"}>
+                    {zone.environment === "indoor" ? "室内" : zone.environment === "outdoor" ? "室外" : "未定"}
+                  </span>
                 </button>
-              </div>
-              <div className="ap-zone-card-row">
-                <ZoneCardField
-                  label={`分区「${zone.name}」用途`}
-                  value={zone.event ?? ""}
-                  placeholder="用途（如 展览、演出）"
-                  maxLength={120}
-                  onCommit={(text) => {
-                    if (text.trim() !== (zone.event ?? ""))
-                      flow.zoneEdits.setZoneEvent(zone.id, text);
-                  }}
-                />
-                <div className="ap-zone-card-env" role="group" aria-label={`分区「${zone.name}」室内外`}>
-                  <button
-                    type="button"
-                    className={zone.environment === "outdoor" ? "is-on" : ""}
-                    disabled={flow.busy}
-                    aria-pressed={zone.environment === "outdoor"}
-                    onClick={() =>
-                      flow.zoneEdits.setZoneEnvironment(
-                        zone.id,
-                        zone.environment === "outdoor" ? "unknown" : "outdoor",
-                      )
-                    }
-                  >
-                    室外
-                  </button>
-                  <button
-                    type="button"
-                    className={zone.environment === "indoor" ? "is-on" : ""}
-                    disabled={flow.busy}
-                    aria-pressed={zone.environment === "indoor"}
-                    onClick={() =>
-                      flow.zoneEdits.setZoneEnvironment(
-                        zone.id,
-                        zone.environment === "indoor" ? "unknown" : "indoor",
-                      )
-                    }
-                  >
-                    室内
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
+              </li>
+            ))}
+          </ul>
+          <p className="ap-task-caption">点一条跳到该分区，改名、用途与室内外在画布属性卡里改。</p>
         </section>
       ) : null}
       {/* 2026-11-18 用户指令：缺物料的两条路（导入 GLB / Lux3D 生成）从任务卡挪出，做成

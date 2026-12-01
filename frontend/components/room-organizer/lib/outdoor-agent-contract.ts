@@ -423,6 +423,11 @@ export interface OutdoorAgentBridge {
     > & { size?: { width: number; depth: number } },
   ): boolean;
   inspectFacility?(id: string): boolean;
+  /**
+   * 2026-12-01：对话卡分区清单的点选通道——选中该分区并把视图移到它（选中 + 属性卡 + 入镜）。
+   * 只复用画布现有的选中与 focusBounds，不在面板里另存一份选中状态。
+   */
+  inspectZone?(id: string): boolean;
   /** 2026-11-20 P1：把一组设施整组塞进视口；只动视图，不改 plan 与选中。 */
   focusEntities?(ids: readonly string[]): boolean;
   /**

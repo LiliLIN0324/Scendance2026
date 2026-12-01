@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createApi } from '../supabase/functions/_shared/api.ts';
 import { agentRunRequestSchema, agentRunSchema } from '../supabase/functions/_shared/agent-contract.ts';
@@ -13,8 +12,7 @@ const config:Record<string,string>={AGENT_CHAT_PROFILE:'minimax',MINIMAX_AGENT_T
 const tool=(id:string,name:string,args:unknown)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
 const reply=(calls:ReturnType<typeof tool>[])=>Response.json({choices:[{finish_reason:'tool_calls',message:{role:'assistant',content:'继续根据已完成的落位构建本版草案。',tool_calls:calls}}]});
 
-it.each([false,true])('24 次连续施工累计完整差集；拟议观测迁移=%s', async reviewedDraft => {
-  if(reviewedDraft)await fixture.db.exec(readFileSync(new URL('../docs/contracts/2026-12-01-agent-observation-whitelist-review.sql',import.meta.url),'utf8'));
+it('24 次连续施工累计完整差集，并持久保存全部工具回执', async () => {
   const observed:unknown[]=[];
   const backend={...fixture.backend,agentEvents:async (...args:Parameters<NonNullable<typeof fixture.backend.agentEvents>>)=>{if(args[1]==='append')observed.push(args[2]?.event);return fixture.backend.agentEvents!(...args);}};
   const base=scene(), project=await fixture.rpc(owner,'projects.create',{studioId:studio,name:'24步施工验收',scene:base});
@@ -43,7 +41,7 @@ it.each([false,true])('24 次连续施工累计完整差集；拟议观测迁移
   expect(run.planCandidates?.[0]?.plan.facilities).toHaveLength(24);
   expect(run.planCandidates?.[0]?.added.facilityIds).toHaveLength(24);
   expect(observed.filter((event:any)=>event.tool==='prepare_plan_facilities'&&event.stage==='finished')).toHaveLength(24);
-  if(reviewedDraft){
+  {
     const events:any[]=[];
     let after=0;
     while(true){const page=await fixture.backend.agentEvents!(owner,'list',{projectId:project.id,id:run.id,after});if(!page.events.length)break;events.push(...page.events);after=page.nextCursor;}

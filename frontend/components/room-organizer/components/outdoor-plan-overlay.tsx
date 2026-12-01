@@ -812,6 +812,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       clearVenuePreview: () => { setPlacePin(null); setPlaceArea(null); },
       cancelVenueBoundary: () => canvasApiRef.current?.setMode('view'),
       inspectFacility: id => canvasApiRef.current?.inspectFacility(id) ?? false,
+      // 2026-12-01：对话卡点一条分区 → 选中并飞到该分区（只动视图与选中，不改 plan）。
+      inspectZone: id => canvasApiRef.current?.inspectZone(id) ?? false,
       // 2026-11-20 P1：结果卡「定位到分区 / 取回这组」整组入镜；只动视图，不改 plan 与选中。
       focusEntities: ids => canvasApiRef.current?.focusFacilities(ids) ?? false,
       // 设施层锁：锁定后本地位移/候选采用一律不写，并由对话说清原因。

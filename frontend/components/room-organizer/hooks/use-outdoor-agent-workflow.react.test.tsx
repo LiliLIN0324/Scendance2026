@@ -211,6 +211,7 @@ beforeEach(() => {
     applyRoutes: vi.fn(() => true),
     applyZoneProposal: vi.fn(() => true),
     inspectFacility: vi.fn(() => true),
+    inspectZone: vi.fn(() => true),
     setView: vi.fn(),
     openGenerate: vi.fn(() => true),
     openUpload: vi.fn(() => true),
@@ -365,6 +366,34 @@ it("在地图上手画分区按钮直接进入绘制模式", async () => {
   // 通知条是唯一指令，避免「收起」和内容脱节的观感。
   expect(host.textContent).not.toContain("说一句用途和室内外");
   expect([...host.querySelectorAll("button")].some(button => button.textContent?.trim() === "在地图上手画分区")).toBe(false);
+});
+it("已画分区在对话卡里只读：一行一条，编辑与删除只回画布属性卡（2026-12-01 激进版）", async () => {
+  await confirmScope();
+  // 画布上的真实分区经 800ms 快照进卡；卡里只列名称/用途/室内外，不再挂输入框和删除钮。
+  plan = {
+    ...plan,
+    zones: [
+      { id: "zone-1", semantic: "reserved", name: "展览区", polygon: [{ x: 2, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 20 }, { x: 2, y: 20 }], event: "", notes: "" },
+      { id: "zone-2", semantic: "reserved", name: "停车区", polygon: [{ x: 24, y: 2 }, { x: 40, y: 2 }, { x: 40, y: 20 }, { x: 24, y: 20 }], event: "停车", notes: "", environment: "outdoor" },
+    ],
+  };
+  const card = await waitFor(() => {
+    const el = host.querySelector(".ap-zones-list");
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  }, { timeout: 2000 });
+  expect(card.textContent).toContain("已画分区 · 2");
+  expect(card.textContent).toContain("展览区");
+  expect(card.textContent).toContain("用途未定");
+  expect(card.textContent).toContain("停车");
+  // 唯一写入口回到画布：卡内不出现输入框、删除钮、室内外开关；每行只剩一个「定位」按钮。
+  expect(card.querySelectorAll("input")).toHaveLength(0);
+  expect(card.querySelector('[aria-label*="名称"]')).toBeNull();
+  const picks = card.querySelectorAll("button");
+  expect(picks).toHaveLength(2);
+  // 2026-12-01：点哪条就选中并飞到哪个分区（走既有 bridge.inspectZone，不另存选中）。
+  act(() => { (picks[1] as HTMLButtonElement).click(); });
+  expect(bridge.inspectZone).toHaveBeenCalledWith("zone-2");
 });
 it("分区预览带水体核对：压水指名分区与红线，缺水体数据标待核（P0-A 2026-11-25）", async () => {
   await confirmScope();

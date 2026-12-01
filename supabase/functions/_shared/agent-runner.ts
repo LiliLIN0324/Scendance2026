@@ -476,6 +476,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
   let candidates:Candidate[]=[],lastError:unknown,repair=0,finished=false,consumedSteerTotal=0;
   const preparedSeating=new Map<string,ReturnType<typeof buildProposal>&{title:string;prepared:true}>();
   const validatedCandidates=new Map<string,z.infer<typeof candidateSchema>>();
+  const validatedDrafts=new Map<string,ReturnType<typeof buildProposal>&{title:string;prepared?:boolean}>();
   // Outdoor 2D plan working copy (run-scoped memory, never persisted to the site).
   const outdoorObservation=input.context.planObservation;
   let outdoorDraft:SitePlanData|null=outdoorObservation?structuredClone(outdoorObservation.plan):null;
@@ -509,7 +510,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
   function fallbackStash():Candidate[]{
     const fromPrepared=[...preparedSeating.values()].slice(0,3).map((p,i)=>({...p,label:(['A','B','C'] as const)[i],title:p.title}));
     if(fromPrepared.length)return fromPrepared;
-    return [...validatedCandidates.values()].slice(0,3).map((raw,i)=>({...raw,label:(['A','B','C'] as const)[i],title:typeof raw.title==='string'?raw.title:'布置方案'}) as Candidate);
+    return [...validatedDrafts.values()].slice(0,3).map((draft,i)=>({...structuredClone(draft),label:(['A','B','C'] as const)[i]}));
   }
   const miniMax=chatProfile(runEnv)==='minimax'&&runEnv('MINIMAX_AGENT_TOOLS_ENABLED')==='1'&&env('DEEPSEEK_AGENT_MODE')!=='legacy';
   try {
@@ -677,7 +678,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
         beforeNotes?.();
         // Each earlier preview and handle belongs to the previous user request.
         // The guarded note RPC atomically invalidates stored checkpoints.
-        candidates=[];preparedSeating.clear();validatedCandidates.clear();validated.clear();validatedScores.clear();repair=0;seatingAttempts=0;lastEmptySeating=null;preparedPlans.clear();validatedPlans.clear();outdoorCandidates.splice(0,outdoorCandidates.length);
+        candidates=[];preparedSeating.clear();validatedCandidates.clear();validatedDrafts.clear();validated.clear();validatedScores.clear();repair=0;seatingAttempts=0;lastEmptySeating=null;preparedPlans.clear();validatedPlans.clear();outdoorCandidates.splice(0,outdoorCandidates.length);
         outdoorDraft=outdoorObservation?structuredClone(outdoorObservation.plan):null;outdoorAdded=emptyAdded();outdoorWarnings=[];
       }
       for(const note of steering.notes??[]){
@@ -1129,6 +1130,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
                 const violations=candidate.warnings.map(w=>({code:w.code,severity:(w.code==='OUT_OF_BOUNDS'||w.code==='OVERLAP'?'fatal':'warn') as 'fatal'|'warn'}));
                 validatedScores.set(diversityKey(candidate.scene,identities),{clearances,violations,objectCount:candidate.scene.objects.length});
                 const validatedId=crypto.randomUUID();validatedCandidates.set(validatedId,structuredClone(raw));
+                validatedDrafts.set(diversityKey(candidate.scene,identities),structuredClone(candidate));
                 result={valid:true,validatedId,notice:'提交时使用 {"validatedId":"此处返回的编号"}，候选将重新构建并复核；这不是安全或规范通过。',warnings:candidate.warnings,objectCount:candidate.scene.objects.length,clearances:clearanceReport(candidate.scene,touched),coverage:candidateValidationCoverage,independentReview:{status:independentReview.status,unknown:independentReview.unknown}};
               } catch(error) {
                 const issue=safeError(error),index=firstFailingCommand(raw);
@@ -1262,6 +1264,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     await finishCandidates(stash,retained||(!candidates.length&&stash.length)?'已达到本次执行上限，保留已通过检查的部分草稿；其余需求尚未完成。':undefined);
   } catch(error) {
     // Preserve already-observed failures when storage responds promptly; never hold the run on telemetry.
+    console.error(JSON.stringify({scope:'AGENT_RUNTIME_DIAGNOSTIC',name:error instanceof Error?error.name:typeof error,frames:error instanceof Error?error.stack?.split('\n').slice(1,5):[],networkCategory:error instanceof Error?/dns|certificate|connect|timeout|fetch|abort/i.exec(error.message)?.[0]?.toLowerCase():undefined}));
     await Promise.race([eventChain,new Promise(resolve=>setTimeout(resolve,250))]);
     const deadlineLike=(error instanceof ApiError&&error.code==='AGENT_DEADLINE')||(error instanceof Error&&(error.name==='AbortError'||error.name==='TimeoutError'));
     const incompleteModelReply=error instanceof ApiError&&['MINIMAX_INVALID_TOOL_RESPONSE','AGENT_OUTPUT_TRUNCATED'].includes(error.code);

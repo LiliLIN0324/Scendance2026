@@ -324,8 +324,18 @@ describe('durable bounded DeepSeek Agent',()=>{
    expect((await f.rpc(owner,'projects.get',{projectId:i.projectId})).scene).toEqual(cloudBefore);
   });
  it('stops after 6 calls and replays a terminal failed request without rerunning',async()=>{
-  const i=await input(),fetcher=vi.fn(async()=>completion([tool('validate_candidate',plan())]));const api=createApi(f.backend,env,fetcher);
+  const i=await input(),fetcher=vi.fn(async()=>completion([tool('get_scene',{})]));const api=createApi(f.backend,env,fetcher);
   const run=agentRunSchema.parse(await (await send(api,i)).json());expect(run).toMatchObject({state:'failed',callCount:6,errorCode:'AGENT_NO_VALID_CANDIDATE',candidates:[]});await send(api,i);expect(fetcher).toHaveBeenCalledTimes(6);
+ });
+ it('retains a checked scene at the round limit without treating raw commands as a scene',async()=>{
+  const i=await input(),fetcher=vi.fn(async()=>completion([tool('validate_candidate',plan())]));const api=createApi(f.backend,env,fetcher);
+  const run=agentRunSchema.parse(await (await send(api,i)).json());
+  expect(run).toMatchObject({state:'complete',callCount:6});expect(run.errorCode).toBeUndefined();
+  expect(run.candidates).toHaveLength(1);
+  expect(run.candidates[0].proposal.candidate.objects).toHaveLength(1);
+  expect(run.message).toContain('其余需求尚未完成');
+  expect((await f.rpc(owner,'projects.get',{projectId:i.projectId})).scene.objects).toHaveLength(0);
+  const replay=agentRunSchema.parse(await (await send(api,i)).json());expect(replay).toEqual(run);expect(fetcher).toHaveBeenCalledTimes(6);
  });
  it('cancellation during model call prevents tool effects and further calls',async()=>{
   const i=await input();const fetcher=vi.fn(async()=>{const run=await f.backend.agent!(owner,'by_request',{projectId:i.projectId,requestId:i.requestId});await f.backend.agent!(owner,'cancel',{projectId:i.projectId,id:run.id});return completion([tool('create_parametric_model',{parameters:{family:'table',width:1,depth:1,height:1}}),tool('submit_candidates',{candidates:[plan()]})]);});

@@ -5,9 +5,24 @@ import {
   looksStalled,
   renderTurnBrief,
   summarizeTrace,
+  TOOL_KINDS,
   toolKind,
   type TurnTraceEntry,
 } from '../supabase/functions/_shared/turn-brief.ts';
+
+/**
+ * 运行器 `agent-runner.ts` 里 `schemas` 的键集（2026-12-01 手抄）。
+ * 新增工具时这份清单和 TOOL_KINDS 都要改；名字对不上就是漏分类，测试会报。
+ */
+const AGENT_TOOLS = [
+  'get_scene', 'search_resources', 'search_places', 'search_web', 'fetch_page',
+  'inspect_zone', 'prepare_seating_candidate', 'prepare_shared_seating_candidate',
+  'find_free_areas', 'create_parametric_model', 'inspect_materials', 'customize_material',
+  'validate_candidate', 'submit_candidates', 'get_bom', 'start_lux3d_model',
+  'get_outdoor_plan', 'prepare_plan_zones', 'prepare_plan_facilities',
+  'prepare_plan_routes', 'prepare_plan_workers', 'validate_plan_candidate',
+  'submit_plan_candidates',
+] as const;
 
 const read = (tool: string, target: string, turn = 1): TurnTraceEntry => ({ turn, tool, ok: true, target });
 
@@ -20,6 +35,18 @@ describe('toolKind', () => {
 
   it('未知工具按落地算，不把写当只读', () => {
     expect(toolKind('some_future_tool')).toBe('write');
+  });
+
+  it('键集与运行器工具清单一致，不漏户外那组', () => {
+    expect([...Object.keys(TOOL_KINDS)].sort()).toEqual([...AGENT_TOOLS].sort());
+  });
+
+  it('户外 7 个工具按后果分档：读草稿是 read，试算是 probe，提交是 write', () => {
+    expect(toolKind('get_outdoor_plan')).toBe('read');
+    for (const tool of ['prepare_plan_zones', 'prepare_plan_facilities', 'prepare_plan_routes', 'prepare_plan_workers', 'validate_plan_candidate']) {
+      expect(toolKind(tool), tool).toBe('probe');
+    }
+    expect(toolKind('submit_plan_candidates')).toBe('write');
   });
 });
 
@@ -36,6 +63,20 @@ describe('briefTarget', () => {
   it('缺参数时返回 undefined，不硬造标识', () => {
     expect(briefTarget('inspect_zone', { x1: 30 })).toBeUndefined();
     expect(briefTarget('find_free_areas', { width: 4 })).toBeUndefined();
+    expect(briefTarget('fetch_page', {})).toBeUndefined();
+    expect(briefTarget('inspect_materials', { resourceId: 42 })).toBeUndefined();
+  });
+
+  it('无参只读工具也有稳定标识，否则打转判据直接跳过', () => {
+    expect(briefTarget('get_scene', {})).toBe('scene');
+    expect(briefTarget('get_bom', {})).toBe('bom');
+    expect(briefTarget('get_outdoor_plan', {})).toBe('plan');
+  });
+
+  it('同一来源 / 资源 / 网页查询算同一标识', () => {
+    expect(briefTarget('fetch_page', { sourceId: 'W3' })).toBe('src=W3');
+    expect(briefTarget('inspect_materials', { resourceId: 'abc123' })).toBe('res=abc123');
+    expect(briefTarget('search_web', { query: '桌椅' })).toBe('q=桌椅');
   });
 });
 
@@ -61,6 +102,17 @@ describe('looksStalled', () => {
 
   it('换着地方查不算打转', () => {
     const trace = [read('inspect_zone', 'rect(30,80,40,90)'), read('inspect_zone', 'rect(50,80,60,90)'), read('inspect_zone', 'rect(70,80,80,90)')];
+    expect(looksStalled(trace).stalled).toBe(false);
+  });
+
+  it('反复读户外草稿三次就判打转（此前被当成 write 清零）', () => {
+    const plan = (): TurnTraceEntry => ({ turn: 1, tool: 'get_outdoor_plan', ok: true, target: briefTarget('get_outdoor_plan', {}) });
+    expect(looksStalled([plan(), plan(), plan()])).toMatchObject({ stalled: true, tool: 'get_outdoor_plan', target: 'plan', count: 3 });
+  });
+
+  it('中间夹了户外试算就是正常复核，不算打转', () => {
+    const plan = (): TurnTraceEntry => ({ turn: 1, tool: 'get_outdoor_plan', ok: true, target: 'plan' });
+    const trace = [plan(), plan(), { turn: 1, tool: 'prepare_plan_facilities', ok: true } as TurnTraceEntry, plan()];
     expect(looksStalled(trace).stalled).toBe(false);
   });
 });
@@ -125,6 +177,12 @@ describe('renderTurnBrief', () => {
     expect(text).toContain('出方案');
     expect(text).toContain('剩余约 240 秒');
     expect(text).toContain('inspect_zone');
+  });
+
+  it('步数按工具调用计，与 docs/49 F1 的「≥20 步」同一口径', () => {
+    expect(renderTurnBrief({ ...base, trace: [] })).toContain('已走 0 步');
+    const trace = [read('inspect_zone', 'rect(30,80,40,90)'), { turn: 1, tool: 'get_scene', ok: true, target: 'scene' } as TurnTraceEntry];
+    expect(renderTurnBrief({ ...base, trace })).toContain('已走 2 步');
   });
 
   it('强制提交时给「必须现在提交」并说明原因', () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Canvas, { type OutdoorPlanCanvasHandle } from './outdoor-plan-canvas';
@@ -11,6 +11,7 @@ import type { SitePlanData } from '../../../../supabase/functions/_shared/site-p
  * 选中两件时又突然冒出按钮。这里锁的是「单件卡的两个钮真的落到同一个 commit」。
  */
 const FACILITY_ID = '11111111-1111-4111-8111-111111111111';
+const ZONE_ID = '22222222-2222-4222-8222-222222222222';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -29,6 +30,21 @@ function planWithOneFacility(): SitePlanData {
       position: { x: 2, y: 2 },
       rotationDeg: 0,
       size: { width: 3, depth: 3 },
+      notes: '',
+    }],
+  };
+}
+
+function planWithOneZone(): SitePlanData {
+  const plan = createStarterOutdoorPlan();
+  return {
+    ...plan,
+    zones: [{
+      id: ZONE_ID,
+      semantic: 'reserved',
+      name: '展览区',
+      polygon: [{ x: 2, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 20 }, { x: 2, y: 20 }],
+      event: '',
       notes: '',
     }],
   };
@@ -61,6 +77,27 @@ it('单件卡复制按钮复制出一件副本并偏移落位', () => {
   expect(facilities[1].name).toBe('桁架 1 副本');
   expect(facilities[1].id).not.toBe(FACILITY_ID);
   expect(facilities[1].position).not.toEqual(facilities[0].position);
+});
+
+it('分区属性卡：室内外三档直写 environment，删除分区走同一条 commit（2026-12-01 激进版）', () => {
+  const ref = createRef<OutdoorPlanCanvasHandle>();
+  const commit = vi.fn();
+  render(<Canvas ref={ref} plan={planWithOneZone()} onPlanChange={commit} />);
+  const before = ref.current!.getView();
+  act(() => {
+    ref.current!.setInspector(true);
+    expect(ref.current!.inspectZone(ZONE_ID)).toBe(true);
+  });
+  // 飞到分区：视图中心跟着分区的外接框走（保留同一个画布，不开第二套选中）。
+  expect(ref.current!.getView().lng).not.toBeCloseTo(before.lng, 6);
+  const card = screen.getByTestId(`zone-row-${ZONE_ID}`);
+  expect(ref.current!.inspectZone('no-such-zone')).toBe(false);
+  fireEvent.click(within(card).getByRole('button', { name: '室内' }));
+  expect(commit.mock.calls.at(-1)![0].zones[0].environment).toBe('indoor');
+  fireEvent.click(within(card).getByRole('button', { name: '室外' }));
+  expect(commit.mock.calls.at(-1)![0].zones[0].environment).toBe('outdoor');
+  fireEvent.click(within(card).getByRole('button', { name: '删除分区' }));
+  expect(commit.mock.calls.at(-1)![0].zones).toHaveLength(0);
 });
 
 /**

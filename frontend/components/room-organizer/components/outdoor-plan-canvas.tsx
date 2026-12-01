@@ -1494,6 +1494,8 @@ export interface OutdoorPlanCanvasHandle {
    */
   applyGround(ground: NonNullable<SitePlanData['ground']>): boolean;
   inspectFacility(id: string): boolean;
+  /** 2026-12-01：选中分区并打开属性卡（对话卡改为只读清单后，改/删都从这里进）。 */
+  inspectZone(id: string): boolean;
   /**
    * 2026-11-20 P1：把一组设施整组塞进视口（结果卡「定位到分区 / 取回这组」用）。
    * 只动视图，不改 plan、不改选中；一件都找不到时如实回 false。
@@ -5373,6 +5375,35 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       setInspectorCollapsed(current => ({ ...current, selection: false }));
       return true;
     },
+    inspectZone: id => {
+      const zone = planRef.current.zones.find(item => item.id === id);
+      if (!zone || refuseEntityWrite('zone')) return false;
+      if (zone.levelId) setActiveLevelId(zone.levelId);
+      setMode('select'); selectZone(id); if (selectionPanelOnRef.current) setInspectorPanel('selection', true);
+      setInspectorCollapsed(current => ({ ...current, selection: false }));
+      // 2026-12-01：对话卡点一条就「飞到」这个分区——按多边形外接框入镜，
+      // 小分区（窄条）给 1.5 m 最小框，否则 focusBounds 会因 east==west 不动。
+      const poly = zone.polygon ?? [];
+      if (poly.length) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const point of poly) {
+          minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+          minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+        }
+        if (maxX - minX < 1.5) { const center = (minX + maxX) / 2; minX = center - 0.75; maxX = center + 0.75; }
+        if (maxY - minY < 1.5) { const center = (minY + maxY) / 2; minY = center - 0.75; maxY = center + 0.75; }
+        const anchor = planRef.current.anchor;
+        const lng0 = anchor?.lng ?? DEFAULT_ANCHOR_LNG;
+        const lat0 = anchor?.lat ?? DEFAULT_ANCHOR_LAT;
+        const sw = enuToLngLat(minX, minY, lng0, lat0);
+        const ne = enuToLngLat(maxX, maxY, lng0, lat0);
+        focusBounds([
+          Math.min(sw.lng, ne.lng), Math.min(sw.lat, ne.lat),
+          Math.max(sw.lng, ne.lng), Math.max(sw.lat, ne.lat),
+        ]);
+      }
+      return true;
+    },
     // 2026-11-20 审计 K5：3D HUD / 浮条按钮共用同一份落位前旋转与取消。
     rotatePendingFacility: deltaDeg => rotatePendingFacility(deltaDeg),
     cancelPendingPlacement: () => cancelPlacement(),
@@ -6450,7 +6481,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     }
   }
 
-  function updateZone(id: string, patch: Partial<Pick<PlanZone, 'name' | 'color' | 'opacity' | 'event'>>) {
+  function updateZone(id: string, patch: Partial<Pick<PlanZone, 'name' | 'color' | 'opacity' | 'event' | 'environment'>>) {
     // 2026-11-20 审计 K3：属性写入同样受图层锁定/隐藏约束，别让左栏绕过画布上的锁。
     if (refuseEntityWrite('zone')) return;
     const current = planRef.current;
@@ -12377,6 +12408,17 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     fontSize: PLANNING_TYPOGRAPHY.row,
   });
   const zoneRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, marginTop: PLANNING_SPACING.xs };
+  // 2026-12-01：室内外从对话卡搬回画布属性卡——三档直说（室内/室外/未定），
+  // 不再用「再点一下变未定」的隐藏逻辑。激活态与画布其它分段控件同口径（绿描边 + 浅绿底）。
+  const zoneEnvButtonStyle = (active: boolean): React.CSSProperties => ({
+    flex: '1 1 0', minWidth: 0, height: 24, padding: '0 6px',
+    border: `1px solid ${active ? PLANNING_SURFACE.selectedBorder : PLANNING_SURFACE.panelBorder}`,
+    borderRadius: PLANNING_RADIUS.sm,
+    background: active ? PLANNING_SURFACE.selectedBg : 'transparent',
+    color: PLANNING_SURFACE.panelText,
+    fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: active ? 600 : 400,
+    cursor: 'pointer',
+  });
   const selectStyle: React.CSSProperties = { background: PLANNING_SURFACE.fieldBg, color: PLANNING_SURFACE.panelText, border: `1px solid ${PLANNING_SURFACE.panelBorder}`, borderRadius: PLANNING_RADIUS.sm, fontSize: PLANNING_TYPOGRAPHY.row, padding: '2px 4px' };
   const UndoIcon = planningIcon('undo-2');
   const ViewModeIcon = planningIcon(PLANNING_EDIT_MODE_ICONS.view);
@@ -12841,6 +12883,27 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         onCommit={value => updateZone(zone.id, { event: value })}
                         style={{ flex: 1, minWidth: 0, fontSize: PLANNING_TYPOGRAPHY.row }} />
                     </label>
+                    {/* 2026-12-01 用户拍板「激进」：改名/用途留在画布属性卡，室内外也搬到这里，
+                        与分区名同屏；未定是显式一档，不靠连点两下猜。 */}
+                    <div style={zoneRowStyle} role="group" aria-label={`分区「${zone.name}」室内外`}>
+                      <span>室内外</span>
+                      <span style={{ display: 'inline-flex', gap: 4, flex: 1, minWidth: 0 }}>
+                        {([['indoor', '室内'], ['outdoor', '室外'], ['unknown', '未定']] as const).map(([value, label]) => {
+                          const on = (zone.environment ?? 'unknown') === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => updateZone(zone.id, { environment: value })}
+                              style={zoneEnvButtonStyle(on)}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    </div>
                     <label style={zoneRowStyle}>
                       透明度
                       <input
@@ -12855,6 +12918,16 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                       />
                       <span style={{ width: 28, textAlign: 'right', opacity: 0.8 }}>{Math.round((zone.opacity ?? PLANNING_ZONE_OPACITY.default) * 100)}%</span>
                     </label>
+                    {/* 2026-12-01：分区删除也收到属性卡里（对话卡不再挂删除）——删完走同一条 commitPlan，可撤销。 */}
+                    <div style={{ ...zoneRowStyle, justifyContent: 'flex-end' }}>
+                      <button
+                        type="button"
+                        onClick={() => deleteZone(zone.id)}
+                        style={{ padding: '2px 4px', border: 'none', background: 'none', color: PLANNING_SURFACE.dangerText, fontSize: PLANNING_TYPOGRAPHY.hint, cursor: 'pointer' }}
+                      >
+                        删除分区
+                      </button>
+                    </div>
                   </div>
                 ))}
 

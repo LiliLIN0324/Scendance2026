@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { OutdoorWorkflowCard } from './outdoor-workflow-card';
 
 /**
@@ -55,6 +55,7 @@ function makeFlow(stage = 'place') {
     cycleObjectsLayout: noop,
     startLux3dGeneration: noop,
     zoneEdits: {},
+    selectZone: vi.fn(),
     manualBoundary: noop,
   };
 }
@@ -72,6 +73,25 @@ describe('OutdoorWorkflowCard 上幅（T1-d）', () => {
     const { container } = render(<OutdoorWorkflowCard flow={makeFlow('zones') as never} />);
 
     expect(container.querySelector('.ap-task-map')).toBeNull();
+  });
+
+  it('分区清单每行可点：点了就选中并飞到画布上的那个分区（2026-12-01）', () => {
+    const flow = makeFlow('zones');
+    flow.drawnZones = [
+      { id: 'z1', name: '展览区', polygon: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 6 }], event: '' },
+      { id: 'z2', name: '停车区', polygon: [{ x: 10, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 8 }], event: '停车', environment: 'outdoor' },
+    ];
+    const { getByRole } = render(<OutdoorWorkflowCard flow={flow as never} />);
+
+    const parked = getByRole('button', { name: '在画布上定位分区：停车区' });
+    fireEvent.click(parked);
+    expect(flow.selectZone).toHaveBeenCalledWith('z2');
+
+    // 用途未定标黄（is-unset），点同一条照样跳到画布去补。
+    const unset = getByRole('button', { name: '在画布上定位分区：展览区' });
+    expect(unset.querySelector('.ap-zones-summary-use.is-unset')?.textContent).toBe('用途未定');
+    fireEvent.click(unset);
+    expect(flow.selectZone).toHaveBeenLastCalledWith('z1');
   });
 
   it('有真实红线时画真实轮廓，点数/面积从环算；带候选名时图注以名字开头（2026-11-28 拍板）', () => {

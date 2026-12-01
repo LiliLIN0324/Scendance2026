@@ -17,10 +17,14 @@ import type { AgentPhase } from './agent-progress.ts';
 export type ToolKind = 'read' | 'probe' | 'write';
 
 /**
- * 工具归属。键集与运行器 schemas 的键集一致；新增工具时这里和 agent-progress 一起改，
+ * 工具归属。键集与运行器 schemas 的键集一一对应；新增工具时这里和 agent-progress 一起改，
  * 漏写会在 `toolKind` 返回 'write' 兜底——宁可把只读当写，也不要把写当只读。
+ *
+ * 2026-12-01：户外那 7 个工具此前整组漏写，只读的 `get_outdoor_plan` 被兜底成 write，
+ * 于是 `looksStalled` 遇到它就把计数清零——户外流程里反复读同一份草稿永远不会判打转。
+ * 测试钉住这份键集与运行器工具清单相等（tests/turn-brief.test.ts）。
  */
-const TOOL_KINDS: Record<string, ToolKind> = {
+export const TOOL_KINDS: Readonly<Record<string, ToolKind>> = {
   get_scene: 'read',
   inspect_zone: 'read',
   search_resources: 'read',
@@ -29,14 +33,21 @@ const TOOL_KINDS: Record<string, ToolKind> = {
   fetch_page: 'read',
   inspect_materials: 'read',
   get_bom: 'read',
+  get_outdoor_plan: 'read',
   find_free_areas: 'probe',
   prepare_seating_candidate: 'probe',
   prepare_shared_seating_candidate: 'probe',
   validate_candidate: 'probe',
+  prepare_plan_zones: 'probe',
+  prepare_plan_facilities: 'probe',
+  prepare_plan_routes: 'probe',
+  prepare_plan_workers: 'probe',
+  validate_plan_candidate: 'probe',
   create_parametric_model: 'write',
   customize_material: 'write',
   start_lux3d_model: 'write',
   submit_candidates: 'write',
+  submit_plan_candidates: 'write',
 };
 
 export function toolKind(tool: string): ToolKind {
@@ -60,8 +71,14 @@ export interface TurnTraceEntry {
  * 只取「同一块地方 / 同一个尺寸 / 同一个查询」这三类会重复的维度：
  * 坐标先取整再排序（x1/z1 与 x2/z2 顺序换一下仍是同一块），尺寸用 `宽x深`，
  * 其余一律退回工具名——宁可漏判重复，也不要把两次不同的探查误判成打转。
+ *
+ * 无参只读工具也必须有稳定标识：否则 `looksStalled` 见到 `target === undefined`
+ * 直接跳过，反复读场景/清单/户外草稿同样永远判不出打转。
  */
 export function briefTarget(tool: string, args: Record<string, unknown>): string | undefined {
+  if (tool === 'get_scene') return 'scene';
+  if (tool === 'get_bom') return 'bom';
+  if (tool === 'get_outdoor_plan') return 'plan';
   if (tool === 'inspect_zone') {
     const { x1, z1, x2, z2 } = args as { x1?: unknown; z1?: unknown; x2?: unknown; z2?: unknown };
     if ([x1, z1, x2, z2].some((v) => typeof v !== 'number')) return undefined;
@@ -74,10 +91,19 @@ export function briefTarget(tool: string, args: Record<string, unknown>): string
     if (typeof width !== 'number' || typeof depth !== 'number') return undefined;
     return `size(${width}x${depth})`;
   }
-  if (tool === 'search_resources' || tool === 'search_places') {
+  if (tool === 'search_resources' || tool === 'search_places' || tool === 'search_web') {
     const { query } = args as { query?: unknown };
     if (typeof query !== 'string') return undefined;
     return `q=${query.slice(0, 20)}`;
+  }
+  // 网页正文与材质槽：同一个来源/资源被反复读同样是空转，用截断 id 当标识。
+  if (tool === 'fetch_page') {
+    const { sourceId } = args as { sourceId?: unknown };
+    return typeof sourceId === 'string' && sourceId ? `src=${sourceId.slice(0, 12)}` : undefined;
+  }
+  if (tool === 'inspect_materials') {
+    const { resourceId } = args as { resourceId?: unknown };
+    return typeof resourceId === 'string' && resourceId ? `res=${resourceId.slice(0, 12)}` : undefined;
   }
   return undefined;
 }
@@ -212,7 +238,9 @@ const REASON_TEXT: Record<Exclude<StopReason, null>, string> = {
  */
 export function renderTurnBrief(input: TurnBriefInput): string {
   const lines: string[] = [];
-  lines.push(`第 ${input.turn}/${input.maxTurns} 轮 · 阶段：${PHASE_LABEL[input.phase]} · 剩余约 ${Math.max(0, Math.round(input.remainingSec))} 秒`);
+  // 步数 = 本趟已执行的工具调用次数（trace 每条对应一次调用），与 docs/49 F1 的
+  // 「≥20 步连续施工」同一口径；只显示轮次会让「轮次够但步数不够」看不见。
+  lines.push(`第 ${input.turn}/${input.maxTurns} 轮 · 阶段：${PHASE_LABEL[input.phase]} · 剩余约 ${Math.max(0, Math.round(input.remainingSec))} 秒 · 已走 ${input.trace.length} 步`);
   // 轨迹是唯一可以随手变长的一段：从最近 8 条往下收，收到整段放得下为止。
   let window = 8;
   let traceLine = `已调用：${summarizeTrace(input.trace, window)}`;

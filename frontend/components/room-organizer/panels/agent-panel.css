@@ -1226,20 +1226,38 @@ button.ap-ghost {
 .ap-card-walkthrough { display: grid; gap: 8px; }
 .ap-card-walkthrough > div > button { height: 30px; padding: 0 10px; border: 1px solid var(--wk-hair); border-radius: var(--r-sm); background: var(--wk-paper); color: var(--wk-ink-soft); font: inherit; font-size: var(--fs-p2); cursor: pointer; }
 .ap-card-walkthrough > div > button:hover { border-color: var(--faint); background: var(--wk-plane); color: var(--wk-ink); }
-/* 2026-11-18 用户指令「随画随出卡」：手画分区时任务卡下方出分区清单卡，每分区一张子卡；
-   名称/用途输入框 + 室内外两个 chip + 删除。原内嵌引导 .ap-card-guide 随 S3 拆卡退役删除。 */
+/* 2026-12-01 用户拍板「激进」版：对话卡只读——分区一行一条（名称 / 用途 / 室内外），
+   改名、改用途、改室内外、删除都回到画布选中分区后的属性卡；卡里不再摆输入框。
+   清单用 grid 显式 minmax(0,…) 列，天然不会被输入框/按钮的固有宽度顶开。 */
 .ap-zones-list .ap-card-head span { color: var(--wk-muted); font-size: var(--fs-cap); }
 .ap-zones-list { display: grid; gap: 8px; }
-.ap-zone-card { border: 1px solid var(--wk-hair); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; background: var(--paper); }
-.ap-zone-card-row { display: flex; gap: 6px; align-items: center; }
-.ap-zone-card-row input { flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--wk-hair); border-radius: var(--r-sm); background: var(--wk-paper); color: var(--wk-ink); font-size: var(--fs-p2); }
-.ap-zone-card-row input:focus-visible { outline: 2px solid var(--wk-ink-soft); outline-offset: 1px; }
-.ap-zone-card-delete { flex: none; border: 1px solid var(--wk-hair); border-radius: var(--r-sm); background: var(--wk-paper); color: var(--wk-ink-soft); font: inherit; font-size: var(--fs-cap); height: 30px; padding: 0 10px; cursor: pointer; }
-.ap-zone-card-delete:hover:not(:disabled) { color: var(--wk-ink); border-color: var(--faint); }
-.ap-zone-card-env { flex: none; display: flex; gap: 4px; }
-.ap-zone-card-env button { border: 1px solid var(--wk-hair); border-radius: var(--r-sm); background: var(--wk-paper); color: var(--wk-ink-soft); font: inherit; font-size: var(--fs-cap); height: 30px; padding: 0 10px; cursor: pointer; }
-.ap-zone-card-env button.is-on { background: var(--wk-green); border-color: var(--wk-green); color: #fff; }
-.ap-zone-card-env button:disabled { opacity: .55; cursor: not-allowed; }
+.ap-zones-list > .ap-card-head { flex-wrap: wrap; row-gap: 2px; }
+.ap-zones-list > .ap-card-head > span { flex: 0 1 auto; min-width: 0; }
+.ap-zones-summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ap-zones-summary-row { min-width: 0; }
+/* 2026-12-01：整行是一条到画布的选中通道（不是表单）——按钮承 grid，hover 只给底色。 */
+.ap-zones-summary-pick {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+  align-items: center; gap: 8px; width: 100%; min-width: 0; margin: 0;
+  padding: 5px 8px; border: 0; border-radius: 6px; background: var(--wk-plane);
+  font: inherit; font-size: var(--fs-p2); line-height: var(--lh-p2);
+  text-align: left; color: inherit; cursor: pointer; transition: background-color .15s ease;
+}
+.ap-zones-summary-pick:hover { background: color-mix(in srgb, var(--wk-ink) 6%, var(--wk-plane)); }
+.ap-zones-summary-pick:active { background: color-mix(in srgb, var(--wk-ink) 10%, var(--wk-plane)); }
+.ap-zones-summary-pick:focus-visible { outline: 2px solid var(--wk-green); outline-offset: 1px; }
+.ap-zones-summary-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--wk-ink); }
+.ap-zones-summary-use { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wk-ink-soft); }
+/* 未定用途标黄：它是要补的缺口，不是普通占位字；整行可点，点完落在画布属性卡。 */
+.ap-zones-summary-use.is-unset { color: var(--warn); }
+.ap-zones-summary-env {
+  justify-self: end; padding: 0 7px; border-radius: 999px;
+  background: var(--wk-hair-soft); color: var(--wk-muted);
+  font-size: var(--fs-cap); line-height: 18px; white-space: nowrap;
+}
+.ap-zones-summary-env[data-env="indoor"],
+.ap-zones-summary-env[data-env="outdoor"] { background: color-mix(in srgb, var(--wk-green) 14%, transparent); color: var(--wk-green); }
+.ap-zones-summary-env[data-env="unknown"] { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 /* 2026-11-19 体检：拦截项合卡——每行保留自己的 region 名，行间发丝线分隔。 */
 .ap-intercept-row { display: grid; gap: 8px; padding: 10px 0 2px; }
 .ap-intercept-row + .ap-intercept-row { border-top: 1px solid var(--wk-hair); margin-top: 10px; padding-top: 14px; }

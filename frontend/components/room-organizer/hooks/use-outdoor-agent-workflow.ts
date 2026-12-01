@@ -3633,6 +3633,14 @@ export function useOutdoorAgentWorkflow(input: {
       })),
   };
   /**
+   * 2026-12-01：对话卡分区清单的点选通道。
+   * 只转给画布既有的 inspectZone（选中 + 属性卡 + 按外接框入镜），
+   * 面板不另存选中状态；画布没接就回 false，让卡片保持普通清单，不假装能跳。
+   */
+  function selectZone(id: string): boolean {
+    return callbacks.current.bridge()?.inspectZone?.(id) ?? false;
+  }
+  /**
    * 2026-11-20 P1：结果卡里的分区/设施 → 画布定位。
    * 只读：不改坐标、不改选中以外的状态；画布没有定位接口时如实说，不用「假装飞过去」。
    */
@@ -4342,6 +4350,8 @@ export function useOutdoorAgentWorkflow(input: {
     cancel,
     /** 2026-11-18 用户指令「随画随出卡」：画布分区清单（800ms 快照同步）+ 分区卡编辑动作。 */
     drawnZones,
+    /** 2026-12-01：点清单一行 → 画布选中并飞到该分区；返回 false 表示画布没接。 */
+    selectZone,
     /** 2026-11-19 T1-d2：真实用地红线（已过 checkBoundaryRing）；null = 还没有或不合格。 */
     boundaryRing,
     zoneEdits,

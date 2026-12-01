@@ -1,4 +1,6 @@
--- 待人 review，尚未加入 supabase/migrations，未对生产执行。
+-- 历史审阅稿；用户于 2026-12-01 确认修复与发版后，落为
+-- supabase/migrations/20261201140000_agent_observation_repair.sql。
+-- 本文件保留审阅依据；实际执行状态见 Agent 收口文档 §10。
 -- 对齐现有 TypeScript 工具/错误白名单；不改身份、租约、128帧或6轮上限。
 alter table scene_private.agent_run_events drop constraint agent_run_events_tool_check;
 alter table scene_private.agent_run_events add constraint agent_run_events_tool_check
