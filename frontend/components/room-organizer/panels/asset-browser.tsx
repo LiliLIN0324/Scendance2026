@@ -86,6 +86,8 @@ export function AssetBrowser({ category, open, onCategory, onCreate, creationOpe
   }
 
   const content: Record<AssetPage, ReactNode> = { space, gaussian, material, layers, inventory };
+  // 选中底是一块滑动的方块：按当前分类序号走 transform，不再逐个按钮自己切换底色。
+  const activeCategoryIndex = Math.max(0, categories.findIndex(item => item.id === category));
 
   return <div className="sc-asset-browser">
     <nav className="sc-asset-root-tabs" aria-label="资源类型">
@@ -93,6 +95,14 @@ export function AssetBrowser({ category, open, onCategory, onCreate, creationOpe
       <button type="button" aria-pressed={section === 'files'} onClick={() => setSection('files')}>文件</button>
     </nav>
     <nav className="sc-asset-categories" role="tablist" aria-label="素材分类" hidden={section !== 'assets'}>
+      <span
+        aria-hidden="true"
+        className="sc-asset-categories-pill"
+        style={{
+          width: `calc((100% - 20px - ${(categories.length - 1) * 3}px) / ${categories.length})`,
+          transform: `translateX(calc(${activeCategoryIndex} * (100% + 3px)))`,
+        }}
+      />
       {categories.map(({ id, page, label, Icon }, index) => <button
         key={id} id={`asset-tab-${id}`} type="button" role="tab"
         aria-label={label} title={label} aria-selected={category === id}

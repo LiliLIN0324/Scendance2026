@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planRouteKinds, planZoneSemantics } from '../../../../supabase/functions/_shared/site-plan';
 import { LABOR_ROLES } from './oneplan-catalog';
 import {
+  CUSTOM_ZONE_LABEL,
   PLANNING_BLOCK_KEYWORDS,
   PLANNING_CATALOG_BLOCK_LABEL,
   PLANNING_CATALOG_BLOCKS,
@@ -11,6 +12,7 @@ import {
   PLANNING_ZONE_KEYWORDS,
   filterPlanningEntries,
   groupPlanningEntries,
+  nextCustomZoneName,
   normalizePlanningQuery,
   planningBlockAliasMatches,
   planningEntryMatches,
@@ -138,5 +140,16 @@ describe('planning catalog view model', () => {
     expect(groupPlanningEntries(shuffled)[1]!.items.map(e => e.label)).toEqual(['舞台区']);
     expect(groupPlanningEntries(shuffled)[2]!.items.map(e => e.label)).toEqual(['楼梯']);
     expect(groupPlanningEntries(shuffled)[4]!.items.map(e => e.label)).toEqual(['保安']);
+  });
+
+  it('自定义分区：默认名按已用名字顺延，删掉中间一片也不会撞名', () => {
+    // 2026-12-01 用户：「很多分区会有自定义的名字」。
+    expect(CUSTOM_ZONE_LABEL).toBe('自定义');
+    expect(nextCustomZoneName([])).toBe('自定义区域 1');
+    expect(nextCustomZoneName(['自定义区域 1', '自定义区域 2'])).toBe('自定义区域 3');
+    expect(nextCustomZoneName(['自定义区域 1', '自定义区域 3'])).toBe('自定义区域 2');
+    // 别人起的中文名不参与编号，只避开同名。
+    expect(nextCustomZoneName(['舞台区', '宠物寄存'])).toBe('自定义区域 1');
+    expect(nextCustomZoneName([' 自定义区域 1 '])).toBe('自定义区域 2');
   });
 });

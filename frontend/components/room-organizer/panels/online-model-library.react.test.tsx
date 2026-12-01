@@ -183,6 +183,8 @@ describe('OnlineModelLibrary', () => {
     const loading=vi.spyOn(aholoPlacement,'loadStoredAholoCatalogItem').mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
     try{
       const onAdd=vi.fn();render(<OnlineModelLibrary cardMode onAdd={onAdd}/>);
+      // 分类现在是卡入口：先进「场地与后勤」才看得到该类（名字里没有家具/设备关键词）的官方生成素材。
+      fireEvent.click(await screen.findByRole('button',{name:/^场地与后勤 \d+$/}));
       fireEvent.click(await screen.findByRole('button',{name:'添加合成生成模型'}));
       const original=layoutStore.getState().layout;
       act(()=>{layoutStore.getState().actions.applyLayout(makeLayout({id:'rehearsal-activity-b'}));layoutStore.getState().actions.applyLayout(original);});
@@ -579,9 +581,13 @@ describe('物料卡两栏互斥', () => {
     render(<OnlineModelLibrary cardMode assetKind="material" roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()}/>);
     await screen.findByLabelText('搜索全库线上模型');
     fireEvent.click(screen.getByRole('button', { name: '切换到规划图标分类' }));
-    for (const label of ['车', '室内', '基础设施', '工作人员', '活动与园艺']) {
+    for (const label of ['车', '室内', '场地与后勤', '交通与安全', '设备与导视', '家具与餐饮', '活动']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${label} \\d+$`) })).toBeTruthy();
     }
+    // 2026-12-01 用户（截图里「工作人员 9」那张卡）：「工作人员去掉」。
+    // 按位置断言：这张卡与它的九个岗位名都不在原位，而不只是旧句消失。
+    expect(screen.queryByRole('button', { name: /^工作人员/ })).toBeNull();
+    expect(screen.queryByText('自定义点')).toBeNull();
     expect(screen.getByRole('button', { name: '切回 3D 物品分类' })).toBeTruthy();
   });
 
@@ -608,13 +614,17 @@ describe('物料卡两栏互斥', () => {
     expect(tabButton('库').getAttribute('aria-pressed')).toBe('true');
     // 收藏的 Lounge Chaise 不在分类里；管理员生成的官方素材直接归入分类。
     expect(screen.queryByRole('button', { name: '添加Lounge Chaise' })).toBeNull();
+    // 卡入口下官方素材在本类里：两张出厂 GLB（扶手臂 / 圆桌）现在归「家具与餐饮」。
+    fireEvent.click(screen.getByRole('button', { name: /^家具与餐饮 \d+$/ }));
     expect(screen.getByRole('button', { name: `添加${listShippedAssets('glb')[0]!.name}` })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^活动与园艺/ }));
+    // 展开是原位的：直接点「活动」，抽屉换到那张卡，不用先返回。
+    fireEvent.click(screen.getByRole('button', { name: /^活动 / }));
     expect(screen.getByRole('button', { name: '添加Lighting Tower' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: `添加${listShippedAssets('glb')[0]!.name}` })).toBeNull();
     // 管理员生成的素材不再重复出现在“我的生成”。
     fireEvent.click(tabButton('我的生成'));
     expect(screen.queryByRole('button', { name: `添加${listShippedAssets('glb')[0]!.name}` })).toBeNull();
-    // 2026-11-19：收藏不再是页签，改成物料库树里的一行，排在基础设施上方。
+    // 2026-11-19：收藏不再是页签，改成物料库的第一张卡。
     fireEvent.click(tabButton('库'));
     fireEvent.click(screen.getByRole('button', { name: /^收藏 \d+$/ }));
     expect(screen.getByRole('button', { name: '添加Lounge Chaise' })).toBeTruthy();
@@ -822,6 +832,8 @@ describe('物料卡两栏互斥', () => {
     // 收藏入口保留，管理员生成的素材不另设“官方素材”，仍归入对应类别。
     expect(screen.getByRole('button', { name: /^收藏 \d+$/ })).toBeTruthy();
     expect(screen.queryByText('官方素材')).toBeNull();
+    // 管理员素材按名称归入对应类目（扶手臂 → 家具与餐饮）；卡入口下要先进该类才看得到。
+    fireEvent.click(screen.getByRole('button', { name: /^家具与餐饮 \d+$/ }));
     expect(screen.getByRole('button', { name: `添加${listShippedAssets('glb')[0]!.name}` })).toBeTruthy();
   });
 });
@@ -854,7 +866,7 @@ describe('最近用过', () => {
     expect(screen.queryByText('最近用过')).toBeNull();
     expect(localStorage.getItem('scendance.online-model.recent')).toBeNull();
     // 点一张卡 → 下载成功 → onAdd 被调用 → slug 进最近用过。
-    fireEvent.click(screen.getByRole('button', { name: /^活动与园艺/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^活动 / }));
     fireEvent.click(await screen.findByRole('button', { name: '添加Lighting Tower' }));
     await waitFor(() => expect(onAdd).toHaveBeenCalledOnce());
     expect(JSON.parse(localStorage.getItem('scendance.online-model.recent') ?? '[]')).toEqual(['stage-tower']);
@@ -866,7 +878,7 @@ describe('最近用过', () => {
     vi.mocked(ensureGlbAsset).mockRejectedValueOnce(new Error('网络不可达'));
     render(<OnlineModelLibrary cardMode roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()}/>);
     await screen.findByRole('button', { name: '物料库' });
-    fireEvent.click(screen.getByRole('button', { name: /^活动与园艺/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^活动 / }));
     fireEvent.click(await screen.findByRole('button', { name: '添加Lighting Tower' }));
     await screen.findByRole('alert');
     expect(localStorage.getItem('scendance.online-model.recent')).toBeNull();
@@ -874,27 +886,80 @@ describe('最近用过', () => {
 });
 
 describe('物料库与 2D 目录对齐', () => {
-  it('3D 物品视图不列空分类、规划图标视图保持六类，两个视图都不出现官方素材组', async () => {
+  it('3D 物品视图不列空分类、规划图标视图固定八类，两个视图都不出现官方素材组', async () => {
     render(<OnlineModelLibrary cardMode roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()}/>);
     await screen.findByRole('button', { name: '物料库' });
-    const categoryNames = ['收藏', '车', '室内', '基础设施', '工作人员', '活动与园艺'];
+    const categoryNames = ['收藏', '车', '室内', '场地与后勤', '交通与安全', '设备与导视', '家具与餐饮', '活动'];
     const labels = (name: string) => [...screen.getByLabelText(name).querySelectorAll(':scope > button .sc-lib-tree-name')]
       .map(node => node.textContent);
     // 2026-11-30 用户指令（素材截图「工作人员 0」+「这一类还没有可用物品」：「这个去掉」）：
     // 3D 物品视图不再给一件都没有的分类留一行——留着的话点开就是一片空白，比没有这一行更糟。
-    // 这里只断言本 fixture 里有物件的分类；规划图标视图的计数来自 OnePlan 清单（恒非 0），仍固定六类。
-    expect(labels('3D 物品分类')).toEqual(['收藏', '基础设施', '活动与园艺']);
+    // 这里只断言本 fixture 里有物件的分类；规划图标视图的计数来自 OnePlan 清单（恒非 0），固定九类。
+    expect(labels('3D 物品分类')).toEqual(['收藏', '家具与餐饮', '活动', '园艺']);
+    // 2026-12-01 用户：「工作人员去掉」——3D 视图也没有这张卡（这个 fixture 本来就没有人物模型，
+    // 以前靠计数为 0 而不显示；现在即便有人员素材，卡也不存在）。
+    expect(labels('3D 物品分类')).not.toContain('工作人员');
     expect(screen.queryByText('这一类还没有可用物品')).toBeNull();
     expect(screen.queryByText('官方素材')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^家具与餐饮 \d+$/ }));
     const chaise = screen.getByRole('button', { name: '添加Lounge Chaise' });
     expect(chaise.querySelector('.sc-lib-plan-icon img')).toBeNull();
     expect(screen.queryByRole('button', { name: '添加Lighting Tower' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^活动与园艺/ }));
+    // 同一层卡：点另一张就直接换抽屉，一级卡始终都在。
+    fireEvent.click(screen.getByRole('button', { name: /^活动 / }));
     const tower = screen.getByRole('button', { name: '添加Lighting Tower' });
     expect(tower.querySelector('.sc-lib-plan-icon img')).toBeNull();
+    expect(screen.queryByRole('button', { name: '添加Lounge Chaise' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '切换到规划图标分类' }));
     expect(labels('规划图标分类')).toEqual(categoryNames);
     expect(screen.queryByText('官方素材')).toBeNull();
+    // 按位置断言：这张卡与它的九个岗位名都不在原位。
+    expect(screen.queryByRole('button', { name: /^工作人员/ })).toBeNull();
+    expect(screen.queryByText('自定义点')).toBeNull();
+  });
+
+  it('园艺从活动里拆开：绿植自己一类，舞台留在活动', async () => {
+    render(<OnlineModelLibrary cardMode roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()}/>);
+    await screen.findByRole('button', { name: '物料库' });
+    fireEvent.click(screen.getByRole('button', { name: /^园艺 \d+$/ }));
+    expect(screen.getByRole('button', { name: '添加Box Hedge' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加Lighting Tower' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^活动 \d+$/ }));
+    expect(screen.getByRole('button', { name: '添加Lighting Tower' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加Box Hedge' })).toBeNull();
+  });
+
+  it('3D 库的二级子类按物料库同一套口径再分一层，都在一级卡下面展开', async () => {
+    // 同一个卡片里两个真实物料子类（导视 / 视听）+ 官方素材（无家族，归「其他」）：才给二级这一层。
+    vi.mocked(loadOnlineModels).mockResolvedValue(buildOnlineModelIndex([
+      model('signage-board', 'Board', 'signage'),
+      model('audio-speaker', 'Speaker', 'audio'),
+    ]));
+    render(<OnlineModelLibrary cardMode roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()}/>);
+    await screen.findByRole('button', { name: '物料库' });
+    fireEvent.click(screen.getByRole('button', { name: /^设备与导视 \d+$/ }));
+    // 二级：先看见子类，不直接铺整卡的平铺网格。
+    expect(screen.getByRole('button', { name: /^品牌标识 \d+$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^视听设备 \d+$/ })).toBeTruthy();
+    // 二级是一张紧凑卡片（缩略图 + 名字 + 数量），不是一行文字胶囊。
+    const audioCard = screen.getByRole('button', { name: /^视听设备 \d+$/ });
+    expect(audioCard.classList.contains('sc-lib-cat')).toBe(true);
+    expect(audioCard.classList.contains('is-compact')).toBe(true);
+    expect(audioCard.querySelector('.sc-lib-cat-prev .sc-lib-cat-cell')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加Speaker' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^视听设备 \d+$/ }));
+    expect(screen.getByRole('button', { name: '添加Speaker' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加Board' })).toBeNull();
+    // 二级在原位展开：子类卡和素材都落在「设备与导视」下面，一级卡不消失。
+    fireEvent.click(screen.getByRole('button', { name: /^品牌标识 \d+$/ }));
+    expect(screen.getByRole('button', { name: '添加Board' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加Speaker' })).toBeNull();
+    // 再点一级卡收起抽屉；卡片仍在原位。
+    const categoryButton = screen.getByRole('button', { name: /^设备与导视 \d+$/ });
+    expect(categoryButton.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(categoryButton);
+    expect(screen.queryByRole('button', { name: '添加Board' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^设备与导视 \d+$/ }).getAttribute('aria-expanded')).toBe('false');
   });
 });
 
@@ -921,6 +986,18 @@ describe('不同人群（2026-11-20 去重）', () => {
     expect(screen.queryByRole('button', { name: '选用保安漫游' })).toBeNull();
   });
 
+  it('人群类型用物料同款分类卡：缩略图 + 名字 + 数量，点卡在原位展开', async () => {
+    render(<OnlineModelLibrary cardMode assetKind="crowd" roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()} walkRoles={crowdRoles()}/>);
+    const security = await screen.findByRole('button', { name: '保安 2' });
+    // 2026-12-01 用户：「素材里面的所有都参考物料的视觉卡片去改」——人群不再是折叠行。
+    expect(security.classList.contains('sc-lib-cat')).toBe(true);
+    expect(security.querySelectorAll('.sc-lib-cat-prev .sc-lib-cat-cell img').length).toBeGreaterThan(0);
+    expect(document.querySelector('.sc-lib-tree-row')).toBeNull();
+    fireEvent.click(security);
+    expect(screen.getByRole('button', { name: '保安 2' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: '选用保安男漫游' })).toBeTruthy();
+  });
+
   it('没有模型的人群也占一行，行尾只写 0', async () => {
     render(<OnlineModelLibrary cardMode assetKind="crowd" roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()} walkRoles={crowdRoles()}/>);
     expect(await screen.findByLabelText('演员 0')).toBeTruthy();
@@ -929,17 +1006,18 @@ describe('不同人群（2026-11-20 去重）', () => {
     expect(screen.queryByText('待补模型')).toBeNull();
   });
 
-  it('行内不再复述岗位名，只留读名字读不出来的那两条', async () => {
+  it('人群卡只有名字与数量，不再挂说明小字', async () => {
     render(<OnlineModelLibrary cardMode assetKind="crowd" roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()} walkRoles={crowdRoles()}/>);
-    // 按位置断言（AGENTS.md §九）：保安这行没有说明小字，而不是只断言旧句消失。
+    // 按位置断言（AGENTS.md §九）：卡里没有说明小字，而不是只断言旧句消失。
     const security = await screen.findByRole('button', { name: '保安 2' });
     expect(security.querySelector('.sc-lib-tree-hint')).toBeNull();
     expect(screen.queryByText('秩序与安保')).toBeNull();
     // 2026-12-01 追问：工作人员的「布场、检票、引导」也删，13 行都不带小字。
     expect(screen.getByLabelText('工作人员 0').querySelector('.sc-lib-tree-hint')).toBeNull();
     expect(screen.queryByText('布场、检票、引导')).toBeNull();
-    // 游客那条不是复述：古装角色归游客的口径，名字里读不出来。
+    // 2026-12-01 用户：「二级的这个备注删掉。我说过了」——「汉服/唐服/明服等古装角色」也删。
     const visitor = screen.getByRole('button', { name: /^游客 \d+$/ });
-    expect(visitor.querySelector('.sc-lib-tree-hint')?.textContent).toBe('汉服/唐服/明服等古装角色');
+    expect(visitor.querySelector('.sc-lib-tree-hint')).toBeNull();
+    expect(screen.queryByText('汉服/唐服/明服等古装角色')).toBeNull();
   });
 });

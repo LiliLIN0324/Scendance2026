@@ -31,6 +31,20 @@ export const PLANNING_CATALOG_BLOCK_LABEL: Record<PlanningCatalogBlock, string> 
 /** 「下一步」标签：状态回执一句话，不写解释（用户 2026-11-21 文案纪律）。 */
 export const PLANNING_NEXT_LABEL = '下一步';
 
+/** 面板第 11 格：自定义分区（2026-12-01 用户：「很多分区会有自定义的名字」）。 */
+export const CUSTOM_ZONE_LABEL = '自定义';
+
+/**
+ * 下一个「自定义区域 N」：按已用名字顺延，删掉中间一片也不会撞名。
+ * 只算名字，不碰语义——自定义区域仍落在 reserved 语义上（契约固定 10 类，不扩枚举）。
+ */
+export function nextCustomZoneName(names: readonly string[]): string {
+  const used = new Set(names.map(name => name.trim()));
+  let index = 1;
+  while (used.has(`自定义区域 ${index}`)) index += 1;
+  return `自定义区域 ${index}`;
+}
+
 /** 块级别名：让「地界」「门」「动线」这些口语也能打中对应的一整块。 */
 export const PLANNING_BLOCK_KEYWORDS: Record<PlanningCatalogBlock, string> = {
   scope: 'boundary 红线 地界 地界范围 边界 用地 场地 outline site',

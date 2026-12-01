@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Box, Camera, Crown, Loader2, Scan, TriangleAlert, Upload } from '@/components/solid-icons';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Box, Camera, Loader2, Scan, TriangleAlert, Upload } from '@/components/solid-icons';
 import { useCloudArchive } from '../hooks/use-cloud-archive';
 import { detectCloudCaseSession, ensureCloudCaseCopyRecord } from '../lib/cloud-cases';
 import { legacyGroundOf } from '../lib/legacy-ground';
@@ -13,6 +13,7 @@ import { findScanLodUrl, probeUploadedScan, uploadScanFile } from '../lib/scan-u
 import { listShippedAssets, shippedImageUrl } from '../lib/shipped-assets';
 import { listScannedVenues, type ScannedVenue } from '../lib/venue-scans';
 import { CaseCards } from './case-cards';
+import { CaseThumb } from './case-thumb';
 import { CloudCaseCatalog } from './cloud-case-catalog';
 import { EnvironmentPreview } from './environment-preview';
 import { ShelfGrip } from './scendance-workspace';
@@ -21,42 +22,6 @@ import type { StoredEnvironment } from '../lib/environment-preference';
 import type { RoomLayout } from '../lib/types';
 import type { BackendSession } from '@/lib/backend-session';
 import './space-browser.css';
-
-/**
- * 2026-11-17 用户：「下面重新排列。视觉参考户外规划的分类。」
- *
- * 场景库每段收成一枚分类行——折叠箭头 + 图标 + 名称 + 右侧计数，与户外规划物料库的
- * 一级段（区域、路线及交通 / 车 / 基础设施…）同一套读法：先看见有哪些类、各有几件，
- * 再按需展开。`open` 只作为首次挂载的展开态，用户点过之后由 details 自己管。
- */
-function SceneGroup({ label, icon, count, open, testId, groupRef, lazy, action, children }: {
-  label: string;
-  icon: ReactNode;
-  count: number;
-  open?: boolean;
-  testId?: string;
-  groupRef?: RefObject<HTMLDetailsElement>;
-  /** 收起时连子节点都不建（经典案例 44 张预览各自要算一遍方案）。 */
-  lazy?: boolean;
-  /** 分类行右侧的动作（如「上传实景包」）；点它不展开/收起这一段。 */
-  action?: ReactNode;
-  children: ReactNode;
-}): JSX.Element {
-  // 2026-11-17：懒挂载只服务于重的那几段；已展开过的段照旧由 details 自己管开合。
-  const [shown, setShown] = useState(!lazy || !!open);
-  return <details className="sc-scene-group" ref={groupRef} {...(open ? { open } : {})} {...(testId ? { 'data-testid': testId } : {})}
-    onToggle={event => { if (lazy) setShown(event.currentTarget.open); }}>
-    <summary>
-      <span className="sc-scene-group-caret" aria-hidden="true" />
-      {icon}
-      <span className="sc-scene-group-label">{label}</span>
-      {/* 动作放在 summary 里，点击默认会连带开合这一段；preventDefault 挡掉，只做动作。 */}
-      {action && <span className="sc-scene-group-action" onClick={event => event.preventDefault()}>{action}</span>}
-      <span className="sc-scene-group-count">{count}</span>
-    </summary>
-    <div className="sc-scene-group-body">{shown ? children : null}</div>
-  </details>;
-}
 
 /**
  * 空间是独立的一页：场景模板和本场环境从物料库搬到这里。
@@ -184,7 +149,6 @@ export function SpacePanel({
   const scans = listScannedVenues();
   // 2026-11-19 用户：「我的实景扫描上传不到我的平台……图二这里应该新增一个上传功能」。
   // 手上已有的 .spz/.ply 直传本机资产代理落盘（POST /asset/upload），登记后立刻进这一段列表。
-  const scansRef = useRef<HTMLDetailsElement>(null);
   const scanInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (view === 'cases') return undefined;
@@ -198,8 +162,6 @@ export function SpacePanel({
   const [probeFailures, setProbeFailures] = useState<string[]>([]);
   const uploading = upload.status === 'uploading';
   const submitScanFile = async (file: File): Promise<void> => {
-    // 这一段默认收起，进度与错误都在里面；先展开，不然传着传着看不见任何反应。
-    if (scansRef.current) scansRef.current.open = true;
     setUpload({ status: 'uploading', percent: 0, message: '' });
     try {
       // 先探同名的本地 LOD（make-lod.mjs 的产物目录）：有就随记录登记，预览按距离换档。
@@ -365,22 +327,42 @@ export function SpacePanel({
     </li>)}
   </ul> : null;
 
-  const cnCases = CN_REPLICA_CASES.length > 0 ? <SceneGroup label="国内案例" icon={<Crown size={15} aria-hidden="true" />} count={CN_REPLICA_CASES.length} testId="space-group-cn-cases" lazy>
-    <CaseCards cases={CN_REPLICA_CASES} onOpen={openReplicaCase}/>
-    {/* 云端案例目录：controller 没传（单独渲染/测试）不占位；传了但服务端没接通时明确显示不可用。 */}
-    {controller != null && <CloudCaseCatalog session={caseSession} onUseCase={openCloudCase} useLabel="使用此案例"/>}
-    {caseNotice && <p className="sc-note" role="status">{caseNotice}</p>}
-  </SceneGroup> : null;
+  const [openCaseGroup, setOpenCaseGroup] = useState<'cn' | 'classic' | null>(null);
+  // 预览只算三张：案例库 44 案全算一遍要过 schema，卡面只要看得懂是哪一类。
+  const cnCasePreview = useMemo(() => CN_REPLICA_CASES.slice(0, 3).map(replica => replica.buildPlan()), []);
+  const classicCasePreview = useMemo(() => REPLICA_CASES.slice(0, 3).map(replica => replica.buildPlan()), []);
 
-  const cases = <SceneGroup label="经典案例" icon={<Crown size={15} aria-hidden="true" />} count={REPLICA_CASES.length} testId="space-group-cases" lazy>
-    <CaseCards onOpen={openReplicaCase}/>
-    {caseNotice && CN_REPLICA_CASES.length === 0 && <p className="sc-note" role="status">{caseNotice}</p>}
-  </SceneGroup>;
+  /**
+   * 2026-12-01 用户：「素材里面的所有都参考物料的视觉卡片去改。原来的那种下拉全都改了」——
+   * 案例不再用折叠行（▸ 国内案例 / ▸ 经典案例），改成物料库同款分类卡：三张缩略图 + 名字 + 数量，
+   * 点开在原位展开一整个抽屉。收起时不建卡（44 案各自要算一遍方案，懒挂载）。
+   */
+  const caseGroupCard = (opts: { id: 'cn' | 'classic'; label: string; count: number; preview: readonly ReturnType<ReplicaCase['buildPlan']>[]; testId: string; body: ReactNode }) => {
+    const open = openCaseGroup === opts.id;
+    return <Fragment key={opts.id}>
+      <button type="button" className={`sc-lib-cat${open ? ' is-open' : ''}`}
+        aria-label={`${opts.label} ${opts.count}`} aria-expanded={open}
+        onClick={() => setOpenCaseGroup(current => (current === opts.id ? null : opts.id))}>
+        <span className="sc-lib-cat-prev" aria-hidden="true">
+          {opts.preview.map((plan, index) => <span className="sc-lib-cat-cell" key={index}><CaseThumb plan={plan} basemap={false}/></span>)}
+        </span>
+        <span className="sc-lib-cat-foot">
+          <span className="sc-lib-tree-name">{opts.label}</span>
+          <span className="sc-lib-cat-count">{opts.count}</span>
+        </span>
+      </button>
+      {open && <div className="sc-lib-cat-drawer" data-testid={opts.testId} role="group" aria-label={`${opts.label} 内容`}>{opts.body}</div>}
+    </Fragment>;
+  };
 
   const currentScene = environment?.current ?? null;
-  const projectScenes = environment ? <SceneGroup label="项目中的场景" icon={<Box size={15} aria-hidden="true" />} count={environment.environments.length}>
+  const projectScenes = environment ? <section aria-label="项目中的场景">
+    <div className="sc-space-section-head">
+      <Box size={15} aria-hidden="true"/><h3>项目中的场景</h3>
+      <small>{environment.environments.length}</small>
+    </div>
     <EnvironmentPreview {...environment} gallery={card}/>
-  </SceneGroup> : null;
+  </section> : null;
 
   const moreOptions = <details className={card ? 'sc-space-library-menu' : 'sc-space-library-details'} ref={moreRef}>
     <summary>更多场地选项</summary>
@@ -412,13 +394,30 @@ export function SpacePanel({
         </div>
       </div>
     )}
-    {view !== 'gaussian' && cnCases}
-    {view !== 'gaussian' && cases}
-    {view !== 'cases' && <SceneGroup label="高斯场景" icon={<Scan size={15} aria-hidden="true" />} count={samples.length + scans.length} groupRef={scansRef} action={showUploadAction ? scanUploadButton : undefined}>
+    {view !== 'gaussian' && <div className="sc-lib-cats sc-space-cats" aria-label="案例分类">
+      {CN_REPLICA_CASES.length > 0 && caseGroupCard({
+        id: 'cn', label: '国内案例', count: CN_REPLICA_CASES.length, preview: cnCasePreview, testId: 'space-group-cn-cases',
+        body: <>
+          <CaseCards cases={CN_REPLICA_CASES} onOpen={openReplicaCase}/>
+          {/* 云端案例目录：controller 没传（单独渲染/测试）不占位；传了但服务端没接通时明确显示不可用。 */}
+          {controller != null && <CloudCaseCatalog session={caseSession} onUseCase={openCloudCase} useLabel="使用此案例"/>}
+          {caseNotice && <p className="sc-note" role="status">{caseNotice}</p>}
+        </>,
+      })}
+      {caseGroupCard({
+        id: 'classic', label: '经典案例', count: REPLICA_CASES.length, preview: classicCasePreview, testId: 'space-group-cases',
+        body: <>
+          <CaseCards onOpen={openReplicaCase}/>
+          {caseNotice && CN_REPLICA_CASES.length === 0 && <p className="sc-note" role="status">{caseNotice}</p>}
+        </>,
+      })}
+    </div>}
+    {view !== 'cases' && <div className="sc-space-scan-home">
+      {showUploadAction ? <div className="sc-space-scan-tools">{scanUploadButton}</div> : null}
       {scanUploadNote}
       {sampleTiles}
       {scanCards}
-    </SceneGroup>}
+    </div>}
     {contextualActions}
   </>;
 

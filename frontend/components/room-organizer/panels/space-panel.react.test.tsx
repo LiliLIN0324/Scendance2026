@@ -237,18 +237,16 @@ describe('SpacePanel', () => {
     expect((await screen.findByRole('status')).textContent).toContain('多档 LOD');
   });
 
-  it('card：上传失败就把原因显示出来，并自动展开这一段', async () => {
+  it('card：上传失败就把原因显示出来，不在折叠段里藏着', async () => {
     uploadScanFile.mockRejectedValue(new Error('连不上本机资产代理。先运行 npm run dev。'));
     render(<SpacePanel layout={makeLayout()} variant="card"/>);
-    const group = [...document.querySelectorAll('details.sc-scene-group')]
-      .find(node => node.querySelector('.sc-scene-group-label')?.textContent === '高斯场景') as HTMLDetailsElement;
-    expect(group.open).toBe(false);
+    // 2026-12-01：高斯场景不再收进折叠行，进度与错误始终在页面上。
+    expect(document.querySelector('details.sc-scene-group')).toBeNull();
     const input = screen.getByTestId('scan-upload-input') as HTMLInputElement;
     Object.defineProperty(input, 'files', { value: [new File(['x'], '场地.ply')], configurable: true });
     fireEvent.change(input);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('连不上本机资产代理');
-    expect(group.open).toBe(true);
   });
 
   // 2026-11-22：落盘≠取得到。上传成功但本机代理探不到时，回执当场给结论，卡片标红，
@@ -303,42 +301,31 @@ describe('SpacePanel', () => {
 
   // 2026-11-17 用户：「是不是上面的应该放在下面」「项目中的场景这玩意根本就不重要啊」
   // ＋「经典案例我要的也是和其他的视觉一样的卡片预览图」。
-  it('card：案例与模板库在前、实景扫描在后，项目中的场景不再占位', () => {
+  it('card：案例用物料同款分类卡，点开才建卡；实景扫描不在案例页占位', () => {
     render(<SpacePanel layout={makeLayout()} onAddSampleScene={vi.fn()} variant="card"/>);
     expect(document.querySelector('.sc-space-card')).toBeNull();
-    const labels = [...document.querySelectorAll('details.sc-scene-group')]
-      .map(group => group.querySelector('.sc-scene-group-label')?.textContent);
-    expect(labels[0]).toBe('国内案例');
-    expect(labels[1]).toBe('经典案例');
-    expect(labels).not.toContain('项目中的场景');
-    expect(labels[labels.length - 1]).toBe('高斯场景');
-    // 2026-11-17 用户：「每次打开都默认打开了示例场景和我的实景扫描……默认都不要打开」——
-    // 2026-11-19 用户：「没有其他和我的区分」——分类行也不再叫「我的实景扫描」。
-    // 两段从收起起步；展开与否交给用户点。
-    for (const label of ['高斯场景']) {
-      const group = [...document.querySelectorAll('details.sc-scene-group')]
-        .find(node => node.querySelector('.sc-scene-group-label')?.textContent === label) as HTMLDetailsElement | undefined;
-      expect(group, `${label} 分类行应该在`).toBeTruthy();
-      expect(group!.open).toBe(false);
-    }
+    // 2026-12-01 用户：「素材里面的所有都参考物料的视觉卡片去改」——案例改成分类型卡：
+    // 三张缩略图 + 名字 + 数量，点开在原位展开抽屉，不再是一行行 ▸/▾ 的折叠行。
+    const cards = [...document.querySelectorAll('.sc-space-cats .sc-lib-cat')];
+    expect(cards.map(card => card.querySelector('.sc-lib-tree-name')?.textContent)).toEqual(['国内案例', '经典案例']);
+    expect(cards[0]?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelectorAll('.sc-lib-cat-prev .sc-lib-cat-cell svg').length).toBeGreaterThanOrEqual(3);
     // 收起时不建卡（44 案各自要算一遍方案，懒挂载）。
     expect(document.querySelectorAll('.sc-space-cases .sc-space-sample').length).toBe(0);
-    const group = document.querySelector('[data-testid="space-group-cases"]') as HTMLDetailsElement;
-    group.open = true;
-    fireEvent(group, new Event('toggle'));
-    const cards = document.querySelectorAll('[data-testid="space-group-cases"] .sc-space-sample');
-    expect(cards.length).toBe(REPLICA_CASES.length);
-    expect(cards[0].querySelector('svg.sc-case-thumb')).toBeTruthy();
-    expect(cards[0].textContent).toContain(REPLICA_CASES[0].title);
-    // 官网中国案例单独一段，排在 OnePlan 经典案例之前，卡形一致。
+    fireEvent.click(screen.getByRole('button', { name: /^经典案例 \d+$/ }));
+    const classicCards = document.querySelectorAll('[data-testid="space-group-cases"] .sc-space-sample');
+    expect(classicCards.length).toBe(REPLICA_CASES.length);
+    expect(classicCards[0]?.querySelector('svg.sc-case-thumb')).toBeTruthy();
+    expect(classicCards[0]?.textContent).toContain(REPLICA_CASES[0]!.title);
+    // 官网中国案例单独一张卡，排在 OnePlan 经典案例之前，卡形一致。
     expect(CN_REPLICA_CASES.length).toBeGreaterThan(0);
-    const cnGroup = document.querySelector('[data-testid="space-group-cn-cases"]') as HTMLDetailsElement;
-    cnGroup.open = true;
-    fireEvent(cnGroup, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: /^国内案例 \d+$/ }));
     const cnCards = document.querySelectorAll('[data-testid="space-group-cn-cases"] .sc-space-sample');
     expect(cnCards.length).toBe(CN_REPLICA_CASES.length);
-    expect(cnCards[0].textContent).toContain(CN_REPLICA_CASES[0].title);
-    expect(cnCards[0].querySelector('svg.sc-case-thumb')).toBeTruthy();
+    expect(cnCards[0]?.textContent).toContain(CN_REPLICA_CASES[0]!.title);
+    expect(cnCards[0]?.querySelector('svg.sc-case-thumb')).toBeTruthy();
+    // 高斯场景是另一页的事，不在案例页出现。
+    expect(screen.queryByText('高斯场景')).toBeNull();
   });
 
   // 2026-11-17 用户：「切换经典案例不要直接白屏刷新重置……就按不换页改」——
@@ -352,9 +339,7 @@ describe('SpacePanel', () => {
       // 再次打开必须保留个人修改，不能随着案例初始方案更新而覆盖。
       saveOutdoorProjectRecord({ v: 1, projectId: expected, name: '旧案例', createdAt: '2026-11-17T00:00:00.000Z', updatedAt: '2026-11-17T00:00:00.000Z', plan: { ...current, zones: current.zones.slice(0, 2), facilities: [] } });
       render(<SpacePanel layout={makeLayout()} variant="card"/>);
-      const group = document.querySelector('[data-testid="space-group-cases"]') as HTMLDetailsElement;
-      group.open = true;
-      fireEvent(group, new Event('toggle'));
+      fireEvent.click(screen.getByRole('button', { name: /^经典案例 \d+$/ }));
       const card = document.querySelector('[data-testid="space-group-cases"] .sc-space-sample') as HTMLElement;
       fireEvent.click(card);
       expect(switched).toEqual([expected]);
@@ -370,9 +355,7 @@ describe('SpacePanel', () => {
   // 生产明确显示「不可用」，绝不用本机数据冒充云端目录。
   it('card：controller 没有云端案例方法时，目录段显示不可用且无目录卡', async () => {
     render(<SpacePanel layout={makeLayout()} variant="card" controller={{} as unknown as BackendSession}/>);
-    const group = document.querySelector('[data-testid="space-group-cn-cases"]') as HTMLDetailsElement;
-    group.open = true;
-    fireEvent(group, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: /^国内案例 \d+$/ }));
     expect(await screen.findByTestId('cloud-cases-unavailable')).toBeTruthy();
     expect(document.querySelector('[data-testid="cloud-case-catalog"] li')).toBeNull();
   });
@@ -406,9 +389,7 @@ describe('SpacePanel', () => {
       // 用户已改过这份副本：官方目录再怎么更新，重复使用都不覆盖。
       saveOutdoorProjectRecord({ v: 1, projectId: expected, name: '我改过的副本', createdAt: '2026-11-19T00:00:00.000Z', updatedAt: '2026-11-19T01:00:00.000Z', plan: { ...createStarterOutdoorPlan(), facilities: [] } });
       render(<SpacePanel layout={makeLayout()} variant="card" controller={session}/>);
-      const group = document.querySelector('[data-testid="space-group-cn-cases"]') as HTMLDetailsElement;
-      group.open = true;
-      fireEvent(group, new Event('toggle'));
+      fireEvent.click(screen.getByRole('button', { name: /^国内案例 \d+$/ }));
       const use = await screen.findByTestId('cloud-case-use-cn-yuquan-chrysanthemum');
       fireEvent.click(use);
       await waitFor(() => expect(switched).toEqual([expected]));
