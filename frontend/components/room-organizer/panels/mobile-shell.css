@@ -208,11 +208,12 @@
   }
   /* 跟手时不能有过渡，否则拖拽会带出橡皮筋的拖影 */
   [data-mobile-sheet][data-sheet-dragging='true'] { transition: none !important; animation: none; }
+  /* 只走位移：半透明地滑上来时，框会先透出一片后面的地图，像闪了一下。 */
   @keyframes sc-mobile-sheet-in {
-    from { transform: translateY(100%); opacity: .6; }
+    from { transform: translateY(100%); }
   }
   @keyframes sc-mobile-sheet-out {
-    to { transform: translateY(100%); opacity: .6; }
+    to { transform: translateY(100%); }
   }
 
   /* 抓手：44px 触屏目标，视觉只有一条 36×4 的横杠；往下拖或点一下都收起。 */
@@ -232,11 +233,16 @@
   .sc-mobile-grip:active { cursor: grabbing; }
   .sc-mobile-grip:focus-visible { outline: 2px solid var(--ink); outline-offset: -6px; }
 
-  /* 遮罩只管框以上的区域：底部一级条仍然可点，点别的格子直接换框。 */
+  /* 蒙版铺满整屏。两条都是 2026-12-01 用户报「弹出和蒙版都不太对」时改的：
+       1. 原来它跟着框一起左右各缩 8px、下缘停在「条 + 8px」，屏幕上就留了一圈
+          没压暗的亮边（框两侧、框与条之间），看着像蒙版没铺满；
+       2. 原来用 --ink 22%，可 --ink 在深色下是近白，暗色里那层「墨」成了白雾。
+     现在：四边到屏幕边缘，用一个固定的近黑。底部一级条靠 z-index 压在它上面，
+     仍旧可点换格（见下面 .sc-mode-rail 的 79）。 */
   .sc-mobile-sheet-scrim {
-    position: fixed; inset: 0 var(--sc-sheet-gap) var(--sc-sheet-bottom);
+    position: fixed; inset: 0;
     z-index: calc(var(--sc-sheet-z) - 1);
-    background: color-mix(in srgb, var(--ink) 22%, transparent);
+    background: rgb(12 14 17 / 34%);
     opacity: 0; pointer-events: none;
   }
   .sc-mobile-sheet-scrim[data-mobile-sheet-scrim='open'] {
@@ -248,6 +254,32 @@
   }
   @keyframes sc-mobile-scrim-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes sc-mobile-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+
+  /* 收起只留抓手：规划/素材卡头的 X 与 44px 抓手指的是同一件事，手机上去掉重复的那一次。
+     生成面板与左轨头部的 X 用的是另一处，手机上仍是它们唯一的收起入口，不在此列。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-left-heading.is-oneplan-head .sc-left-close { display: none !important; }
+
+  /* 框内滚动条跟着表面色走：默认浅灰轨道压在深色卡上像一道白口子。4px 细条、透明轨道。 */
+  .sc-left-column[data-mobile-sheet] * { scrollbar-width: thin; scrollbar-color: var(--hair-strong) transparent; }
+  .sc-left-column[data-mobile-sheet] *::-webkit-scrollbar { width: 4px; height: 4px; }
+  .sc-left-column[data-mobile-sheet] *::-webkit-scrollbar-thumb { background: var(--hair-strong); border-radius: 999px; }
+  .sc-left-column[data-mobile-sheet] *::-webkit-scrollbar-track { background: transparent; }
+
+  /* 框内的目录搜索跟随卡片表面：那块白胶囊是给「压在地图上的灵动岛」的，
+     搬进深色框里就是一块光。地图上那枚（不在 [data-mobile-sheet] 内）不受影响。 */
+  [data-mobile-sheet] .sc-catalog-search {
+    background: var(--wk-paper);
+    color: var(--wk-ink);
+    border-color: var(--wk-hair);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
+  }
+  [data-mobile-sheet] .sc-catalog-search:focus-within {
+    border-color: var(--wk-hair-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--wk-ink) 12%, transparent);
+  }
+  [data-mobile-sheet] .sc-catalog-search-toggle[aria-pressed='true'] {
+    background: var(--wk-ink); color: var(--wk-paper);
+  }
   /* 手机只留一行：隐藏分隔线、收紧间距，给右侧控制列让出位置。 */
   .sc-workbench .sc-tool-column .oc-dock .oc-cluster.oc-bb {
     gap: 2px; padding: 4px 0 4px 4px;
@@ -311,7 +343,7 @@
     padding: 6px; box-sizing: border-box;
     background: var(--wk-paper); border: 1px solid var(--wk-hair); border-radius: 22px;
     box-shadow: 0 12px 32px rgb(20 20 22 / 14%);
-    z-index: 78; overflow: visible;
+    z-index: 79; overflow: visible; /* 与上拉框同层、压在 78 的蒙版之上：整屏压暗后条仍可点 */
     opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
     transform: none !important;
     transition: none;
