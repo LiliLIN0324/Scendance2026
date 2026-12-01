@@ -7,12 +7,80 @@
   color: var(--wk-ink, #141416);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px 14px;
+  gap: 0;
+  padding: 16px;
   box-sizing: border-box;
-  max-height: min(52vh, 420px);
+  max-height: min(60vh, 460px);
   overflow: auto;
 }
+/* 场记板：先给三个已知读数，再给一句下一步；不在空态铺一整张表单。 */
+.sc-plan-board-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--wk-ink, #141416);
+}
+.sc-plan-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.sc-plan-stat { min-width: 0; }
+.sc-plan-stat-v {
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sc-plan-stat-u {
+  margin-left: 3px;
+  font-size: var(--fs-p2, 12px);
+  line-height: 1;
+  font-weight: 400;
+  color: var(--wk-muted, #71767e);
+  letter-spacing: 0;
+}
+.sc-plan-stat-k {
+  margin-top: 6px;
+  font-size: var(--fs-cap, 11px);
+  line-height: var(--lh-cap, 16px);
+  color: var(--wk-muted, #71767e);
+}
+.sc-plan-board-line {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--wk-ink, #141416);
+}
+.sc-plan-board-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--wk-hair, #e4e4e7);
+  border-radius: 999px;
+  background: var(--paper, #fff);
+  color: var(--wk-ink-soft, #71767e);
+  font-size: var(--fs-p2, 12px);
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sc-plan-board-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sc-plan-home > fieldset { margin-top: 12px; }
 .sc-plan-home fieldset {
   margin: 0;
   padding: 0;
@@ -53,14 +121,16 @@
   font-variant-numeric: tabular-nums;
 }
 .sc-plan-act {
-  align-self: stretch;
-  height: 40px;
+  align-self: center;
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
   border: 0;
   border-radius: 8px;
   background: var(--ink, #141416);
   color: var(--paper);
   font-weight: 500;
-  font-size: var(--fs-c1, 14px);
+  font-size: var(--fs-p2, 12px);
   cursor: pointer;
 }
 .sc-plan-act:disabled,
@@ -71,15 +141,14 @@
 }
 .sc-plan-adjust {
   align-self: center;
+  margin-right: auto;
   border: 0;
   background: transparent;
   color: var(--wk-ink-soft, #71767e);
   font: inherit;
-  font-size: var(--fs-cap, 12px);
-  padding: 2px 6px;
+  font-size: var(--fs-cap, 11px);
+  padding: 4px 2px;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .sc-plan-adjust.is-open,
 .sc-plan-adjust:hover,

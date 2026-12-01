@@ -126,22 +126,22 @@ function PriorityMark(): JSX.Element {
   </svg>;
 }
 
-function ReviewGroup({ open, onToggle, mark, title, count, aside, children }: {
+function ReviewGroup({ open, onToggle, tone, title, count, aside, children }: {
   open: boolean;
   onToggle(): void;
-  mark: ReactNode;
+  tone: 'done' | 'warn' | 'quiet';
   title: string;
   count: number;
   aside?: string;
   children?: ReactNode;
 }): JSX.Element {
-  return <div className="ap-review-block">
+  return <div className="ap-review-block" data-tone={tone}>
     <button type="button" className="ap-review-group" aria-expanded={open} onClick={onToggle}>
-      <span className="ap-review-chevron">{open ? <ChevronDown size={12} aria-hidden="true"/> : <ChevronRight size={12} aria-hidden="true"/>}</span>
-      <span className="ap-review-mark">{mark}</span>
+      <span className="ap-ledger-dot" aria-hidden="true"/>
       <span className="ap-review-title">{title}</span>
       <span className="ap-review-count">{count}</span>
       {aside ? <span className="ap-review-aside">{aside}</span> : null}
+      <span className="ap-review-chevron">{open ? <ChevronDown size={12} aria-hidden="true"/> : <ChevronRight size={12} aria-hidden="true"/>}</span>
     </button>
     {open ? children : null}
   </div>;
@@ -173,7 +173,7 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
   const settled = useSyncExternalStore(subscribeOutdoorPlanIssues, getOutdoorPlanSettled, getOutdoorPlanSettled);
   const sendingNow = useBingoSending();
   const [armed, setArmed] = useState(false);
-  const [settledOpen, setSettledOpen] = useState(false);
+  const [settledOpen, setSettledOpen] = useState(true);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set(['通行带压设施']));
   const [feedbackOpen, setFeedbackOpen] = useState(true);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -294,8 +294,8 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
     });
   };
 
-  return <section className="ap-review" aria-label="我的完成与对方的修改">
-    <p className="ap-review-status" data-testid="bingo-review-status">
+  return <section className="ap-review" aria-label="我的完成与对方的修改" data-phase={snapshot.phase} data-sending={sendingNow ? 'true' : 'false'}>
+    <p className="ap-review-status is-visually-hidden" data-testid="bingo-review-status" aria-hidden="true">
       <BingoStatusMark phase={snapshot.phase} sending={sendingNow && snapshot.phase !== 'returned'} size={14} armed={armed} />
       <span className="ap-review-status-text">
         {statusPhrases.map((phrase, index) => (
@@ -303,40 +303,41 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
         ))}
       </span>
     </p>
-    {reviewActions && <div className="ap-review-toolbar" aria-label="审校动作">
-      <button type="button" className="ap-review-tool" onClick={reviewActions.onRecheck}>
-        <RotateCw size={14} aria-hidden="true"/>重新检查
-      </button>
-      {reviewHref
-        ? <>
-          <button type="button" className="ap-review-tool" onClick={copyReviewLink}>
-            {linkCopied ? <Check size={14} aria-hidden="true"/> : <Copy size={14} aria-hidden="true"/>}{linkCopied ? '已复制' : '复制评审链接'}
-          </button>
-          <a className="ap-review-tool" href={reviewHref} target="_blank" rel="noreferrer">
-            <ExternalLink size={14} aria-hidden="true"/>查看评审页
-          </a>
-        </>
-        : <button type="button" className="ap-review-tool is-send" onClick={reviewActions.onSendReview}>
-          <ArrowUp size={14} aria-hidden="true"/>发给客户评审
-        </button>}
-    </div>}
 
-    <p className="ap-review-kicker">我的完成</p>
+    <div className="ap-review-ledger">
+    <div className="ap-review-kicker-row">
+      <p className="ap-review-kicker">我的完成</p>
+      {layers.count > 0 && <span className="ap-review-kicker-count">{layers.count} 项已核对</span>}
+    </div>
+
     <ReviewGroup
       open={settledOpen}
       onToggle={() => setSettledOpen(value => !value)}
-      mark={<BingoStatusMark phase="returned" size={14} armed={false} />}
+      tone="done"
       title="已落实"
       count={layers.count}
-      aside={layers.aside}
     >
       {hasDiagnostics ? <div className="ap-review-detail">
         {effectiveScore && <>
           <p className="ap-audit-score-title">系统体检结果</p>
-          <div className="ap-audit-score" data-testid="bingo-score">
-            <p>几何检查：{effectiveScore.itemCount === 0 ? '还没有可检查的已建模物件' : effectiveScore.failedCount > 0 ? `${effectiveScore.failedCount} 件待处理` : '已通过'}</p>
-            <p className="ap-audit-scope">只核对已建模几何；消防、无障碍与现场条件需另行核验。</p>
-          </div>
+          <p className="ap-score-line">几何检查：{effectiveScore.itemCount === 0 ? '还没有可检查的已建模物件' : effectiveScore.failedCount > 0 ? `${effectiveScore.failedCount} 件待处理` : '已通过'}</p>
+          {effectiveScore.itemCount > 0 && <div className="ap-score-card" data-testid="bingo-score">
+            <div className="ap-score-top">
+              <span className="ap-score-num">{effectiveScore.total}</span>
+              <span className="ap-score-unit">分</span>
+              <span className="ap-score-tag">{effectiveScore.itemCount} 件已建模</span>
+            </div>
+            <div className="ap-score-bars">
+              {([['间距', 'spacing'], ['通道', 'aisle'], ['出界', 'bounds'], ['压墙', 'wall']] as const).map(([label, key]) => (
+                <div className="ap-score-bar" key={key}>
+                  <span className="ap-score-bar-label">{label}</span>
+                  <span className="ap-score-track"><i style={{ width: `${effectiveScore.breakdown[key]}%` }} /></span>
+                  <span className="ap-score-bar-val">{effectiveScore.breakdown[key]}</span>
+                </div>
+              ))}
+            </div>
+          </div>}
+          <p className="ap-audit-scope">只核对已建模几何；消防、无障碍与现场条件需另行核验。</p>
         </>}
         {outcome && <p className="ap-audit-outcome" role="status"><strong>{outcomeCurrent?'本次结果：':'历史操作结果（当前布局已变化或无法核对）：'}</strong>{summary}</p>}
         {hasZ8 && <div className="ap-audit-z8" data-testid="bingo-z8">
@@ -370,6 +371,15 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
           </ul>
         </div>}
       </div> : null}
+      {layers.count > 0 && <div className="ap-review-checks">
+        {layers.aside.split(' · ').filter(Boolean).map(part => (
+          <div className="ap-review-check" key={part}>
+            <span className="ap-ledger-dot" aria-hidden="true"/>
+            <span className="ap-review-title">{part}</span>
+            <span className="ap-review-aside">已核对</span>
+          </div>
+        ))}
+      </div>}
     </ReviewGroup>
 
     {issueGroups.map(group => {
@@ -380,7 +390,7 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
         key={group.category}
         open={open}
         onToggle={() => toggleGroup(group.category)}
-        mark={<PriorityMark />}
+        tone="warn"
         title={group.category}
         count={group.rows.length}
       >
@@ -397,7 +407,7 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
     <ReviewGroup
       open={feedbackOpen}
       onToggle={() => setFeedbackOpen(value => !value)}
-      mark={<MessageSquare size={14} aria-hidden="true"/>}
+      tone={openPinCount > 0 ? 'warn' : 'quiet'}
       title="对方的修改"
       count={openPinCount}
     >
@@ -417,6 +427,25 @@ export function BingoAuditCard(props: BingoAuditCardProps = {}): JSX.Element | n
           {openFeedbackRows.length > shownFeedback.length && <p className="ap-review-more">还有 {openFeedbackRows.length - shownFeedback.length} 处，点开一条飞到地图</p>}
         </>}
     </ReviewGroup>
+    </div>
+
+    {reviewActions && <div className="ap-review-toolbar ap-review-actions" aria-label="审校动作">
+      {(!reviewHref || snapshot.phase === 'returned') && <button type="button" className="ap-review-tool" onClick={reviewActions.onRecheck}>
+        <RotateCw size={14} aria-hidden="true"/>重新检查
+      </button>}
+      {reviewHref
+        ? <>
+          <button type="button" className="ap-review-tool" onClick={copyReviewLink}>
+            {linkCopied ? <Check size={14} aria-hidden="true"/> : <Copy size={14} aria-hidden="true"/>}{linkCopied ? '已复制' : '复制评审链接'}
+          </button>
+          <a className="ap-review-tool is-ink" href={reviewHref} target="_blank" rel="noreferrer">
+            <ExternalLink size={14} aria-hidden="true"/>查看评审页
+          </a>
+        </>
+        : <button type="button" className="ap-review-tool is-send" onClick={reviewActions.onSendReview}>
+          <ArrowUp size={14} aria-hidden="true"/>发给客户评审
+        </button>}
+    </div>}
 
     {hasAuditRecord && <details className="ap-audit-records">
       <summary>本机评审记录</summary>

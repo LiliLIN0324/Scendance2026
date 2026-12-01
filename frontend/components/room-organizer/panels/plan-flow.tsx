@@ -188,6 +188,9 @@ export function PlanHome({ draft = '', onGenerate, venues = [] }: {
   const statusText = attempted && !ready
     ? `先补齐${missing.join('、')}，再生成方案。`
     : echo;
+  // 场记板读数只用已经知道的真实数字：没选场地/没填尺寸就不编一个面积。
+  const area = venue ? venue.length * venue.depth : (effectiveCustomVenue && customVenueOk ? width * depth : null);
+  const areaText = area === null ? '—' : (Number.isInteger(area) ? String(area) : area.toFixed(1));
 
   const touch = (field: TouchedField) => {
     setAdjusting(true);
@@ -203,16 +206,32 @@ export function PlanHome({ draft = '', onGenerate, venues = [] }: {
     }
     onGenerate(planGenerateSentence(activityPhrase, venuePhrase, resolvedCount));
   }}>
-    {statusText && <p className={`sc-plan-need${heardParts.length ? ' is-heard' : ''}`} role="status">{statusText}</p>}
-
-    <button type="submit" className={`sc-plan-act${ready ? '' : ' is-disabled'}`} aria-disabled={!ready}>生成方案</button>
-
-    <button
-      type="button"
-      className={`sc-plan-adjust${adjusting ? ' is-open' : ''}`}
-      aria-expanded={adjusting}
-      onClick={() => setAdjusting(value => !value)}
-    >{adjusting ? '收起选项' : '改场地或人数'}</button>
+    <p className="sc-plan-board-title">这一版还没有布置</p>
+    <div className="sc-plan-stats" aria-label="当前读数">
+      <div className="sc-plan-stat">
+        <div className="sc-plan-stat-v">{areaText}{area !== null && <span className="sc-plan-stat-u">㎡</span>}</div>
+        <div className="sc-plan-stat-k">场地</div>
+      </div>
+      <div className="sc-plan-stat">
+        <div className="sc-plan-stat-v">0<span className="sc-plan-stat-u">件</span></div>
+        <div className="sc-plan-stat-k">物料</div>
+      </div>
+      <div className="sc-plan-stat">
+        <div className="sc-plan-stat-v">—</div>
+        <div className="sc-plan-stat-k">体检</div>
+      </div>
+    </div>
+    <p className="sc-plan-board-line" role={statusText ? 'status' : undefined}>{statusText ?? '说一句人数、活动和场地，我出第一版。'}</p>
+    <span className="sc-plan-board-chip">试着说：30 人圆桌晚宴 · 15×10 米</span>
+    <div className="sc-plan-board-actions">
+      <button
+        type="button"
+        className={`sc-plan-adjust${adjusting ? ' is-open' : ''}`}
+        aria-expanded={adjusting}
+        onClick={() => setAdjusting(value => !value)}
+      >{adjusting ? '收起选项' : '改场地或人数'}</button>
+      <button type="submit" className={`sc-plan-act${ready ? '' : ' is-disabled'}`} aria-disabled={!ready}>生成方案</button>
+    </div>
 
     {adjusting && <>
       <fieldset>

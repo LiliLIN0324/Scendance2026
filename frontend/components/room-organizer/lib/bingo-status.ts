@@ -103,11 +103,12 @@ export function bingoReviewStatusPhrases(input: {
   const pendingLinks = wholeCount(input.pendingLinkCount);
   const todo = wholeCount(input.todoCount);
   const openPins = wholeCount(input.openPinCount);
-  const phaseLabel = bingoPhaseLabel(input.phase);
+  const phaseLabel = input.phase === 'returned' ? '已回执 · 只认本机记录' : bingoPhaseLabel(input.phase);
   const head = input.phase === 'awaiting' && pendingLinks > 0
     ? `${phaseLabel} ${pendingLinks} 份链接等回执`
     : phaseLabel;
-  const phrases = [head, todo > 0 ? `还剩 ${todo} 件要收尾` : '我要收尾的已处理完'];
+  const phrases = [head];
+  if (todo > 0) phrases.push(`还剩 ${todo} 件要收尾`);
   if (openPins > 0) phrases.push(`对方提了 ${openPins} 条修改`);
   return phrases;
 }

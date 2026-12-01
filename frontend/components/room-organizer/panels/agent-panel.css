@@ -26,6 +26,10 @@
 .ap-session-identity { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .ap-session-avatar-slot { position: relative; display: inline-flex; flex: 0 0 36px; width: 36px; height: 36px; opacity: 0; transition: opacity 120ms var(--ease-spec, ease); }
 .ap-session-avatar-slot.is-visible { opacity: 1; }
+.ap-session-copy { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.ap-session-ring { flex: 0 0 28px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.ap-session-copy .ap-session-title { flex: none; }
+.ap-session-sub { margin: 0; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--wk-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-session-title {
   margin: 0; flex: 1; min-width: 0;
   font-size: var(--fs-h3); line-height: var(--lh-h3); font-weight: 600; color: var(--wk-ink);
@@ -246,19 +250,21 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .sc-agent-panel .ap-card-history-actions { margin: 4px 0 0; color: var(--faint); }
 .sc-agent-panel .ap-card-history-more { margin-top: 3px; }
 .sc-agent-panel .ap-card-history-more summary { font-size: 11px; line-height: 1.4; color: var(--faint); cursor: pointer; list-style: none; }
-/* 2026-11-20 用户：执行权限原来是一行裸 <details> 贴在面板左缘——无折叠标记、无内距、和输入区不在一条竖线上。
-   现在它是输入区自带的一颗设置胶囊：右对齐、标题自己说出当前档位、展开成浮层（不把输入框顶下去）。 */
-.ap-supervision-fold { position: relative; display: flex; justify-content: flex-end; margin: 0 0 2px; }
+/* 2026-12-01 对照稿 04：执行权限是输入区右上角的一颗设置戳，不是一颗独立胶囊——
+   11px 素文、右对齐、标题自己说出当前档位；展开仍是向上浮层，不把输入框顶下去。 */
+.ap-supervision-fold { position: relative; display: flex; justify-content: flex-end; margin: 0 0 4px; }
 .ap-supervision-fold > summary {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
-  border-radius: 999px; color: var(--wk-muted); font-size: var(--fs-cap); line-height: 1;
+  display: inline-flex; align-items: center; gap: 4px; height: auto; padding: 0 2px;
+  border-radius: 0; color: var(--wk-muted); font-size: 11px; line-height: 16px;
   list-style: none; cursor: pointer; user-select: none;
-  transition: color var(--dur-1) var(--ease-spec), background var(--dur-1) var(--ease-spec);
+  transition: color var(--dur-1) var(--ease-spec);
 }
+/* 工作台把业务区所有 summary 统一拉回 14px；设置戳按稿件保持 11/16，需要更高一级的作用域。 */
+.sc-workbench .cr-business-content.cr-workspace-content .ap-supervision-fold > summary { font-size: 11px; line-height: 16px; }
 .ap-supervision-fold > summary::-webkit-details-marker { display: none; }
 .ap-supervision-fold > summary svg { transition: transform var(--dur-1) var(--ease-spec); }
 .ap-supervision-fold > summary:hover,
-.ap-supervision-fold[open] > summary { color: var(--wk-ink); background: var(--wk-plane); }
+.ap-supervision-fold[open] > summary { color: var(--wk-ink); background: transparent; }
 .ap-supervision-fold > summary:focus-visible { outline: 2px solid var(--wk-ink-soft); outline-offset: 1px; }
 .ap-supervision-fold[open] > summary svg { transform: rotate(180deg); }
 .ap-supervision-fold[open] > .ap-supervision {
@@ -585,6 +591,10 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .ap-send { border: 1px solid transparent; width: 30px; height: 30px; border-radius: 50%; background: var(--ink, #141416); color: #fff; display: grid; place-items: center; transition: background var(--dur-1) var(--ease-spec), transform var(--dur-1) var(--ease-spec); }
 .ap-send:hover:not(:disabled) { border-color: transparent; background: #2A2C31; transform: translateY(-1px); }
 .ap-send:disabled { color: var(--wk-ink-faint); background: var(--wk-plane); cursor: default; }
+/* 绿色只给发送：语音键复用 .ap-send，但不吃这颗绿。 */
+.ap-send.is-send { background: var(--green); }
+.ap-send.is-send:hover:not(:disabled) { background: var(--green-deep); }
+.ap-send.is-send:disabled { background: var(--wk-plane); color: var(--wk-ink-faint); }
 
 /* 布置轨同款：空输入时把引导句逐字打在框里，按 Tab 填整句。 */
 .ap-composer-field { position: relative; display: flex; min-height: 92px; }
@@ -979,36 +989,62 @@ button.ap-ghost {
    不再出现 16 / 13px 这类私有值。行高走 4px 步进：分组 36、问题行 40、工具栏 32（触达区下限）。
    绿只留给「发给客户评审」。 */
 .ap-review { display: flex; flex-direction: column; margin: 0 -16px; min-width: 0; }
-.ap-review-status { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 4px 16px 0; color: var(--ink); font-size: var(--fs-p1); line-height: var(--lh-p1); }
+.ap-review-status, .ap-review .is-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.ap-review-detail-line { margin: 10px 16px 0; color: var(--wk-muted); font-size: 12px; line-height: 18px; }
 .ap-review-status > .sc-bingo-badge { margin-top: 4px; }
 /* 换行只落在句与句之间，避免「对方的修改」被拆成「对 / 方的修改」。 */
 .ap-review-status-text { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.35em; min-width: 0; }
 .ap-review-status-phrase { white-space: nowrap; }
 .ap-review-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px 16px 4px; }
-.ap-review-tool { display: inline-flex; align-items: center; gap: 4px; height: 32px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-p1); font-weight: 500; line-height: 1; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.ap-review-tool { display: inline-flex; align-items: center; gap: 5px; height: 30px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .ap-review-tool:hover { background: var(--hair-soft); }
 .ap-review-tool:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
 .ap-review-tool.is-send { border-color: var(--green); background: var(--green); color: #fff; }
 .ap-review-tool.is-send:hover { background: var(--green-deep); border-color: var(--green-deep); color: #fff; }
-.ap-review-kicker { margin: 12px 16px 4px; color: var(--wk-muted); font-size: var(--fs-p2); font-weight: 500; line-height: var(--lh-p2); }
+.ap-review-tool.is-ink { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.ap-review-tool.is-ink:hover { border-color: var(--ink-soft); background: var(--ink-soft); color: var(--paper); }
+.ap-review-ledger { position: relative; margin: 0; padding: 0 16px 0 40px; }
+.ap-review-ledger::before { content: ''; position: absolute; left: 23px; top: 10px; bottom: 4px; width: 1px; background: var(--hair); }
+.ap-review-kicker-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 10px 0 2px; }
+.ap-review-kicker { margin: 0; color: var(--wk-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
+.ap-review-kicker-count { flex: none; color: var(--wk-muted); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .ap-review-group, .ap-review-row { display: flex; align-items: center; width: 100%; margin: 0; border: 0; color: var(--ink); text-align: left; font: inherit; background: transparent; }
-.ap-review-group { height: 36px; padding: 0 12px 0 0; background: var(--hair-soft); cursor: pointer; }
-.ap-review-row { height: 40px; padding: 0 12px 0 40px; cursor: pointer; }
+.ap-review-group { position: relative; height: 36px; padding: 0; background: transparent; cursor: pointer; }
+.ap-ledger-dot { position: absolute; left: -20px; top: 50%; margin-top: -3.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.ap-review-block[data-tone="warn"] .ap-ledger-dot { background: var(--warn); }
+.ap-review-block[data-tone="quiet"] .ap-ledger-dot { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--hair); }
+.ap-review-row { height: 36px; padding: 0 0 0 24px; cursor: pointer; }
 .ap-review-row:not(button) { cursor: default; }
 .ap-review-group:hover, .ap-review-row:hover { background: color-mix(in srgb, var(--ink) 5%, var(--paper)); }
 .ap-review-group:focus-visible, .ap-review-row:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: -2px; }
-.ap-review-chevron { flex: 0 0 40px; display: flex; align-items: center; padding-left: 12px; color: var(--ink-soft); }
-.ap-review-mark { flex: 0 0 14px; width: 14px; height: 14px; display: grid; place-items: center; color: var(--ink-soft); }
-.ap-review-mark > .sc-bingo-badge { width: 14px; height: 14px; }
+.ap-review-chevron { order: 5; flex: 0 0 12px; display: flex; align-items: center; margin-left: 4px; padding: 0; color: var(--wk-muted); }
 .ap-review-icons { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--ink-soft); }
 .ap-review-priority { display: block; color: var(--warn); }
-.ap-review-title { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-p1); font-weight: 500; line-height: var(--lh-p1); }
-.ap-review-row .ap-review-title { font-size: var(--fs-p1); font-weight: 400; line-height: var(--lh-p1); }
+.ap-review-title { margin-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-p1); font-weight: 500; line-height: var(--lh-p1); }
+.ap-review-group .ap-review-title { flex: 1; }
+.ap-review-row .ap-review-title { flex: 1; margin-left: 8px; font-size: var(--fs-p1); font-weight: 400; line-height: var(--lh-p1); }
 .ap-review-count { margin-left: 8px; flex: none; color: var(--wk-muted); font-size: var(--fs-p2); font-weight: 400; line-height: var(--lh-p2); font-variant-numeric: tabular-nums; }
 .ap-review-aside { margin-left: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wk-muted); font-size: var(--fs-p2); font-weight: 400; line-height: var(--lh-p2); }
-.ap-review-empty { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; padding: 0 16px 0 40px; color: var(--wk-muted); font-size: var(--fs-p2); line-height: var(--lh-p2); }
-.ap-review-more { margin: 0; padding: 4px 16px 8px 64px; color: var(--wk-muted); font-size: var(--fs-p2); line-height: var(--lh-p2); }
-.ap-review-detail { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px 12px 40px; }
+.ap-review-empty { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; padding: 0; color: var(--wk-muted); font-size: var(--fs-p2); line-height: var(--lh-p2); }
+.ap-review-more { margin: 0; padding: 4px 0 8px 24px; color: var(--wk-muted); font-size: var(--fs-p2); line-height: var(--lh-p2); }
+.ap-review-detail { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 12px; }
+.ap-review-checks { display: flex; flex-direction: column; }
+.ap-review-check { position: relative; display: flex; align-items: center; gap: 8px; height: 28px; }
+.ap-review-check .ap-review-aside { margin-left: auto; }
+.ap-score-line { margin: 2px 0 0; font-size: 12px; line-height: 18px; color: var(--ink-soft); }
+.ap-score-card { margin-top: 4px; padding: 14px 14px 12px; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper); }
+.ap-score-top { display: flex; align-items: baseline; gap: 6px; }
+.ap-score-num { font-size: 24px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ap-score-unit { font-size: 12px; line-height: 18px; color: var(--wk-muted); }
+.ap-score-tag { margin-left: auto; font-size: 12px; line-height: 18px; color: var(--wk-muted); }
+.ap-score-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ap-score-bar { display: grid; grid-template-columns: 32px minmax(0, 1fr) 24px; align-items: center; gap: 8px; }
+.ap-score-bar-label, .ap-score-bar-val { font-size: var(--fs-cap); line-height: 14px; color: var(--wk-muted); font-variant-numeric: tabular-nums; }
+.ap-score-bar-val { text-align: right; color: var(--wk-ink-soft); }
+.ap-score-track { height: 4px; border-radius: 999px; background: var(--hair-soft); overflow: hidden; }
+.ap-score-track i { display: block; height: 100%; border-radius: 999px; background: var(--ink); transition: width 200ms var(--ease-spec, ease); }
+.ap-review-actions { margin: 14px 0 0; padding: 10px 16px 0; border-top: 1px solid var(--hair); justify-content: flex-start; }
+.ap-review-actions > :last-child { margin-left: auto; }
 .ap-review .ap-audit-records { margin: 8px 16px 0; }
 
 /* 空间 / 物料对话：与 Bingo 同一条输入条，不再压内边距做“紧凑版”。 */
@@ -1517,27 +1553,24 @@ button.ap-ghost {
 .ap-decision-badge.is-rejected { background: color-mix(in srgb, var(--err) 10%, var(--wk-paper)); color: var(--err); }
 .ap-decision-card { display: flex; align-items: center; padding: 12px 16px; }
 
-/* ── 状态头三件套：阶段色调 + 状态图标 + 短文案；拿不到阶段不硬造 ─────────── */
+/* ── 状态头：一句话状态 + 图标；底色与胶囊都拆掉，色调只落在文字上 ─────────── */
 .ap-head-status {
   display: inline-flex; align-items: center; gap: 5px; flex: none;
-  padding: 3px 9px; border-radius: 999px;
-  font-size: var(--fs-cap); font-weight: 600; line-height: 16px; letter-spacing: 0; white-space: nowrap;
+  padding: 0; background: none;
+  font-size: 12px; font-weight: 500; line-height: 18px; letter-spacing: 0; white-space: nowrap;
+  color: var(--wk-muted);
 }
-.ap-head-status--ask { background: color-mix(in srgb, var(--warn) 14%, var(--wk-paper)); color: var(--warn); }
-.ap-head-status--think { background: color-mix(in srgb, #E8DCC0 18%, var(--wk-paper)); color: #6E6247; }
-.ap-head-status--run { background: var(--green-pale); color: var(--ok); }
-.ap-head-status--paused { background: var(--wk-plane); color: var(--wk-ink-soft); }
-.ap-head-status--stopped { background: var(--wk-plane); color: var(--wk-muted); }
+.ap-head-status--ask { color: var(--warn); }
+.ap-head-status--think { color: #6E6247; }
+.ap-head-status--run { color: var(--ok); }
+.ap-head-status--paused { color: var(--wk-ink-soft); }
+.ap-head-status--stopped { color: var(--wk-muted); }
 .ap-head-status .cr-spin { animation-duration: 1.2s; }
 .ap-pause-glyph { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
 .ap-pause-glyph i { display: block; width: 2px; height: 10px; border-radius: 1px; background: currentColor; }
 
-/* 头部底色随阶段轻染一档，不覆盖头像与图标本身的颜色。 */
-.ap-session-head[data-tone="ask"] { background: color-mix(in srgb, var(--warn) 6%, var(--wk-paper)); }
-.ap-session-head[data-tone="think"] { background: color-mix(in srgb, #E8DCC0 10%, var(--wk-paper)); }
-.ap-session-head[data-tone="run"] { background: var(--green-pale); }
-.ap-session-head[data-tone="paused"] { background: var(--wk-plane); }
-.ap-session-head[data-tone="stopped"] { background: var(--wk-plane); }
+/* 头部不再随阶段整条染色：状态只由图标、文字与 D4 环表达。 */
+.ap-session-head[data-tone] { background: transparent; }
 
 /* ── 头部圆形图标钮：hover 白色圆角气泡（沿用仓库 data-tip 模式） ─────────── */
 .ap-icon-btn[data-tip],

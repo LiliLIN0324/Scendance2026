@@ -89,7 +89,7 @@ describe('BingoAuditCard', () => {
     const status = screen.getByTestId('bingo-review-status');
     expect(status.textContent).toContain('待评 1 份链接等回执');
     expect(status.textContent).not.toContain('还没有对方的修改');
-    expect(status.querySelectorAll('.ap-review-status-phrase')).toHaveLength(2);
+    expect(status.querySelectorAll('.ap-review-status-phrase')).toHaveLength(1);
     const css = readFileSync(join(here, 'agent-panel.css'), 'utf8');
     expect(css).toMatch(/\.ap-review-status-phrase\s*\{[^}]*white-space:\s*nowrap/);
     expect(screen.getByText('记录 1')).toBeTruthy();
@@ -208,7 +208,7 @@ describe('BingoAuditCard', () => {
     // 体检分分区
     expect(screen.getByTestId('bingo-score')).toBeTruthy();
     expect(screen.getByText('几何检查：2 件待处理')).toBeTruthy();
-    expect(screen.queryByText('88')).toBeNull();
+    expect(within(screen.getByTestId('bingo-score')).getByText('88')).toBeTruthy();
     // 完成卡 Z8
     expect(screen.getByTestId('bingo-z8')).toBeTruthy();
     expect(screen.queryByText('按 120 m² 的场地摆了 2 件。')).toBeNull();
@@ -248,7 +248,7 @@ describe('BingoAuditCard', () => {
       report: { score: SCORE, reasoning: '账本里的理由', suggestion: '账本里的建议', durationMs: 999 },
     });
     render(<BingoAuditCard score={{ ...SCORE, total: 60 }} reasoning="props 的理由" durationMs={40}/>);
-    expect(screen.queryByText('60')).toBeNull();
+    expect(within(screen.getByTestId('bingo-score')).getByText('60')).toBeTruthy();
     expect(screen.queryByText('props 的理由')).toBeNull();
     expect(screen.queryByText('账本里的理由')).toBeNull();
     expect(screen.getByText('耗时')).toBeTruthy();
@@ -296,7 +296,9 @@ describe('BingoAuditCard', () => {
     ]);
     expect(screen.getByRole('button', { name: '发给客户评审' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '重新检查' })).toBeTruthy();
-    expect(screen.getByText('红线 · 分区 8 · 动线 3')).toBeTruthy();
+    expect(screen.getByText('红线')).toBeTruthy();
+    expect(screen.getByText('分区 8')).toBeTruthy();
+    expect(screen.getByText('动线 3')).toBeTruthy();
     expect(screen.getByRole('button', { name: '东入口灯 压到通行带' })).toBeTruthy();
     expect(screen.getByText('还有 2 处，点开一条飞到地图')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '音控台 压到通行带' })).toBeNull();

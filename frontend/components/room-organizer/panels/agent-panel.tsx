@@ -162,6 +162,8 @@ import { loginBlockedPlaceholder } from '../lib/outdoor-login-copy';
 import { ApplyOnce, applyTicketKey } from '../lib/outdoor-apply-once';
 import { listPlanVenueOptions } from '../lib/plan-venue-options';
 import { BingoAuditCard } from './bingo-audit-card';
+import { BingoStatusMark, bingoBadgeCount, useBingoSending } from './bingo-status-mark';
+import { useBingoSnapshot } from './use-bingo-snapshot';
 import { failOpenLocalStep, finishLocalLayoutRun, formatDurationClock, notePriorLayoutTool, pushAgentSteerNote, pushLocalLayoutStep, removeAgentSteerNote, requestAgentStop, resetAgentRun } from './agent-chat-store';
 import { subscribeComposerPrefill } from './composer-prefill-bus';
 import { AgentRunPanel, useAgentRun } from './agent-run-panel';
@@ -4514,6 +4516,8 @@ export function AgentPanel({ onClose, headerAvatarRef, headerAvatarVisible = tru
   const providerMenuRef = useRef<HTMLDivElement>(null);
   const assistantSessions = useAssistantSessions(agent.assertSessionWrite, agent.sessionScope);
   const [showHistory, setShowHistory] = useState(false);
+  const bingoSnapshot = useBingoSnapshot();
+  const bingoSending = useBingoSending();
   // 空间卡与物料卡：第一次点到才挂，之后常驻、只切显隐。既不在打开面板时就预取，
   // 也不会「切去空间再切回物料」时整块重建（那会让缩略图全部回到 ◇ 等加载）。
   const visitedLanes = useRef<Set<AgentId>>(new Set([activeAgent]));
@@ -4820,7 +4824,7 @@ useEffect(() => {
   const loginLocalCommand = loginBlocked && matchesLocalOutdoorCommand(draft.trim(), null);
   const composerEnabled = !loginBlocked || loginLocalCommand;
   const suggestion = useSuggestion(placePending ? PLACE_INPUT_SUGGESTIONS : activeAgent === 'door' && agent.banquetChat ? BANQUET_INPUT_SUGGESTIONS : agentInputSuggestions(activeAgent));
-  // 2026-11-20 用户：执行权限是常驻设置，不是一行裸文字——折行标题要自己说出当前档位。
+  // 2026-12-01 对照稿 04：执行权限收成输入区右上角的设置戳——常驻设置，标题自己说出当前档位。
   const supervisionLevel = useAgentSupervision();
   // 引导层与 placeholder 只能出现一个，否则两层灰字会叠在一起。
   // 待确认 / 暂停 / 圈选态让位给状态专属 placeholder，不再打例句。
@@ -4851,6 +4855,12 @@ useEffect(() => {
   const sessionTitle = assistantSessions.activeSession?.title ?? ASSISTANT_SESSION_DEFAULT_TITLE;
   const meta = AGENT_META[activeAgent];
   const bingo = activeAgent === 'bingo';
+  const bingoPendingLinks = bingoSnapshot.plans.filter(plan => !plan.returned).length;
+  const bingoHeadStatus = !bingo ? null
+    : bingoSending && bingoSnapshot.phase !== 'returned' ? '送出中 · 正在发给客户'
+    : bingoSnapshot.phase === 'returned' ? '已回执 · 只认本机记录'
+    : bingoSnapshot.phase === 'awaiting' ? `待评 · ${bingoPendingLinks} 份链接等回执`
+    : '待发 · 还没送出';
   // 内部 id 仍是 'door'：这里用语义别名，S4 再做标识符级重命名。
   const activity = activeAgent === 'door';
 
@@ -4919,13 +4929,17 @@ useEffect(() => {
 
   return <aside id="agent-panel" className={`sc-agent-panel${className ? ` ${className}` : ''}`} style={style} data-state={activity ? (mode === 'layout' ? agent.state : mode) : activeAgent} data-venue-io={agent.venueIO} aria-label={meta.name} tabIndex={-1}>
     {floatBar}
-    <header className="ap-head ap-session-head" data-tone={headStatus?.tone} onPointerDown={onHeaderPointerDown}>
+    <header className="ap-head ap-session-head" data-tone={headStatus?.tone} data-agent={activeAgent} onPointerDown={onHeaderPointerDown}>
       <div className="ap-session-identity">
         {/* 2026-11-17 用户：面板标题旁的形体图标一律拿下——**只留第一格「活动（门）」那颗**。
-            Bingo / 空间 / 物料 用 display:none 的零尺寸锚点占位，头像飞行测不到盒会自动不跑。 */}
+            Bingo 用 D4 环做身份与状态：环的姿态就是待发 / 送出中 / 待评 / 已回执。 */}
         {activeAgent === 'door' ? (
           <span ref={headerAvatarRef} className={`ap-session-avatar-slot${headerAvatarVisible ? ' is-visible' : ''}`}>
             <RailAvatar key={activeAgent} size={36} />
+          </span>
+        ) : bingo ? (
+          <span ref={headerAvatarRef} className="ap-session-ring" aria-hidden="true">
+            <BingoStatusMark phase={bingoSnapshot.phase} sending={bingoSending} count={bingoBadgeCount(bingoPendingLinks)} size={28} />
           </span>
         ) : (
           <span
@@ -4936,11 +4950,14 @@ useEffect(() => {
             style={{ display: 'none' }}
           />
         )}
-        <h1 className="ap-session-title" title={activity ? sessionTitle : meta.name}>{activity ? sessionTitle : meta.name}</h1>
-        {headStatus && <span className={`ap-head-status ap-head-status--${headStatus.tone}`} role="status">
-          {headStatus.icon}<span>{headStatus.label}</span>
-          {headStatus.tone === 'run' && runState.isRunning && runState.startedAt > 0 && <HeadRunClock startedAt={runState.startedAt} />}
-        </span>}
+        <div className="ap-session-copy">
+          <h1 className="ap-session-title" title={activity ? sessionTitle : meta.name}>{activity ? sessionTitle : meta.name}</h1>
+          {bingo ? <p className="ap-session-sub" role="status">{bingoHeadStatus}</p> : null}
+          {headStatus && <span className={`ap-head-status ap-head-status--${headStatus.tone}`} role="status">
+            {headStatus.icon}<span>{headStatus.label}</span>
+            {headStatus.tone === 'run' && runState.isRunning && runState.startedAt > 0 && <HeadRunClock startedAt={runState.startedAt} />}
+          </span>}
+        </div>
       </div>
       <div className="ap-session-actions">
         {/* 2026-11-19 用户：「这里也可以删掉了？很奇怪」——空间 Agent 抬头那颗回形针「场地资料」弹层
@@ -5188,8 +5205,8 @@ useEffect(() => {
         <AgentResearchSources research={agent.venueResearch}/>
         <AgentDocumentSources documents={agent.documents}/>
         <form id="composer" className="ap-composer ap-composer-panel" onSubmit={event => { event.preventDefault(); submitComposer(); }}>
-        {/* 2026-11-20 用户：这行原来贴在面板左缘、无折叠标记、和输入区不在一条竖线上。现在它挂在输入区自己的一块，
-            右对齐成一颗设置胶囊（标题带当前档位），展开是向上开的浮层，不把输入框顶下去。 */}
+        {/* 2026-12-01 对照稿 04：执行权限贴在输入区右上角，是一行 11px 设置戳（标题带当前档位），
+            展开是向上开的浮层，不把输入框顶下去。 */}
         {activity && mode === 'layout' && <details className="ap-supervision-fold">
           <summary>
             执行权限 · {supervisionLevelInfo(supervisionLevel).label}
@@ -5340,7 +5357,7 @@ useEffect(() => {
                 <MicIcon size={18} aria-hidden="true" />
               </button>
             ) : (
-              <button type="submit" className="ap-send ap-panel-send" aria-label="发送" data-tour="chat-send" disabled={!canSend}><ArrowUp size={18}/></button>
+              <button type="submit" className="ap-send ap-panel-send is-send" aria-label="发送" data-tour="chat-send" disabled={!canSend}><ArrowUp size={18}/></button>
             )}
           </div>
         </div>
