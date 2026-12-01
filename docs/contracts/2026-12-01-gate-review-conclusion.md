@@ -28,7 +28,9 @@
 - 两条链的 advisory 键与忙检都要改 `(owner_id, project_id)` 二元；请求级幂等键（Scene L107 / Activity L130）已带 project_id，保留；表 `unique(owner_id, project_id, request_key)` 不动。
 - 新迁移需分别 `create or replace` 两个最终体；函数体基线取 PGlite / 线上 `pg_get_functiondef`，仅替换锁键与忙检两行，不要从 `20261003200000` 旧文件整段复制。
 
-**推荐**：放行。**签字点**：advisory 键 `agent-owner-project:` 命名空间与既有 `agent:` 幂等键是否合并为同一套，由 DB review 定。
+**推荐**：放行。**签字点**：advisory 键命名空间与既有 `agent:` 幂等键是否合并，由 DB review 定。
+
+**第一性原理推荐（2026-12-01，待 DB review 签字）：不合并，锁键独立命名空间。** advisory 锁是事务内瞬时互斥（防同活动并发双跑），生命周期止于事务结束；请求级幂等键是持久去重，镜像表 `unique(owner_id, project_id, request_key)` 约束，生命周期跨会话。两者职责不同：合并会让锁等待与去重冲突挤进同一键空间，排查时无法分流。建议锁键独立前缀 `agent-project-lock:`，键取 `(actor, project_id)`；请求级幂等键维持 `agent:` + actor + project + requestId，表唯一约束不动。
 
 ### G2 6.7 events RPC 合并双 frame
 
@@ -44,6 +46,8 @@ hygiene 文件头 L1–14 列的 4 个待修问题全是读路径加锁、deadli
 
 **推荐**：放行并回。lease guard 保留 hygiene 只读版，不换回 thoughts 的 `require_lease` 项目行锁。**签字点**：DB review 复核上述疏漏判定；若确认当初为有意保留旧函数体，则双 frame 口径需产品再拍板，不在本档默认回并。
 
+**证据分层（2026-12-01 复核）**：可由代码静态判定的部分——hygiene 文件头 L1–14 列的 4 个待修问题（读路径加锁、deadline 续期、预算退款、事件 append 锁顺序）无一提及退役 thought 帧；`kind/round/thought` 列与三项 frame/round/thought 约束均未被 drop。这两点支持「重构漏接帧分支」而非有意退役。不可由代码判定的部分——当初是否有口头/产品决策保留旧函数体，属历史意图归属，必须 DB review 复核确认；代理不代签。复核结论若为有意保留，则双 frame 退回产品再拍板。
+
 ### G3 R5 plan 独立子表 + projectId 外键 + 独立 revision
 
 **证据**
@@ -58,6 +62,11 @@ hygiene 文件头 L1–14 列的 4 个待修问题全是读路径加锁、deadli
 
 **推荐**：表名 `project_plans`；列 `plan_id / project_id / actor / name / data / revision / local_activity_id / created_at / updated_at`；索引 `(project_id, local_activity_id)` 部分唯一 + `(project_id, updated_at desc)`。**签字点**：表名/列名/索引最终命名、与 `outdoor_plans` 并存周期与退役顺序、`local_activity_id` 是否随子表迁移、迁移时机（Edge 窄校验上线后、与 G4 同批）。
 
+**第一性原理推荐（2026-12-01，待 DB review 签字）**：
+- **`local_activity_id` 随子表保留**：找回与列表口径需要本地活动标识，不随迁移丢弃。
+- **并存周期不设固定退役日**：旧 `projects.scene` / `outdoor_plans` 行只读兼容，显式另存才迁入新子表；退役以旧读取路径 0 消费为准，与 S4-C 三链退役同批评估，不按时间硬切。
+- **迁移时机**：Edge 窄校验先上线复核旧数据兼容，再上 DB 子表/索引；G3 与 G4 同批。先 Edge 后 DB，避免库内先收窄而 Edge 仍写残缺 plan。
+
 ### G4 R3 DB 层 plan 兜底检查
 
 **证据**
@@ -68,7 +77,9 @@ hygiene 文件头 L1–14 列的 4 个待修问题全是读路径加锁、deadli
 
 - DB 不复制 zod 字段/形状约束，避免两套真源漂移；只保 `jsonb_typeof(plan)='object'` 兜底。旧包无 `schemaVersion` 只在读取路径只读回落，不进入写入窄校验。
 
-**推荐**：不补 DB 侧 `schemaVersion` 解析；结构非法以 Edge 422 为准。**签字点**：是否在 DB 加 `plan->>'schemaVersion'` 存在性轻量检查（推荐不加）。
+**推荐**：不补 DB 侧 `schemaVersion` 解析；结构非法以 Edge 既有 `z.ZodError → 400 VALIDATION_ERROR` 链为准（早期文字「422」为口径漂移，R3 落码复核已订正）。**签字点**：是否在 DB 加 `plan->>'schemaVersion'` 存在性轻量检查（推荐不加）。
+
+**第一性原理推荐（2026-12-01，待 DB review 签字）：不加。** DB 兜底只保 `jsonb_typeof(plan)='object'`，不复制 zod 字段/形状/版本解析，避免 Edge 与 DB 两套真源随迭代漂移；旧包无 `schemaVersion` 只在读取路径只读回落，不进入写入窄校验。版本合法性由 Edge 窄校验把关，DB 只挡「非 object 直连写入」这一道底线。
 
 ## 三、本地已就位（Edge 侧，待上线复核，非本轮新增）
 
