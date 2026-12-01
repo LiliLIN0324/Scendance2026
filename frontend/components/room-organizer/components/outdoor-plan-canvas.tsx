@@ -7641,6 +7641,28 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           </>
         ),
       },
+      // 2026-12-01 用户：「路线出现在出入口的上方」。路线是串起出入口的那条线，画完出入口顺手就往下画，
+      // 所以整块压在出入口上面（块顺序与 lib/planning-catalog-view 的 PLANNING_CATALOG_BLOCKS 保持一致）。
+      {
+        block: 'route',
+        count: routeItems.length,
+        body: (
+          <div style={tileGridStyle}>
+            {routeItems.map(k => {
+              const routeActive = mode === 'route' && routeKind === k && !routePresetRef.current;
+              return planningTile({
+                key: `route-${k}`,
+                testId: `catalog-route-${k}`,
+                label: planRouteKindLabels[k],
+                active: routeActive,
+                title: planRouteKindLabels[k],
+                onClick: () => armOrDisarm(routeActive, () => { routeKindRef.current = k; setRouteKind(k); draw(); startAreaTool('route'); }),
+                icon: <span aria-hidden style={{ width: 18, height: 18, flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 14, height: 5, borderRadius: 3, background: PLANNING_ROUTE_KIND_COLORS[k] }} /></span>,
+              });
+            })}
+          </div>
+        ),
+      },
       {
         block: 'entrance',
         count: nodeKindItems.length + entranceIconItems.length,
@@ -7709,26 +7731,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                 onDragEnd: clearPlanFacilityDrag,
                 onClick: () => armOrDisarm(active, () => pickLibraryEntry(entry)),
                 icon: stickerDot(entry),
-              });
-            })}
-          </div>
-        ),
-      },
-      {
-        block: 'route',
-        count: routeItems.length,
-        body: (
-          <div style={tileGridStyle}>
-            {routeItems.map(k => {
-              const routeActive = mode === 'route' && routeKind === k && !routePresetRef.current;
-              return planningTile({
-                key: `route-${k}`,
-                testId: `catalog-route-${k}`,
-                label: planRouteKindLabels[k],
-                active: routeActive,
-                title: planRouteKindLabels[k],
-                onClick: () => armOrDisarm(routeActive, () => { routeKindRef.current = k; setRouteKind(k); draw(); startAreaTool('route'); }),
-                icon: <span aria-hidden style={{ width: 18, height: 18, flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 14, height: 5, borderRadius: 3, background: PLANNING_ROUTE_KIND_COLORS[k] }} /></span>,
               });
             })}
           </div>

@@ -133,12 +133,14 @@ describe('planning catalog view model', () => {
 
   it('分组固定六块顺序、丢掉空块，入参乱序不影响输出', () => {
     const shuffled = [catalog[11]!, catalog[1]!, catalog[0]!, catalog[7]!, catalog[10]!];
-    expect(groupPlanningEntries(shuffled).map(g => g.block)).toEqual(['scope', 'zone', 'indoor', 'route', 'labor']);
-    expect(groupPlanningEntries(catalog).map(g => g.block)).toEqual(['scope', 'zone', 'entrance', 'indoor', 'route', 'labor']);
+    // 2026-12-01 用户「路线出现在出入口的上方」：路线块排在出入口块之前。
+    expect(groupPlanningEntries(shuffled).map(g => g.block)).toEqual(['scope', 'zone', 'route', 'indoor', 'labor']);
+    expect(groupPlanningEntries(catalog).map(g => g.block)).toEqual(['scope', 'zone', 'route', 'entrance', 'indoor', 'labor']);
     expect(groupPlanningEntries([catalog[1]!]).map(g => g.block)).toEqual(['zone']);
     expect(groupPlanningEntries([])).toEqual([]);
     expect(groupPlanningEntries(shuffled)[1]!.items.map(e => e.label)).toEqual(['舞台区']);
-    expect(groupPlanningEntries(shuffled)[2]!.items.map(e => e.label)).toEqual(['楼梯']);
+    expect(groupPlanningEntries(shuffled)[2]!.items.map(e => e.label)).toEqual(['车辆']);
+    expect(groupPlanningEntries(shuffled)[3]!.items.map(e => e.label)).toEqual(['楼梯']);
     expect(groupPlanningEntries(shuffled)[4]!.items.map(e => e.label)).toEqual(['保安']);
   });
 

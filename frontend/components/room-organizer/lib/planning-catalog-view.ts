@@ -6,7 +6,8 @@
  * 却藏在「段 → 子组 → 子组的子组」三层折叠里，面板 1100px 高、内容只有 5 行。
  * 这里把「一块屏看完 + 找得到 + 知道下一步」做成可测的纯逻辑，面板只负责画：
  *
- * - 分组：固定六块，顺序就是场地落地的自然顺序（圈地 → 分区 → 出入口 → 室内构件 → 路线 → 岗位）；
+ * - 分组：固定六块，顺序就是场地落地的自然顺序（圈地 → 分区 → 路线 → 出入口 → 室内构件 → 岗位）；
+ *   2026-12-01 用户「路线出现在出入口的上方」：路线串起出入口，所以排在出入口之前。
  * - 搜索：中文名 / English / slug / 口语别名都能命中（用户会打「门」「动线」「岗位」）；
  * - 下一步：按方案现状推导当前最该点的那一块，渲染成一条标签，而不是再弹一层。
  *
@@ -14,8 +15,8 @@
  */
 export type PlanningCatalogBlock = 'scope' | 'zone' | 'entrance' | 'indoor' | 'route' | 'labor';
 
-/** 固定六块，也是渲染顺序；调用方不要再排序。 */
-export const PLANNING_CATALOG_BLOCKS: readonly PlanningCatalogBlock[] = ['scope', 'zone', 'entrance', 'indoor', 'route', 'labor'];
+/** 固定六块，也是渲染顺序（面板的 blocks 字面量必须与这里同序）；调用方不要再排序。 */
+export const PLANNING_CATALOG_BLOCKS: readonly PlanningCatalogBlock[] = ['scope', 'zone', 'route', 'entrance', 'indoor', 'labor'];
 
 export const PLANNING_CATALOG_BLOCK_LABEL: Record<PlanningCatalogBlock, string> = {
   scope: '场地范围',
