@@ -28,6 +28,7 @@ import {
   outdoorRouteInsideRingLength,
 } from "./outdoor-event-logic";
 import { buildLayoutEvidence } from "./outdoor-layout-weights";
+import { readSiteFacts } from "./site-facts";
 import { computePlaceableDomain } from "./outdoor-placeable-domain";
 import { enuToLngLat } from "./outdoor-plan-canvas";
 import { planPointInRing } from "./site-plan-editing";
@@ -388,7 +389,16 @@ export function createOutdoorMapContext() {
         };
         return { ...need, referenceId: id };
       });
-      return proposeUseZones(source, { ...brief, zones });
+      return proposeUseZones(source, { ...brief, zones }, undefined, undefined, readSiteFacts({
+        plan: source,
+        map: {
+          buildingAreas: () => (snapshot?.features ?? [])
+            .filter((f) => f.kind === "building" && f.geometry.type === "polygon")
+            .map((f) => f.geometry.points.map((point) => ({ ...point }))),
+          roadLines: () => roadLineFeatures(),
+          water: () => waterFeatures(),
+        },
+      }).blocked);
     },
     roads() {
       return {

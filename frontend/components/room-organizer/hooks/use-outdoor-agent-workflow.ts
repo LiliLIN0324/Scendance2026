@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentDocument } from "../lib/agent-documents";
 import { AGENT_RANGE_BASIS_NOTE, reviseVenueRange, waterCheckLines, type VenueRangeBasis } from "../lib/agent-venue-range";
 import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, type WeddingCandidateMetrics } from "../lib/wedding-layout";
+import { describeSiteFacts, readSiteFacts } from "../lib/site-facts";
 import { authorizesAutonomousWedding, isWeddingEvent, requestsWeddingOptimization, weddingDesignRequest } from "../lib/wedding-request";
 import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
 import { outdoorCorridorStrips } from "../lib/outdoor-event-logic";
@@ -2183,10 +2184,15 @@ export function useOutdoorAgentWorkflow(input: {
             .flatMap(result=>result.status==='fulfilled'?result.value:[]);
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
         const map=mapRef.current,graded=map.layoutEvidence?.();
-        const hardBlocks=[...(map.buildingAreas?.()??[]),...(graded?.hard??[]).flatMap(feature=>feature.geometry.type==='polygon'
+        // 2026-12-01 用户指令「道路需要第一时间进入场地，包括建筑的信息」：
+        // 先把场地事实（建筑 + 道路走廊 + 水面）读成禁区，再在它里面分区落位。
+        const facts=readSiteFacts({plan,map});
+        const hardBlocks=[...facts.buildings,...facts.water,...(graded?.hard??[]).flatMap(feature=>feature.geometry.type==='polygon'
           ?[feature.geometry.points]:outdoorCorridorStrips(feature.geometry.points,1))];
+        designStep(describeSiteFacts(facts));
         const optimize=requestsWeddingOptimization(message);
-        const report=await proposeWeddingLayout({plan,brief:designBrief,library,optimize,strategy:turn.designStrategy??'ceremony-first',hardBlocks,signal:job.controller.signal,
+        const report=await proposeWeddingLayout({plan,brief:designBrief,library,optimize,strategy:turn.designStrategy??'ceremony-first',hardBlocks,
+          corridorLines:facts.roads,corridorWidthM:facts.roadWidthM,signal:job.controller.signal,
           onPhase:text=>{if(live(job)){status(text,'working',{stopLabel:'停止布置'});designStep(text);}}});
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
           for(const quantity of report.quantities)designStep(`${quantity.zone}：${quantity.role} ${quantity.placed}/${quantity.requested}${quantity.placeholder?'（尺寸占位件）':''}`);
@@ -2199,6 +2205,11 @@ export function useOutdoorAgentWorkflow(input: {
             for (const line of stepReport.applied) designStep(`模型步置：${line}`);
             if (stepReport.rejected.length) designStep(`模型步置被拒 ${stepReport.rejected.length} 条：${stepReport.rejected.map((r) => `${r.note}（${r.reason}）`).join('；')}。`);
           }
+          // 2026-12-01 用户指令「道路需要第一时间进入场地，包括建筑的信息」：
+          // 本轮取得的建筑足迹随方案落盘（旧数据没有就补上），下次开档不必重新拓一次；
+          // 已有 plan.buildings 的不覆盖——那是先前核过的场地真值。
+          if (facts.buildings.length && !(plan.buildings?.length))
+            report.plan = { ...report.plan, buildings: facts.buildings.map((points, index) => ({ id: `building:${index}`, points })) };
           // 2026-11-20 P1：结果摘要 + 本轮输入快照（比较另一版时按同一份边界/物料重算）。
           const designSummary=buildDesignSummary({plan:report.plan,quantities:report.quantities,checks:report.checks,notes:report.notes,reachability:report.reachability,
           strategy:turn.designStrategy??'ceremony-first',...(designBrief.guests?{guests:designBrief.guests}:{})});
@@ -2601,6 +2612,17 @@ export function useOutdoorAgentWorkflow(input: {
             );
         const hardBlocks = layoutEvidence ? evidenceRings(layoutEvidence.hard) : [];
         const softAreas = layoutEvidence ? evidenceRings(layoutEvidence.soft) : [];
+        // 2026-12-01 用户指令「道路需要第一时间进入场地」：物件与分区同一套场地禁区，
+        // 道路按走廊宽度扣掉——原先只避建筑与水域，椅子会排到车行道上。
+        const siteFacts = readSiteFacts({
+          plan: basePlan,
+          map: {
+            buildingAreas: () => buildingsEnu,
+            roadLines: () => mapRef.current.roadLines?.() ?? [],
+            water: () => mapRef.current.water?.() ?? [],
+          },
+        });
+        designStep(describeSiteFacts(siteFacts));
         // 2026-11-17：默认方案是算出来的，几何不一定吃得下（演出区按面积算了 200+ 个座，
         // 实际只排得进几十个）。放不下就按真实能容纳的量缩，并把缩过的数量写在卡上——
         // 既不静默失败，也不冒充“按面积算的数字都成立”。
@@ -2613,6 +2635,8 @@ export function useOutdoorAgentWorkflow(input: {
           buildings: buildingsEnu.length ? buildingsEnu : undefined,
           // docs/47 A3：水域/围栏 hard 块作禁区，绿地 soft 块计落位代价。
           hardBlocks,
+          // 2026-12-01：道路走廊与建筑/水域同判据，物件 footprint 不得压车行道。
+          corridors: siteFacts.corridors,
           softAreas,
           // 2026-11-14 用户指令「进度条要显示在干嘛」：落位进度实时上屏（逐区刷新状态文字）。
           onPhase: (phase: string) => status(`正在落位：${phase}`, "working", { stopLabel: "停止查找" }),

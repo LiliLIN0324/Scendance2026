@@ -274,6 +274,12 @@ export function proposeUseZones(
   brief: OutdoorBrief,
   id: () => string = () => crypto.randomUUID(),
   deferNote: string = "",
+  /**
+   * 场地禁区（2026-12-01 用户指令「道路需要第一时间进入场地……再在这个里面做分区」）：
+   * 建筑足迹 + 道路走廊 + 水面。分区只在禁区之外落，不把车行道当空地。
+   * 缺省空 = 没有场地证据（由调用方在结果里如实说）。
+   */
+  blocked: PlanPoint[][] = [],
 ): SitePlanData {
   if (!brief.zones.length)
     throw new Error(
@@ -348,13 +354,17 @@ export function proposeUseZones(
         if (ringAreaM2(polygon) < 4) continue;
         const obstacles = [...keeps.map((z) => z.polygon), ...polygons.values()];
         if (obstacles.some((ring) => planRingsOverlap(polygon, ring))) continue;
+        // 场地禁区：建筑/道路走廊/水面。分区压在车行道上等于把通道当广场用。
+        if (blocked.some((ring) => planRingsOverlap(polygon, ring))) continue;
         found = polygon;
         break;
       }
     }
     if (!found)
       throw new Error(
-        "当前不规则边界无法可靠自动划分这版区域，请先画出分区或调整用途/范围；没有用bbox跨越凹口。",
+        blocked.length
+          ? "当前边界扣掉建筑、道路与水面后，无法可靠自动划分这版区域，请先画出分区或调整用途/范围；没有把车行道当空地。"
+          : "当前不规则边界无法可靠自动划分这版区域，请先画出分区或调整用途/范围；没有用bbox跨越凹口。",
       );
     polygons.set(item.index, found);
   }
@@ -984,6 +994,9 @@ export async function proposeInventoryObjects(
     /** docs/47 A3：hard-block 禁区（水域/围栏，plan 同基准 ENU 环）。物件 footprint
      *  不得压禁区，与建筑/室内禁区同一套「中心进环或环相交即跳过」判据。 */
     hardBlocks?: PlanPoint[][] | undefined;
+    /** 2026-12-01 用户指令：场地内道路走廊（已按宽度缓冲的环）。与建筑/水面同判据，
+     *  物件 footprint 不得压车行道——原先只避建筑与水域，椅子会排到路上。 */
+    corridors?: PlanPoint[][] | undefined;
     /** docs/47 A3：soft-avoid 绿地（plan 同基准 ENU 环）。可摆但有代价——落位评分按
      *  footprint 与绿地的估测重叠面积计代价，零绿地时行为与旧首-fit完全一致。 */
     softAreas?: PlanPoint[][] | undefined;
@@ -1008,7 +1021,7 @@ export async function proposeInventoryObjects(
   // 室内区域（用户手画的 indoor 语义分区）同样是禁区。
   const indoorZones = plan.zones.filter(z => z.environment === "indoor");
   // docs/47 A3：证据分级进引擎——水域/围栏 hard 块扩进禁区集合；绿地 soft 块只计代价不禁。
-  const hardBlocks = options?.hardBlocks ?? [];
+  const hardBlocks = [...(options?.hardBlocks ?? []), ...(options?.corridors ?? [])];
   const softAreas = options?.softAreas ?? [];
   // 2026-11-14 性能：禁区包围盒预筛——逐候选只对 bbox 相交的少数禁区做环运算（323 栋×900 候选×39 物件的逐顶点环运算实测冻结主线程）。
   const buildingBBoxes = buildings.map(ring => ({ ring, bbox: bboxLoose(ring) }));
@@ -1190,7 +1203,7 @@ export async function proposeInventoryObjects(
             outdoorRingsOverlap(zone.polygon, b.ring),
         );
         throw new Error(
-          `“${zone.name}”放不下第${n + 1}件“${displayName}”并保留通道与门口${zoneHitsHardBlock ? "；本分区与水域/围栏禁区重叠，物件排不进禁区，实际可用范围比分区小" : ""}；可减数量、选择较小真实物料或调整分区。整版未写入。`,
+          `“${zone.name}”放不下第${n + 1}件“${displayName}”并保留通道与门口${zoneHitsHardBlock ? "；本分区与禁区（建筑/道路/水面）重叠，物件排不进禁区，实际可用范围比分区小" : ""}；可减数量、选择较小真实物料或调整分区。整版未写入。`,
         );
       }
       next = { ...next, facilities: [...next.facilities, found] };

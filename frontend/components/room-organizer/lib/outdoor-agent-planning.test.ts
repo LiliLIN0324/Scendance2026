@@ -11,9 +11,9 @@ import {
   splitNeedsByZone,
   defaultZonesForEvent,
 } from "./outdoor-agent-planning";
-import { outdoorRingsOverlap } from "./outdoor-event-logic";
+import { outdoorCorridorStrips, outdoorRingsOverlap } from "./outdoor-event-logic";
 import { createStarterOutdoorPlan } from "./outdoor-project-store";
-import { planPointInRing } from "./site-plan-editing";
+import { planPointInRing, planRingsOverlap } from "./site-plan-editing";
 import { buildSubEntranceProposal } from "./sub-entrance";
 import type { OutdoorBrief } from "./outdoor-agent-contract";
 import type { SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
@@ -49,6 +49,17 @@ describe("户外用途、真实库、人员几何守卫", () => {
     const plan = proposeUseZones(base(), brief);
     expect(plan.zones).toHaveLength(2);
     expect(plan.facilities).toHaveLength(0);
+    expect(() => validateWorkflowPlan(base(), plan)).not.toThrow();
+  });
+  it("道路走廊列为禁区：分区不压在车行道上", () => {
+    // 2026-12-01 用户指令「道路需要第一时间进入场地……再在这个里面做分区」：
+    // 原先 proposeUseZones 只避已有分区，建筑与道路一律不看，分区会横跨车行道。
+    const road = outdoorCorridorStrips([{ x: 0, y: 35 }, { x: 80, y: 35 }], 3);
+    const plan = proposeUseZones(base(), brief, undefined, "", road);
+    expect(plan.zones).toHaveLength(2);
+    for (const zone of plan.zones)
+      for (const strip of road)
+        expect(planRingsOverlap(zone.polygon, strip), zone.name).toBe(false);
     expect(() => validateWorkflowPlan(base(), plan)).not.toThrow();
   });
   it("室内未知边界不再卡死户外分区；已有用户画区时仍按室内落 environment", () => {

@@ -45,6 +45,21 @@ describe('场景驱动的婚礼空间规划',()=>{
     expect(()=>validateWorkflowPlan(plan,report.plan)).not.toThrow();
   });
 
+  it('道路走廊从可布置域里扣掉：分区不压车行道',async()=>{
+    // 2026-12-01 用户指令「道路需要第一时间进入场地」：原先婚礼布局只扣建筑与水域，
+    // 横穿场地的车行道算空地，六个分区直接叠在路上。
+    const base=venue(70);
+    const plain=await draft(base);
+    const road=[[{x:0,y:34},{x:70,y:34}]];
+    const report=await draft(base,{corridorLines:road});
+    expect(report.site.placeableAreaM2).toBeLessThan(plain.site.placeableAreaM2);
+    expect(report.plan.zones.length).toBeGreaterThan(0);
+    for(const strip of outdoorCorridorStrips(road[0]!,3))
+      for(const zone of report.plan.zones)
+        expect(planRingsOverlap(zone.polygon,strip),'分区 '+zone.name).toBe(false);
+    expect(()=>validateWorkflowPlan(base,report.plan)).not.toThrow();
+  });
+
   it('模型放置步骤：界内步落位、越界步被拒如实上报、界内冲突步被拒',async()=>{
     // docs/49 F1：placeSteps 逐条过安全门（红线/占地冲突），被拒不改画布、如实上报。
     const plan:SitePlanData={schemaVersion:1,boundary:rect(0,0,70,70),zones:[{id:crypto.randomUUID(),name:'仪式观礼区',purpose:'performance',semantic:'stage',environment:'outdoor',polygon:rect(5,5,60,60),notes:''}],facilities:[],routes:[],nodes:[],workers:[]};

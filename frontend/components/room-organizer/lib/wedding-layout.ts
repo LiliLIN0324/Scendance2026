@@ -31,6 +31,13 @@ export interface WeddingLayoutInput {
   library: OutdoorLibraryItem[];
   strategy?: WeddingStrategy;
   hardBlocks?: PlanPoint[][];
+  /**
+   * 场地内道路中心线（2026-12-01 用户指令「道路需要第一时间进入场地」）：
+   * 按走廊宽度缓冲后从可布置域里扣掉，分区不落在车行道上。缺省 = 没有道路证据。
+   */
+  corridorLines?: PlanPoint[][];
+  /** 走廊缓冲宽度（米）；缺省与可布置域一致 3 m。 */
+  corridorWidthM?: number;
   signal: AbortSignal;
   onPhase?: (text: string) => void;
   /** Explicit request to re-evaluate existing wedding zones; original remains untouched. */
@@ -252,7 +259,12 @@ function readWeddingSite(input: WeddingLayoutInput, preservedRings: PlanPoint[][
   let failure: unknown = null;
   for (const resolutionM of resolutions) {
     try {
-      domain = computePlaceableDomain({ boundary: input.plan.boundary, buildings, hardBlocks, resolutionM });
+      domain = computePlaceableDomain({
+        boundary: input.plan.boundary, buildings, hardBlocks,
+        ...(input.corridorLines?.length ? { corridorLines: input.corridorLines } : {}),
+        ...(input.corridorWidthM ? { corridorWidthM: input.corridorWidthM } : {}),
+        resolutionM,
+      });
       break;
     } catch (error) { failure = error; }
   }
