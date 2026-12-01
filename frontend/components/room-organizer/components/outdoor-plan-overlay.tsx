@@ -784,6 +784,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       openGenerate:(id,kind)=>{const f=(canvasApiRef.current?.getEditVisuals().plan??planRef.current)?.facilities.find(f=>f.id===id);if(!f)return false;openGenerationSheet({task:'model',scope:'facility',source:kind,facility:{id,name:f.name}});return true;},
       openUpload:id=>canvasApiRef.current?.openFacilityUpload(id)??false,
       mapContext:async (signal,next)=>{const p=next??canvasApiRef.current?.getEditVisuals().plan??planRef.current;if(!p)throw new Error('当前活动尚未载入');return mapContextRef.current.load(slotId,p,canvasApiRef.current?.getSelectedIds()??[],flowRef.current?.state.confirmedBoundary===boundaryKey(p),signal);},
+      // 2026-12-01 用户澄清：VLM 看的是「地图目前的图片」——底图+业务层的合成画面。
+      captureMapImage:()=>canvasApiRef.current?.captureStageImage()??null,
       proposeZones:(p,brief)=>mapContextRef.current.zones(p,brief),
       roadNetwork:()=>mapContextRef.current.roads(),
       proposeSpatialEdit:(turn,p)=>mapContextRef.current.spatial(turn,p),

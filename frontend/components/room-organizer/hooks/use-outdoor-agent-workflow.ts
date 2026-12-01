@@ -3397,7 +3397,7 @@ export function useOutdoorAgentWorkflow(input: {
     setCanvasNote(`已读画布 ${plan.zones.length} 个分区 · ${plan.facilities.length} 项设施`);
     setAwaitingThought(true);
     status(
-      "结合当前需求、选中对象与结构化地图依据理解本句；未读取地图像素、未执行修改。",
+      "结合当前需求、选中对象与地图依据理解本句；尚未执行修改。",
       "working",
       { stopLabel: "停止查找" },
     );
@@ -3412,6 +3412,14 @@ export function useOutdoorAgentWorkflow(input: {
       if (map.status === "ready") designStep("已取得结构化地图依据，用来核对请求涉及的位置。");
       if (map.status === "partial") designStep("地图依据只有一部分，缺失的位置需要核对。");
       if (map.status === "unavailable" && !researching) designStep("本轮未取得地图依据，将使用已有规划和输入内容。");
+      // 2026-12-01 用户澄清：VLM 的接入是「去看地图目前的图片」，不只是用户拍的照片。
+      // 没附图时把底图+业务层的合成画面作为本轮 image:0 带上，只读场地事实
+      // （入口/台阶/地面）；坐标与尺寸仍由引擎算。截不到就如实不声称看过。
+      const mapImage = !researching && !images?.length && plan.boundary.length >= 3
+        ? callbacks.current.bridge()?.captureMapImage?.() ?? null
+        : null;
+      const visionImages = images?.length ? images : mapImage ? [mapImage] : undefined;
+      if (mapImage) designStep("已把当前地图画面随本轮请求发出，只用来读入口/台阶/地面；坐标仍由引擎算。");
       const turn = await understandOutdoorTurn({
         message,
         documents,
@@ -3427,7 +3435,7 @@ export function useOutdoorAgentWorkflow(input: {
           };
         })(),
         researchScope: `${input.scope}:${getActiveAssistantSessionId(input.scope) ?? 'local'}`,
-        ...(images?.length ? { images } : {}),
+        ...(visionImages?.length ? { images: visionImages } : {}),
         clarification: waiting
           ? { request: waiting.message, question: `待批准的计划：${waiting.steps.join("；")}。请结合用户补充的要求理解本句。` }
           : clarification && {
@@ -3535,7 +3543,7 @@ export function useOutdoorAgentWorkflow(input: {
         return true;
       }
       const constraintBefore = JSON.stringify({brief:stateRef.current.brief,stage:stateRef.current.stage,completed:stateRef.current.completed});
-      await act(turn, message, true, documents, images?.length??0);
+      await act(turn, message, true, documents, visionImages?.length??0);
       // A neutral clarification is not cancellation or authorization. Only the unchanged
       // scope checkpoint may remain pending; never retain a geometric/model proposal
       // across unstructured new requirements. Cancel/new facts/new actions still invalidate.

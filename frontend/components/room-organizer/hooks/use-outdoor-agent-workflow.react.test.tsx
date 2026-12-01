@@ -54,6 +54,8 @@ let root: Root,
   scope: string;
 let supervision: "strict" | "key-points" | "auto" | undefined;
 let chatMeta: { provider: unknown; model: unknown };
+/** 2026-12-01：理解层实际发出的附图（含自动地图画面），供用例核对。 */
+let chatImages: unknown;
 // undefined = 会话不给 getSnapshot（旧用例口径）；null = 未登录；对象 = 已登录。
 let sessionUser: { id: string; is_anonymous?: boolean } | null | undefined;
 let providerOverride: (() => ChatProviderId | undefined) | undefined;
@@ -103,8 +105,11 @@ function Harness() {
           _purpose: unknown,
           provider: unknown,
           model: unknown,
+          _strict?: unknown,
+          images?: unknown,
         ) => {
           chatMeta = { provider, model };
+          chatImages = images;
           assistantChatRequestSchema.parse({ message, history });
           return understand(message, history, signal);
         },
@@ -279,6 +284,18 @@ it('附图说「按这张照片重排」：不再停在追问，直接走设计�
   // 模型的建议不再被当成最终回复拦在那里；改由图触发设计（继续按分区用途与真实尺寸试排）。
   expect(saySpy.mock.calls.some(([text])=>String(text).includes('右上角加签到处'))).toBe(false);
   expect(host.textContent).toContain('按分区用途');
+});
+
+it('没附图时把当前地图画面发给理解层（VLM 看的是地图图片）',async()=>{
+  await confirmScope();
+  const capture=vi.fn(()=>'data:image/jpeg;base64,MAPSHOT');
+  bridge.captureMapImage=capture;
+  understand.mockResolvedValueOnce(response('ask',{}, { reply:'需要先看场地。' }));
+  await act(async()=>{ await flow.handle('按场地重排一版'); });
+  const call=understand.mock.calls.at(-1)!;
+  expect(capture).toHaveBeenCalledTimes(1);
+  expect(chatImages).toEqual(['data:image/jpeg;base64,MAPSHOT']);
+  expect(JSON.stringify(call)).not.toContain('MAPSHOT');
 });
 
 it('婚礼自主重排不因缺参数请求云端追问，生成地图候选并在应用前保存完整恢复版本',async()=>{

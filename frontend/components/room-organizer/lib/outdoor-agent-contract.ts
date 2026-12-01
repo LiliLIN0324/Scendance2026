@@ -449,6 +449,11 @@ export interface OutdoorAgentBridge {
    * plan（新锚点/新边界）。不传时用画布当前 plan。地图证据按传入的边界与锚点取。
    */
   mapContext?(signal: AbortSignal, plan?: SitePlanData): Promise<OutdoorMapContext>;
+  /**
+   * 2026-12-01 用户澄清「VLM 的接入 = 去看地图目前的图片」：把当前底图+业务层的合成画面
+   * 交给理解层读场地事实（入口/台阶/地面）。只读画面，不给坐标；取不到返回 null。
+   */
+  captureMapImage?(): string | null;
   proposeZones?(plan: SitePlanData, brief: OutdoorBrief): SitePlanData;
   roadNetwork?(): import("./road-network").RoadNetwork;
   proposeSpatialEdit?(turn: OutdoorTurn, plan: SitePlanData): SitePlanData;
