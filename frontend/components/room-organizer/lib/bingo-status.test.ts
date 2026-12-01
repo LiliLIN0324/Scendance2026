@@ -149,9 +149,13 @@ describe('clearBingoReceipt', () => {
 
 describe('bingoReviewStatusPhrases', () => {
   it('待评把环内数字说成未回执链接，没有钉时不重复空状态那句', () => {
-    expect(bingoReviewStatusPhrases({
+    const phrases = bingoReviewStatusPhrases({
       phase: 'awaiting', pendingLinkCount: 1, todoCount: 0, openPinCount: 0,
-    })).toEqual(['待评 1 份链接等回执', '我要收尾的已处理完']);
+    });
+    // 2026-12-01（423acd09）：待办清零后不再补一句「我要收尾的已处理完」——空状态不另写一句，
+    // 这里按位置钉住：没有待办、没有钉时，这一栏只剩相位那一句，不许再冒一行。
+    expect(phrases).toEqual(['待评 1 份链接等回执']);
+    expect(phrases.filter(line => line.includes('收尾') || line.includes('修改'))).toEqual([]);
   });
 
   it('待评同时写出链接份数和对方修改条数，两个数各说各的', () => {
@@ -164,9 +168,13 @@ describe('bingoReviewStatusPhrases', () => {
     expect(bingoReviewStatusPhrases({
       phase: 'to-send', pendingLinkCount: 0, todoCount: 6, openPinCount: 0,
     })).toEqual(['待发', '还剩 6 件要收尾']);
-    expect(bingoReviewStatusPhrases({
+    const returned = bingoReviewStatusPhrases({
       phase: 'returned', pendingLinkCount: 1, todoCount: 0, openPinCount: 0,
-    })).toEqual(['已回执', '我要收尾的已处理完']);
+    });
+    // 2026-12-01（423acd09）：已回执这一档在句子里说清自己的口径（只认本机记录），
+    // 但仍旧不把链接份数写进这一行——待评那 1 份是待评的事，回执过了就不再冒充环内数字。
+    expect(returned).toEqual(['已回执 · 只认本机记录']);
+    expect(returned.join(' ')).not.toMatch(/份链接/u);
   });
 
   it('没有未回执链接时待评只留相位，不写 0 份', () => {
