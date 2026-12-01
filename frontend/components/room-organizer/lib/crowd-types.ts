@@ -13,24 +13,32 @@ import { peopleOfType, selectablePeople } from './people-registry';
 export interface CrowdType {
   id: string;
   name: string;
-  /** 一句话说明这类人在现场做什么。 */
-  note: string;
+  /**
+   * 只写岗位名推不出来的事实；复述岗位名的说明不写（AGENTS.md §九）。
+   *
+   * 2026-12-01 用户：「这个里面的提示性文字是不是可以去掉？」——11 条复述型
+   * （秩序与安保 / 现场执勤 / 医疗点值守 / 消防值守 / 问询与协助 / 现场调度 /
+   * 活动统筹与决策 / 场地管理 / 表演与漫游角色 / 摊位值守 / 人流示意）全删；
+   * 留下的两条是读名字读不出来的：工作人员的具体活儿、古装角色归游客的口径。
+   */
+  note?: string;
 }
 
 export const CROWD_TYPES: readonly CrowdType[] = [
   { id: 'staff', name: '工作人员', note: '布场、检票、引导' },
-  { id: 'security', name: '保安', note: '秩序与安保' },
-  { id: 'police', name: '警察', note: '现场执勤' },
-  { id: 'medical', name: '医护', note: '医疗点值守' },
-  { id: 'fire', name: '消防', note: '消防值守' },
-  { id: 'volunteer', name: '志愿者', note: '问询与协助' },
-  { id: 'manager', name: '主管', note: '现场调度' },
-  { id: 'executive', name: '经理', note: '活动统筹与决策' },
-  { id: 'admin', name: '管理员', note: '场地管理' },
-  { id: 'performer', name: '演员', note: '表演与漫游角色' },
-  { id: 'visitor', name: '游客', note: '参观、打卡与漫游（汉服/唐服/明服等古装角色）' },
-  { id: 'exhibitor', name: '展商', note: '摊位值守' },
-  { id: 'audience', name: '观众', note: '人流示意' },
+  { id: 'security', name: '保安' },
+  { id: 'police', name: '警察' },
+  { id: 'medical', name: '医护' },
+  { id: 'fire', name: '消防' },
+  { id: 'volunteer', name: '志愿者' },
+  { id: 'manager', name: '主管' },
+  { id: 'executive', name: '经理' },
+  { id: 'admin', name: '管理员' },
+  { id: 'performer', name: '演员' },
+  // 汉服/唐服/明服的人物算游客不算演员（2026-11-16 用户），这条口径名字里读不出来。
+  { id: 'visitor', name: '游客', note: '汉服/唐服/明服等古装角色' },
+  { id: 'exhibitor', name: '展商' },
+  { id: 'audience', name: '观众' },
 ] as const;
 
 export type CrowdTypeId = (typeof CROWD_TYPES)[number]['id'];
@@ -90,7 +98,7 @@ export function crowdTypeName(id: string): string {
 export interface CrowdDirectoryEntry {
   id: CrowdTypeId;
   name: string;
-  note: string;
+  note?: string;
   status: CrowdTypeModelStatus;
   statusLabel: string;
   /** 该类下的漫游角色 assetId（已绑骨上云）。 */
@@ -104,7 +112,7 @@ export function crowdDirectory(): CrowdDirectoryEntry[] {
   return CROWD_TYPES.map(type => ({
     id: type.id,
     name: type.name,
-    note: type.note,
+    ...(type.note ? { note: type.note } : {}),
     status: crowdTypeModelStatus(type.id),
     statusLabel: crowdTypeStatusLabel(type.id),
     walkAssetIds: peopleOfType(type.id)

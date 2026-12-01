@@ -921,9 +921,22 @@ describe('不同人群（2026-11-20 去重）', () => {
     expect(screen.queryByRole('button', { name: '选用保安漫游' })).toBeNull();
   });
 
-  it('没有模型的人群也占一行，显示「待补模型」而不是整行消失', async () => {
+  it('没有模型的人群也占一行，行尾只写 0', async () => {
     render(<OnlineModelLibrary cardMode assetKind="crowd" roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()} walkRoles={crowdRoles()}/>);
-    expect(await screen.findByLabelText('演员 待补模型')).toBeTruthy();
-    expect(screen.getByLabelText('观众 待补模型')).toBeTruthy();
+    expect(await screen.findByLabelText('演员 0')).toBeTruthy();
+    expect(screen.getByLabelText('观众 0')).toBeTruthy();
+    // 2026-12-01 用户：「待补模型不用提醒。就是 0 呗。」行尾退回统一的数量读数。
+    expect(screen.queryByText('待补模型')).toBeNull();
+  });
+
+  it('行内不再复述岗位名，只留读名字读不出来的那两条', async () => {
+    render(<OnlineModelLibrary cardMode assetKind="crowd" roomSize={{ width: 8, depth: 8 }} onAdd={vi.fn()} walkRoles={crowdRoles()}/>);
+    // 按位置断言（AGENTS.md §九）：保安这行没有说明小字，而不是只断言旧句消失。
+    const security = await screen.findByRole('button', { name: '保安 2' });
+    expect(security.querySelector('.sc-lib-tree-hint')).toBeNull();
+    expect(screen.queryByText('秩序与安保')).toBeNull();
+    // 游客那条不是复述：古装角色归游客的口径，名字里读不出来。
+    const visitor = screen.getByRole('button', { name: /^游客 \d+$/ });
+    expect(visitor.querySelector('.sc-lib-tree-hint')?.textContent).toBe('汉服/唐服/明服等古装角色');
   });
 });

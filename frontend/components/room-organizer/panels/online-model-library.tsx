@@ -880,12 +880,14 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
             const open = crowdSection === type.id;
             if (count === 0) {
               // 没模型的类目照样占一行：以前整行消失，用户会以为类目丢了（2026-11-20）。
-              return <div key={type.id} data-crowd-type={type.id} className="sc-lib-tree-row is-section is-empty" aria-label={`${type.name} 待补模型`}>
+              // 2026-12-01 用户：「待补模型不用提醒。就是 0 呗」——行尾只留数量，和上面几行
+              // 同一套读数口径；不再写「待补模型」。
+              return <div key={type.id} data-crowd-type={type.id} className="sc-lib-tree-row is-section is-empty" aria-label={`${type.name} 0`}>
                 <span className="sc-lib-tree-chevron" aria-hidden="true">·</span>
                 <UsersIcon size={14} strokeWidth={1.75} aria-hidden="true"/>
                 <span className="sc-lib-tree-name">{type.name}</span>
-                <span className="sc-lib-tree-hint">{type.note}</span>
-                <span className="sc-lib-tree-count">待补模型</span>
+                {type.note && <span className="sc-lib-tree-hint">{type.note}</span>}
+                <span className="sc-lib-tree-count">0</span>
               </div>;
             }
             return <div key={type.id} data-crowd-type={type.id}>
@@ -895,7 +897,7 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
                 count,
                 open,
                 icon: <UsersIcon size={14} strokeWidth={1.75} aria-hidden="true"/>,
-                hint: type.note,
+                ...(type.note ? { hint: type.note } : {}),
                 onToggle: () => setCrowdSection(current => current === type.id ? null : type.id),
               })}
               {open && <ul className="sc-lib-grid sc-lib-tree-panel" aria-label={`${type.name}模型`}>
