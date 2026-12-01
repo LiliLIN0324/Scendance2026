@@ -420,10 +420,11 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
           </div>
 
           {/* 副行：预算读数。轮数在这里，不在主标题——它是真实的（6 轮硬上限），
-              但它不回答「在干什么」。耗时只由头部计时器印一次，这里不再复述。 */}
-          <div className="ap-run-meta">
+              但它不回答「在干什么」。耗时只由头部计时器印一次，这里不再复述。
+              还没跑完一轮时不印——「已进行 0 轮」是零值行，不是状态回执（§九 第 4 类）。 */}
+          {run.thoughtCount > 0 && <div className="ap-run-meta">
             <span>已进行 {run.thoughtCount} 轮模型调用</span>
-          </div>
+          </div>}
 
           {/* 思考记录（折叠区）：跑着的时候边收到边上屏；跑完收起但仍可回看。 */}
           <RunThoughtList thoughts={run.thoughts} running={run.isRunning} />
@@ -553,7 +554,7 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
                   <div className="ap-run-head">
                     <span className="ap-run-state" data-state="stopped"><i aria-hidden="true"/><span>本次运行已结束</span></span>
                     {item.phase && <span className="ap-run-phase">· 当前阶段：{phaseLabel(item.phase)}</span>}
-                    <span className="ap-run-meta-inline">已进行 {item.thoughtCount} 轮模型调用</span>
+                    {item.thoughtCount > 0 && <span className="ap-run-meta-inline">已进行 {item.thoughtCount} 轮模型调用</span>}
                   </div>
                   <RunThoughtList thoughts={item.thoughts} running={false} />
                   <RunProcessList entry={{ stepLog: item.stepLog, eventLog: item.eventLog }} scope={scope} />

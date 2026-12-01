@@ -135,6 +135,14 @@ describe('AgentRunPanel', () => {
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
   });
 
+  it('刚开跑还没跑完一轮：不印「已进行 0 轮」这种零值行', () => {
+    appendAgentStep({ toolName: '正在检查方案', durationMs: 100, isReadonly: true, startedAt: Date.now() });
+    const { container } = render(<AgentRunPanel scope="layout"/>);
+    // 卡片本体在（有步骤要展示），但预算副行按位置不渲染
+    expect(container.querySelector('.ap-run')).not.toBeNull();
+    expect(screen.queryByText(/已进行/)).toBeNull();
+  });
+
   it('跑完后这一趟仍留在场上，并说清轮数、步数与用时', () => {
     setAgentThoughtCount(3);
     appendAgentStep({ toolName: '正在检查方案', durationMs: 900, isReadonly: true, startedAt: Date.now() - 900 });
