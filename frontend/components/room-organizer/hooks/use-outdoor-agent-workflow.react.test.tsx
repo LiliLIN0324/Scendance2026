@@ -246,6 +246,9 @@ it('确认范围时自动抓场地信息：建筑随红线一起写入，过程�
   await action('confirm');
   expect(apply).toHaveBeenCalledOnce();
   expect(plan.buildings?.length).toBe(1);
+  // 道路以「路线」进场地（plan.routes），带前缀与活动流线分开。
+  expect(plan.routes.filter(r=>r.name.startsWith('场地道路 · '))).toHaveLength(1);
+  expect(plan.routes[0]!.widthM).toBe(3);
   expect(host.textContent).toContain('场地：建筑 1 处');
   expect(host.textContent).toContain('场内道路 1 条');
 });

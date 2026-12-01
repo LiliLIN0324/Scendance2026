@@ -21,6 +21,7 @@
 import { pointInBoundaryRing, worldToEnu } from './outdoor-walk-boundary';
 import { planPlayerColliders, planPlayerSiteCenter, type PlanWorldPoint } from './plan-player-colliders';
 import { planRouteFrame } from './plan-walk-context';
+import { isSiteRoadRoute } from './site-facts';
 import { sightlineHit } from './walk-sightline';
 import type { WalkCollider } from './walk-collision';
 import type { PlanFacility, PlanPoint } from '../../../../supabase/functions/_shared/site-plan';
@@ -330,10 +331,11 @@ export function auditWalkability(options: WalkAuditOptions): WalkAuditReport {
     facilities,
     boundary,
     metrics,
-    routes = [],
     walkRadius = AUDIT_WALK_RADIUS_M,
     cellSizeM = AUDIT_CELL_M,
   } = options;
+  // 场地既有道路是场地条件，不是本轮活动流线：体检不把它算进「流线被挡」。
+  const routes = (options.routes ?? []).filter((route) => !isSiteRoadRoute(route));
   const center = options.center ?? planPlayerSiteCenter(boundary);
   const colliders = planPlayerColliders(facilities, boundary, metrics, center);
   const { toLocal } = planRouteFrame(boundary, metrics);

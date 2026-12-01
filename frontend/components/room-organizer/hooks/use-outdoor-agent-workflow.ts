@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentDocument } from "../lib/agent-documents";
 import { AGENT_RANGE_BASIS_NOTE, reviseVenueRange, waterCheckLines, type VenueRangeBasis } from "../lib/agent-venue-range";
 import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, type WeddingCandidateMetrics } from "../lib/wedding-layout";
-import { describeSiteFacts, readSiteFacts } from "../lib/site-facts";
+import { describeSiteFacts, isSiteRoadRoute, readSiteFacts } from "../lib/site-facts";
 import { authorizesAutonomousWedding, isWeddingEvent, requestsWeddingOptimization, weddingDesignRequest } from "../lib/wedding-request";
 import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
-import { outdoorCorridorStrips } from "../lib/outdoor-event-logic";
+import { outdoorCorridorStrips, outdoorRingsOverlap } from "../lib/outdoor-event-logic";
 import { getActiveAssistantSessionId } from "./use-assistant-sessions";
 import { conversationProjectId, conversationTurnKey, recordConversationTurn, type ConversationTraceTransport } from "../lib/conversation-recorder";
 import { isVenueResearchRequest } from "../lib/venue-research";
@@ -1477,13 +1477,20 @@ export function useOutdoorAgentWorkflow(input: {
         const map = await withDeadline(check!.signal, mapContext(check!.signal, target), 6000);
         const facts = readSiteFacts({ plan: target, map });
         const movedVenue = Boolean(applyBase.anchor && anchorMovedMeters(applyBase.anchor, target.anchor!) >= 0.01);
+        // 道咱在画布上就是路线：写进 plan.routes（带前缀），分区与物件把它的走廊当禁区。
+        // 只换掉上一轮的同名（前缀）路线，不碰用户/婚礼自己的流线。
+        const keptRoutes = (movedVenue ? [] : target.routes).filter(route => !isSiteRoadRoute(route));
+        const roadOverlaps = target.facilities.filter(facility =>
+          facts.corridors.some(strip => outdoorRingsOverlap(facilityFootprintRing(facility), strip))).length;
         p = { ...p, next: { ...target,
+          routes: [...keptRoutes, ...facts.roadRoutes],
           ...(facts.buildings.length
             ? { buildings: facts.buildings.map((points, index) => ({ id: `building:${index}`, points })) }
             : movedVenue ? { buildings: [] } : {}) } };
         proposalRef.current = p;
         setProposal(p);
         designStep(describeSiteFacts(facts));
+        if (roadOverlaps) designStep(`已有 ${roadOverlaps} 件设施落在场地道路上，确认后需要挪开。`);
       } catch (error) {
         if (check?.signal.aborted) throw error;
         designStep("场地建筑与道路未读取成功：分区与物件按现有数据排，压路/压建筑未核对。");

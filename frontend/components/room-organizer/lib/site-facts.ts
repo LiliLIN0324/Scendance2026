@@ -11,7 +11,13 @@
  * 只做几何口径统一，不改米制基线（scan-placement / furniture-builders 不碰）。
  */
 import { outdoorCorridorStrips } from './outdoor-event-logic';
-import type { PlanPoint, SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
+import type { PlanPoint, PlanRoute, SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
+
+/** 场地既有道路在 plan.routes 里的名字前缀：用于「避让」与「活动流线」分开，不与婚礼·/主要路线混算。 */
+export const SITE_ROAD_PREFIX = '场地道路 · ';
+
+export const isSiteRoadRoute = (route: { name?: string | null }): boolean =>
+  (route.name ?? '').startsWith(SITE_ROAD_PREFIX);
 
 /** 道路走廊默认宽度（米）：与 plan 路线 widthM 缺省、outdoor-placeable-domain 的走廊默认一致。 */
 export const ROAD_CORRIDOR_WIDTH_M = 3;
@@ -19,7 +25,7 @@ export const ROAD_CORRIDOR_WIDTH_M = 3;
 /** 场地事实的来源：真实地图上下文的内层对象，或同形状的测试替身。 */
 export interface SiteFactsSource {
   buildingAreas?(): PlanPoint[][];
-  roadLines?(): Array<{ points: PlanPoint[]; widthM?: number }>;
+  roadLines?(): Array<{ points: PlanPoint[]; widthM?: number; name?: string; id?: string }>;
   water?(): Array<{ points: PlanPoint[]; closed?: boolean }>;
 }
 
@@ -28,6 +34,8 @@ export interface SiteFacts {
   buildings: PlanPoint[][];
   /** 道路中心线（未缓冲）。 */
   roads: PlanPoint[][];
+  /** 道路路线对象（写进 plan.routes，作场地既有道路）：分区/物件把它的走廊当禁区。 */
+  roadRoutes: PlanRoute[];
   /** 道路按宽度缓冲后的走廊环。 */
   corridors: PlanPoint[][];
   /** 闭合水面（线状水道不当作面禁区，由调用方按岸线口径处理）。 */
@@ -68,10 +76,21 @@ export function readSiteFacts(input: {
   const buildings = [...fromPlan];
   for (const ring of fromMap) if (!buildings.some(known => sameRing(known, ring))) buildings.push(ring);
 
-  const roads = safe(() => map?.roadLines?.())
-    .map(line => line.points)
-    .filter(points => Array.isArray(points) && points.length >= 2 && points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)));
+  const roadEntries = safe(() => map?.roadLines?.())
+    .filter(line => Array.isArray(line.points) && line.points.length >= 2 && line.points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)));
+  const roads = roadEntries.map(line => line.points);
   const corridors = roads.flatMap(points => outdoorCorridorStrips(points, roadWidthM));
+  // 道路在画布上就是路线（plan.routes），不是另开图层：名字带前缀，才能在「避让」与「活动流线」两件事上分开。
+  const roadRoutes: PlanRoute[] = roadEntries.map((line, index) => ({
+    id: crypto.randomUUID(),
+    kind: 'vehicle',
+    carrier: 'mixed',
+    name: `${SITE_ROAD_PREFIX}${(line.name || '未命名').slice(0, 24)} · ${index + 1}`.slice(0, 60),
+    points: line.points.map(point => ({ ...point })),
+    widthM: roadWidthM,
+    oneWay: false,
+    notes: `地图道路折线：作为场地既有道路的避让参照，宽度按 ${roadWidthM} m 计；是否为车行道、能否借用未逐条核对。`,
+  }));
 
   const water = safe(() => map?.water?.())
     .filter(feature => feature.closed !== false)
@@ -86,6 +105,7 @@ export function readSiteFacts(input: {
   return {
     buildings,
     roads,
+    roadRoutes,
     corridors,
     water,
     roadWidthM,

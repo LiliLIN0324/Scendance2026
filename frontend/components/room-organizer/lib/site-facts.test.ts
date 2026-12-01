@@ -25,6 +25,11 @@ describe('场地事实：道路与建筑先进入场地', () => {
     expect(facts.roads).toHaveLength(1);
     expect(facts.corridors).toHaveLength(1);
     expect(facts.blocked).toHaveLength(1);
+    // 道路在画布上就是路线（plan.routes），不是另开图层。
+    expect(facts.roadRoutes).toHaveLength(1);
+    expect(facts.roadRoutes[0]!.name.startsWith('场地道路 · ')).toBe(true);
+    expect(facts.roadRoutes[0]!.kind).toBe('vehicle');
+    expect(facts.roadRoutes[0]!.widthM).toBe(3);
     expect(describeSiteFacts(facts)).toContain('场内道路 1 条（按 3 m 宽计）');
     expect(describeSiteFacts(facts)).toContain('分区与物件排在这些之外');
   });
