@@ -244,6 +244,8 @@ const ZONE_LABELS: Record<string, string> = {
   medical: '医疗点',
   vip: '贵宾区',
   reserved: '预留区',
+  // 2026-12-02：室内语义与分区面板同一个词「室内区域」；缺这一行时 3D 地面会漏出英文 "indoor"。
+  indoor: '室内区域',
 };
 
 function boundsOf(points: readonly ShellPoint[]): { minX: number; maxX: number; minZ: number; maxZ: number } {

@@ -11,6 +11,7 @@ import {
   layoutCandidatePins,
   drawDraftLayer,
   drawArrangePreview,
+  drawBuildingLayer,
   drawFacilityGhost,
   drawFacilityLayer,
   drawMapEditHighlight,
@@ -527,6 +528,20 @@ describe('route / node / worker drawing (H2-d)', () => {
       { tone: 'dark' },
     );
     expect(darkWorker.cap.fills).toContain(planLabelInk('dark').fill);
+  });
+
+  it('names the building footprint 「室内区域」, not 「室内 · 禁区」', () => {
+    // 2026-12-02 用户：「这个生成的室内不要写室内禁区，他和我的分区里面的室内区域完全是一个概念」。
+    // 禁排是排布引擎的判据，不是这块地在这张图上的名字；图上只留分区语义那一个词。
+    const building = { id: 'building:0', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }] };
+    const unnamed = makeCtx();
+    drawBuildingLayer({ ctx: unnamed.ctx, viewport: view } as PlanCanvasContext, [building]);
+    expect(unnamed.cap.texts).toEqual(['室内区域']);
+
+    // OSM 带真名时照用真名，不改场地既有信息。
+    const named = makeCtx();
+    drawBuildingLayer({ ctx: named.ctx, viewport: view } as PlanCanvasContext, [{ ...building, name: '国大城市广场' }]);
+    expect(named.cap.texts).toEqual(['国大城市广场']);
   });
 
   it('writes only the headcount on the map (岗位名已由图标表达) and halos the selected one', () => {

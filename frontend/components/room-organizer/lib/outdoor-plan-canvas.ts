@@ -1280,8 +1280,12 @@ export function drawScopeLockButton(
 }
 
 /**
- * 2026-11-14 用户指令「建筑给室内分区」：建筑足迹 = 室内禁区，深灰块 + 名称标注。
+ * 2026-11-14 用户指令「建筑给室内分区」：建筑足迹 = 室内区域，深灰块 + 名称标注。
  * 排物件/排支线自动避开；画在分区层之下（分区半透明色块压上去仍可辨）。
+ *
+ * 2026-12-02 用户：「这个生成的室内不要写室内禁区，他和我的分区里面的室内区域完全是一个概念」——
+ * 图上的默认字用分区语义同一个词「室内区域」（site-plan 的 indoor 口径），不再另起「禁区」叫法；
+ * 禁排只是排布引擎的判据，不是这块地在这张图上的名字。
  */
 export function drawBuildingLayer(
   c: PlanCanvasContext,
@@ -1302,7 +1306,7 @@ export function drawBuildingLayer(
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "rgba(236,241,246,0.92)";
-      ctx.fillText(building.name || "室内 · 禁区", label.x, label.y);
+      ctx.fillText(building.name || "室内区域", label.x, label.y);
     }
   }
 }
