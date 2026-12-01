@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {act,cleanup,render,waitFor} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {layoutStore} from './hooks/use-layout-store';
 import {makeFloor,makeLayout} from './lib/__testfixtures__/fixtures';
@@ -50,4 +50,27 @@ it('exposes the real workbench draft guard to the activity gallery and refuses a
   expect(thrown).not.toContain('未发送的活动对话');
   // 拦截从未发生时草稿必须原样留在本活动：切走再切回，输入框要能填回这段话（还原路径由 zone-race 测试覆盖）。
   expect(readonlyComposerDrafts(scope)[0]?.text).toBe('把签到区往门口挪一米');
+});
+// 2026-12-01 用户指名：未保存草稿横幅不能一直铺在画布顶上——× 收起成胶囊、点开再展开，下载后自动消失。
+it('未保存草稿横幅可以×收起成胶囊、再展开，下载后自动消失',async()=>{
+ const a=makeLayout({id:'banner-a',name:'活动甲',width:12,height:9,roof:{style:'none'},floors:[makeFloor({id:'f',items:[]})]});
+ const b=makeLayout({id:'banner-b',name:'活动乙',width:12,height:9,roof:{style:'none'},floors:[makeFloor({id:'f',items:[]})]});
+ layoutStore.setState({layout:a,activeFloorIndex:0});localStorage.setItem(STORAGE_KEY,JSON.stringify(a));
+ render(<RoomOrganizer/>);
+ await waitFor(()=>expect(captured.guard).not.toBeNull());
+ // 有改动才值得暂留：未改过的 outgoing 与存盘一致时不产生草稿。
+ act(()=>{layoutStore.setState({layout:{...a,width:a.width+1},activeFloorIndex:0});});
+ act(()=>{layoutStore.setState({layout:b,activeFloorIndex:0});});
+ expect(screen.queryByRole('button',{name:'下载「活动甲」草稿'})).not.toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'收起未保存草稿提示'}));
+ const pill=screen.getByRole('button',{name:/未保存的布局草稿 1 份/});
+ expect(screen.queryByRole('button',{name:'收起未保存草稿提示'})).toBeNull();
+ fireEvent.click(pill);
+ expect(screen.getByRole('button',{name:'收起未保存草稿提示'})).not.toBeNull();
+ Object.defineProperty(URL,'createObjectURL',{configurable:true,value:()=> 'blob:draft'});
+ Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:()=>{}});
+ const clicked=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ fireEvent.click(screen.getByRole('button',{name:'下载「活动甲」草稿'}));
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'下载「活动甲」草稿'})).toBeNull());
+ expect(clicked).toHaveBeenCalled();
 });

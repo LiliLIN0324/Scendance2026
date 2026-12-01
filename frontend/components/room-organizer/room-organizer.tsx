@@ -16,7 +16,7 @@ import { GenerationSheetHost } from './panels/generation-sheet';
 import { MobileSheetGrip, isMobileSheetViewport, useMobileSheetExclusive, useMobileSheetPresence } from './panels/mobile-sheet';
 import { HelpRailButton, OnboardingHost } from './onboarding/onboarding-host';
 import { createBackendSession, SceneApiError, type BackendSession } from '@/lib/backend-session';
-import { hasRequestedCloudProject, isLocalActivityWorkspace } from '@/lib/geometry-workbench';
+import { blocksLocalRestore, hasRequestedCloudProject, isLocalActivityWorkspace } from '@/lib/geometry-workbench';
 import { commitFreshLocalActivityLayout, commitLocalRestoreLayout, prepareLocalRestoreLayout, proveFreshActivityScopeUnused, type FreshActivityScopeClearance } from '@/lib/local-project-restore';
 import { createLocalActivityBackup, deleteLocalActivityData } from '@/lib/local-activities';
 import { parseLocalProjectBackupJson } from '@/lib/local-project-backup';
@@ -1939,7 +1939,7 @@ useEffect(() => {
   // forced before the committed change lands. That keeps a quick drag right
   // after placing from merging with the placement (#P0-3).
 
-  const { lastSavedAt, saving: isSaving, saveError, remoteLayout, clearRemoteLayout, reopenRemoteLayout, externalConflict, hasRemoteCandidate, acknowledgeRestoredLayout, ensurePersistentIdentity, persistVerifiedLayout, flushPendingBeforeSwitch, interruptedDrafts, downloadInterruptedDraft } = useLayoutPersistence({
+  const { lastSavedAt, saving: isSaving, saveError, remoteLayout, clearRemoteLayout, reopenRemoteLayout, externalConflict, hasRemoteCandidate, acknowledgeRestoredLayout, ensurePersistentIdentity, persistVerifiedLayout, flushPendingBeforeSwitch, interruptedDrafts, downloadInterruptedDraft, downloadAllInterruptedDrafts, collapseInterruptedDrafts, expandInterruptedDrafts, interruptedDraftsCollapsed } = useLayoutPersistence({
     layout,
     layoutSource:layoutStore,
     ...(workspaceWriteGuards ? { assertWriteLease: workspaceWriteGuards.assertLayoutWrite, localWriteCapability: workspaceWriteGuards.capability } : {}),
@@ -3595,7 +3595,10 @@ useEffect(() => {
   }, [actions, layout, clearTransientSelection, clearHistory, workspaceWriteGuards,activitySession.isCurrent,sessionToken,flushPendingBeforeSwitch]);
 
   const prepareRestoreLayout = useCallback((next: RoomLayout): RoomLayout => {
-    if (controller.getSnapshot().project || new URL(window.location.href).searchParams.has('project')) {
+    // 2026-12-01（用户：我要丝滑切换）：以前 URL 上只要有 project 参数就一律拒绝，连本机活动链接
+    // （house-* / 经典案例 replica-* / 有本机信封的裸编号）也当云项目，活动卡点了只回一句红字。
+    // 现在与恢复前的本机工作区判定同口径：真挂云项目、或云号还没落地才拦。
+    if (blocksLocalRestore(controller)) {
       throw new Error('当前页面已连接或正在打开云项目，请在本地工作台恢复备份。');
     }
     return prepareLocalRestoreLayout(next, activeProjectId);
@@ -3614,6 +3617,13 @@ useEffect(() => {
     }, activeProjectId);
     const restored = layoutStore.getState().layout;
     acknowledgeRestoredLayout(restored, json);
+    // 切完把地址栏里旧活动的 project 参数清掉。留着有两处害：下一次切换又会被当成「正在打开云项目」，
+    // 交付面板也会按「project 参数 === layout.id」把本机活动当成云项目。无参刷新由最近的本机活动记录续开。
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('project')) {
+      url.searchParams.delete('project');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
     clearTransientSelection(); clearHistory(restored);
     initiallyFramed.current = false;
   }, [prepareRestoreLayout, actions, commitHistoryNow, acknowledgeRestoredLayout, clearTransientSelection, clearHistory, workspaceWriteGuards,flushPendingBeforeSwitch,activitySession.isCurrent,sessionToken,activeProjectId]);
@@ -5235,7 +5245,14 @@ useEffect(() => {
               else notify(result.status==='retryable'?'候选尚未保存，请保留本页并重新核对。':'场地位置仍无法确认，请保留本页和原资料。','error');
             }}>核对保存结果</button></div>}
             {pendingCatalog && <div className="sc-local-conflict" role="status"><span>待放置：{pendingCatalog.name} · 点击场地选择有效位置</span><button type="button" onClick={clearPendingPlacement}>取消放置</button></div>}
-            {interruptedDrafts.length>0&&<div className="sc-local-conflict" role="alert"><span>切换时保留了未保存的活动布局，仅暂留本页，关闭后会丢失。请先下载并核对；布局草稿可能不包含原图，模型可能需要重新关联，并非完整备份。</span>{interruptedDrafts.map(draft=><button key={draft.key} type="button" onClick={()=>{try{downloadInterruptedDraft(draft.key);}catch(error){notify(error instanceof Error?error.message:'草稿暂时无法下载，请保留本页。','error');}}}>下载「{draft.name}」布局草稿</button>)}</div>}
+            {interruptedDrafts.length>0&&<div className={`sc-local-conflict${interruptedDraftsCollapsed?' is-collapsed':''}`} role="alert">{interruptedDraftsCollapsed
+              /* 收起只是让出画布，草稿仍在内存里；关闭页面仍会丢，所以胶囊上也带着这句。 */
+              ? <button type="button" onClick={expandInterruptedDrafts}>未保存的布局草稿 {interruptedDrafts.length} 份 · 关闭会丢</button>
+              : <><span>切换时保留了 {interruptedDrafts.length} 份未保存的布局，仅暂留本页，关闭后会丢失。草稿不含原图，模型可能需要重新关联。</span>
+                <button type="button" onClick={()=>{try{if(interruptedDrafts.length===1)downloadInterruptedDraft(interruptedDrafts[0]!.key);else downloadAllInterruptedDrafts();}catch(error){notify(error instanceof Error?error.message:'草稿暂时无法下载，请保留本页。','error');}}}>{interruptedDrafts.length===1?`下载「${interruptedDrafts[0]!.name}」草稿`:`下载全部 ${interruptedDrafts.length} 份`}</button>
+                <button type="button" className="sc-local-conflict-close" aria-label="收起未保存草稿提示" title="收起后可再展开，草稿不会删除" onClick={collapseInterruptedDrafts}>×</button>
+              </>}
+            </div>}
             {externalConflict && <div className="sc-local-conflict" role="status"><span>另一标签页更新了本地副本，自动保存已暂停。请先备份当前内容，再核对更新。</span>{remoteLayout ? <><button type="button" onClick={adoptRemoteLayout}>采用更新</button><button type="button" onClick={clearRemoteLayout}>稍后核对</button></> : hasRemoteCandidate ? <button type="button" onClick={reopenRemoteLayout}>重新核对更新</button> : <span>当前无法读取另一版本，请保留本页并检查本机存档。</span>}</div>}
             <PlacementHint active={placingId !== null}/>
             <StatusToastHost/>

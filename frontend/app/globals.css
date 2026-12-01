@@ -1689,6 +1689,11 @@ body.is-theme-dark .sc-material-tagpin {
 .sc-delete-button { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--err); border: 1px solid var(--err); background: var(--paper); width: 100%; padding: 9px; margin-top: 8px; border-radius: var(--r-sm); font-size: var(--fs-cap) !important; }
 .sc-local-conflict { position: absolute; top: 60px; left: 20px; right: 20px; z-index: 32; background: var(--paper); border: 1px solid var(--wk-hair); border-left: 3px solid var(--warn); color: var(--warn); border-radius: var(--r-sm); padding: 10px 13px; display: flex; align-items: center; gap: 12px; font-size: var(--fs-p2); }
 .sc-local-conflict button { border: none; background: transparent; color: var(--wk-ink-soft); text-decoration: underline; font-size: var(--fs-p2); }
+/* 2026-12-01 用户指名：未保存草稿横幅不能一直铺在画布顶上。× 只收起、不删草稿，
+   收起后留成同位置一枚小胶囊（仍带「关闭会丢」），点开可再展开。 */
+.sc-local-conflict.is-collapsed { right: auto; padding: 6px 10px; }
+.sc-local-conflict.is-collapsed button { color: var(--warn); text-decoration: none; white-space: nowrap; }
+.sc-local-conflict-close { flex: none; margin-left: auto; padding: 0 2px; font-size: 16px; line-height: 1; cursor: pointer; text-decoration: none; }
 /* 2026-11-19 待落位提示：上一版借用了 .sc-local-conflict（一条通栏横幅，带 top/right），
    只覆盖 left/bottom 后 top/right 仍在生效，提示被拉成盖住整个地图的白框。
    这里给它自己的胶囊样式，只占底部一行。 */

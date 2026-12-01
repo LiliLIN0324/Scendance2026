@@ -40,8 +40,43 @@ describe('activity transition and pending autosave observation',()=>{
   expect(writes).toEqual([]);expect(idDuringTransition).toBe('race-a');
   expect(hook.result.current.persistence.interruptedDrafts).toEqual([expect.objectContaining({scope:'race-a',name:'Activity A'})]);
   const download=vi.spyOn(persistence,'downloadRawLayout').mockImplementation(()=>{});
-  hook.result.current.persistence.downloadInterruptedDraft(hook.result.current.persistence.interruptedDrafts[0]!.key);
+  act(()=>{hook.result.current.persistence.downloadInterruptedDraft(hook.result.current.persistence.interruptedDrafts[0]!.key);});
   expect(JSON.parse(download.mock.calls[0]![0])).toMatchObject({id:'race-a',width:a.width+1});
+  // 下载落盘即移出清单：全部下载完，横幅自己就没了。
+  expect(hook.result.current.persistence.interruptedDrafts).toEqual([]);
+ });
+ it('收起只是把横幅让出画布，草稿还在；新草稿进来重新展开',()=>{
+  const a=makeLayout({id:'race-a',name:'Activity A'}),b=makeLayout({id:'race-b',name:'Activity B'}),c=makeLayout({id:'race-c',name:'Activity C'});
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(a));layoutStore.setState({layout:a,activeFloorIndex:0});
+  const onHydrate=(saved:RoomLayout)=>layoutStore.getState().actions.applyLayout(saved);
+  const hook=renderHook(()=>{const state=useLayoutState();return {...state,persistence:useLayoutPersistence({layout:state.layout,onHydrate,debounceMs:100,layoutSource:layoutStore})};});
+  act(()=>{hook.result.current.actions.setWidth(a.width+1);});
+  act(()=>{layoutStore.setState({layout:b,activeFloorIndex:0});});
+  expect(hook.result.current.persistence.interruptedDraftsCollapsed).toBe(false);
+  act(()=>{hook.result.current.persistence.collapseInterruptedDrafts();});
+  expect(hook.result.current.persistence.interruptedDraftsCollapsed).toBe(true);
+  expect(hook.result.current.persistence.interruptedDrafts).toHaveLength(1);
+  act(()=>{hook.result.current.actions.setWidth(b.width+1);});
+  act(()=>{layoutStore.setState({layout:c,activeFloorIndex:0});});
+  expect(hook.result.current.persistence.interruptedDraftsCollapsed).toBe(false);
+  expect(hook.result.current.persistence.interruptedDrafts).toHaveLength(2);
+  act(()=>{hook.result.current.persistence.expandInterruptedDrafts();});
+  expect(hook.result.current.persistence.interruptedDraftsCollapsed).toBe(false);
+ });
+ it('全部下载时只把没下成功的留在清单里，并如实报错',()=>{
+  const a=makeLayout({id:'race-a',name:'Activity A'}),b=makeLayout({id:'race-b',name:'Activity B'}),c=makeLayout({id:'race-c',name:'Activity C'});
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(a));layoutStore.setState({layout:a,activeFloorIndex:0});
+  const onHydrate=(saved:RoomLayout)=>layoutStore.getState().actions.applyLayout(saved);
+  const hook=renderHook(()=>{const state=useLayoutState();return {...state,persistence:useLayoutPersistence({layout:state.layout,onHydrate,debounceMs:100,layoutSource:layoutStore})};});
+  act(()=>{hook.result.current.actions.setWidth(a.width+1);});
+  act(()=>{layoutStore.setState({layout:b,activeFloorIndex:0});});
+  act(()=>{hook.result.current.actions.setWidth(b.width+1);});
+  act(()=>{layoutStore.setState({layout:c,activeFloorIndex:0});});
+  expect(hook.result.current.persistence.interruptedDrafts).toHaveLength(2);
+  let calls=0;
+  vi.spyOn(persistence,'downloadRawLayout').mockImplementation(()=>{if(calls++===0)throw new Error('blocked');});
+  act(()=>{expect(()=>hook.result.current.persistence.downloadAllInterruptedDrafts()).toThrow('1 份草稿没下载成功');});
+  expect(hook.result.current.persistence.interruptedDrafts).toHaveLength(1);
  });
  it('does not flush an obsolete layout on pagehide before React handles the switch',()=>{
   const a=makeLayout({id:'race-a',name:'Activity A'}),b=makeLayout({id:'race-b',name:'Activity B'});

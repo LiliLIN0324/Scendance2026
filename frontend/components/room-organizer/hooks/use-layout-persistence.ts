@@ -44,7 +44,17 @@ export interface UseLayoutPersistenceResult {
   flushPendingBeforeSwitch(expected?:RoomLayout): () => void;
   /** Unsaved layouts captured after an unexpected switch; memory-only. */
   interruptedDrafts: readonly InterruptedLayoutDraft[];
+  /**
+   * 下载一份草稿。成功落盘后该条移出清单（清单只列仍可能丢的草稿），
+   * 所以全部下载完横幅自己就没了。
+   */
   downloadInterruptedDraft(key:number): void;
+  /** 逐份下载；下不成功的留在清单里，并抛错让调用方报出来。 */
+  downloadAllInterruptedDrafts(): void;
+  /** 收起横幅——只收起不删草稿，草稿仍留在内存里可再下载。 */
+  collapseInterruptedDrafts(): void;
+  expandInterruptedDrafts(): void;
+  interruptedDraftsCollapsed: boolean;
   /** Save and strictly read back a guarded layout; already-stored task recovery preserves the editor's newer geometry. */
   persistVerifiedLayout(expected: RoomLayout, next: RoomLayout, guard: () => void): Promise<RoomLayout>;
   /** Cancel older autosaves and acknowledge the fully verified file restore. */
@@ -126,6 +136,8 @@ export function useLayoutPersistence({
   const renderedSourceEpochRef=useRef(0);renderedSourceEpochRef.current=sourceEpochRef.current;
   const interruptedRef=useRef<Array<InterruptedLayoutDraft & {layout:RoomLayout}>>([]);
   const [interruptedDrafts,setInterruptedDrafts]=useState<InterruptedLayoutDraft[]>([]);
+  // 收起只是把横幅让出画布，草稿仍在内存里；新草稿进来要重新展开。
+  const [interruptedDraftsCollapsed,setInterruptedDraftsCollapsed]=useState(false);
   const restoredLayoutRef = useRef<RoomLayout | null>(null);
   // The main save holds a house that couldn't be opened and couldn't be
   // copied aside (storage full): it's the only copy, so nothing may be
@@ -190,16 +202,39 @@ export function useLayoutPersistence({
       interruptedRef.current=[...interruptedRef.current,entry];
       retainReadonlyDraft(entry.scope,'layout',{status:'captured',value:copy});
       setInterruptedDrafts(interruptedRef.current.map(({key:entryKey,scope,name})=>({key:entryKey,scope,name})));
+      setInterruptedDraftsCollapsed(false);
       setSaveError('unknown');
       notify('切换前的活动有未保存草稿，已暂留本页，请导出核对后再关闭。','error');
     });
   },[layoutSource]);
 
+  const syncInterruptedDrafts=useCallback((next:Array<InterruptedLayoutDraft & {layout:RoomLayout}>):void=>{
+    interruptedRef.current=next;
+    setInterruptedDrafts(next.map(({key,scope,name})=>({key,scope,name})));
+  },[]);
+
   const downloadInterruptedDraft=useCallback((key:number):void=>{
     const draft=interruptedRef.current.find(entry=>entry.key===key);
     if(!draft)throw new Error('未保存草稿不可用，请保留当前页面。');
     downloadRawLayout(JSON.stringify(draft.layout),`未保存的活动草稿-${key}.json`);
-  },[]);
+    // 已落盘就不再列在「仍可能丢」的清单里；下载抛错时这条会留着，可重试。
+    syncInterruptedDrafts(interruptedRef.current.filter(entry=>entry.key!==key));
+  },[syncInterruptedDrafts]);
+
+  const downloadAllInterruptedDrafts=useCallback(():void=>{
+    const pending=[...interruptedRef.current];
+    if(!pending.length)return;
+    const kept:Array<InterruptedLayoutDraft & {layout:RoomLayout}>=[];
+    for(const draft of pending){
+      try{downloadRawLayout(JSON.stringify(draft.layout),`未保存的活动草稿-${draft.key}.json`);}
+      catch{kept.push(draft);}
+    }
+    syncInterruptedDrafts(kept);
+    if(kept.length)throw new Error(`有 ${kept.length} 份草稿没下载成功，请保留本页逐份重试。`);
+  },[syncInterruptedDrafts]);
+
+  const collapseInterruptedDrafts=useCallback(()=>setInterruptedDraftsCollapsed(true),[]);
+  const expandInterruptedDrafts=useCallback(()=>setInterruptedDraftsCollapsed(false),[]);
 
   // Cross-tab guard (#123): the `storage` event only fires in OTHER tabs of
   // the same origin, so any event on our key means a different tab saved.
@@ -708,5 +743,5 @@ export function useLayoutPersistence({
     setSaveError(null); setLastSavedAt(Date.now()); setRemoteLayout(null);
     return checked;
   }, [layoutSource]);
-  return { lastSavedAt, saving, saveError, remoteLayout, clearRemoteLayout, reopenRemoteLayout, externalConflict, hasRemoteCandidate: deferredRemoteRef.current !== null, acknowledgeRestoredLayout, ensurePersistentIdentity, persistVerifiedLayout,flushPendingBeforeSwitch,interruptedDrafts,downloadInterruptedDraft };
+  return { lastSavedAt, saving, saveError, remoteLayout, clearRemoteLayout, reopenRemoteLayout, externalConflict, hasRemoteCandidate: deferredRemoteRef.current !== null, acknowledgeRestoredLayout, ensurePersistentIdentity, persistVerifiedLayout,flushPendingBeforeSwitch,interruptedDrafts,downloadInterruptedDraft,downloadAllInterruptedDrafts,collapseInterruptedDrafts,expandInterruptedDrafts,interruptedDraftsCollapsed };
 }
