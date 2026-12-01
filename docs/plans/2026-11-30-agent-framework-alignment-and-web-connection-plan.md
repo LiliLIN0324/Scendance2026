@@ -371,12 +371,12 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 
 ## 8. 2026-12-01 本轮收口与真实边界
 
-本节优先于前文历史审计的完成状态；前文保留为过程依据。用户要求继续修到收口并 push，本轮不部署。
+本节优先于前文历史审计的完成状态；前文保留为过程依据。优化收口时未部署；随后用户提供 Tavily 密钥并要求完成配置，检索发布与验证见 §9。
 
 | 项 | 本轮结果 | 证据与边界 |
 |---|---|---|
 | A1 看图 | 真实 MiniMax-M3.1-Flash 识别绿色圆形与 K7；进一步走真实模型工具循环，4 次请求完成 get_scene / find_free_areas / submit_candidates，交一把绿色椅子的候选 | 隔离 PGlite + 真实模型；候选解释引用颜色、形状与 K7，原项目 objects=0 且 sourceUnchanged=true。未冒充真实生产画布 E2E |
-| A2 联网 | search_web / fetch_page 仍由产品后端执行；现在检索来源的真实链接随最终回执返回，模型侧仍只有来源编号 | 固定供应商响应的工具循环测试通过。真实线上 `/api/venue-research?q=杭州 草坪 婚宴` 返回 HTTP 200 / not-configured / sources=0；缺部署环境 TAVILY_API_KEY 与启用配置，不能计为线上通过 |
+| A2 联网 | search_web / fetch_page 仍由产品后端执行；现在检索来源的真实链接随最终回执返回，模型侧仍只有来源编号 | 固定供应商响应的工具循环测试通过；最初线上为 not-configured，随后已完成密钥配置、发布与真实检索，详见 §9。尚未验证登录后的生产 Agent 完整工具循环 |
 | A3 一步成版 | 非婚礼整场需求在草稿中计算分区、物料、内部通路后仅写一次；严格档仅确认完整一版；明确“先设计”时零净写入；支持“按这个方案开工” | 自动、严格、明确预览、换排法、失败、取消、模型误把“只做分区”分类为整场均有回归。内部通路保留一米净空；不可贯通的连接只标成待调整意图，不充当可行路线 |
 | A4 / P3 交互 | 空白会话不挂阶段闯关卡；去掉示意地图和正常阶段推进按钮；手动圈画保留为展开工具；输入区去掉固定下一句轮播；正常方案不塞固定靠窗示例或重复换版 chip；来源实现解释句删除 | 按位置断言无条件时不渲染。保留未应用、删除/覆盖、数量缺口、库存、费用、待核对与失败回执。真实浏览器可见空白会话只有输入与既有工具 |
 | P3 R2 | 路线/分区的旧兼容预览合并为互斥 union 槽；现代 applyPlan 桥仍由同一 workflow 持有预览，beginOutdoorTask 负责清兼容槽 | 没有删除仍被旧桥使用的确认/取消能力，不把搬走业务能力当作删状态；Agent 整组回归覆盖旧桥晚到与任务互斥 |
@@ -400,3 +400,16 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 - `build` 退出0，3468个静态产物文件 / 违规0；保留现有 lint 与静态导出 rewrites 警告。
 - `npm run probe:agent`：真实浏览器 + 环回HTTP + 固定模型夹具；三段确认与跨会话过期结果拒绝通过，count=14/modelCalls=1。它不是线上真实模型，也不是完整工作台的替身。
 - 未改独占渲染/导出五文件、几何基线、根依赖或CI；保留他人未提交的 HANDOFF / turn-brief / 根测试 / 未跟踪资料。
+
+## 9. 2026-12-01 Tavily 配置与发布
+
+用户提供根 `.env.local` 中的密钥并要求完成后续工作。按 [Tavily setup skill](https://www.tavily.com/agent-setup/SKILL.md) 的产品集成路径，复用现有 REST 接口。密钥通过 stdin / 临时私密文件写入平台，未进入提交、前端公开环境变量或验证输出；临时密钥文件已删除。
+
+- Cloudflare Pages 项目 `scendance-scene-planner` 的 production secret `TAVILY_API_KEY` 已配置；重新构建并部署提交 `d6c29597c28c6ca2c081638628e806361579b143`，部署 `c7d2d8ce-8819-4afa-af52-d6676071f06f` 的 build / deploy 均为 success。
+- Supabase 项目 `wkhfvnzgopjdzxlmycks` 已配置 `TAVILY_API_KEY` 与 `AGENT_WEB_SEARCH_ENABLED=1`。从上述提交的干净快照发布 `scene-api` / `conversation-api`，管理 API 返回 ACTIVE，版本分别为 89 / 73；没有发布他人未提交的 `turn-brief.ts`。
+- 实际产品函数直连 Tavily：场地检索与 Agent `search_web` 均 HTTP 200 / status=ok / 5 条结果；这是本机执行产品函数的真实供应商验证，不是生产 Agent E2E。
+- 正式域名 `https://scendance.lilicoding.space` 和 `https://scendance-scene-planner-ewz.pages.dev` 的 `/api/venue-research?q=杭州 草坪 婚礼 场地` 均 HTTP 200 / status=ok / sources=5 / read=5 / keyLeaked=false。
+- `node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/venue-research-live.test.ts --maxWorkers=1` 原始结果：`Test Files 1 passed (1)`、`Tests 1 passed (1)`；检查至少一条真实可读正文、检索时间与响应不含密钥。
+- 干净快照的 `deno check`（scene-api / conversation-api，使用其 deno.json）退出 0。
+
+边界：未执行数据库迁移；§8 的数据库审阅稿仍待人 review。未冒充登录后的生产 Agent 工具循环、完整思考回执持久化或工作台端到端验收已通过。
