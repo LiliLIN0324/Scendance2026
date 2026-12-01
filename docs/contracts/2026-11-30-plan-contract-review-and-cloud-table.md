@@ -50,6 +50,8 @@
 
 **review 结论（2026-11-30）**：✅ 放行——写侧统一产出 polygon，旧矩形只读兼容，不把 polygon 反解成矩形；空环 / 缺角不兜底反解。旧矩形读侧兼容保留到哪个版本，留待发布节奏排期再定。
 
+**第一性原理推荐（2026-12-01）**：旧矩形读侧不设独立下线版本；其退役随 plan polygon 写侧全量、旧 Scene 读取路径（提案 / 快照对比 / 归档旧包）在三链退役同批撤读。在此之前读侧保留矩形只读解析，不反解、不回填 plan 业务槽。
+
 ### R3 `/outdoor-plans` 入参 plan 未跑窄校验
 
 **现状（实测）**
@@ -111,6 +113,8 @@
 - `cloud-storage.ts` shares/read 与 case.read 回包直接组装 `outdoor: payload.outdoor ?? null`，不经 manifest schema parse，旧包回落天然宽松。
 - 回环：`tests/cloud-storage.test.ts` 合法 data 与 `null` 写入通过；残缺 outdoor（缺必填数组）→ 抛；非对象 → 抛；public 槽旧 record 形状 / 宽松对象 `safeParse` 成功不崩；合法 data 在 public 槽同样通过。前端 `cloud-case-seed.integration.test.ts` 去掉旧 record 双层 cast，`outdoor: payload.plan`（本就经 `sitePlanDataSchema.parse` 校验）。
 - 未验证：线上旧归档包读取回落真机表现；分享长链剥离变体 ref 的归档侧同份护栏（C2 / D6-4）另行落位。
+
+**第一性原理推荐（2026-12-01）**：归档写入槽与分享长链复用同一份「剥 ref 视图」派生（几何 + 摘要数字标签），私有 `operationsRef / planRef` 等记录引用不出网；归档 schema 只校验几何与标签，不嵌私有 ref。派生函数归纯层，分享与归档两侧共用，避免两套剥离口径漂移。该项属 Edge shared 契约，发布前随 R4 复核落位。
 
 ### R5 旧 projects.scene 与 outdoor_plans.plan 分表，无同事务一致性
 

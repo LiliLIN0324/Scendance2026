@@ -6,7 +6,10 @@
  * - 纯函数、不可变；不接 React/store/context/网络；不碰 legacy 三链；入参不被改写。
  * - 回答「一次生成冻结的结果快照，是否仍对应当前平面」；结果归为历史即不标当前。
  * - 内容相等复用 `planSnapshotsEqual`（键序无关、数组保序），不依赖对象引用相等。
- * - revision 来源（会话失效计数 / 云端回执 revision）由调用方喂入，本层不选源、不造计数。
+ * - revision 喂源口径（2026-12-01 拍板）：接壳时喂**持久回执版本**
+ *   （`planVersion.revision` / 版本化 store snapshot.revision），不喂编辑器内存失效计数
+ *   `planRevision`。后者只驱动本地「结论可能过期」提示，刷新/同步后语义不稳定，不进持久
+ *   版本视图，不能作快照当前性比对基；未同步（`null`/非有限数）按历史判 `false`。
  */
 
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
