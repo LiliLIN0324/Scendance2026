@@ -743,6 +743,44 @@ it("判据13·状态机不变量：确认链上 stage 单调前进、completed �
   checkpoint("物件确认后（直达 people）", true);
   expect(flow.state.stage).toBe("people");
 });
+// A3（2026-12-01 用户方向：地图一步成版）。整场辨识被放宽到婚礼之外：一句需求已经带
+// 活动类型 + 人数 + 关键分区时，非婚礼活动也走「分区→物料」联合出稿，自动档下中途不停，
+// 用户只在首次范围处核一次。
+it("A3 一步成版：自动档下一句整场需求直接出分区与物料，中途不停", async () => {
+  supervision = "auto";
+  await confirmScope();
+  apply.mockClear();
+  bridge.readLibrary = vi.fn(async () => [
+    { id: "stage-8x4", name: "舞台", source: "personal" as const, width: 8, depth: 4, height: 1, modelSlug: "generated:library-stage", available: true },
+    { id: "table-1.8", name: "桌子", source: "personal" as const, width: 1.8, depth: 0.8, height: 0.75, modelSlug: "generated:library-table", available: true },
+    { id: "chair", name: "椅子", source: "personal" as const, width: 0.45, depth: 0.5, height: 0.9, modelSlug: "generated:library-chair", available: true },
+    { id: "bin", name: "垃圾桶", source: "personal" as const, width: 0.4, depth: 0.4, height: 0.9, modelSlug: "generated:library-bin", available: true },
+    { id: "sign", name: "指示牌", source: "personal" as const, width: 0.6, depth: 0.1, height: 1.2, modelSlug: "generated:library-sign", available: true },
+    { id: "flower", name: "花", source: "personal" as const, width: 0.5, depth: 0.5, height: 0.8, modelSlug: "generated:library-flower", available: true },
+    { id: "arch", name: "拱门", source: "personal" as const, width: 3, depth: 0.4, height: 2.6, modelSlug: "generated:library-arch", available: true },
+    { id: "backdrop", name: "背景", source: "personal" as const, width: 6, depth: 0.2, height: 2.8, modelSlug: "generated:library-backdrop", available: true },
+  ]);
+  understand
+    .mockResolvedValueOnce(response("design-event", {
+      event: { value: "产品发布会", evidence: "发布会" },
+      guests: { value: 80, evidence: "80人" },
+      zones: [
+        { name: "舞台区", purpose: "performance", environment: "outdoor", evidence: "舞台" },
+        { name: "观众区", purpose: "audience", environment: "outdoor", evidence: "观众区" },
+        { name: "签到区", purpose: "service", environment: "outdoor", evidence: "签到台" },
+      ],
+    }))
+    .mockResolvedValue(response("objects", { items: [] }));
+  await act(async () => {
+    await flow.handle("做一场80人发布会，要舞台、观众区和签到台");
+  });
+  expect(flow.notice ?? "").not.toContain("婚礼");
+  // 分区一次落盘、物料再一次：中途没有人工确认，最后也没有停在确认卡上。
+  expect(apply.mock.calls.length, flow.notice).toBeGreaterThanOrEqual(2);
+  expect(plan.zones.length, flow.notice).toBeGreaterThanOrEqual(3);
+  expect(plan.facilities.length).toBeGreaterThanOrEqual(1);
+  expect(flow.proposal, flow.notice).toBeNull();
+});
 it("范围依据不再贴到画布：提案不生成说明注记，旧注记随手清掉", () => {
   const anchor = { ...plan.anchor!, lng: 120.44 };
   plan = {

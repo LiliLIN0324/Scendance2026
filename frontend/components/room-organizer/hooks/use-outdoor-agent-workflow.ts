@@ -2130,7 +2130,12 @@ export function useOutdoorAgentWorkflow(input: {
           // 2026-11-22 用户实测（幕景Agent Test S4/S5）：瑜伽活动被判成 design-event，
           // 分区用途卡刚出现就被一张「这条联合布置工具当前用于婚礼」的反问卡顶掉。
           // 不进婚礼联合布置，也不弹这张卡：按分区→物料往下走，原本该问的用途由分区步自己问。
-          const target = designBrief.zones.length ? 'objects' as const : 'zones' as const;
+          // 2026-12-01 A3（一步成版）：模型自带的分区是需求事实，不等于画布上已有分区。
+          // 之前按 designBrief.zones 跳过分区段，实测 5 件物料落在没有分区的画布上——
+          // 用户说的「舞台 / 观众区 / 签到台」一个都没写进去。现在一律先落分区再链到物料：
+          // 一步成版是「一次确认拿到完整一版」，不是「少做一步」。
+          persist({ ...stateRef.current, brief: designBrief });
+          const target = plan.zones.length ? 'objects' as const : 'zones' as const;
           designStep(`「${designBrief.event ?? '这类活动'}」按分区与物料排，不用婚礼联合布置。`);
           await act({ ...turn, action: target, reply: '', references: [], facts: turn.facts }, message, continueDesign, documents, imageCount);
           return;
