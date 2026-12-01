@@ -278,6 +278,17 @@ describe('bounded read-only activity task runs', () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
+  it('G1: another project may run concurrently while one is in flight; a second run on the same project still raises AI_BUSY', async () => {
+    const a = await input();
+    const ra = await create(a);
+    expect(ra.state).toBe('queued');
+    const b = await input();
+    const rb = await create(b);
+    expect(rb.state).toBe('queued');
+    const same = { ...a, requestId: crypto.randomUUID() };
+    await expect(create(same)).rejects.toThrow('AI_BUSY');
+  });
+
   it('recovers an unknown POST outcome from its original request after the handler committed', async () => {
     const i = await input(), fetcher = vi.fn<Fetcher>(async () => completion()), api = createApi(f.backend, env, fetcher);
     let committedId: string | undefined;

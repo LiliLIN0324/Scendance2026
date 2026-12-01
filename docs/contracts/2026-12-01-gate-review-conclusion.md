@@ -100,6 +100,7 @@ hygiene 文件头 L1–14 列的 4 个待修问题全是读路径加锁、deadli
 
 ## 五、刻意未做
 
-- 未写 `migrations/` 执行 SQL、未应用线上库、未部署 Edge Pages、未改 shared zod / 根依赖 / CI。
-- S1–S6 口径已由 owner 在签字板签批；代理未自行应用线上库、未部署 Pages。遗留仅 G3 表名/列名/索引命名待 DB review 定稿，以及上线灰度节奏待发布排期。
+- 迁移脚本 `20261201130000_gate_g1g2g3.sql` 已落 `migrations/` 本地目录并经 PGlite 自测转绿；**未应用线上库、未部署 Edge Pages**、未改 shared zod / 根依赖 / CI。
+- S1–S6 口径已由 owner 在签字板签批；代理未自行应用线上库、未部署 Pages。G3 表名/列名/索引已定稿 `scene_private.project_plans`；遗留仅上线灰度节奏待发布排期，以及 Edge plan 读写接口待 plan 正源接线（F2）。
 - S4-C（#113）旧三链退役仍挂 follow-up：plan 正源未接管摆放态前不硬删 adapter/store/reducer。
+- 遗留（非本轮迁移引入）：`tests/agent-runs.test.ts`「stops after 6 calls and replays a terminal failed request」一例终态错误码期望 `AGENT_NO_VALID_CANDIDATE`、实测 `AGENT_FAILED`。根因：远端整版落地提交把循环跑满后的收尾从 `finishCandidates(candidates)`（空候选直报无有效方案）改为 `finishCandidates(fallbackStash())`（捞回 validated 草稿走交付路径），草稿在交付链路抛非 ApiError 被兜底为 `AGENT_FAILED`。runner 与该测试体相对 `origin/main` 零 diff，属远端在途 agent 链路的归类/断言漂移；修法取舍（断言跟随新草稿交付策略，或跑满且无 submit 时回退 NO_VALID 归类）待该链路 owner 拍板，本轮未改 runner。

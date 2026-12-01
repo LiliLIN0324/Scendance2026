@@ -1,6 +1,6 @@
 # DB 迁移设计草案（2026-11-30）· 6.1 锁二元 / 6.7 events 双 frame / R5 plan 子表 / R3 DB 兜底检查
 
-> 状态：**仅设计档，未落迁移脚本、未应用线上库**。按 AGENTS.md §八，DB 迁移属硬闸门，表名/列名/索引/迁移时机待 DB review 拍板后再写 `supabase/migrations/`。
+> 状态（2026-12-01 更新）：迁移脚本已落 `supabase/migrations/20261201130000_gate_g1g2g3.sql`，经 PGlite 基座自测转绿；**未应用线上库、未部署 Edge Pages**，属本地 scaffold。函数体基线取自 PGlite `pg_get_functiondef`，仅套签批口径改动。表名定稿 `scene_private.project_plans`；线上库应用与部署仍须另行授权。
 > 口径来源：契约评审档 `docs/contracts/2026-11-30-plan-contract-review-and-cloud-table.md` R3 / R5 / 6.1 / 6.7；闸门工单 `docs/contracts/2026-11-30-gate-landing-ticket.md` G1–G4；回环测试要求见该档各条目「回归测试要点」。
 > 边界：DB 侧不复制一份 zod 字段约束；结构合法性以 Edge `sitePlanDataSchema` 窄校验为准（ZodError 走既有 400 `VALIDATION_ERROR` 链，fail-closed 拒收），DB 只做轻量兜底。
 
@@ -221,6 +221,6 @@ if jsonb_typeof(p_data->'plan') is distinct from 'object' then raise exception '
 
 ### 仍待 review / 发布排期（非口径决策）
 
-- G3 表名、列名、索引名在进 `migrations/` 前由 DB review 定稿（本档为草案）；列结构以 §三 为准。
+- G3 表名、列名、索引名已定稿 `scene_private.project_plans`（owner 2026-12-01 拍板），列结构以 §三 为准；上线前 DB review 复核线上旧数据兼容。
 - 四条迁移的上线顺序与灰度：先 Edge 窄校验上线复核旧数据兼容，再上 DB 子表/索引（G3/G4 同批）；旧包只读兼容期长度随发布节奏排期。
 - 线上库应用与 Edge Pages 发布仍属发布边界，须另行授权；本档与签字板不构成部署授权。

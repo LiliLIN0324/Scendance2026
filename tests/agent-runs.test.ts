@@ -499,6 +499,16 @@ describe('durable bounded DeepSeek Agent',()=>{
  it('unknown expired run becomes terminal and cannot be restarted',async()=>{
   const i=await input();const r=await f.backend.agent!(owner,'create',{projectId:i.projectId,input:i,fingerprint:await sha256(canonical(i)),baseHash:await sceneHash(i.scene),executionMode:'preview'});await f.db.query("update scene_private.agent_runs set deadline=clock_timestamp()-interval '1 second' where id=$1",[r.id]);expect((await f.backend.agent!(owner,'get',{projectId:i.projectId,id:r.id})).state).toBe('failed');expect(await f.backend.agent!(owner,'start',{projectId:i.projectId,id:r.id})).toEqual({claimed:false});
  });
+ it('G1: another project may run concurrently while one is in flight; a second run on the same project still raises AI_BUSY',async()=>{
+  const a=await input();
+  const ra=await f.backend.agent!(owner,'create',{projectId:a.projectId,input:a,fingerprint:await sha256(canonical(a)),baseHash:await sceneHash(a.scene),executionMode:'preview'});
+  expect(ra.state).toBe('queued');
+  const b=await input();
+  const rb=await f.backend.agent!(owner,'create',{projectId:b.projectId,input:b,fingerprint:await sha256(canonical(b)),baseHash:await sceneHash(b.scene),executionMode:'preview'});
+  expect(rb.state).toBe('queued');
+  const same={...a,requestId:crypto.randomUUID()};
+  await expect(f.backend.agent!(owner,'create',{projectId:a.projectId,input:same,fingerprint:await sha256(canonical(same)),baseHash:await sceneHash(same.scene),executionMode:'preview'})).rejects.toThrow('AI_BUSY');
+ });
  it('retirement rejects every new HY3 input before assets or provider calls',async()=>{
   expect(generationCapabilities(env)).toMatchObject({textToModel:false,imageToModel:false,texture:false});
   for(const kind of ['text','image','texture'])await expect(prepareGenerationRequest(f.backend,owner,{requestId:crypto.randomUUID(),prompt:'x',kind},env)).rejects.toMatchObject({code:'HY3_RETIRED',status:410});
