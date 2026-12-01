@@ -2235,11 +2235,15 @@ export function useOutdoorAgentWorkflow(input: {
         const imageBands=imageHints.length?imageHintBands(imageHints,plan.boundary):[];
         const imageNote=describeImageHints(imageHints);
         if(imageNote)designStep(imageNote);
+        // 2026-12-01 ③：图上的入口方向 → 主通道起点与仪式朝向（只给侧，接驳点由边界算）。
+        const imageEntrance=imageHints.find(hint=>hint.kind==='entrance'&&/^(north|south|east|west)$/u.test(hint.side))?.side as
+          'north'|'south'|'east'|'west'|undefined;
         const hardBlocks=[...facts.buildings,...facts.water,...(graded?.hard??[]).flatMap(feature=>feature.geometry.type==='polygon'
           ?[feature.geometry.points]:outdoorCorridorStrips(feature.geometry.points,1)),...imageBands];
         designStep(describeSiteFacts(facts));
         const optimize=requestsWeddingOptimization(message);
         const report=await proposeWeddingLayout({plan,brief:designBrief,library,optimize,strategy:turn.designStrategy??'ceremony-first',hardBlocks,
+          ...(imageEntrance?{imageEntrance}:{}),
           corridorLines:facts.roads,corridorWidthM:facts.roadWidthM,signal:job.controller.signal,
           onPhase:text=>{if(live(job)){status(text,'working',{stopLabel:'停止布置'});designStep(text);}}});
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
@@ -2658,7 +2662,15 @@ export function useOutdoorAgentWorkflow(input: {
                 pts.length >= 3 &&
                 pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)),
             );
-        const hardBlocks = layoutEvidence ? evidenceRings(layoutEvidence.hard) : [];
+        // 2026-12-01 ②：objects 也吃图上的边带（台阶侧 2 m / 软地侧 3 m 不落物），
+        // 与婚礼同一口径；图只给侧，边带几何由边界算。
+        const imageHints = readImageSiteHints(turn.facts);
+        const imageNote = describeImageHints(imageHints);
+        if (imageNote) designStep(imageNote);
+        const hardBlocks = [
+          ...(layoutEvidence ? evidenceRings(layoutEvidence.hard) : []),
+          ...(imageHints.length ? imageHintBands(imageHints, basePlan.boundary) : []),
+        ];
         const softAreas = layoutEvidence ? evidenceRings(layoutEvidence.soft) : [];
         // 2026-12-01 用户指令「道路需要第一时间进入场地」：物件与分区同一套场地禁区，
         // 道路按走廊宽度扣掉——原先只避建筑与水域，椅子会排到车行道上。

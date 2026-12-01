@@ -44,6 +44,11 @@ export interface WeddingLayoutInput {
   optimize?: boolean;
   /** 已确认/有地图依据的景观朝向。缺省 = 未知，保留假设。 */
   landscape?: WeddingLandscapeEvidence;
+  /**
+   * 附图入口方位（2026-12-01 ②）：VLM 只给「入口在哪一侧」，接驳点由边界该侧中点算，
+   * 属于未核对的假设——不登记成真实门，也不改变 plan.nodes；主通道与仪式朝向跟着它走。
+   */
+  imageEntrance?: 'north' | 'south' | 'east' | 'west';
   /** 编辑器里的锁定件 id。锁定件所在分区整块保留，不在重排中移动。 */
   lockedFacilityIds?: readonly string[];
   /** 可布置域网格步长（米），默认 0.5；测试或大场地可调粗。 */
@@ -101,7 +106,7 @@ export interface WeddingSiteSummary {
   usableRects: number;
   entrance: {
     confirmed: boolean;
-    source: 'node' | 'assumption';
+    source: 'node' | 'assumption' | 'image';
     name: string;
     position: PlanPoint;
     verification: string;
@@ -297,10 +302,26 @@ function readWeddingSite(input: WeddingLayoutInput, preservedRings: PlanPoint[][
   const bboxAssumed = { x: (boundary.w + boundary.e) / 2, y: boundary.s + Math.min(2, Math.max(0.5, rectDepth(boundary) * 0.03)) };
   // 包围盒南沿可能在红线外（凹形场地）：假设接驳点吸附到红线上，入场锚点不出界。
   const assumed = planPointInRing(bboxAssumed, input.plan.boundary) ? bboxAssumed : closestPointOnRing(input.plan.boundary, bboxAssumed);
+  const imageSideText = input.imageEntrance
+    ? ({ north: '北', south: '南', east: '东', west: '西' } as const)[input.imageEntrance]
+    : null;
+  // 图只给侧，点由边界算：该侧中点，凹形场地吸附回红线。
+  const imageAnchor = input.imageEntrance === 'north' ? { x: (boundary.w + boundary.e) / 2, y: boundary.n }
+    : input.imageEntrance === 'south' ? { x: (boundary.w + boundary.e) / 2, y: boundary.s }
+      : input.imageEntrance === 'west' ? { x: boundary.w, y: (boundary.s + boundary.n) / 2 }
+        : input.imageEntrance === 'east' ? { x: boundary.e, y: (boundary.s + boundary.n) / 2 }
+          : null;
+  const imagePosition = imageAnchor
+    ? (planPointInRing(imageAnchor, input.plan.boundary) ? imageAnchor : closestPointOnRing(input.plan.boundary, imageAnchor))
+    : null;
   const entrance: WeddingSite['entrance'] = confirmed
     ? { confirmed: true, source: 'node', name: confirmed.name, position: confirmed.position, verification: confirmed.verification!, nodeId: confirmed.id }
-    : { confirmed: false, source: 'assumption', name: '南侧建议接驳点（假设）', position: assumed, verification: 'unverified' };
-  if (!confirmed) {
+    : imagePosition && imageSideText
+      ? { confirmed: false, source: 'image', name: `附图入口（${imageSideText}侧，未核对）`, position: imagePosition, verification: 'unverified' }
+      : { confirmed: false, source: 'assumption', name: '南侧建议接驳点（假设）', position: assumed, verification: 'unverified' };
+  if (!confirmed && imageSideText) {
+    warnings.push(`进场方向按附图定为${imageSideText}侧（未核对）：接驳点取边界该侧中点，未新增或确认真实出入口。`);
+  } else if (!confirmed) {
     const unverified = nodes.filter(node => node.kind !== 'exit' && !node.verification);
     warnings.push(unverified.length
       ? `画布上有 ${unverified.length} 个未核验出入口节点，本版没有把它们当成已确认真实入口；入场方向暂按南侧起稿。`

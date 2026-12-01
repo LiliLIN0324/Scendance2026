@@ -33,6 +33,22 @@ describe('场景驱动的婚礼空间规划',()=>{
     expect(base.facilities).toHaveLength(0);
   });
 
+  it('附图入口在北侧：接驳点取北沿中点、主通道随之起算，且不登记成真实门',async()=>{
+    const base=venue(70),report=await draft(base,{imageEntrance:'north'});
+    expect(report.site.entrance).toMatchObject({confirmed:false,source:'image'});
+    expect(report.site.entrance.name).toContain('附图入口（北侧');
+    expect(report.site.entrance.position.x).toBeCloseTo(35,0);
+    expect(report.site.entrance.position.y).toBeCloseTo(70,0);
+    expect(report.notes.some(note=>note.includes('按附图定为北侧（未核对）'))).toBe(true);
+    expect(report.reachability.entranceToCeremonyM).toBeGreaterThan(0);
+    // 只把方向当假设：不新增节点、不冒充已核验出入口。
+    expect(report.plan.nodes).toHaveLength(0);
+    // 与默认南侧假设的走线不同：入口在南时接驳点贴南沿。
+    const south=await draft(base);
+    expect(south.site.entrance.position.y).toBeLessThan(5);
+    expect(south.notes.some(note=>note.includes('入场侧暂按南侧起稿'))).toBe(true);
+  });
+
   it('凹形斜边场地：分区矩形全部落进红线，不在应用阶段被「分区越出」拦死',async()=>{
     // 斜边 (100,60)→(64,100)（斜率 0.9，与 0.5m 网格错位）：可布置域按行中心线采样、
     // 格块按格心收录并沿格边拼装，斜边处合并矩形角点戳出红线——修复前必现
