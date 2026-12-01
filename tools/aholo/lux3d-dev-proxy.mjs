@@ -967,10 +967,9 @@ export function createServer({
         // 点地名后从 OSM 挖这个地点的实际占地（商场/公园/景区等面要素），
         // 高德那种「商圈虚线框」的公开数据等价物。Overpass 不稳（忙时排队），
         // 失败一律回空 shape，调用方降级保留定位钉，绝不报错打断。
-        const controller = new AbortController();
-        const close = () => controller.abort(); res.once('close', close);
-        try { result = await shapeRequestBudget.run(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), () => fetchPlaceShape(url.searchParams)); }
-        finally { res.off('close', close); controller.abort(); }
+        // 用户 2026-12-02 指令：本机不再跑旧的「库存 → OSM」链路，转发线上 Pages Function，
+        // 保证本机预览与线上同一条「库存 → 百度 AOI」顺序。
+        result = await fetchOnlinePlaceShape(url.searchParams);
       } else if (req.method === 'GET' && url.pathname === '/api/site-context') {
         const { handleSiteContext } = await import('../../functions/api/site-context.ts');
         const controller = new AbortController();
@@ -2203,6 +2202,21 @@ async function writePlaceStock(shape, nameNorm) {
     });
   } catch {
     // 库存写入失败不影响本次出框
+  }
+}
+
+/** 本机 place-shape 直连线上：线上才是「库存 → 百度 AOI」新顺序，本机不再保留旧实现入口。 */
+async function fetchOnlinePlaceShape(searchParams) {
+  try {
+    const response = await fetch(`${PROD_PLACE_SHAPE_URL}?${searchParams.toString()}`, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return { shape: null };
+    const body = await response.json();
+    return body && typeof body === 'object' ? body : { shape: null };
+  } catch {
+    return { shape: null };
   }
 }
 

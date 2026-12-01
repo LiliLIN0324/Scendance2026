@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   aoiRowFromGeo,
+  boundsCoverPoint,
+  fetchBaiduAoiRow,
   ingestBaiduAoi,
   isSimpleRing,
   mcToGcj,
@@ -30,6 +32,7 @@ function squareGeo(centerX: number, centerY: number, sideM: number, ringPrefix =
 }
 
 const QINGSHANHU_MC = { x: 13_332_988.41, y: 3_515_153.77 };
+const SHANGHAI_MC = { x: 13_526_000, y: 3_642_000 };
 
 describe('parseBaiduGeo', () => {
   it('解析单环：去掉环前缀、按 x,y 成对读点', () => {
@@ -142,6 +145,40 @@ function routedFetch(options: { existing?: unknown[]; writeOk?: boolean }) {
     return new Response('', { status: 404 });
   });
 }
+
+describe('fetchBaiduAoiRow（全国召回 + near 选同城）', () => {
+  it('建议词不再写死杭州：cid=0，同名异地按 near 选对的那条', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('map.baidu.com/su')) {
+        return Response.json({ s: [
+          '上海市$浦东新区$$同名测试场地$289$uid-sh$上海市$浦东新区$',
+          '杭州市$临安区$$同名测试场地$179$uid-hz$杭州市$临安区$',
+        ] });
+      }
+      if (url.includes('uid=uid-sh')) return Response.json({ content: { geo: squareGeo(SHANGHAI_MC.x, SHANGHAI_MC.y, 800) } });
+      if (url.includes('uid=uid-hz')) return Response.json({ content: { geo: squareGeo(QINGSHANHU_MC.x, QINGSHANHU_MC.y, 800) } });
+      return new Response('', { status: 404 });
+    });
+    const row = await fetchBaiduAoiRow('同名测试场地', fetchImpl, AbortSignal.timeout(5000), {
+      near: { lng: 119.766, lat: 30.253 },
+    });
+    expect(row?.id).toBe('baidu:uid-hz');
+    expect(row).not.toBeNull();
+    expect(boundsCoverPoint(row!.bounds, { lng: 119.766, lat: 30.253 })).toBe(true);
+    // 上海那条也取过，但不罩住杭州的点，被筛掉
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('uid=uid-sh'))).toBe(true);
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('cid=0'))).toBe(true);
+  });
+
+  it('外地坐标换算不再按杭州直线：上海 MC 落在上海范围', () => {
+    const gcj = mcToGcj(SHANGHAI_MC.x, SHANGHAI_MC.y);
+    expect(gcj.lng).toBeGreaterThan(121.3);
+    expect(gcj.lng).toBeLessThan(121.7);
+    expect(gcj.lat).toBeGreaterThan(31.0);
+    expect(gcj.lat).toBeLessThan(31.5);
+  });
+});
 
 describe('ingestBaiduAoi', () => {
   it('没有 service_role key：一条请求都不发，返回 skipped-no-key', async () => {

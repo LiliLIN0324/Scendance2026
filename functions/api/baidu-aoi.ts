@@ -13,9 +13,9 @@
  * 3. **不放大外部压力**：同一 isolate 内同名 10 分钟内只试一次；单次总预算 9 s；
  *    百度只给点没有 AOI 的场地直接放弃，不做二次猜测。
  *
- * 坐标：百度 `qt=ext` 的 geo 是 BD09 墨卡托米，按控制点标定换算到 GCJ-02
- * （与 tools/place-shapes/fetch-baidu-aoi.mjs 同一组常数），残差约 ±50 m。
- * 这是底稿精度，不是测量精度——入库后仍以人工收边为准。
+ * 坐标：百度 `qt=ext` 的 geo 是 BD09 墨卡托米，按官方 MC2LL 常量反算 BD09 再转 GCJ-02；
+ * 全国同一套公式（杭州植物园残差 43 m，东方明珠/天安门/广州塔 20–45 m），不再用按杭州三点
+ * 拟合的直线——那条出了杭州会漂到公里级。这是底稿精度，不是测量精度，入库后仍以人工收边为准。
  */
 
 export interface BaiduAoiEnv {
@@ -29,11 +29,41 @@ export interface BaiduAoiEnv {
 /** 与 functions/api/place-stock-config.ts 的默认库一致（线上 Function 读的就是它）。 */
 const DEFAULT_SUPABASE_URL = 'https://wkhfvnzgopjdzxlmycks.supabase.co';
 
-/** MC(BD09 墨卡托米) → GCJ-02：三点标定（杭州植物园 / 江寺公园 / 临安钱王陵园）。 */
-const CALIBRATION = {
-  lng: { a: 8.978697066554e-6, b: 0.05171037435591567 },
-  lat: { a: 7.778292870121e-6, b: 2.910385526248087 },
-};
+/** MC(BD09 墨卡托米) → BD09LL 的分段系数（百度官方 convertor 常量）。 */
+const MC2LL = [
+  [1.410526172116255e-8, 8.98305509648872e-6, -1.9939833816331, 200.9824383106796, -187.2403703815547, 91.6087516669843, -23.38765649603339, 2.57121317296198, -0.03801003308653, 17337981.2],
+  [-7.435856389565537e-9, 8.983055097726239e-6, -0.78625201886289, 96.32687599759846, -1.85204757529826, -59.36935905485877, 47.40033549296737, -16.50741931063887, 2.28786674699375, 10260144.86],
+  [-3.030883460898826e-8, 8.98305509983578e-6, 0.30071316287616, 59.74293618442277, 7.357984074871, -25.38371002664745, 13.45380521110908, -3.29883767235584, 0.32710905363475, 6856817.37],
+  [-1.981981304930552e-8, 8.983055099779535e-6, 0.03278182852591, 40.31678527705744, 0.65659298677277, -4.44255534477492, 0.85341911805263, 0.12923347998204, -0.04625736007561, 4482777.06],
+  [3.09191371068437e-9, 8.983055096812155e-6, 6.995724062e-5, 23.10934304144901, -2.3663490511e-4, -0.6321817810242, -0.00663494467273, 0.03430082397953, -0.00466043876332, 2555164.4],
+  [2.890871144776878e-9, 8.983055095805407e-6, -3.068298e-8, 7.47137025468032, -3.53937994e-6, -0.02145144861037, -1.234426596e-5, 1.0322952773e-4, -3.23890364e-6, 826088.5],
+];
+const MC_BANDS = [12890594.86, 8362377.87, 5591021, 3481989.83, 1678043.12, 0];
+
+/**
+ * MC → GCJ-02：先按百度官方 MC2LL 反算 BD09，再走标准 BD09→GCJ 反偏移。
+ * 旧版是按杭州三点线性拟合，出了杭州会漂到公里级；这组常量在东方明珠/天安门/广州塔
+ * 实测 20–45 m，杭州植物园残差 43 m（测试钉住）。
+ */
+export function mcToGcj(x: number, y: number): { lng: number; lat: number } {
+  let row = MC2LL[MC2LL.length - 1]!;
+  for (let i = 0; i < MC_BANDS.length; i += 1) {
+    if (Math.abs(y) >= MC_BANDS[i]!) { row = MC2LL[i]!; break; }
+  }
+  const bdLng = Math.sign(x) * (row[0]! + row[1]! * Math.abs(x));
+  const t = Math.abs(y) / row[9]!;
+  const bdLat = Math.sign(y) * (row[2]! + row[3]! * t + row[4]! * t ** 2 + row[5]! * t ** 3
+    + row[6]! * t ** 4 + row[7]! * t ** 5 + row[8]! * t ** 6);
+  const X_PI = (Math.PI * 3000) / 180;
+  const px = bdLng - 0.0065;
+  const py = bdLat - 0.006;
+  const z = Math.sqrt(px * px + py * py) - 0.00002 * Math.sin(py * X_PI);
+  const theta = Math.atan2(py, px) - 0.000003 * Math.cos(px * X_PI);
+  return {
+    lng: Number((z * Math.cos(theta)).toFixed(6)),
+    lat: Number((z * Math.sin(theta)).toFixed(6)),
+  };
+}
 
 const BAIDU_TIMEOUT_MS = 9000;
 const MIN_AREA_M2 = 200;
@@ -41,13 +71,6 @@ const MAX_AREA_M2 = 5_000_000;
 const ATTEMPT_TTL_MS = 10 * 60 * 1000;
 const ATTEMPT_CACHE_MAX = 200;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
-
-export function mcToGcj(x: number, y: number): { lng: number; lat: number } {
-  return {
-    lng: Number((CALIBRATION.lng.a * x + CALIBRATION.lng.b).toFixed(6)),
-    lat: Number((CALIBRATION.lat.a * y + CALIBRATION.lat.b).toFixed(6)),
-  };
-}
 
 interface McPoint { x: number; y: number }
 
@@ -191,20 +214,32 @@ export function aoiRowFromGeo(geo: unknown, name: string, uid: string): PlaceAoi
   };
 }
 
-/** 建议词取第一条（百度 Web 端内部接口，非公开 API）。 */
+export interface BaiduSuggestion { uid: string; label: string; city: string; district: string }
+
+/**
+ * 建议词取前若干条（百度 Web 端内部接口，非公开 API）。
+ * `cid=0` 全国召回，不再写死杭州（289）；同名异地由 `near` 在取形时筛掉。
+ */
 export async function baiduSuggest(name: string, fetchImpl: typeof fetch, signal: AbortSignal):
-  Promise<{ uid: string; label: string } | null> {
-  const url = `https://map.baidu.com/su?wd=${encodeURIComponent(name)}&cid=289&type=0&pc_ver=2&newmap=1&ie=utf-8&oue=1&fromproduct=jsapi&res=api`;
+  Promise<BaiduSuggestion[]> {
+  const url = `https://map.baidu.com/su?wd=${encodeURIComponent(name)}&cid=0&type=0&pc_ver=2&newmap=1&ie=utf-8&oue=1&fromproduct=jsapi&res=api`;
   const response = await fetchImpl(url, { headers: { 'User-Agent': UA, Referer: 'https://map.baidu.com/' }, signal });
-  if (!response.ok) return null;
+  if (!response.ok) return [];
   const body = await response.json() as { s?: string[] };
-  const first = (body.s ?? [])[0];
-  if (!first) return null;
-  const fields = first.split('$');
-  const uid = fields[5];
-  const label = fields[3];
-  if (!uid) return null;
-  return { uid, label: (label ?? name).trim() };
+  const suggestions: BaiduSuggestion[] = [];
+  for (const item of (body.s ?? []).slice(0, 8)) {
+    const fields = String(item).split('$');
+    const uid = fields[5];
+    const label = (fields[3] ?? '').trim();
+    if (!uid || !label) continue;
+    suggestions.push({
+      uid,
+      label,
+      city: (fields[0] ?? '').trim(),
+      district: (fields[1] ?? '').trim(),
+    });
+  }
+  return suggestions;
 }
 
 export async function baiduGeo(uid: string, fetchImpl: typeof fetch, signal: AbortSignal): Promise<unknown | null> {
@@ -285,20 +320,38 @@ export async function fetchBaiduAoiRow(
   name: string,
   fetchImpl: typeof fetch,
   signal: AbortSignal,
-  options: { dedupe?: boolean } = {},
+  options: { dedupe?: boolean; near?: { lng: number; lat: number } } = {},
 ): Promise<PlaceAoiRow | null> {
   const queryName = name.split('|')[0]?.trim() ?? '';
   if (queryName.length < 2 || queryName.length > 60) return null;
   if (options.dedupe !== false && recentlyAttempted(normalizeAoiName(queryName))) return null;
   try {
-    const suggestion = await baiduSuggest(queryName, fetchImpl, signal);
-    if (!suggestion) return null;
-    const geo = await baiduGeo(suggestion.uid, fetchImpl, signal);
-    if (!geo) return null;
-    return aoiRowFromGeo(geo, queryName, suggestion.uid);
+    const suggestions = await baiduSuggest(queryName, fetchImpl, signal);
+    // 全国召回会有同名异地：有 near 时逐个试，只取真正罩住检索点的那条。
+    const candidates = options.near ? suggestions.slice(0, 6) : suggestions.slice(0, 1);
+    for (const suggestion of candidates) {
+      const geo = await baiduGeo(suggestion.uid, fetchImpl, signal);
+      if (!geo) continue;
+      const row = aoiRowFromGeo(geo, queryName, suggestion.uid);
+      if (!row) continue;
+      if (options.near && !boundsCoverPoint(row.bounds, options.near)) continue;
+      return row;
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+/** AOI 边界是否罩住检索点（±0.01°，约 1 km）；用来筛掉同名异地。 */
+export function boundsCoverPoint(
+  bounds: readonly [number, number, number, number],
+  near: { lng: number; lat: number },
+  tolerance = 0.01,
+): boolean {
+  const [west, south, east, north] = bounds;
+  return near.lng >= west - tolerance && near.lng <= east + tolerance
+    && near.lat >= south - tolerance && near.lat <= north + tolerance;
 }
 
 /** 入库：insert-only，已有同名行跳过（保护人工描边）。永不抛错。 */

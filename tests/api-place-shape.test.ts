@@ -95,6 +95,15 @@ describe('shared place shape inventory', () => {
     const response = await handlePlaceShape(new Request(`https://example.test/api/place-shape?${params}`), fetchImpl, env);
     expect((await response.json()).shape.id).toBe('stock:huanglong');
   });
+  it('外地城市前缀也能剥掉：存「上海市东方明珠」、搜「东方明珠」仍命中库存', async () => {
+    const stored = { id: 'stock:sh', name: '上海市东方明珠', kind: 'area',
+      bounds: [121.49, 31.23, 121.51, 31.25],
+      polygon: [[121.49, 31.23], [121.51, 31.23], [121.51, 31.25], [121.49, 31.25]] };
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json([stored]));
+    const params = new URLSearchParams({ name: '东方明珠', near: '121.4998,31.2397' });
+    const response = await handlePlaceShape(new Request(`https://example.test/api/place-shape?${params}`), fetchImpl, env);
+    expect((await response.json()).shape.id).toBe('stock:sh');
+  });
   it('包含关系不算同一地点：「西湖」不命中「西湖国宾馆」', async () => {
     const stored = { ...stocked, id: 'stock:xihu', name: '西湖国宾馆' };
     const fetchImpl = vi.fn<typeof fetch>(async input => String(input).includes('/rest/v1/place_shapes')

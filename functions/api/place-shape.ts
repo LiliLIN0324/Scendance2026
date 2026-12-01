@@ -1,5 +1,5 @@
 import { wgs84ToGcj02 } from './geo-gcj';
-import { fetchBaiduAoiRow, persistBaiduAoiRow, type BaiduAoiEnv } from './baidu-aoi';
+import { boundsCoverPoint, fetchBaiduAoiRow, persistBaiduAoiRow, type BaiduAoiEnv } from './baidu-aoi';
 import { placeStockConfig, type PlaceStockEnv } from './place-stock-config';
 
 type Context = {
@@ -35,7 +35,7 @@ export interface PlaceShape {
 
 const PHOTON_TIMEOUT_MS = 6000;
 /** 百度 AOI 内联取形的上限：库存没中就直接问百度（2026-12-02 用户拍板：库 → 百度）。 */
-const BAIDU_AOI_INLINE_TIMEOUT_MS = 3500;
+const BAIDU_AOI_INLINE_TIMEOUT_MS = 5000;
 /** 入库在 waitUntil 里跑，用独立预算，不跟着请求一起结束。 */
 const BAIDU_AOI_PERSIST_TIMEOUT_MS = 8000;
 // 2026-11-13 用户反馈「圈范围太久」→ ①单台预算 45s→25s（QL timeout 同步 40→20），
@@ -650,18 +650,11 @@ function acceptShape(shape: PlaceShape | null): PlaceShape | null {
   return shape && isDisplayablePlaceShape(shape) ? shape : null;
 }
 
-/** 百度按名建议可能命中同名异地：AOI 必须罩住检索点，才当这个点位的轮廓。 */
-function aoiCoversPoint(
-  row: { bounds: readonly [number, number, number, number] },
-  near: { lng: number; lat: number },
-): boolean {
-  const [west, south, east, north] = row.bounds;
-  return near.lng >= west - 0.01 && near.lng <= east + 0.01
-    && near.lat >= south - 0.01 && near.lat <= north + 0.01;
-}
-
-/** 城市前缀：存库名与检索名都可能带，比较前统一剥掉。 */
-const STOCK_CITY_PREFIX = /^(?:杭州市|杭州|浙江省|浙江)/u;
+/**
+ * 城市前缀：存库名与检索名都可能带，比较前统一剥掉。
+ * 覆盖省级行政区与直辖市（含简称），不再只认杭州——其他城市也要走同一条库存优先。
+ */
+const STOCK_CITY_PREFIX = /^(?:杭州市|杭州|北京市|北京|上海市|上海|天津市|天津|重庆市|重庆|河北省|河北|山西省|山西|辽宁省|辽宁|吉林省|吉林|黑龙江省|黑龙江|江苏省|江苏|浙江省|浙江|安徽省|安徽|福建省|福建|江西省|江西|山东省|山东|河南省|河南|湖北省|湖北|湖南省|湖南|广东省|广东|海南省|海南|四川省|四川|贵州省|贵州|云南省|云南|陕西省|陕西|甘肃省|甘肃|青海省|青海|台湾省|台湾|内蒙古自治区|内蒙古|广西壮族自治区|广西|西藏自治区|西藏|宁夏回族自治区|宁夏|新疆维吾尔自治区|新疆|香港特别行政区|香港|澳门特别行政区|澳门)/u;
 /**
  * 同一个地点在库存里可能带的后缀（「黄龙饭店」存成「杭州黄龙饭店主楼」）。
  * 只有白名单里的尾巴才算同一地点——「西湖」不能因此匹配到「西湖国宾馆」。
@@ -796,8 +789,8 @@ export async function handlePlaceShape(
   if (near && !budget.aborted) {
     const aoi = await fetchBaiduAoiRow(queryName, transport, AbortSignal.any([
       budget, AbortSignal.timeout(BAIDU_AOI_INLINE_TIMEOUT_MS),
-    ]));
-    if (aoi && aoiCoversPoint(aoi, near)) {
+    ]), { near });
+    if (aoi && boundsCoverPoint(aoi.bounds, near)) {
       shape = {
         id: aoi.id, name: aoi.name, kind: 'area',
         polygon: aoi.polygon, bounds: aoi.bounds, source: 'online',
