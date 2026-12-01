@@ -71,7 +71,8 @@ describe('plan inventory sheet', () => {
     expect(onShowIssues).toHaveBeenCalledOnce();
 
     // §九：统计块只留四行数值，其下不再挂常驻解释句（位置断言，换话术也挡得住）。
-    const statsBlock = container.querySelector('.sc-plan-stats');
+    // 2026-12-01：类名改为 inventory 前缀（避开方案概览板的 .sc-plan-stats 三列网格）。
+    const statsBlock = container.querySelector('.sc-plan-inventory-stats');
     expect(statsBlock?.children).toHaveLength(1);
     expect(statsBlock?.querySelector('p')).toBeNull();
   });
