@@ -99,6 +99,11 @@ export const agentRunRequestSchema=z.strictObject({
   provider:chatProviderSchema.optional(),
   /** 请求级 model 选择；必须属于所选厂商清单，否则回退厂商默认型号。 */
   model:z.string().trim().min(1).max(80).optional(),
+  /**
+   * 本轮随需求附上的图片（data:image 或 https）：只加不改，旧客户端不发这个字段，行为不变。
+   * 图片只作为本轮可见依据进首条 user 消息，不进场景、不落方案。
+   */
+  images:z.array(z.string().trim().min(1).max(2_000_000).refine(value=>value.startsWith('data:image/')||value.startsWith('https://'),'图片必须是 data:image 或 https 地址')).max(4).optional(),
 });
 export type { ChatProviderId };
 export type AgentRunRequest=z.infer<typeof agentRunRequestSchema>;

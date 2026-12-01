@@ -50,7 +50,7 @@ import {startVisiblePolling} from '../components/room-organizer/lib/visible-poll
 export { SceneApiError };
 export type { AgentRun };
 export type { ChatProviderId };
-export type AgentRunInput = Pick<AgentRunRequest, "requestId" | "scene" | "selectedIds" | "instruction" | "context" | "jevEnabled" | "executionMode" | "provider" | "model">;
+export type AgentRunInput = Pick<AgentRunRequest, "requestId" | "scene" | "selectedIds" | "instruction" | "context" | "jevEnabled" | "executionMode" | "provider" | "model" | "images">;
 export type ActivityTaskRunInput = Pick<ActivityTaskRunRequest, "requestId" | "instruction" | "activityContext">;
 export type { ActivityTaskRun };
 export type { SourceImage, DimensionConstraint, SceneV2 } from "../../supabase/functions/_shared/reconstruction-contract";

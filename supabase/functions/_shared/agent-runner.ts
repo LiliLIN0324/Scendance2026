@@ -41,6 +41,17 @@ import {
   planWorkerInputSchema,planZoneInputSchema,type AgentPlanCandidate,type PlanDraftAdded,type SitePlanData,
 } from './plan-candidate.ts';
 
+/**
+ * 2026-12-01 A1（看图进工具循环）：本轮附上的图片挂在首条 user 消息上，文字载荷逐字不变；
+ * 没有图片时消息形状与加图前完全一致（旧客户端、旧回执、旧断言不受影响）。
+ * 图片只做本轮可见依据：不进场景、不落方案、不参与候选校验。
+ */
+export function agentUserMessage(payload:string,images:string[]|undefined):Record<string,unknown> {
+  const urls=images??[];
+  if(!urls.length)return {role:'user',content:payload};
+  return {role:'user',content:[{type:'text',text:payload},...urls.map(url=>({type:'image_url',image_url:{url}}))]};
+}
+
 /** Compact only byte-identical, large validation arrays in the model transport.
  * The complete first array remains in an earlier tool receipt; the original
  * messages and all candidates, checks and persisted results stay untouched. */
@@ -589,7 +600,8 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     // Planning marks are exposed only on the explicit scene tool read. Avoid
     // sending local activity/floor identifiers to the provider as context.
     const {annotationObservation: _annotationObservation,planObservation: _planObservation,...modelContext}=input.context;
-    const messages:Record<string,unknown>[]=[{role:'system',content:miniMax?MINIMAX_AGENT_SYSTEM_PROMPT:AGENT_SYSTEM_PROMPT},{role:'user',content:JSON.stringify({instruction:input.instruction,context:modelContext,scene:sceneContext(input.scene),planOverview:sceneDigest(input.scene),presetObjectLabels:presetObjectLabels(input.scene),selectedIds:input.selectedIds,sceneResourceRefs:sceneResourceRefs(input.scene,resources),currentResources:currentResources(),jevEnabled:input.jevEnabled,catalog,layoutRecipes,...(_planObservation?{planObservation:_planObservation}:{}),...(_annotationObservation?{annotationNotice:'如需查看本次规划草案，请调用 get_scene。规划草案未核验，读取不代表已用于排布或通过安全检查。'}:{})})}];
+    const requestPayload=JSON.stringify({instruction:input.instruction,context:modelContext,scene:sceneContext(input.scene),planOverview:sceneDigest(input.scene),presetObjectLabels:presetObjectLabels(input.scene),selectedIds:input.selectedIds,sceneResourceRefs:sceneResourceRefs(input.scene,resources),currentResources:currentResources(),jevEnabled:input.jevEnabled,catalog,layoutRecipes,...(_planObservation?{planObservation:_planObservation}:{}),...(_annotationObservation?{annotationNotice:'如需查看本次规划草案，请调用 get_scene。规划草案未核验，读取不代表已用于排布或通过安全检查。'}:{})});
+    const messages:Record<string,unknown>[]=[{role:'system',content:miniMax?MINIMAX_AGENT_SYSTEM_PROMPT:AGENT_SYSTEM_PROMPT},agentUserMessage(requestPayload,input.images)];
     /**
      * 每轮刷新的「刚才做了什么」简报，占一条固定位置的消息，内容整条替换、不追加。
      *
@@ -762,7 +774,8 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       });
       const { url, init } = chatRequest(runEnv, { messages:compactRepeatedValidationArrays(messages), tools:offered, tool_choice:miniMax?'auto':forceSubmit?{type:'function',function:{name:'submit_candidates'}}:'auto', ...(miniMax?{max_completion_tokens:7000}:{max_tokens:7000}) },miniMax?{purpose:'agent'}:undefined);
       // Bytes, not characters: the prompt and the scene payload are largely Chinese.
-      if(new TextEncoder().encode(init.body as string).length>220000)throw new ApiError('AGENT_CONTEXT_LIMIT',422);
+      // 附图时预算单独放宽：图片是用户本轮的可见依据，不能拿纯文本的 220KB 闸把它挡成 422。
+      if(new TextEncoder().encode(init.body as string).length>(input.images?.length?1_800_000:220000))throw new ApiError('AGENT_CONTEXT_LIMIT',422);
       const requestStarted=now(),remainingMs=Math.max(0,Math.min(900000,deadline-requestStarted));
       if(backend.agentTrialDiagnostic)trialDiagnostic(trialModelRoundDiagnostic(turn,'start',remainingMs));
       let raw:unknown;

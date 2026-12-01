@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowUp, Check, Loader2, Maximize2, Minimize2, RefreshCw, Sl
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { buildAgentContext } from '@/lib/assistant-context';
+import { visionImagesWithinBudget } from '../lib/agent-vision';
 import { useBackendSession, SceneApiError, type BackendSession, type Studio, type SceneProposal, type AgentRun, type AgentRunInput, type ChatCapabilities, type ChatProviderId } from '@/lib/backend-session';
 import { humanRecipeId } from '@/lib/recipe-display';
 import { deriveSeededVariants, recipeHash as promptRecipeHash } from '@/lib/recipe-proposal';
@@ -1929,7 +1930,10 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
       try{rememberRun(marker,submittedScope);}catch{throw new Error('无法保存任务编号，尚未提交。请恢复浏览器本机存储后重试。');}
       requestPending.current=true;setBusy(true);setTrackedPreview(null);setCandidates([]);setRun(null);dispatched=true;dispatchedRequestId=marker.requestId;
       if(annotationObservation)say(annotationObservation.status==='ready'?'本次已带上规划标注供模型读取。':'本次没能完整读取规划标注。');
-      const result=await controller.startAgentRun({requestId:marker.requestId,instruction:context.instruction,context:{...context.context,...(priorRun?{priorRun}:{}),...(seatingAllocation?{seatingAllocation}:{}),...(seatingSpecs?{seatingSpecs}:{}),...(annotationObservation?{annotationObservation}:{}),...(planObservation?{planObservation}:{})},scene,selectedIds:[...allSelectedIds].filter(id=>scene.objects.some(object=>object.id===id)),jevEnabled,executionMode:options?.requirePreview||options?.intent==='model'||getAgentSupervision()==='strict'?'preview':'direct',...(activeProvider!=='default'?{provider:activeProvider}:{}),...(activeModel?{model:activeModel}:{})});
+      // 2026-12-01 A1：本轮附图跟着这一趟进工具循环，预算与需求提取同一份口径；
+      // 没图时不发该字段，请求体与加图前一致。
+      const visionImages=visionImagesWithinBudget((imageRef.current??[]).map(image=>image.url)).images;
+      const result=await controller.startAgentRun({requestId:marker.requestId,instruction:context.instruction,...(visionImages.length?{images:visionImages}:{}),context:{...context.context,...(priorRun?{priorRun}:{}),...(seatingAllocation?{seatingAllocation}:{}),...(seatingSpecs?{seatingSpecs}:{}),...(annotationObservation?{annotationObservation}:{}),...(planObservation?{planObservation}:{})},scene,selectedIds:[...allSelectedIds].filter(id=>scene.objects.some(object=>object.id===id)),jevEnabled,executionMode:options?.requirePreview||options?.intent==='model'||getAgentSupervision()==='strict'?'preview':'direct',...(activeProvider!=='default'?{provider:activeProvider}:{}),...(activeModel?{model:activeModel}:{})});
       creationResponded=true;
       if(cancelledRequest.current===marker.requestId){
         if(agentScopeRef.current===submittedScope){
