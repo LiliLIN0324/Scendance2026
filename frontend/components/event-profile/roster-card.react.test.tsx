@@ -107,4 +107,34 @@ describe('RosterCard', () => {
     render(<RosterCard roster={roster([guest({ id: 'a', name: '张三' })])} seatsSupplied={1} />);
     expect(screen.getByRole('region', { name: '出席名单' }).querySelector('.event-roster-conflicts')).toBeNull();
   });
+
+  it('两人对调生效：两人都标「改」，座位互换，不报冲突', () => {
+    render(<RosterCard roster={roster([guest({ id: 'a', name: '张三' }), guest({ id: 'b', name: '李四' })])} seatsSupplied={4} assignments={[{ guestId: 'a', swapWith: 'b' }]} />);
+    const card = screen.getByRole('region', { name: '出席名单' });
+    const rows = Array.from(card.querySelectorAll('li'));
+    expect(rows[0]?.textContent).toContain('第 2 席（改）');
+    expect(rows[1]?.textContent).toContain('第 1 席（改）');
+    expect(card.querySelector('.event-roster-conflicts')).toBeNull();
+  });
+
+  it('对调会压到第三人：成句说清谁占着，两人都不动', () => {
+    render(<RosterCard
+      roster={roster([
+        guest({ id: 'a', name: '张三' }), guest({ id: 'c', name: '赵六' }), guest({ id: 'b', name: '李四', plusOnes: 1 }),
+      ])}
+      seatsSupplied={4}
+      assignments={[{ guestId: 'a', swapWith: 'b' }]}
+    />);
+    const card = screen.getByRole('region', { name: '出席名单' });
+    expect(screen.getByRole('status').textContent).toContain('李四 换到第 1 席没成：赵六 占着');
+    const rows = Array.from(card.querySelectorAll('li'));
+    expect(rows[0]?.textContent).toContain('第 1 席');
+    expect(rows[2]?.textContent).toContain('第 3–4 席');
+    expect(card.querySelector('[data-manual="true"]')).toBeNull();
+  });
+
+  it('没排到座的人换不了：说清是谁，不只留一句空话', () => {
+    render(<RosterCard roster={roster([guest({ id: 'a', name: '张三' }), guest({ id: 'b', name: '李四' })])} seatsSupplied={1} assignments={[{ guestId: 'a', swapWith: 'b' }]} />);
+    expect(screen.getByRole('region', { name: '出席名单' }).querySelector('.event-roster-conflicts')?.textContent).toContain('李四 没有座位，换不了');
+  });
 });

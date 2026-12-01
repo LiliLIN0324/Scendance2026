@@ -1,6 +1,6 @@
 import {
   replaySeatChanges, checkSeatSupply, planRosterSeats,
-  type SeatChange, type RosterSeatInput, type RosterSeatReason,
+  type SeatChange, type RosterSeatInput, type RosterSeatReason, type RosterSeatSwapRefusal,
 } from '../../lib/roster-seating';
 import type { Roster } from '../../lib/event-roster';
 
@@ -31,6 +31,17 @@ function conflictText(conflict: { name: string; seatStart: number; reason: 'unkn
   if (conflict.reason === 'out-of-range') return `${conflict.name} 改到第 ${conflict.seatStart} 席没成：只有 ${seatsPlanned} 席`;
   if (conflict.reason === 'not-attending') return `${conflict.name} 不来，不能改座`;
   return '名单里没有这位，改座没生效';
+}
+
+/** 两人对调没成的一句事实句。与单人改座同一口径：不沉默，也不把客观冲突写成用户否决。 */
+function refusalText(refusal: RosterSeatSwapRefusal, seatsPlanned: number): string {
+  const who = refusal.name || '这位';
+  if (refusal.reason === 'occupied') return `${who} 换到第 ${refusal.seatStart} 席没成：${refusal.occupiedBy ?? '已有人'} 占着`;
+  if (refusal.reason === 'out-of-range') return `${who} 换到第 ${refusal.seatStart} 席没成：只有 ${seatsPlanned} 席`;
+  if (refusal.reason === 'not-attending') return `${who} 不来，不能换座`;
+  if (refusal.reason === 'not-seated') return `${who} 没有座位，换不了`;
+  if (refusal.reason === 'same-guest') return '两个说法是同一个人，没换';
+  return '名单里没有这位，换座没生效';
 }
 
 export function RosterCard({ roster, seatsSupplied, assignments }: RosterCardProps) {
@@ -77,9 +88,12 @@ export function RosterCard({ roster, seatsSupplied, assignments }: RosterCardPro
             {`${group.label} ${group.names.length} 人：${group.names.join('、')}`}
           </p>
         ))}
-        {plan.conflicts.length > 0 && <div className="event-roster-conflicts" role="status">
+        {plan.conflicts.length + replay.refusals.length > 0 && <div className="event-roster-conflicts" role="status">
           {plan.conflicts.map(conflict => (
-            <p key={`${conflict.guestId}-${conflict.seatStart}-${conflict.reason}`}>{conflictText(conflict, plan.seatsPlanned)}</p>
+            <p key={`c-${conflict.guestId}-${conflict.seatStart}-${conflict.reason}`}>{conflictText(conflict, plan.seatsPlanned)}</p>
+          ))}
+          {replay.refusals.map((refusal, index) => (
+            <p key={`r-${index}-${refusal.guestId}-${refusal.reason}`}>{refusalText(refusal, plan.seatsPlanned)}</p>
           ))}
         </div>}
       </>}
