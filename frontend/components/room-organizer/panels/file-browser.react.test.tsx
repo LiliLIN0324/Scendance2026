@@ -44,8 +44,43 @@ describe('文件页', () => {
     const request = vi.fn();
     window.addEventListener('scendance:upload-gaussian', request);
     render(<FileBrowser scope="project-a"/>);
-    fireEvent.click(screen.getByRole('button', { name: '高斯场景' }));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '高斯场景' }));
     expect(request).toHaveBeenCalledOnce();
     window.removeEventListener('scendance:upload-gaussian', request);
+  });
+
+  it('上传文件与高斯场景并成一行「新建文件」，两个入口都在菜单里', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    // 位置：筛选行只剩五个类型筛，两枚入口不在这一行。
+    const filterRow = document.querySelector('.sc-file-filter-row') as HTMLElement;
+    expect(filterRow.querySelectorAll('button')).toHaveLength(5);
+
+    const command = screen.getByRole('button', { name: '新建文件' });
+    expect(command.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(command);
+    expect(command.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('menu', { name: '新建文件' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '上传文件' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '高斯场景' })).toBeTruthy();
+
+    // 选完就收：菜单不再挂着。
+    fireEvent.click(screen.getByRole('menuitem', { name: '上传文件' }));
+    expect(screen.queryByRole('menu', { name: '新建文件' })).toBeNull();
+  });
+
+  it('「全部」下生成库有货、上传为空：不再画一整块「暂无文件」', async () => {
+    mocks.listFiles.mockResolvedValue([]);
+    render(<FileBrowser scope="project-a" generated={<div>生成库内容</div>}/>);
+    expect(screen.getByText('生成库内容')).toBeTruthy();
+    // 上传那组读完之前是「正在读取文件…」；读完且一条都没有时，整块空态都不该出现。
+    await waitFor(() => expect(screen.queryByText('正在读取文件…')).toBeNull());
+    expect(screen.queryByText('暂无文件')).toBeNull();
+  });
+
+  it('没有生成库且上传为空：空态照旧出现', async () => {
+    mocks.listFiles.mockResolvedValue([]);
+    render(<FileBrowser scope="project-a"/>);
+    expect(await screen.findByText('暂无文件')).toBeTruthy();
   });
 });

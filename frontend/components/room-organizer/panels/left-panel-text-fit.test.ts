@@ -47,13 +47,14 @@ describe('左栏素材卡 · 文件页筛选行不逐字断行', () => {
     expect(ruleBody(css, '.sc-file-filter-row nav {')).toContain('flex-wrap');
   });
 
-  it('类型筛与上传钮都是不可压缩、不逐字断行的按钮', () => {
+  it('类型筛与新建命令都是不可压缩、不逐字断行的按钮', () => {
     const filter = ruleBody(css, '.sc-file-filter-row nav button {');
     expect(filter).toContain('flex:0 0 auto');
     expect(filter).toContain('white-space:nowrap');
-    const upload = ruleBody(css, '.sc-file-upload {');
-    expect(upload).toContain('flex:0 0 auto');
-    expect(upload).toContain('white-space:nowrap');
+    // 2026-12-01：上传文件 / 高斯场景并成一行「新建文件」，不再并排两枚 .sc-file-upload。
+    expect(css).not.toContain('.sc-file-upload');
+    const menu = ruleBody(css, '.sc-file-create-menu button {');
+    expect(menu).toContain('white-space:nowrap');
   });
 });
 

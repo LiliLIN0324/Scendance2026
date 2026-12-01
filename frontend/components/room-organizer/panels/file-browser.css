@@ -1,11 +1,16 @@
 .sc-file-browser { display:flex; flex:1; flex-direction:column; min-height:0; overflow:hidden; }
-/* 五个类型筛 + 两枚上传钮在窄面板里放不下一行：允许换行，并且按钮不再被压窄。
-   中文每个字都能断行，一压窄就变成「全/部」「上/传/文/件」的竖排（2026-12-01 用户截图）。 */
+/* 五个类型筛在窄面板里放不下一行：允许换行，并且按钮不再被压窄。
+   中文每个字都能断行，一压窄就变成「全/部」的竖排（2026-12-01 用户截图）。 */
 .sc-file-filter-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--hair); }
 .sc-file-filter-row nav { display:flex; flex-wrap:wrap; align-items:center; gap:2px; min-width:0; }
 .sc-file-filter-row nav button { flex:0 0 auto; white-space:nowrap; min-height:30px; padding:0 9px; border:0; border-radius:8px; color:var(--muted); background:transparent; cursor:pointer; }
 .sc-file-filter-row nav button[aria-pressed="true"] { color:var(--ink); background:var(--plane-deep); font-weight:600; }
-.sc-file-upload { display:inline-flex; flex:0 0 auto; white-space:nowrap; align-items:center; gap:4px; min-height:30px; margin-left:auto; padding:0 8px; border:1px solid var(--hair); border-radius:8px; color:var(--ink-soft); background:var(--paper); cursor:pointer; }
+/* 2026-12-01：上传文件 / 高斯场景并成一行「新建文件」——制式照搬素材页的 .sc-asset-create-command
+   （新建人物 / 新建物料那一行），两个入口收进菜单，不再并排两个同形按钮。 */
+.sc-file-create { position:relative; flex:0 0 auto; padding:9px 12px 0; }
+.sc-file-create-menu { position:absolute; left:12px; right:12px; top:calc(100% - 3px); z-index:6; display:grid; gap:2px; padding:4px; border:1px solid var(--hair); border-radius:10px; background:var(--paper); box-shadow:0 14px 30px #00000038; }
+.sc-file-create-menu button { display:flex; align-items:center; gap:8px; width:100%; padding:8px 10px; border:0; border-radius:8px; background:none; color:var(--ink-soft); font:inherit; font-size:12px; font-weight:500; text-align:left; white-space:nowrap; cursor:pointer; }
+.sc-file-create-menu button:hover { background:var(--plane-deep); color:var(--ink); }
 .sc-file-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0; padding:12px; overflow:auto; list-style:none; }
 .sc-file-grid li { display:grid; gap:4px; min-width:0; }
 .sc-file-preview { display:grid; place-items:center; aspect-ratio:4/3; overflow:hidden; border:1px solid var(--hair); border-radius:10px; color:var(--muted); background:var(--plane); }

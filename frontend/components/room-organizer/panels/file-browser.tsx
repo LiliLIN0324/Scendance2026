@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FileDown, FolderOpen, Image as ImageIcon, Upload, Video } from '@/components/solid-icons';
+import { FileDown, FolderOpen, Image as ImageIcon, Plus, Upload, Video } from '@/components/solid-icons';
 import { listStoredSources, type StoredSource } from '@/lib/source-storage';
 import { listAssetFiles, storeAssetFiles, type AssetFileRecord } from '../lib/asset-files';
 import './file-browser.css';
@@ -42,7 +42,19 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
   const [rows, setRows] = useState<FileRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const createRef = useRef<HTMLDivElement>(null);
+
+  // 新建菜单：点外面或按 Esc 收起（与账户短菜单同一套习惯）。
+  useEffect(() => {
+    if (!createOpen) return undefined;
+    const onDown = (event: PointerEvent) => { if (!createRef.current?.contains(event.target as Node)) setCreateOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setCreateOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [createOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -65,6 +77,9 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
   }, [scope]);
 
   const visible = useMemo(() => filter === 'all' || filter === 'generated' ? rows : rows.filter(row => row.kind === filter), [filter, rows]);
+  // 生成库和上传/本机文件是两组数据：「全部」下两组叠着画，上传那组空着时不再补一整块空态，
+  // 否则上面一墙图、下面写「暂无文件」（2026-12-01 用户截图）。
+  const showsGenerated = (filter === 'all' || filter === 'generated') && !!generated;
   const upload = async (files: FileList | null): Promise<void> => {
     if (!files?.length) return;
     setNotice(null);
@@ -78,15 +93,25 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
         {([['all', '全部'], ['generated', '生成'], ['image', '图片'], ['video', '视频'], ['document', '文档']] as const).map(([id, label]) =>
           <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
       </nav>
-      <button type="button" className="sc-file-upload" onClick={() => input.current?.click()}><Upload size={16} aria-hidden="true"/>上传文件</button>
-      <button type="button" className="sc-file-upload" onClick={() => window.dispatchEvent(new Event('scendance:upload-gaussian'))}><Upload size={16} aria-hidden="true"/>高斯场景</button>
       <input ref={input} hidden type="file" multiple aria-label="上传文件"
         accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv"
         onChange={event => { void upload(event.currentTarget.files); event.currentTarget.value = ''; }}/>
     </div>
+    {/* 两个入口合并成一行「新建文件」：上传文件 / 高斯场景收进菜单。制式照搬素材页的
+        .sc-asset-create-command（新建人物 / 新建物料那一行），不再并排两个同形按钮。 */}
+    <div className="sc-file-create" ref={createRef}>
+      <button type="button" className="sc-asset-create-command" aria-haspopup="menu" aria-expanded={createOpen} onClick={() => setCreateOpen(open => !open)}>
+        <span className="sc-asset-create-icon"><Plus size={16} aria-hidden="true"/></span>
+        <span>新建文件</span>
+      </button>
+      {createOpen && <div className="sc-file-create-menu" role="menu" aria-label="新建文件">
+        <button type="button" role="menuitem" onClick={() => { setCreateOpen(false); input.current?.click(); }}><Upload size={15} aria-hidden="true"/>上传文件</button>
+        <button type="button" role="menuitem" onClick={() => { setCreateOpen(false); window.dispatchEvent(new Event('scendance:upload-gaussian')); }}><Upload size={15} aria-hidden="true"/>高斯场景</button>
+      </div>}
+    </div>
     {notice && <p className="sc-file-notice" role="alert">{notice}</p>}
     {(filter === 'all' || filter === 'generated') && generated ? <div className="sc-file-generated">{generated}</div> : null}
-    {filter === 'generated' ? null : loading ? <p className="sc-file-empty" role="status">正在读取文件…</p>
+    {filter === 'generated' ? null : showsGenerated && !visible.length ? null : loading ? <p className="sc-file-empty" role="status">正在读取文件…</p>
       : visible.length ? <ul className="sc-file-grid">{visible.map(row => <li key={row.id}>
           <div className="sc-file-preview"><FilePreview row={row}/></div>
           <strong title={row.name}>{row.name}</strong>
