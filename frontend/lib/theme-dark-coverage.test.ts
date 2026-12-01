@@ -100,6 +100,26 @@ describe('夜间适配门禁', () => {
     expect(shelfCss).toMatch(/body\.is-theme-dark \.sc-lib-search[^{]*\{/);
   });
 
+  it('墨底按钮在暗色下不被「按钮一律浅字」压成白字压白底', () => {
+    const globalCss = readFileSync(join(root, 'frontend/app/globals.css'), 'utf8');
+    const canvasTsx = readFileSync(
+      join(root, 'frontend/components/room-organizer/components/outdoor-plan-canvas.tsx'),
+      'utf8',
+    );
+    // 2026-12-01 用户截图：「重画红线」在暗色下是一块空白白条。
+    // 根因：那枚按钮背景用 --ink（暗色下翻成浅墨），而
+    // `body.is-theme-dark .is-outdoor-card button { color: var(--ink) !important }`
+    // 把所有按钮的字都钉成浅墨 → 浅字压浅底。凡是墨底按钮都得挂 sc-plan-solid-btn，
+    // 并在暗色块里把字翻回纸面。
+    const inkFilledButtons = [...canvasTsx.matchAll(/background: PLANNING_SURFACE\.panelText/g)].length;
+    expect(inkFilledButtons, '组件里已经找不到墨底按钮，这条门禁该删了').toBeGreaterThan(0);
+    const solidClassUses = [...canvasTsx.matchAll(/className="sc-plan-solid-btn"/g)].length;
+    expect(solidClassUses, '墨底按钮漏了 sc-plan-solid-btn').toBeGreaterThanOrEqual(inkFilledButtons);
+    expect(globalCss).toMatch(
+      /body\.is-theme-dark \.is-outdoor-card \.sc-plan-solid-btn:not\(\[aria-pressed="true"\]\)\s*\{\s*color: var\(--plan-surface\) !important;/,
+    );
+  });
+
   it('重复类名抬高特异性是本仓惯例，门禁要认，不能反过来判成缺口', () => {
     // workbench-shelf.css:1024 的 `.sc-lib-search.sc-lib-search` 是为了绕开两份 CSS 的打包顺序，
     // 它和 `.sc-lib-search` 描述的是同一个元素。若这里判 false，谁按惯例写暗色覆盖谁的门禁就红。

@@ -123,6 +123,18 @@
   --tint-info-line: #C9DEF2;
   /* 发丝线的「实一档」：hover / 选中 / 分隔用，比 --hair 明显、比 --faint 浅。 */
   --hair-strong: #D6D7DB;
+  /* 户外规划浮卡（画布左栏的规划物料盘 / 右轨属性卡 / 素材与 BOM 卡）。
+     这几张卡的内联样式全部取自 lib/outdoor-plan-tokens.ts 的 PLANNING_SURFACE，
+     2026-12-01 起那些值改成引用下面四个变量，暗色只在 body.is-theme-dark 改一次，
+     组件层不再各自判主题。 */
+  --plan-surface: #FFFFFF;                 /* 卡面 / 瓦片底 */
+  --plan-field: #F4F5F7;                   /* 输入井 / 分段容器底 */
+  --plan-select: rgba(74, 124, 89, .12);   /* 选中底（品牌绿 12%） */
+  --plan-accent-strong: #4A7C59;           /* 实底绿徽标（如「下一步」），白字 */
+  --plan-boundary-ink: #C8362C;            /* 用地红线色在文字上的用法（「已闭合」） */
+  /* 原生控件（select 下拉、日期/时间选择器、滑杆轨）跟着卡片外观走；
+     不设的话暗色卡上的下拉列表是亮底 + 浅字，选中项直接读不出来。 */
+  --plan-scheme: light;
 }
 body {
   font-family: var(--font-sans);
@@ -242,6 +254,15 @@ body.is-theme-dark {
   --hair-strong: #454A53;
   /* 暗色 chrome 贴亮底图时边投影压深一点、仍保持中性，不偏色。 */
   --e-edge: 2px 0 14px -4px rgba(0, 0, 0, .5);
+
+  /* 户外规划浮卡：卡面抬到 --plane 一档（比纸面浅半档才看得出是卡），
+     输入井再亮半档；选中底用 20% 绿纱。—— 与 L1 中性阶同源，不另立色板。 */
+  --plan-surface: #25282F;
+  --plan-field: #2C3037;
+  --plan-select: rgba(127, 181, 143, .16);
+  --plan-accent-strong: #35624A;
+  --plan-boundary-ink: #E8837B;
+  --plan-scheme: dark;
 }
 
 /* 暗色下工作台 / 对话框内滚动条回到暗轨道，避免浏览器默认白 track 浮在深底上；不碰画布与地图控件。 */
@@ -456,6 +477,13 @@ body.is-theme-dark .is-outdoor-card button,
 body.is-theme-dark .is-outdoor-card [role="button"] {
   color: var(--ink) !important;
   border-top-color: var(--hair) !important;
+}
+/* 墨底按钮（「重画红线」「确定」）：浅色 = 墨底白字；暗色底色翻成 --ink 浅墨，
+   字必须跟着翻回纸面，否则被上面那条「户外卡片按钮一律 var(--ink)」压成白字压白底——
+   2026-12-01 用户截图：「重画红线」整枚变成一块空白白条。
+   选中态（aria-pressed=true，红底）不动：那里浅字是对的。 */
+body.is-theme-dark .is-outdoor-card .sc-plan-solid-btn:not([aria-pressed="true"]) {
+  color: var(--plan-surface) !important;
 }
 body.is-theme-dark .is-outdoor-card button svg,
 body.is-theme-dark .is-outdoor-card [role="button"] svg {
@@ -889,7 +917,7 @@ body.is-theme-dark .sc-workbench .sc-share-trigger.is-active {
    :root/.sc-workbench 上把它们改成 #EDF0F2 / #C9CED6（浅色），岛内放大镜、占位符、
    排布钮就会全部变成浅灰压白底，aria-pressed 时更会白图标压白底。
    一处钉住，改法覆盖整棵子树；不要再给岛内子元素逐条加 body.is-theme-dark 覆盖。 */
-body.is-theme-dark .sc-catalog-search:not(.sc-lib-search) {
+body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):not(.is-plan-panel) {
   --sc-ink: #141416;
   --sc-muted: #71767e;
   background: rgba(255, 255, 255, 0.96);
@@ -897,28 +925,39 @@ body.is-theme-dark .sc-catalog-search:not(.sc-lib-search) {
   color: #202124;
   box-shadow: 0 1px 2px rgba(20, 20, 22, .18), 0 8px 24px rgba(20, 20, 22, .22);
 }
-body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):hover,
-body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):focus-within {
+body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):not(.is-plan-panel):hover,
+body.is-theme-dark .sc-catalog-search:not(.sc-lib-search):not(.is-plan-panel):focus-within {
   border-color: #ffffff;
   box-shadow: 0 1px 2px rgba(20, 20, 22, .2), 0 10px 28px rgba(20, 20, 22, .26);
 }
-body.is-theme-dark .sc-catalog-search.has-value:not(.sc-lib-search) {
+body.is-theme-dark .sc-catalog-search.has-value:not(.sc-lib-search):not(.is-plan-panel) {
   background: var(--green, #4A7C59);
   border-color: rgba(255, 255, 255, 0.55);
   color: #ffffff;
   box-shadow: 0 2px 6px rgba(53, 98, 74, .35), 0 10px 26px rgba(53, 98, 74, .28);
 }
-body.is-theme-dark .sc-catalog-search.has-value .sc-catalog-search-icon { color: #ffffff !important; }
-body.is-theme-dark .sc-catalog-search.has-value input::placeholder { color: rgba(255, 255, 255, .75); }
-body.is-theme-dark .sc-catalog-search.has-value .sc-catalog-search-toggle { color: #ffffff; }
-.sc-catalog-search.has-value {
+body.is-theme-dark .sc-catalog-search.has-value:not(.is-plan-panel) .sc-catalog-search-icon { color: #ffffff !important; }
+body.is-theme-dark .sc-catalog-search.has-value:not(.is-plan-panel) input::placeholder { color: rgba(255, 255, 255, .75); }
+body.is-theme-dark .sc-catalog-search.has-value:not(.is-plan-panel) .sc-catalog-search-toggle { color: #ffffff; }
+.sc-catalog-search.has-value:not(.is-plan-panel) {
   background: var(--green, #4A7C59);
   border-color: rgba(255, 255, 255, 0.55);
   color: #ffffff;
 }
-.sc-catalog-search.has-value .sc-catalog-search-icon { color: #ffffff; }
-.sc-catalog-search.has-value input::placeholder { color: rgba(255, 255, 255, .75); }
-.sc-catalog-search.has-value .sc-catalog-search-toggle { color: #ffffff; }
+.sc-catalog-search.has-value:not(.is-plan-panel) .sc-catalog-search-icon { color: #ffffff; }
+.sc-catalog-search.has-value:not(.is-plan-panel) input::placeholder { color: rgba(255, 255, 255, .75); }
+.sc-catalog-search.has-value:not(.is-plan-panel) .sc-catalog-search-toggle { color: #ffffff; }
+
+/* 规划档（左栏物料盘）里的这枚胶囊长在暗色面板里，不是地图上那枚白色岛：
+   表面色由组件内联写 var(--plan-surface)，岛内钉死的深墨要在它身上放回去——
+   否则暗色下就是深灰图标 + 深灰占位符压深底（2026-12-01 夜间适配）。 */
+body.is-theme-dark .sc-catalog-search.is-plan-panel {
+  --sc-ink: var(--ink);
+  --sc-muted: var(--wk-muted);
+  box-shadow: none;
+}
+body.is-theme-dark .sc-catalog-search.is-plan-panel:focus-within { box-shadow: none; }
+body.is-theme-dark .sc-catalog-search.is-plan-panel input::placeholder { color: var(--wk-muted); }
 
 /* 左上角搜地点胶囊：字面白底回到暗色纸面，描边/阴影压暗；下拉选项列表同回暗色。 */
 body.is-theme-dark .sc-plan-place-search-field {
@@ -2330,11 +2369,13 @@ body.is-theme-dark .sc-material-tagpin {
 .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-workbench-capture .cg-top {
   cursor: grab; touch-action: none;
 }
+/* 2026-12-01 用户：「这条横着的线都没有必要吧」——分隔条平时不画线也不留拓手，
+   只保留 15px 的拖拽热区；hover/拖动时才浮现发丝线与抓手。 */
 .sc-left-stack-splitter {
   position: relative; z-index: 6; flex: 0 0 15px; min-height: 15px; order: 1;
   display: flex; align-items: center; justify-content: center;
-  background: var(--wk-paper);
-  border-top: 1px solid var(--sc-line); border-bottom: 1px solid var(--sc-line);
+  background: transparent;
+  border-top: 1px solid transparent; border-bottom: 1px solid transparent;
   cursor: row-resize; touch-action: none; user-select: none;
 }
 .sc-left-stack-splitter:hover, .sc-left-stack-splitter.is-dragging {
@@ -2342,7 +2383,7 @@ body.is-theme-dark .sc-material-tagpin {
   border-color: color-mix(in oklab, var(--sc-line) 55%, var(--sc-accent) 45%);
 }
 .sc-left-stack-grip {
-  width: 44px; height: 4px; border-radius: 999px; background: var(--sc-line);
+  width: 44px; height: 4px; border-radius: 999px; background: transparent;
   transition: background-color .15s ease, width .15s ease;
 }
 .sc-left-stack-splitter:hover .sc-left-stack-grip, .sc-left-stack-splitter.is-dragging .sc-left-stack-grip {
@@ -3021,13 +3062,13 @@ body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster .oc-share button#to
 .sc-workbench .sc-tool-column .oc-cluster .sc-measure-combo.is-active {
   border-color: var(--wk-green, #4A7C59); color: var(--wk-green-deep, #35624A);
 }
-.sc-workbench .sc-tool-column .oc-cluster .sc-measure-main,
-.sc-workbench .sc-tool-column .oc-cluster .sc-measure-caret {
-  height: 34px; min-height: 34px; padding: 0; border: 0; background: transparent; box-shadow: none; border-radius: 0;
+/* 2026-12-01 用户拍板「并入按钮」：尺子与小三角合成一枚 34 圆钮，不再分两段——
+   三角原命中区 14×34，触屏点不中，菜单改由主钮展开（距离 / 面积）。 */
+.sc-workbench .sc-tool-column .oc-cluster .sc-measure-main {
+  height: 34px; min-height: 34px; width: 34px; min-width: 34px;
+  padding: 0; border: 0; background: transparent; box-shadow: none; border-radius: 0;
   display: inline-flex; align-items: center; justify-content: center; color: inherit;
 }
-.sc-workbench .sc-tool-column .oc-cluster .sc-measure-main { width: 26px; min-width: 26px; }
-.sc-workbench .sc-tool-column .oc-cluster .sc-measure-caret { width: 14px; min-width: 14px; }
 .sc-workbench .sc-tool-column .oc-cluster .sc-measure-combo:hover { background: var(--wk-paper); box-shadow: 0 2px 6px rgb(20 20 22 / 16%); }
 /* 底中条贴底边：模式菜单向上弹出到钮正上方，水平居中，不向左侧飘。 */
 .sc-workbench .sc-tool-column .oc-cluster .sc-measure-pop {

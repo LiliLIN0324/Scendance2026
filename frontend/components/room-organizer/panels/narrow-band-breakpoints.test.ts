@@ -59,9 +59,14 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     // 现在 foot 定成 1/6，head 五格自动各 1/6；桌面那圈 999px 头像环在手机上去掉。
     expect(css).toContain('flex: 0 0 calc(100% / 6)');
     expect(css).toContain('border: 0 !important; /* 桌面那圈 999px 细环');
-    // 光学对齐只针对量出来偏小/偏低的两个（素材箱、消息气泡），其余不动。
-    expect(css).toContain("button[aria-controls='asset-browser'] span[data-rail-active] > svg");
-    expect(css).toContain('.sc-rail-messages span[data-rail-active] > svg');
+    // 2026-12-01 用户「下面的 icon 高高低低的」：旧的两条逐个 translateY 是偏差来源
+    // （实测格心 801，图标中心 803 / 801 / 798 / 801 / 799，且图标尺寸 28/28/32/30 不一），
+    // 改成六格共用同一个 24×24 图标槽、内容居中、不再逐个位移。
+    expect(css).toContain('button span[data-rail-active] > svg,');
+    expect(css).toContain('transform: none;');
+    expect(css).toContain('button.sc-nav-brand > .sc-brand-mark > svg.sc-rail-hall,');
+    expect(css).not.toContain('translateY(-3.5px)');
+    expect(css).not.toContain('.sc-rail-messages span[data-rail-active] > svg');
   });
 
   it('带标签那一档（481–768）账户格也得有字，≤480 与桌面不显示', () => {

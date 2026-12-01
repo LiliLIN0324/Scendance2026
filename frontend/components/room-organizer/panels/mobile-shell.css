@@ -100,8 +100,52 @@
     right: 12px !important;
     bottom: calc(var(--sc-mobile-dock-h) + 12px) !important;
   }
+  /* 2026-12-01 用户红框标注：底部居中的「工具」岛改挂左侧竖条，展开态竖向排布。
+     收起 = 竖向小胶囊（⌃ + 工具），点开沿海左缘往下长成一列；右下地图控件列与底部不再有浮层。 */
   .sc-workbench .sc-tool-column.is-outdoor .oc-dock {
-    bottom: var(--sc-mobile-dock-h) !important;
+    left: 12px !important; right: auto !important;
+    top: 50% !important; bottom: auto !important;
+    transform: translateY(-50%) !important;
+    align-items: flex-start !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .oc-cluster.oc-bb.oc-island {
+    flex-direction: column; flex-wrap: nowrap; align-items: center;
+    width: 52px; min-width: 52px; max-width: 52px;
+    height: auto; max-height: none; gap: 2px;
+    padding: 4px;
+  }
+  /* 竖排时不靠宽度过渡，收起直接把工具行拿离布局，展开才是整列 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock:not(.is-open) .oc-cluster.oc-bb.oc-island .oc-island-tools {
+    display: none;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock.is-open .oc-cluster.oc-bb.oc-island {
+    max-width: 52px !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .oc-cluster.oc-bb.oc-island .oc-island-tools {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .oc-cluster.oc-bb.oc-island .oc-island-label {
+    max-width: none; max-height: 12px; line-height: 12px; font-size: 10px;
+    transition: max-height .18s ease, opacity .18s ease;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock.is-open .oc-cluster.oc-bb.oc-island .oc-island-label {
+    display: none;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .oc-cluster.oc-bb.oc-island .oc-sep {
+    width: 24px; height: 1px; margin: 2px 0;
+  }
+  /* 尺子与小三角已合并成一枚钮（2026-12-01），左侧竖条里与其余工具同宽 44。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .sc-measure-combo {
+    width: 44px; height: 44px; border-radius: 22px;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .sc-measure-main {
+    width: 44px; min-width: 44px; height: 44px; min-height: 44px;
+  }
+  /* 竖排后弹层往右开：左缘没有空间，向右展开才不遮住工具列 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .sc-tool-pop {
+    position: absolute !important;
+    left: calc(100% + 8px) !important; right: auto !important;
+    top: 0 !important; bottom: auto !important;
   }
   /* ── 2026-11-29 参考高德 App 三图的大刀阔斧编排（docs/67 §四.1）──
      图1：右上 = 分享 → 图层 → 缩放 一族竖排贴右缘 12px；右下 = 一枚胶囊壳包住视图列。
@@ -110,7 +154,7 @@
      挤在 390px 时左缘会错成 332 / 330 / 349 三级台阶，看起来像三块补丁。 */
   .sc-workbench .sc-tool-column.is-outdoor .oc-cluster.oc-tr {
     right: 12px !important;
-    width: 44px !important; height: 44px !important; padding: 6px !important;
+    width: 38px !important; height: 38px !important; padding: 5px !important;
   }
   /* 缩放连体条脱离右下列，fixed 到图层卡下方（触屏也有 +/-，不靠捏合）；
      组件根上它是 .oc-gmaps 的 flex 子项，fixed 相对视口定位，干净看图态一并隐藏。
@@ -118,17 +162,17 @@
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom {
     position: fixed !important;
     right: 12px !important; bottom: auto !important;
-    top: calc(var(--sc-mobile-safe-t) + 118px) !important;
-    width: 44px !important; height: 88px !important;
-    min-width: 44px !important; min-height: 88px !important;
+    top: calc(var(--sc-mobile-safe-t) + 106px) !important;
+    width: 38px !important; height: 76px !important;
+    min-width: 38px !important; min-height: 76px !important;
     z-index: 36;
   }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom button.oc-gm-zoom-btn {
-    width: 44px !important; height: 44px !important;
-    min-width: 44px !important; min-height: 44px !important;
+    width: 38px !important; height: 38px !important;
+    min-width: 38px !important; min-height: 38px !important;
   }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom .oc-gm-zoom-btn .sc-material-symbol {
-    width: 20px !important; height: 20px !important; font-size: 20px !important;
+    width: 18px !important; height: 18px !important; font-size: 18px !important;
   }
   .sc-workbench .sc-canvas-stage.is-chrome-hidden .oc-gm-zoom { display: none !important; }
   /* 图层入口搬右上（share 钮下方 4px），压过组件内联的 left/bottom。
@@ -136,10 +180,10 @@
      快速换底图条改从右缘向下展开，不再向上顶出屏。 */
   .sc-workbench .oc-layer-dock {
     left: auto !important; right: 12px !important;
-    bottom: auto !important; top: calc(var(--sc-mobile-safe-t) + 62px) !important;
+    bottom: auto !important; top: calc(var(--sc-mobile-safe-t) + 56px) !important;
     align-items: flex-end !important;
   }
-  .sc-workbench .oc-layer-entry { width: 44px; height: 44px; border-radius: 10px; }
+  .sc-workbench .oc-layer-entry { width: 38px; height: 38px; border-radius: 10px; }
   /* 桌面 64 方块给文案 38px 渐变带；缩到 48 时同一套 padding 会吃掉 32px，
      缩略图只剩顶上 16px 一条边，看着像文字钮。手机上把文案带收到 20px 上下。 */
   .sc-workbench .oc-layer-entry__caption { padding: 7px 2px 3px; gap: 2px; font-size: 9px; line-height: 11px; }
@@ -153,18 +197,20 @@
     right: 12px !important;
     bottom: var(--sc-mobile-dock-h) !important;
     width: auto !important; align-items: center !important;
-    gap: 4px !important; padding: 6px !important;
+    gap: 3px !important; padding: 5px !important;
     background: var(--wk-paper);
-    border: 1px solid var(--wk-hair) !important; border-radius: 22px !important;
+    border: 1px solid var(--wk-hair) !important; border-radius: 19px !important;
     box-shadow: var(--e1) !important;
   }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps .oc-gm-round,
   .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps .oc-gm-compass-wrap {
-    width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
-    border-radius: 12px !important; background: transparent !important; box-shadow: none !important;
+    width: 38px !important; height: 38px !important; min-width: 38px !important; min-height: 38px !important;
+    border-radius: 10px !important; background: transparent !important; box-shadow: none !important;
   }
-  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass { width: 44px !important; height: 44px !important; }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass { width: 38px !important; height: 38px !important; }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass > svg { width: 100%; height: 100%; }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps button.oc-gm-round > svg { width: 18px; height: 18px; }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps button.oc-gm-round .sc-material-symbol { font-size: 18px !important; }
   .sc-workbench .sc-tool-column.is-outdoor .oc-gm-divider { display: none !important; }
   /* ── 上拉框（sheet）：窄屏唯一的「向上占屏 2/3 的拉动框」形态 ─────────────
      窄屏上每一个底部栏入口推开的面板都是同一种框，共用这一份几何与动效，
@@ -406,17 +452,58 @@
     border: 0 !important; /* 桌面那圈 999px 细环是“头像钮”的可点提示；六格都是裸图标，这里不需要 */
     border-radius: 10px;
   }
-  /* 光学对齐（390×844 实测）：素材箱在 24 视框里画得偏小偏低（墨迹 17.3×15.9，上缘 793.9），
-     气泡也偏低 2px；账户头像满 28 比吉祥物（24.3）大一圈。都按量出来的差值补一遗，
-     图标外面套着 span[data-rail-active]（颜色与 inline-flex 在那层），所以要往下一层选。 */
-  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button[aria-controls='asset-browser'] span[data-rail-active] > svg {
-    transform: translateY(-3.5px) scale(1.14);
+  /* 光学对齐：六格共用同一个 24×24 图标槽，内容居中，不允许逐个 translateY。
+     2026-12-01 实测 390×844：格心 801，图标中心曾为 803 / 801 / 798 / 801 / 799，
+     偏差全部来自两条手写的 translateY(-3.5px / -2px) 与 28/32/30 三种不同的图标尺寸。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button > svg,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button span[data-rail-active] > svg,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand > .sc-brand-mark > svg,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc > span > svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    transform: none;
   }
-  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-messages span[data-rail-active] > svg {
-    transform: translateY(-2px) scale(1.06);
+  /* 只给图标槽定 24×24。原先写成 `> span`，把同一层级的文字标签也钉成了 24×24，
+     带字那一档（481–768）就变成「四格字盒 24、总控与账户 14」——整块居中后图标被顶下去 5px。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand > .sc-brand-mark,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc > span[data-rail-active] {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    overflow: visible;
+  }
+  /* 吉祥物与 Bingo 圆环的 28px 是行内 style 写死的，这里同归于 24，否则比其余四格大一圈。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand .sc-rail-avatar,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-bingo .sc-bingo-badge {
+    width: 24px !important;
+    height: 24px !important;
+    flex: 0 0 24px;
+  }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand .sc-rail-avatar svg,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-bingo .sc-bingo-badge svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+  /* globals.css 把门厅形体钉在 28（选择器更长），这里同归 24 必须同路径 + !important。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand > .sc-brand-mark > svg.sc-rail-hall,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand > .sc-brand-mark svg.sc-rail-hall {
+    width: 24px !important;
+    height: 24px !important;
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger > .sc-account-trigger-avatar {
     width: 24px !important; height: 24px !important;
+  }
+  /* 账户格改成与五格同一条列轴：头像 24 + 3 + 字 14，图标中心才会落在同一条线上。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger {
+    display: flex !important; flex-direction: column !important; align-items: center; justify-content: center;
+    gap: 3px !important; row-gap: 3px !important;
+  }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger > .sc-rail-label-account {
+    margin: 0;
   }
 
   /* ── 左栏卡片：展开态走统一的上拉框形态（几何见本文件顶部的 [data-mobile-sheet]）──

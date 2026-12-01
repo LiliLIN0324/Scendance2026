@@ -718,11 +718,10 @@ export function ScendanceViewTools({ shareActions, shareOpenRequest = 0, chromeH
           {outdoor?.enterMeasure && (
             <div className="sc-tool-menu sc-measure-menu" ref={measureMenuRef}>
             <div className={`sc-measure-combo${outdoor.measureActive ? ' is-active' : ''}`}>
-              <button type="button" id="tool-measure" className="sc-measure-main" data-tip={outdoor.measureActive ? '测量中 · 点按退出' : '测量：点按开始测距'} aria-label="测量" aria-pressed={!!outdoor.measureActive} onClick={() => { if (outdoor.measureActive) outdoor.exitMeasure?.(); else outdoor.enterMeasure?.(); }}>
+              {/* 2026-12-01 用户拍板：尺子旁那颗小三角（命中区只有 14×34，触屏基本点不中）并入主钮。
+                  未测量时点尺子展开「距离 / 面积」，选中即开始；测量中再点仍是退出，不弹菜单。 */}
+              <button type="button" id="tool-measure" className="sc-measure-main" data-tip={outdoor.measureActive ? '测量中 · 点按退出' : '测量：点按选距离 / 面积'} aria-label={outdoor.measureActive ? '退出测量' : '测量：距离 / 面积'} aria-pressed={!!outdoor.measureActive} aria-haspopup="menu" aria-expanded={measureMenuOpen} onClick={(event) => { event.stopPropagation(); if (outdoor.measureActive) { setMeasureMenuOpen(false); outdoor.exitMeasure?.(); return; } setMeasureMenuOpen(open => !open); }}>
                 <MaterialSymbol name={OUTDOOR_TOOL_ICONS.measure} />
-              </button>
-              <button type="button" className="sc-measure-caret" aria-label="测量模式：距离 / 面积" aria-haspopup="menu" aria-expanded={measureMenuOpen} onClick={(event) => { event.stopPropagation(); setMeasureMenuOpen(open => !open); }}>
-                <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
               </button>
             </div>
               {measureMenuOpen && (

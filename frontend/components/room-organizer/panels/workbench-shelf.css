@@ -1063,12 +1063,20 @@ body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle:hover {
   color:var(--ink);
 }
 /* 按下态：浅色档是「墨底白字」（.sc-catalog-search-toggle[aria-pressed='true'] 用 var(--sc-ink)）。
-   暗色下 --sc-ink 是浅墨，原样会白图标压白底；按本仓墨底控件在暗色里反转的既有做法
-   （globals.css 的 .sc-button.is-primary：hsl(var(--primary)) + hsl(var(--primary-foreground))）
-   换成「浅底深字」，与浅色档同一套语义，而不是借用品牌绿。 */
-body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle[aria-pressed='true'] {
-  background:hsl(var(--primary));
-  color:hsl(var(--primary-foreground));
+   2026-11-30 曾按「墨底控件暗色反转」改成 hsl(--primary) + hsl(--primary-foreground) 的浅底深字；
+   2026-12-01 用户指着截图问「右边那个按钮的夜间适配呢？」——深色面板里那枚浅底圆钮就是一块白圆，
+   和 11-30 已拍板的「面板里的胶囊跟随面板、不做浅色岛」是同一条判断，浅底那版没跟上。
+   改回面板内的选中语法：半透明浅纱 + 亮墨字（暗底上 8:1），深色下不再出现任何白色底面。
+   特异性抬到重复类名（0,5,1）：基础档 .sc-catalog-search-toggle 之外的其它钮规则会顺带给这枚
+   补 padding/color，重复一次类名把底色与字色都落定在这条，不靠加载顺序。
+   挑 .14 的纱而不是更浅的 .08：.08 与 :hover 同亮度，选中与否看不出差别。 */
+body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle.sc-catalog-search-toggle[aria-pressed='true'] {
+  background:rgba(255, 255, 255, 0.14);
+  color:var(--ink);
+}
+body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle.sc-catalog-search-toggle[aria-pressed='true']:hover {
+  background:rgba(255, 255, 255, 0.2);
+  color:var(--ink);
 }
 
 /* 一行四张：搜索框右侧圆钮打开，整库平铺（不再一层层展开分类）。 */
@@ -1269,16 +1277,6 @@ body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle[aria-pressed='true']
   opacity: 0.65;
   font-variant-numeric: tabular-nums;
 }
-.sc-lib-tree-hint {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--wk-muted, #6a717c);
-}
 .sc-lib-tree-recent {
   display: flex;
   align-items: center;
@@ -1299,6 +1297,188 @@ body.is-theme-dark .sc-lib-search .sc-catalog-search-toggle[aria-pressed='true']
 }
 .sc-lib-tree-panel {
   padding: 4px 0 10px;
+}
+
+/* 2026-12-01 用户：「一二级的切换不太丝滑，是不是不要切页，在一级底下展开二级卡片」——
+   卡片格保持不动，展开的内容作为一整格抽屉横跨两列落在当前行下面。 */
+.sc-lib-cats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 2px 0 10px;
+}
+.sc-lib-cat-drawer {
+  grid-column: 1 / -1;
+  margin: -2px 0 2px;
+  padding: 8px 8px 2px;
+  border: 1px solid var(--wk-hair, #E4E4E7);
+  border-radius: 10px;
+  background: var(--wk-hair-soft, #EFEFF1);
+  animation: sc-lib-drawer-in 140ms cubic-bezier(.2, 0, 0, 1);
+}
+@keyframes sc-lib-drawer-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-lib-cat-drawer { animation: none; }
+}
+.sc-lib-cat {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--wk-hair, #E4E4E7);
+  border-radius: 10px;
+  background: var(--wk-plane-deep, #ECEDEF);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms cubic-bezier(.2, 0, 0, 1), background 120ms cubic-bezier(.2, 0, 0, 1),
+    box-shadow 120ms cubic-bezier(.2, 0, 0, 1), transform 90ms cubic-bezier(.2, 0, 0, 1);
+}
+.sc-lib-cat:hover {
+  border-color: var(--hair-strong, #D6D7DB);
+  background: var(--wk-paper, #FFFFFF);
+  box-shadow: 0 1px 2px rgba(20, 20, 22, .05);
+}
+.sc-lib-cat:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.sc-lib-cat:focus-visible {
+  outline: 2px solid var(--wk-green, #4A7C59);
+  outline-offset: 1px;
+}
+/* 展开中的一级卡：左边一道同色竖条，收起时网格回到两列，不变高。 */
+.sc-lib-cat.is-open {
+  border-color: var(--wk-green, #4A7C59);
+  background: var(--wk-paper, #FFFFFF);
+}
+.sc-lib-cat.is-open .sc-lib-tree-name {
+  color: var(--wk-green-ink, #2F5A3D);
+}
+/* 预览条用「定数居中网格」，不用 flex：flex 下只要祖先的 align-items 不是 stretch，
+   这一行就会缩成内容宽、贴着左边（用户在 480 宽面板里看到的就是这个）；
+   网格的 justify-content:center 与祖先对齐方式无关。
+   列宽用 minmax(0,34px)：窄面板（240 宽时一张卡只有 ~104）时格子自己收窄，不会被裁。 */
+.sc-lib-cat-prev {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 34px);
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  justify-items: center;
+  column-gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  /* 上下必须对称：之前只给了上边 8px，星标和图标看着整体偏下 4px。 */
+  padding: 0 6px;
+}
+.sc-lib-cat-cell {
+  display: block;
+  width: 100%;
+  max-width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--wk-hair-soft, #EFEFF1);
+}
+.sc-lib-cat-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sc-lib-cat-prev.is-icon {
+  color: var(--wk-muted, #71767E);
+}
+.sc-lib-cat-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 9px 8px;
+}
+.sc-lib-cat .sc-lib-tree-name {
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-lib-cat-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--wk-muted, #71767E);
+  font-variant-numeric: tabular-nums;
+}
+.sc-lib-subcats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 0 10px;
+}
+/* 二级类目用同一张卡片的紧凑版（缩略图 + 名字 + 数量）：以前是一行行文字胶囊，
+   「供水和卫生设施」这种名字要读完才知道里面是水龙头还是水箱。 */
+.sc-lib-cat.is-compact .sc-lib-cat-prev {
+  grid-auto-columns: minmax(0, 26px);
+  height: 40px;
+  padding: 6px 6px 0;
+  column-gap: 3px;
+}
+.sc-lib-cat.is-compact .sc-lib-cat-cell {
+  max-width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.sc-lib-cat.is-compact .sc-lib-cat-foot {
+  gap: 4px;
+  padding: 5px 8px 6px;
+}
+.sc-lib-cat.is-compact .sc-lib-tree-name {
+  font-size: 11.5px;
+}
+.sc-lib-cat.is-compact .sc-lib-cat-count {
+  font-size: 10.5px;
+}
+/* 一件都没有的人群也占一格：虚线框、不可点，只报 0。 */
+.sc-lib-cat.is-empty {
+  border-style: dashed;
+  background: transparent;
+  color: var(--wk-muted, #71767E);
+  cursor: default;
+}
+.sc-lib-cat.is-empty .sc-lib-cat-prev { color: var(--wk-muted, #71767E); }
+/* 人群页的漫游角色入场位横跨整行，不挤进两列卡片。 */
+.sc-lib-crowd-slot { grid-column: 1 / -1; }
+
+/* 规划图标视图的预览：色版当底，贴图收小到 64%，别让一个方向盘大小的图标占满 34px 的格子。 */
+.sc-lib-cats.is-plan .sc-lib-cat-cell img {
+  width: 64%;
+  height: 64%;
+}
+/* 图标视图的素材格要比 3D 照片格密：两列 16/10 时一格能塞进整辆卡车，
+   色版面积压过整张卡。四列 1:1 才像图标盘。 */
+.sc-lib-cats.is-plan .sc-lib-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.sc-lib-cats.is-plan .sc-lib-tile .sc-lib-tile-thumb {
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+}
+/* 图标格左下没有角标，名字浮层不必给它让 34px。 */
+.sc-lib-cats.is-plan .sc-lib-tile.is-object .sc-lib-tile-name {
+  left: 6px;
+  right: 6px;
 }
 
 /* 暗色：撤销删除的 hover 文字 #a63d32 在暗底读不出，换语义红 --err；底已用 --tint-err
