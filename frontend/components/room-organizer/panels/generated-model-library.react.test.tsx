@@ -86,7 +86,7 @@ describe('single object generation UI', () => {
     expect((screen.getByRole('radio',{name:/HY-3D/}) as HTMLButtonElement).textContent).toContain('登录后可用');
     expect((screen.getByRole('radio',{name:/Aholo Lux3D/}) as HTMLButtonElement).textContent).toContain('登录后可用');
     expect(screen.getByRole('status').textContent).toContain('登录云项目后即可生成物件');
-    expect(screen.getByText('登录云项目后可以查看历史模型。')).toBeTruthy();
+    expect(screen.getByText('登录云项目后可见。')).toBeTruthy();
   });
 
   it('keeps historical texture versions available for a deliberate preview',async()=>{
@@ -310,3 +310,22 @@ describe('Lux3D (Aholo) generation entry', () => {
     expect((screen.getByLabelText('物件描述') as HTMLInputElement).value).toBe('一张白色圆桌');
   });
 });
+describe('未登录副行（§九 第 1 类：不复述标题）', () => {
+  it('没有会话：只写一句条件，不把「历史模型」再说一遍', () => {
+    render(<GeneratedModelLibrary onAdd={() => {}} />);
+    const note = screen.getByText('登录后可见。');
+    expect(note.textContent).not.toContain('历史模型');
+  });
+
+  it('有会话但未登录云项目：H2「历史模型」下只写条件，不复述标题', () => {
+    vi.spyOn(controller, 'getSnapshot').mockReturnValue({
+      ...controller.getSnapshot(), user: null, project: null,
+    } as ReturnType<BackendSession['getSnapshot']>);
+    render(<GeneratedModelLibrary controller={controller} onAdd={() => {}} />);
+    const panel = screen.getByRole('region', { name: '物料生成与历史模型' });
+    expect(panel.textContent).toContain('历史模型');
+    expect(panel.textContent).toContain('登录云项目后可见。');
+    expect(panel.textContent).not.toContain('登录云项目后可以查看历史模型');
+  });
+});
+

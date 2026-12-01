@@ -42,7 +42,7 @@ export function GeneratedModelLibrary({ controller, disabled = false, onAdd, ...
   controller?: BackendSession; disabled?: boolean; onAdd(item: CatalogItem): void;
 } & GenerationTarget): JSX.Element {
   return controller ? <ScopedGeneration controller={controller} disabled={disabled} onAdd={onAdd} {...target}/>
-    : <p className="sc-note">登录后可查看历史模型。</p>;
+    : <p className="sc-note">登录后可见。</p>;
 }
 interface ConnectedProps extends GenerationTarget { controller: BackendSession; disabled: boolean; onAdd(item: CatalogItem): void }
 function ScopedGeneration(props: ConnectedProps): JSX.Element {
@@ -281,7 +281,7 @@ function ConnectedGeneration({ controller, disabled, onAdd, sourceAssetId, sourc
         onClick={() => void submitGeneration()}>{genPending ? '已提交，生成中…' : '生成物件'}</button>
     </div>
     <div className="sc-section-heading"><div><h2>历史模型</h2></div></div>
-    {!userId ? <p className="sc-note">登录云项目后可以查看历史模型。</p> : <>
+    {!userId ? <p className="sc-note">登录云项目后可见。</p> : <>
       <button type="button" className="sc-button sc-full" onClick={() => { setError(''); setRefresh(value => value + 1); }}>刷新任务状态</button>
       {error && <p className="sc-warning" role="alert">{error}</p>}
       {jobs.length > 0 && <>
