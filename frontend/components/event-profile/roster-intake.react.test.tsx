@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSeatRosterDraft } from '../../lib/seat-roster-persist';
+import { MemoryStorage } from '../../lib/test-support-memory-storage';
 import { clearSeatRoster, getSeatRoster, takeSeatMoveReply } from '../room-organizer/panels/seat-roster-store';
 import { RosterIntake } from './roster-intake';
 
@@ -21,14 +22,18 @@ function fill(text: string, seats: string): void {
 const card = () => screen.getByRole('region', { name: '出席名单' });
 
 describe('RosterIntake', () => {
+  let mem: MemoryStorage;
   beforeEach(() => {
+    mem = new MemoryStorage();
+    vi.stubGlobal('Storage', MemoryStorage);
+    vi.stubGlobal('localStorage', mem);
+    window.localStorage = mem;
     clearSeatRoster();
-    window.localStorage.clear();
   });
   afterEach(() => {
     cleanup();
     clearSeatRoster();
-    window.localStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it('贴 3 人 + 3 座：卡上排出席次，快照进 store', () => {

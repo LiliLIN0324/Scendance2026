@@ -3,15 +3,17 @@
 > 基线 HEAD `a7ee07cb`，与 `origin/main` 同步。本工单把评审档 §二 R3/R5、§六 6.1/6.7 四条纯闸门项整理为可交 DB/Edge review 与部署的落地清单。**本地不写迁移 SQL、不部署 Edge、不改根依赖/CI**；S1–S6 口径已于 2026-12-01 由 owner 在签字板 `2026-12-01-gate-signoff-board.md` 签批，仅剩表名/列名/索引命名在进 `migrations/` 前由 DB review 定稿，上线与线上库应用另行授权。每条列：现状（文件 + 行号）、放行口径、落地改点、回归清单、兼容边界、前置依赖。
 >
 > 关联：契约评审档 `2026-11-30-plan-contract-review-and-cloud-table.md`；交接清单 `../plans/2026-11-30-decouple-handover-checklist.md`。
+>
+> 2026-12-01 本地落地状态：迁移脚本 `supabase/migrations/20261201130000_gate_g1g2g3.sql` 已落 `migrations/` 目录，经 PGlite 基座自测转绿（后端全量 1936 passed / 6 skipped / 0 failed）。**仍未应用线上库、未部署 Edge Pages、未改根依赖/CI**；G3 表名定稿 `scene_private.project_plans`。线上库应用与 Pages 部署须另行授权，本落地不构成发布授权。
 
 ## 闸门总览（4 条）
 
 | 编号 | 事项 | 闸门归属 | 本地状态 | 阻塞测试 |
 | --- | --- | --- | --- | --- |
-| G1 | 6.1 锁范围改二元 `(owner_id, project_id)` | DB 函数 + advisory 键迁移 | 未写 SQL | agent-events 10 例 429 连锁 |
-| G2 | 6.7 events RPC 合并双 frame | DB 函数新迁移 | 未写 SQL | agent-events 1 例形状断言 |
-| G3 | R5 plan 独立子表 + projectId 外键 + 独立 revision | DB 迁移 + Edge | 未写 SQL | 无直接红例；F4/F2 前置 |
-| G4 | R3 DB 兜底窄校验 | DB 迁移 | 未写 SQL | 无直接红例 |
+| G1 | 6.1 锁范围改二元 `(owner_id, project_id)` | DB 函数 + advisory 键迁移 | 本地迁移已落、PGlite 转绿；未上线 | 跨项目并行 accepted / 同项目仍 429（两链回环已钉） |
+| G2 | 6.7 events RPC 合并双 frame | DB 函数新迁移 | 本地迁移已落、PGlite 转绿；未上线 | agent-events 12 例全绿（thought/tool 双 frame） |
+| G3 | R5 plan 独立子表 + projectId 外键 + 独立 revision | DB 迁移 + Edge | 本地表 DDL + 索引已落；Edge 读写接口待 plan 正源接线（F2） | 表结构 / 外键 / 跨项目隔离 / 部分唯一索引回环已钉 |
+| G4 | R3 DB 兜底窄校验 | DB 迁移 | 无需新迁移；既有 object 兜底满足 S5 | 无直接红例 |
 
 ---
 
@@ -188,5 +190,5 @@ Edge 入库前窄校验已落；DB 层只保留 `jsonb_typeof(plan)='object'` �
 
 ### 仍待 review / 发布排期（非口径决策）
 
-- **G3 命名**：子表表名 / 列名 / 索引最终命名，进 `migrations/` 前由 DB review 定稿（本工单为草案）。
+- **G3 命名**：子表表名 / 列名 / 索引已定稿 `scene_private.project_plans`（owner 2026-12-01 拍板），列与索引见迁移文件；上线前 DB review 复核线上旧数据兼容。
 - 四条迁移上线顺序与灰度、旧包只读兼容期长度，随发布节奏排期；线上库应用与 Pages 部署须另行授权。
