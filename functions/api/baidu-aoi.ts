@@ -1,13 +1,13 @@
 /**
- * 搜索兜底补库：OSM 挖不到轮廓时，从百度 AOI 取一次真实边界，写进 place_shapes。
+ * 百度 AOI：Supabase 库存没中时，按场地名取一次真实边界（GCJ-02），写进 place_shapes。
  *
- * 为什么放在 `/api/place-shape` 的 miss 分支：那一处正好是「用户选了一个场地、
- * 我们确实拿不出边框」的唯一收敛点——既覆盖画布搜索，也覆盖对话里选场地，
- * 而且不需要新端点、不改响应契约（200 `{shape:null}` 照旧，写库走 waitUntil 异步）。
+ * 2026-12-02 用户拍板检索优先级：**库存 → 百度 AOI**（OSM 已全量入库，不再外查）。
+ * 所以这里拆成两步：
+ * `fetchBaiduAoiRow` 只取形，调用方可以当场返回；`persistBaiduAoiRow` 只入库，
+ * 由 `/api/place-shape` 丢进 waitUntil 异步跑，不占响应时间。
  *
  * 三条硬约束：
- * 1. **不阻塞、不影响响应**：所有网络与写库都在 waitUntil 里跑，失败静默；
- *    用独立的 transport fetch，不借用请求自己的 20 s 预算（请求结束会 abort 它）。
+ * 1. **写库不阻塞响应**：取形在请求内完成，入库在 waitUntil 里跑，失败静默。
  * 2. **不覆盖已有数据**：只在库里没有同名行时写。人工描过边的作业面比景区 AOI 细，
  *    自动抓的绝不能盖掉它。
  * 3. **不放大外部压力**：同一 isolate 内同名 10 分钟内只试一次；单次总预算 9 s；
@@ -278,8 +278,48 @@ async function insertRow(
 export type AoiIngestResult = 'written' | 'skipped-existing' | 'skipped-recent' | 'skipped-no-key' | 'missed' | 'failed';
 
 /**
- * 一次补库：百度建议 → AOI → 换算/校验 → 入库。永不抛错（调用方在 waitUntil 里跑）。
- * 只处理「库里还没有同名行」的场地；已有行一律跳过，保护人工描边。
+ * 只取形：百度建议 → AOI → 换算/质量门。永不抛错。
+ * 默认按同名 10 分钟去重（失败也冷却），避免每次搜索都打百度。
+ */
+export async function fetchBaiduAoiRow(
+  name: string,
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+  options: { dedupe?: boolean } = {},
+): Promise<PlaceAoiRow | null> {
+  const queryName = name.split('|')[0]?.trim() ?? '';
+  if (queryName.length < 2 || queryName.length > 60) return null;
+  if (options.dedupe !== false && recentlyAttempted(normalizeAoiName(queryName))) return null;
+  try {
+    const suggestion = await baiduSuggest(queryName, fetchImpl, signal);
+    if (!suggestion) return null;
+    const geo = await baiduGeo(suggestion.uid, fetchImpl, signal);
+    if (!geo) return null;
+    return aoiRowFromGeo(geo, queryName, suggestion.uid);
+  } catch {
+    return null;
+  }
+}
+
+/** 入库：insert-only，已有同名行跳过（保护人工描边）。永不抛错。 */
+export async function persistBaiduAoiRow(
+  row: PlaceAoiRow,
+  env: BaiduAoiEnv,
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+): Promise<Exclude<AoiIngestResult, 'skipped-recent' | 'missed'>> {
+  const stock = stockConfig(env);
+  if (!stock?.writeKey) return 'skipped-no-key';
+  try {
+    if (await alreadyStocked(stock.url, stock.readKey, row.name_norm, fetchImpl, signal)) return 'skipped-existing';
+    return (await insertRow(stock.url, stock.writeKey, row, fetchImpl, signal)) ? 'written' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
+ * 一次补库：取形 + 入库。保留给脚本式调用；线上检索走上面两步（先返回后入库）。
  */
 export async function ingestBaiduAoi(
   name: string,
@@ -288,24 +328,11 @@ export async function ingestBaiduAoi(
 ): Promise<AoiIngestResult> {
   const queryName = name.split('|')[0]?.trim() ?? '';
   if (queryName.length < 2 || queryName.length > 60) return 'missed';
-  const stock = stockConfig(env);
-  if (!stock?.writeKey) return 'skipped-no-key';
-  const nameNorm = normalizeAoiName(queryName);
-  if (recentlyAttempted(nameNorm)) return 'skipped-recent';
+  if (!stockConfig(env)?.writeKey) return 'skipped-no-key';
+  if (recentlyAttempted(normalizeAoiName(queryName))) return 'skipped-recent';
 
   const signal = AbortSignal.timeout(BAIDU_TIMEOUT_MS);
-  try {
-    const suggestion = await baiduSuggest(queryName, fetchImpl, signal);
-    if (!suggestion) return 'missed';
-    const geo = await baiduGeo(suggestion.uid, fetchImpl, signal);
-    if (!geo) return 'missed';
-    const row = aoiRowFromGeo(geo, queryName, suggestion.uid);
-    if (!row) return 'missed';
-    if (await alreadyStocked(stock.url, stock.readKey, nameNorm, fetchImpl, signal)) return 'skipped-existing';
-    return (await insertRow(stock.url, stock.writeKey, row, fetchImpl, signal)) ? 'written' : 'failed';
-  } catch {
-    return 'failed';
-  } finally {
-    // 失败也保留 10 分钟冷却：百度抖动时不要每次搜索都重试一遍。
-  }
+  const row = await fetchBaiduAoiRow(queryName, fetchImpl, signal, { dedupe: false });
+  if (!row) return 'missed';
+  return persistBaiduAoiRow(row, env, fetchImpl, signal);
 }

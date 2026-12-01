@@ -1,5 +1,5 @@
 import { wgs84ToGcj02 } from './geo-gcj';
-import { ingestBaiduAoi } from './baidu-aoi';
+import { fetchBaiduAoiRow, persistBaiduAoiRow, type BaiduAoiEnv } from './baidu-aoi';
 import { placeStockConfig, type PlaceStockEnv } from './place-stock-config';
 
 type Context = {
@@ -12,15 +12,13 @@ type Context = {
 /**
  * POI 真实轮廓：GET /api/place-shape?name=湖滨银泰in77&near=120.160119,30.25296
  *
- * 2026-11-12 用户需求「点一个地名，像高德一样框选对应的地址区域」——高德的
- * 商圈虚线框是自有 AOI 数据，公开拿不到；公开世界里真实占地范围只有 OSM 有
- * （商场/公园/景区多为 landuse/building/leisure 面）。两步取形：
- *   ① photon（OSM 地理编码，免 key）按「名称 + 中心点」定位 → osm_type/osm_id；
- *   ② Overpass 按 id 取几何：way 直接用点列；relation 把成员 way 接龙成单环。
- * photon 不可达时的兜底：Overpass 同次按名查 way 与 relation，
- * 用 near 收敛范围防全城正则扫；命中结果进程内缓存，镜像抖动时重复查询秒回。
+ * 2026-12-02 用户拍板的检索优先级：**Supabase 库存 → 百度 AOI**。
+ * OSM 已全量抓进 Supabase，库存没中就是库里没有，不再去外网 OSM 现查。
+ *   ① 读 `place_shapes`（900ms 宽限，毫秒级命中，source=stock）；
+ *   ② 没中就用百度 `qt=ext` 的 AOI 当场出框（source=online），写入异步、insert-only；
+ *   ③ 百度只给点/没有合格面：回 `{ shape: null }`，前端降级定位钉 + 手画。
  * 输出统一 GCJ-02（与 SitePlanData.anchor 同基准）、单环、≤320 点。
- * 总查询预算 20 秒；镜像并发，失败一律回 `{ shape: null }`（no-store，
+ * 总查询预算 20 秒；失败一律回 `{ shape: null }`（no-store，
  * 不让 CDN 把瞬断期间的 null 缓存一天），调用方降级只落定位钉，不弹错。
  */
 export interface PlaceShape {
@@ -30,12 +28,16 @@ export interface PlaceShape {
   kind?: 'area' | 'line';
   polygon: [number, number][];
   bounds: [number, number, number, number];
-  /** stock=本地库存命中（298k 行，快）；online=网上现查（Overpass 等，慢且可能不准）。
+  /** stock=本地库存命中（298k 行，快）；online=百度 AOI 现取（底稿精度，±50m）。
    *  前端据此只对 online 给一句「联网现查」提示，不把兜底结果当权威。 */
   source?: 'stock' | 'online';
 }
 
 const PHOTON_TIMEOUT_MS = 6000;
+/** 百度 AOI 内联取形的上限：库存没中就直接问百度（2026-12-02 用户拍板：库 → 百度）。 */
+const BAIDU_AOI_INLINE_TIMEOUT_MS = 3500;
+/** 入库在 waitUntil 里跑，用独立预算，不跟着请求一起结束。 */
+const BAIDU_AOI_PERSIST_TIMEOUT_MS = 8000;
 // 2026-11-13 用户反馈「圈范围太久」→ ①单台预算 45s→25s（QL timeout 同步 40→20），
 // ②镜像熔断：刚失败的台 60s 内跳过（坏窗口里不再挨台等死，秒降级），
 // ③三路并发抢答（photon/way/rel 同时开跑，见 handlePlaceShape）。
@@ -648,6 +650,16 @@ function acceptShape(shape: PlaceShape | null): PlaceShape | null {
   return shape && isDisplayablePlaceShape(shape) ? shape : null;
 }
 
+/** 百度按名建议可能命中同名异地：AOI 必须罩住检索点，才当这个点位的轮廓。 */
+function aoiCoversPoint(
+  row: { bounds: readonly [number, number, number, number] },
+  near: { lng: number; lat: number },
+): boolean {
+  const [west, south, east, north] = row.bounds;
+  return near.lng >= west - 0.01 && near.lng <= east + 0.01
+    && near.lat >= south - 0.01 && near.lat <= north + 0.01;
+}
+
 /** 城市前缀：存库名与检索名都可能带，比较前统一剥掉。 */
 const STOCK_CITY_PREFIX = /^(?:杭州市|杭州|浙江省|浙江)/u;
 /**
@@ -741,7 +753,7 @@ async function lookupPlaceStock(
 export async function handlePlaceShape(
   request: Request,
   fetchImpl: typeof fetch = fetch,
-  env: PlaceStockEnv = {},
+  env: PlaceStockEnv & BaiduAoiEnv = {},
   /** 异步收尾（Pages 的 `context.waitUntil`）：未命中时用来补库，不影响响应。 */
   schedule?: (task: Promise<unknown>) => void,
 ): Promise<Response> {
@@ -767,54 +779,37 @@ export async function handlePlaceShape(
   const cached = shapeCache.get(cacheKey);
   if (cached && isDisplayablePlaceShape(cached)) return json({ shape: cached }, 200);
   if (cached) shapeCache.delete(cacheKey); // 缓存里的垃圾几何（如 3 点 line）丢掉，重新挖
-  // stockBox 记下库存那一路真实答了什么，末尾用来判 source：
-  // 900ms 抢答窗口超时后，库存仍可能在后面几轮里追上并胜出，不能一律当 online。
-  const stockBox: { shape: PlaceShape | null } = { shape: null };
-  const stockRequest = lookupPlaceStock(nameNorm, near, env, fetchImpl).then(shape => {
-    if (shape) stockBox.shape = shape;
-    return shape;
-  });
+  const stockRequest = lookupPlaceStock(nameNorm, near, env, fetchImpl);
   // 库存抢答窗口：库里的回答是毫秒级（实测 298k 行 + name_norm 索引后 
   // EXPLAIN ANALYZE 为 0.42ms），但 Cloudflare 到 Supabase 的往返偶尔会超过 150ms。
-  // 150ms 太窄：一旦超时就被当成「库里没有」，转头去 Overpass 现查，
-  // 单次变成 8～20 秒。放到 900ms 后，有库存的稳定在几百毫秒；
-  // 真没有的场地只多等 0.75 秒（它们本来就要 8～20 秒）。
+  // 150ms 太窄：一旦超时就被当成「库里没有」，转头去问百度；放到 900ms 后，
+  // 有库存的稳定在几百毫秒。
   let stockGrace: ReturnType<typeof setTimeout> | undefined;
   const stocked = await Promise.race([stockRequest, new Promise<null>(resolve => { stockGrace = setTimeout(() => resolve(null), 900); })]);
   clearTimeout(stockGrace);
   if (stocked) return json({ shape: cacheShape(cacheKey, { ...stocked, source: 'stock' }) }, 200);
-  // 五路抢答（2026-11-13「点哪儿框哪儿」改造）：空间命中是主路径——点的坐标就在
-  // 建筑/园区里，按点查面不看名字，结构上保证「点建筑=建筑选区」；way/rel 按名兜底；
-  // 全落空再查最近道路段画线型选区（点道路=道路选区）。
-  // 名字分段重试与 3199 代理对齐：高德名对不上 OSM 全名时按段再试。
-  const segmentCandidates = shapeNameCandidates(queryName);
+  // 库存没中 = 库里没有这块地（2026-12-02 用户确认：OSM 已全量抓进 Supabase，
+  // 不再去外网 OSM 现查）。第二优先级直接问百度 AOI，命中就当场出框；
+  // 写库交给 waitUntil（insert-only，不覆盖人工描边）。百度没面就如实返回 null，
+  // 由前端降级为定位钉 + 手画。
   let shape: PlaceShape | null = null;
-  for (let i = 0; i < segmentCandidates.length && !shape && !budget.aborted; i += 1) {
-    const candidate = segmentCandidates[i]!;
-    shape = await firstNonNull([
-      () => stockRequest,
-      () => photonPath(candidate, near, fetchImpl).then(acceptShape),
-      async () => {
-        if (!near) return null;
-        return acceptShape(await nameSearchStage(candidate, near, 'area', fetchImpl));
-      },
-    ]);
+  if (near && !budget.aborted) {
+    const aoi = await fetchBaiduAoiRow(queryName, transport, AbortSignal.any([
+      budget, AbortSignal.timeout(BAIDU_AOI_INLINE_TIMEOUT_MS),
+    ]));
+    if (aoi && aoiCoversPoint(aoi, near)) {
+      shape = {
+        id: aoi.id, name: aoi.name, kind: 'area',
+        polygon: aoi.polygon, bounds: aoi.bounds, source: 'online',
+      };
+      if (schedule) {
+        schedule(persistBaiduAoiRow(aoi, env, transport, AbortSignal.timeout(BAIDU_AOI_PERSIST_TIMEOUT_MS)));
+      }
+    }
   }
-  if (!shape && near && !budget.aborted) shape = acceptShape(await spatialAreaStage(queryName, near, fetchImpl));
-  if (!shape && near && !budget.aborted) shape = acceptShape(await highwayLineStage(near, queryName, fetchImpl));
-  if (shape) {
-    const fromStock = stockBox.shape;
-    shape = { ...shape, source: fromStock && fromStock === shape ? 'stock' : 'online' };
-    cacheShape(cacheKey, shape);
-  }
-  // 挖不到轮廓 = 这块地在 OSM 里没有面（青山湖水上森林就是）。顺手从百度 AOI 补一条
-  // 进共享库：waitUntil 异步跑，不占本次响应时间；只补库里还没有的同名行，
-  // 绝不覆盖人工描边。补进去之后，下一个用户搜同一场地就直接命中 stock。
-  if (!shape && near && !budget.aborted && schedule) {
-    schedule(ingestBaiduAoi(queryName, env, transport).catch(() => undefined));
-  }
+  if (shape) cacheShape(cacheKey, shape);
   completed.abort();
-  // 未命中不写进程缓存、HTTP no-store：避免把 Overpass 抖动期间的 null 缓存一天。
+  // 未命中不写进程缓存、HTTP no-store：不让瞬断期间的 null 被 CDN 缓存一天。
   return shape ? json({ shape }, 200) : json({ shape: null }, 200, false);
 }
 

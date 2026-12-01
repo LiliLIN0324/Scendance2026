@@ -202,25 +202,83 @@ describe('ingestBaiduAoi', () => {
   });
 });
 
-describe('handlePlaceShape 接线', () => {
-  const missFetch = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
-
-  it('挖不到轮廓时把补库任务交给 waitUntil（不阻塞响应）', async () => {
+describe('handlePlaceShape 接线（库 → 百度 → OSM）', () => {
+  it('库存没中：百度 AOI 当场出框，入库任务异步跑', async () => {
     const scheduled: Promise<unknown>[] = [];
-    const params = new URLSearchParams({ name: '青山湖水上森林', near: '119.7652,30.2525' });
+    const fetchImpl = routedFetch({ existing: [] });
+    const params = new URLSearchParams({ name: '接线测试场地', near: '119.7652,30.2525' });
     const response = await handlePlaceShape(
       new Request(`https://example.test/api/place-shape?${params}`),
-      missFetch,
+      fetchImpl,
+      { SUPABASE_SERVICE_ROLE_KEY: 'eyJservice', SUPABASE_URL: 'https://example.supabase.co' },
+      task => scheduled.push(task),
+    );
+    const body = await response.json() as { shape?: { id?: string; source?: string } };
+    expect(body.shape?.id).toBe('baidu:uid-42');
+    expect(body.shape?.source).toBe('online');
+    // 百度出了框就不该再打 Overpass
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('overpass'))).toBe(false);
+    expect(scheduled).toHaveLength(1);
+    await expect(scheduled[0]).resolves.toBe('written');
+  });
+
+  it('百度没有面：如实返回 null，不再去外网 OSM', async () => {
+    const way = {
+      type: 'way', id: 777,
+      geometry: [
+        { lon: 119.760, lat: 30.248 }, { lon: 119.770, lat: 30.248 },
+        { lon: 119.770, lat: 30.258 }, { lon: 119.760, lat: 30.258 },
+        { lon: 119.760, lat: 30.248 },
+      ],
+      tags: { name: '接线测试无面场地' },
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('map.baidu.com')) return Response.json({});
+      if (url.includes('/rest/v1/place_shapes')) return Response.json([]);
+      return Response.json({ elements: [way] });
+    });
+    const params = new URLSearchParams({ name: '接线测试无面场地', near: '119.7652,30.2525' });
+    const response = await handlePlaceShape(new Request(`https://example.test/api/place-shape?${params}`), fetchImpl, {});
+    const body = await response.json() as { shape?: { id?: string } };
+    expect(body.shape).toBeNull();
+    // 即便 mock 里能吐出 OSM 面，也不该再请求它
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('overpass'))).toBe(false);
+  });
+
+  it('百度命中但库里已有同名行：不写库，边界照旧可用', async () => {
+    const scheduled: Promise<unknown>[] = [];
+    const fetchImpl = routedFetch({ existing: [{ name: '已有场地' }] });
+    const params = new URLSearchParams({ name: '接线测试已有场地', near: '119.7652,30.2525' });
+    const response = await handlePlaceShape(
+      new Request(`https://example.test/api/place-shape?${params}`),
+      fetchImpl,
+      { SUPABASE_SERVICE_ROLE_KEY: 'eyJservice', SUPABASE_URL: 'https://example.supabase.co' },
+      task => scheduled.push(task),
+    );
+    const body = await response.json() as { shape?: { id?: string } };
+    expect(body.shape?.id).toBe('baidu:uid-42');
+    expect(scheduled).toHaveLength(1);
+    await expect(scheduled[0]).resolves.toBe('skipped-existing');
+    expect(fetchImpl.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('没有 service key：百度边界仍当场返回，只是不入库', async () => {
+    const scheduled: Promise<unknown>[] = [];
+    const fetchImpl = routedFetch({ existing: [] });
+    const params = new URLSearchParams({ name: '接线测试无密钥', near: '119.7652,30.2525' });
+    const response = await handlePlaceShape(
+      new Request(`https://example.test/api/place-shape?${params}`),
+      fetchImpl,
       {},
       task => scheduled.push(task),
     );
-    expect(await response.json()).toEqual({ shape: null });
-    expect(scheduled).toHaveLength(1);
-    // 没有 service key → 任务内部降级，绝不抛错
+    const body = await response.json() as { shape?: { id?: string } };
+    expect(body.shape?.id).toBe('baidu:uid-42');
     await expect(scheduled[0]).resolves.toBe('skipped-no-key');
   });
 
-  it('命中 stock 时不触发补库', async () => {
+  it('命中 stock 时不触发百度', async () => {
     const stocked = {
       id: 'osm:W42', name: '青山湖水上森林', kind: 'area',
       bounds: [119.76, 30.25, 119.77, 30.26],
