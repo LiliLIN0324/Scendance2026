@@ -273,6 +273,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | P4（第四片） | 对话改座地基 `applySeatAssignments`：改座只挪被点名的人、不踢人；四类冲突各有原因（unknown-guest / not-attending / out-of-range / occupied）；卡片标「（改）」并成句说清没成的原因 | `652c99a1`，纯层 21 + 卡片 10 passed；build 0 |
 | P4（第五片） | 对话改座落地：`parseSeatMove`（人+第 N 席，中/阿拉伯数字）→ `resolveSeatGuest`（精确再包含，多个不猜）→ `applySeatMoveCommand`（复用 `applySeatAssignments`）；**成功才写 `agent-decision-log`**（label「座位：张三 第 5 席」，reason 存原话），没换成不伪造否决 | `9404977d`，17 passed |
 | P4（第六片） | 接进发送口：`send()` 开头先判改座（名单在场且能解析才拦），回执直接 `say` 进对话流、不叫模型；新增 `panels/seat-roster-store.ts` 做名单快照（`setSeatRoster`/`clearSeatRoster`/`takeSeatMoveReply`），换名单清掉人工改座 | `feb3c22c`，store 6 passed / 面板 417 passed |
+| P4（第七片） | 名单入口：新增 `lib/seat-roster-input.ts`（贴名单 → 姓名/角色切行：制表符、中英文逗号、竖线、两空格；单空格不切；重名报行号；上限 2000 与 `rosterSchema` 同值）与 `lib/seat-roster-persist.ts`（按项目 scope 落本机草稿，读写一律不抛）；`event-profile/roster-intake.tsx` 贴名单 + 现场座位数 → `setSeatRoster` 落快照并渲染名单卡（清空同步清草稿）；挂进 `event-operations-panel.tsx` 的 compact 门面「名单与座次」折与完整模式。**不碰**独占五文件、几何基线、Edge/DB/迁移/根依赖/CI | 本轮提交，纯层 9 + 入口 9 + 面板 35 passed；验证与未验证项见提交说明 |
 | A4（第三批） | 运行卡 0 轮时不印「已进行 0 轮模型调用」（当前卡 + 归档条各自按位置加条件）；新用例锚 `.ap-run` 断言副行不渲染 | `ffbf1188`，35 passed / 面板 415 passed |
 | A1（看图进工具循环） | 契约 add-only 增 `images`（`data:image`/https，≤4 张、单张 ≤2M）；`agentUserMessage` 纯函数：无图时首条 user 消息逐字保持字符串、有图时文字在前 `image_url` 在后；附图时请求体预算单列 1.8MB；室内生成按 `lib/agent-vision` 与需求提取共用同一份预算送图 | `486cab50`，`tests/agent-image-loop.test.ts` 5 passed；根/前端 typecheck 0；`check:edge` 0。**未验证：真实模型端到端看图**（本机无可用 key），只验了契约、消息形状与编译 |
 | A4（第四批） | 圈区域气泡删按钮上方引导句「要不要直接在 2D 上把提议的区域圈出来？」（§九 第 3 类）；案例管理未接通空状态由「现状 + 能力实现理由」压成「一句现状 + 一句下一步」（§九 第 4 类）；两处均按位置断言不渲染 | `f5ebb563`，case-admin 13 passed、agent-panel 415 passed \| 47 skipped；前端 typecheck 0 |
@@ -287,7 +288,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | **A4** | **文案瘦身**：按 §九 只留会改变决定的信息（空状态两行内、删按钮旁提示、删复述副标题） | 常驻提示都有条件，无条件时不渲染（按位置断言） | **已落四批**：首批 `c43b6624`（导出卡侧注）、第二批 `d13f38a5`（教程卡免责尾注「非室内场景 Beta，质量可能不稳」删，重建卡能力边界句保留）、第三批 `ffbf1188`（运行卡 0 轮副行）、第四批 `f5ebb563`（按钮旁引导句、空状态能力解释）。剩：全站空状态与复述副标题未做整轮扫查 |
 | P3 R2 | 旧提案 store（R9/R6/R4 已落地） | 各文件用例全绿；面板不留第二套提案状态 | `agent-panel.tsx` 已清理干净，可开工 |
 | P2-4 | 「计划先行」闸 | —— | **已判（2026-12-01）：保留**。框架 §3「删除或收起」原文是「每个普通动作都要求『批准计划』→ 按监督档位与实际修改风险呈现，普通可撤销布置不逐步弹审批」——指普通动作不弹审批，不等于删用户索取计划的路；该分支只由 `wantsPlanFirst()` 命中才进，普通请求不走。口径见 `ec1ca7b7` |
-| P4 | 个人级名册与座次 | 每位出席者有安排或明确未安排原因；人数与物料一致 | 已落：纯函数层（`32736687`、`0bbeae58`）、名单卡（`ab180094`）、改座计算（`652c99a1`）、对话改座与留痕（`9404977d`）、**接进发送口（`feb3c22c`**，名单在场时拦截、不进模型）。剩下：① 名单上传入口调 `setSeatRoster`（当前快照无人写入，改座实际待名单入口上线才可用）；② 名单卡挂载点；③ 两人换座（需先定「谁让谁」） |
+| P4 | 个人级名册与座次 | 每位出席者有安排或明确未安排原因；人数与物料一致 | 已落：纯函数层（`32736687`、`0bbeae58`）、名单卡（`ab180094`）、改座计算（`652c99a1`）、对话改座与留痕（`9404977d`）、接进发送口（`feb3c22c`）、**名单入口（本轮，贴名单 → 排座 → `setSeatRoster`，按项目存本机草稿）**。剩下：① 名单只支持贴文本，文件解析未做；② 名单未上云，换设备或清缓存即失效（入口会明说「只在本页有效」）；③ 两人换座（需先定「谁让谁」） |
 | P5 | F1 步数上限（>20 步施工循环）/ F3 双形态 / F5 过程留痕 | 超限走 docs/47 E1 三级降级，不静默截断 | F1 与本轮「少引导」方向一致，可提前 |
 
 #### 与本轮方向冲突、已作废的旧条目

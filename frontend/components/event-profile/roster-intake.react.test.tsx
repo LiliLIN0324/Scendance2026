@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadSeatRosterDraft } from '../../lib/seat-roster-persist';
+import { clearSeatRoster, getSeatRoster, takeSeatMoveReply } from '../room-organizer/panels/seat-roster-store';
+import { RosterIntake } from './roster-intake';
+
+/**
+ * 名单入口按位置断言：
+ * - 贴名单 + 座位数 → 卡上真排出座次，且快照进 store（发送口才拦得住改座）；
+ * - 出错只在对应条件出现（重名 / 座位数空 / 没名单）；
+ * - 刷新（store 清空）后从本机草稿接回来；清空后一个都不剩。
+ */
+function fill(text: string, seats: string): void {
+  fireEvent.change(screen.getByLabelText('名单'), { target: { value: text } });
+  fireEvent.change(screen.getByLabelText('现场座位数'), { target: { value: seats } });
+  fireEvent.click(screen.getByRole('button', { name: /排座/ }));
+}
+
+const card = () => screen.getByRole('region', { name: '出席名单' });
+
+describe('RosterIntake', () => {
+  beforeEach(() => {
+    clearSeatRoster();
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    cleanup();
+    clearSeatRoster();
+    window.localStorage.clear();
+  });
+
+  it('贴 3 人 + 3 座：卡上排出席次，快照进 store', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四\n王五', '3');
+    expect(card().textContent).toContain('应到 3 人 · 已排 3 人');
+    expect(card().textContent).toContain('第 3 席');
+    expect(getSeatRoster()?.seatsSupplied).toBe(3);
+    expect(getSeatRoster()?.roster.guests.map(guest => guest.name)).toEqual(['张三', '李四', '王五']);
+  });
+
+  it('名单到位后对话改座才生效：改座回执出自发送口同一份快照', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四', '4');
+    let reply: string | null = null;
+    act(() => { reply = takeSeatMoveReply('把李四换到第 4 席'); });
+    expect(reply).toContain('李四');
+    expect(card().querySelector('[data-manual="true"]')?.textContent).toContain('第 4 席（改）');
+  });
+
+  it('座位不够时按缺座显示，不假装排满', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四\n王五', '2');
+    expect(card().textContent).toContain('缺 1 席：座位不够（王五）');
+  });
+
+  it('重名只在真重复时报行号，且不落座', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三\n张三', '2');
+    expect(screen.getByRole('alert').textContent).toContain('第 2 行：张三 重复');
+    expect(getSeatRoster()).toBeNull();
+  });
+
+  it('座位数没填：报一句，不按 0 席排出一份「全部缺座」', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三', '');
+    expect(screen.getByRole('alert').textContent).toContain('请填现场座位数');
+    expect(getSeatRoster()).toBeNull();
+  });
+
+  it('没名单就点排座：不落一份空名单', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('   \n  ', '4');
+    expect(screen.getByRole('alert').textContent).toContain('先贴名单');
+    expect(getSeatRoster()).toBeNull();
+  });
+
+  it('刷新后从本机草稿接回来（store 已空）', () => {
+    const view = render(<RosterIntake projectId="p1" />);
+    fill('张三\n李四', '2');
+    view.unmount();
+    clearSeatRoster();
+    expect(loadSeatRosterDraft('p1')?.seats).toBe(2);
+    render(<RosterIntake projectId="p1" />);
+    expect(card().textContent).toContain('应到 2 人 · 已排 2 人');
+    expect((screen.getByLabelText('现场座位数') as HTMLInputElement).value).toBe('2');
+  });
+
+  it('别的项目读不到这份草稿', () => {
+    const view = render(<RosterIntake projectId="p1" />);
+    fill('张三', '1');
+    view.unmount();
+    clearSeatRoster();
+    render(<RosterIntake projectId="p2" />);
+    expect(card().textContent).toContain('还没有名单。');
+    expect(loadSeatRosterDraft('p2')).toBeNull();
+  });
+
+  it('清空后卡片回空状态，store 与草稿一起清掉', () => {
+    render(<RosterIntake projectId="p1" />);
+    fill('张三', '1');
+    fireEvent.click(screen.getByRole('button', { name: '清空名单' }));
+    expect(card().textContent).toContain('还没有名单。');
+    expect(getSeatRoster()).toBeNull();
+    expect(loadSeatRosterDraft('p1')).toBeNull();
+  });
+});

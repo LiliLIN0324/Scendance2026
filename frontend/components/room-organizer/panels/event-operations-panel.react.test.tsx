@@ -13,6 +13,7 @@ import { createOperation, operationBasis } from '../lib/event-operations';
 import * as operations from '../lib/event-operations';
 import { parseLayoutEventOperations } from '../lib/schema';
 import { EventOperationsPanel } from './event-operations-panel';
+import { clearSeatRoster, getSeatRoster, takeSeatMoveReply } from './seat-roster-store';
 import type { RoomLayout } from '../lib/types';
 
 beforeEach(() => vi.stubGlobal('crypto', webcrypto));
@@ -488,5 +489,20 @@ describe('activity operations in the delivery panel', () => {
     expect(ui.layout.eventOperations!.tasks).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: '撤销删除任务' }));
     expect(ui.layout.eventOperations!.tasks[0].id).toBe(task.id);
+  });
+
+  it('compact 门面上有名单入口，贴完名单即进快照，对话改座当场生效', () => {
+    const layout = makeLayout({ id: 'roster-entry' });
+    render(<EventOperationsPanel compact layout={layout} disabled={false} onUpdate={vi.fn()} />);
+    expect(screen.getByText('名单与座次')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('名单'), { target: { value: '张三\n李四' } });
+    fireEvent.change(screen.getByLabelText('现场座位数'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '排座' }));
+    expect(getSeatRoster()?.roster.guests.map(guest => guest.name)).toEqual(['张三', '李四']);
+    let reply: string | null = null;
+    act(() => { reply = takeSeatMoveReply('把李四换到第 1 席'); });
+    expect(reply).toContain('没换');
+    expect(reply).toContain('张三');
+    clearSeatRoster();
   });
 });

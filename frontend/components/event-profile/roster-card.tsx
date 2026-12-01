@@ -49,7 +49,7 @@ export function RosterCard({ roster, seatsSupplied, assignments }: RosterCardPro
         <h3>出席名单</h3>
         {!empty && <span>{`应到 ${plan.headsExpected} 人 · 已排 ${plan.headsSeated} 人`}</span>}
       </header>
-      {empty ? <p className="event-roster-empty">还没有名单。<br />上传名单后会自动排座。</p> : <>
+      {empty ? <p className="event-roster-empty">还没有名单。<br />贴名单后会自动排座。</p> : <>
         <ul className="event-roster-rows">
           {plan.rows.map(row => (
             <li key={row.id} data-seat-state={row.seated ? 'seated' : row.reason ?? 'unknown'} data-manual={row.manual ? 'true' : undefined}>

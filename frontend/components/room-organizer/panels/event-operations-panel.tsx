@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { ChevronRight, ClipboardList, Folder, ListChecks, Package } from 'lucide-react';
+import { ChevronRight, ClipboardList, Folder, ListChecks, Package, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { productionReferenceKey as objectKey } from '@/lib/production-plan';
 import { resolveProjectScope } from '@/lib/project-scope';
@@ -12,6 +12,7 @@ import { DaySheetExport } from '../../event-profile/day-sheet-export';
 import { EventProfileCard } from '../../event-profile/event-profile-card';
 import { EventProfileTopBar } from '../../event-profile/event-profile-top-bar';
 import { MaterialIntakePanel } from '../../event-profile/material-intake-panel';
+import { RosterIntake } from '../../event-profile/roster-intake';
 import { useRoomEditorOptional } from '../contexts';
 import { createOperation, fromShanghaiDateTimeInput, operationBasis, operationObjectReview, operationReview, OPERATION_PHASE_LABELS, OPERATION_STATUS_LABELS, toShanghaiDateTimeInput } from '../lib/event-operations';
 import type { MaterialCheckinLedger } from '../../../../supabase/functions/_shared/material-checkin-contract';
@@ -376,8 +377,11 @@ export function EventOperationsPanel({ layout, disabled, onUpdate, onLocate, bri
         : <EventProfileTopBar profile={layout.eventProfile} />}
     {!compact && checkinAlert}
     {compact ? <DeliveryFold title="活动需求" icon={<ClipboardList size={16} strokeWidth={1.75} />}>{briefBlock}</DeliveryFold> : briefBlock}
+    {/* 名单是本机草稿 + 确定性排座，不随「云端占用 / 忙碌」锁：它不改场景。 */}
+    {compact && <DeliveryFold title="名单与座次" icon={<Users size={16} strokeWidth={1.75} />}><RosterIntake projectId={scope} /></DeliveryFold>}
     {!compact && <p className="sc-note sc-operation-guide">活动安排管理布场、签到、主持与撤场；物料工作单逐件核对规格与摆放。</p>}
     {!compact && <EventProfileCard profile={layout.eventProfile} />}
+    {!compact && <RosterIntake projectId={scope} />}
     {compact ? <DeliveryFold title="当天执行包" icon={<Package size={16} strokeWidth={1.75} />}><DaySheetExport layout={layout} save={saveHtmlFile} delivery={delivery} /></DeliveryFold> : <DaySheetExport layout={layout} save={saveHtmlFile} delivery={delivery} />}
     {compact ? <DeliveryFold title="活动任务" status={`${operations.tasks.length} 项`} icon={<ListChecks size={16} strokeWidth={1.75} />}>{taskBlock}</DeliveryFold> : taskBlock}
   </section>;

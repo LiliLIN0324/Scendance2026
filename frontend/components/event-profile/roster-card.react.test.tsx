@@ -26,7 +26,7 @@ describe('RosterCard', () => {
     render(<RosterCard roster={null} seatsSupplied={0} />);
     const card = screen.getByRole('region', { name: '出席名单' });
     expect(card.textContent).toContain('还没有名单。');
-    expect(card.textContent).toContain('上传名单后会自动排座。');
+    expect(card.textContent).toContain('贴名单后会自动排座。');
     expect(card.querySelector('ul')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
   });
