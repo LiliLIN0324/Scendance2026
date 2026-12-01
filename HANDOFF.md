@@ -1446,3 +1446,4 @@ $env:NEXT_DIST_DIR = '.next-ci'; npm run build    # 跑完记得 Remove-Item Env
 > AI生成
 
 > 2026-11-21 整理：删除重复粘贴的旧快照正文（与上方 §一～十四 逐行重复，共 172,843 字节），本次取上方版本为准；本节为 2026-11-17 追加。
+| 2026-12-01 | 本定时任务（第十六轮：两人换座） | **非独占区**：`lib/roster-seating.ts` 新增 `RosterSeatSwap`/`applySeatSwap`（原子对调，六类拒绍原因）/`replaySeatChanges`（改动词按序重放），**不改共同契约 `RosterSeatConflict`**（对调多出的 `not-seated`/`same-guest` 走单独 refusal 类型，名单卡与既有冲突读点零改动）；`panels/roster-seat-command.ts` 新增 `parseSeatSwap`/`applySeatSwapCommand`（换成才写 `agent-decision-log`，标签「座位：张三 ↔ 李四」）；`panels/seat-roster-store.ts` 改座历史改成「改动词列表」按序重放；`agent-panel.tsx` 发送口一行未改。**不碰**独占五文件、几何基线、Edge/DB/迁移/共享 zod/根依赖/CI，也不碰他人 agent-vision 与 `turn-brief` 在途批次。 | 提交 `283984a8`；闸：双 tsc 0、定向 62 passed（纯层 28 / 指令 26 / store 8）、面板与名单卡 427 passed \| 47 skipped、eslint 0；未跑 build（不碰渲染导出）。本轮开始时有另一会话在写名单入口，收尾前已由其提交 `6b1be90d`，未纳入本次提交 |
