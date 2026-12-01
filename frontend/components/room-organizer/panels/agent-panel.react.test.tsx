@@ -2711,6 +2711,8 @@ describe('T-05 生成完再亮确认 + 座位不够给改方案', () => {
     render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()} onApplyZoneRects={applyZones}><AgentPanel/></LayoutAgentProvider>);
     send('需要签到区');
     fireEvent.click(await screen.findByRole('button', { name: '好，帮我圈' }));
+    // §九 第 3 类：按钮上方的引导句已删，按位置断言它不渲染。
+    expect(screen.queryByText('要不要直接在 2D 上把提议的区域圈出来？')).toBeNull();
     expect(applyZones).toHaveBeenCalledWith(['checkin']);
   });
   it('consumes a successful suggestion once even if its button is clicked repeatedly', async () => {

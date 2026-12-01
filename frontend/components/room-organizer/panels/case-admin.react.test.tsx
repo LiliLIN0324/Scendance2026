@@ -53,6 +53,8 @@ describe('CaseAdminSection', () => {
   it('没接通时如实说明，不出现管理表单', () => {
     render(<CaseAdminSection session={null} controller={null} layoutId="layout-1" layoutName="菊花展"/>);
     expect(screen.getByTestId('case-admin').textContent).toContain('还没有接通');
+    // §九 第 4 类：空状态不解释实现细节（能力理由句已删），只留现状 + 下一步。
+    expect(screen.getByTestId('case-admin').textContent).not.toContain('不可变版本支持');
     expect(screen.queryByTestId('case-save-draft')).toBeNull();
   });
 

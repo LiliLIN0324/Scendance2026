@@ -218,7 +218,7 @@ export function Bubbles({ bubbles, sessionKey, reviewOnly = false, beforeLatestQ
       {bubble.zoneApply && (
         <div className="ap-zone-proposal">
           <span className="ap-blocked-stamp"><SquareDashed size={12} aria-hidden="true"/>圈区域</span>
-          <p className="ap-zone-proposal__hint">要不要直接在 2D 上把提议的区域圈出来？</p>
+          {/* §九 第 3 类：按钮已经说了动作，不再在它上方问一遍。 */}
           <button type="button" className="ap-zone-proposal__btn" onClick={bubble.zoneApply.run}>好，帮我圈</button>
         </div>
       )}

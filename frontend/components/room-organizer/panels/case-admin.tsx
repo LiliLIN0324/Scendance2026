@@ -252,7 +252,8 @@ export function CaseAdminSection({ session, controller, layoutId, layoutName }: 
   if (!session) {
     return <div className="sc-case-admin" data-testid="case-admin">
       <p className="sc-share-desc">云端案例管理在这套后端上还没有接通。</p>
-      <p className="sc-share-desc">案例发布需要服务端的完整项目归档与不可变版本支持，接通后这里会出现草稿、发布、历史与下架。</p>
+      {/* §九 第 4 类：空状态只留一句现状 + 一句下一步，能力实现细节不进常驻。 */}
+      <p className="sc-share-desc">接通后这里会出现草稿、发布、历史与下架。</p>
     </div>;
   }
   if (caps.loading) {
