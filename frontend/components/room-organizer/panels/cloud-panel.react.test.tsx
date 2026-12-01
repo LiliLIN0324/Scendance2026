@@ -15,6 +15,7 @@ import { LOCAL_CHECKIN_CLOUD_MESSAGE, LOCAL_HANDOFF_CLOUD_MESSAGE, LOCAL_RECORDS
 import { addDesign } from '../lib/scene-layers';
 import { ensureGlbAsset } from '../three/glb-assets';
 import { CloudPanel } from './cloud-panel';
+import { OnboardingHost, closeHelpCenter, resetHelpCenterForTests } from '../onboarding/onboarding-host';
 import {createActivitySessionTracker} from '../lib/activity-session-epoch';
 import {createLayoutStore} from '../hooks/use-layout-store';
 import type { RoomLayout } from '../lib/types';
@@ -1518,5 +1519,28 @@ describe('窄屏 · 账户中心与底部栏其余每一格走同一枚上拉框
     openAvatarMenu();
     expect(screen.getByRole('menu', { name: '账户菜单' })).toBeTruthy();
     expect(document.querySelector('dialog.sc-account-dialog')?.hasAttribute('open')).toBe(false);
+  });
+
+  it('「?」已收进账户框：「帮助与上手」收账户、推开帮助中心', async () => {
+    vi.stubGlobal('matchMedia', narrowMedia);
+    resetHelpCenterForTests();
+    queue([other]);
+    queue([{ id: studioId, name: '工作室', role: 'owner', displayName: 'A' }]);
+    render(<>
+      <CloudPanel controller={controller} layout={backendSceneToLayout(scene, { projectId, name: original.name })} onLoadLayout={vi.fn()} />
+      <OnboardingHost />
+    </>);
+
+    fireEvent.click(screen.getByRole('button', { name: '账户菜单' }));
+    const dialog = document.querySelector('dialog.sc-account-dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '帮助与上手' }));
+    // 帮助中心接手：上拉框互斥把账户框推到 closing，两枚框不并排。
+    expect(screen.getByTestId('help-center').getAttribute('data-mobile-sheet')).toBe('open');
+    expect(dialog.getAttribute('data-mobile-sheet')).toBe('closing');
+    await waitFor(() => expect(dialog.open).toBe(false), { timeout: 2000 });
+    closeHelpCenter();
+    resetHelpCenterForTests();
   });
 });

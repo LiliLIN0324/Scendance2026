@@ -773,6 +773,8 @@ body.is-theme-dark .sc-cloud-dialog .sc-account-mail button[aria-pressed=true]{c
   }
   .sc-cloud-dialog .sc-account-appearance button[aria-pressed='true'] { background: var(--wk-ink); border-color: var(--wk-ink); color: var(--wk-paper); }
   .sc-cloud-dialog button.sc-account-sheet-signout { justify-content: center; padding: 8px; color: var(--sc-muted); }
+  /* 一级条的「?」已收进本框（2026-12-01），入口与退出登录同一档视觉权重 */
+  .sc-cloud-dialog button.sc-account-sheet-help { justify-content: center; padding: 8px; color: var(--sc-muted); }
   /* 未登录时整块是登录卡：卡片自己滚，框仍是 2/3 */
   .sc-account-dialog.is-auth[data-mobile-sheet] { display: flex; flex-direction: column; }
   .sc-account-dialog.is-auth[data-mobile-sheet] .sc-auth-card { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

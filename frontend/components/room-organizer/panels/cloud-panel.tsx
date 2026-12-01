@@ -15,7 +15,8 @@ import { rememberStudioSettings } from '../lib/studio-settings-cache';
 import { sanitizeStudioSettings, type StudioSettings, type StudioSettingsPatch } from '../../../../supabase/functions/_shared/plan-editor';
 import type { PlanEditorSettings } from '../../../../supabase/functions/_shared/plan-editor';
 import type { PlanQuote } from '../../../../supabase/functions/_shared/site-plan';
-import { Box, FileImage, FolderOpen, Images, MapPin, MoreHorizontal, Mountain, RefreshCw, Settings, Trash2, UserRound, UsersRound, X } from '@/components/solid-icons';
+import { Box, FileImage, FolderOpen, HelpCircle, Images, MapPin, MoreHorizontal, Mountain, RefreshCw, Settings, Trash2, UserRound, UsersRound, X } from '@/components/solid-icons';
+import { openHelpCenter } from '../onboarding/onboarding-host';
 import { safeReturnPath } from '@/lib/auth-provider';
 import {sameRecoveryFormValue} from '@/lib/recovery-form-value';
 import { backendFailureText, createBackendSession, useBackendSession, type BackendSession, type ProjectSummary, type Studio } from '@/lib/backend-session';
@@ -1483,6 +1484,8 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
             <button key={mode} type="button" aria-pressed={appearance.mode === mode} onClick={() => appearance.setMode(mode)}>{APPEARANCE_LABELS[mode]}</button>
           ))}
         </div>}
+        {/* 2026-12-01 用户指令：底部一级条那枚「?」收进这里——手机上只留六格，帮助与上手在账户框脚注。 */}
+        <button type="button" className="sc-account-sheet-help" onClick={openHelpCenter}><HelpCircle size={15} aria-hidden="true"/>帮助与上手</button>
         {cloud.user && <button type="button" className="sc-account-sheet-signout" disabled={busy} onClick={signOutFromMenu}><UserRound size={15} aria-hidden="true"/>退出登录</button>}
       </div>
       </aside>

@@ -54,6 +54,15 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(railHead).toContain('grid-template-columns: repeat(auto-fit, minmax(0, 1fr))');
   });
 
+  it('「?」收进账户：一级条不再单独一格，帮助与上手在账户框脚注', () => {
+    // 2026-12-01 用户指令：把「?」收到「我的」里面。窄屏只隐藏这一枚入口，
+    // 桌面左轨不变；入口改挂 cloud-panel 的 .sc-account-sheet-foot。
+    expect(css).toContain('.sc-mode-rail-foot > .sc-rail-help { display: none !important; }');
+    const panel = read('cloud-panel.tsx');
+    expect(panel).toContain('sc-account-sheet-help');
+    expect(panel).toContain('openHelpCenter');
+  });
+
   it('FAB 与收起态输入胶囊退役；弹层常驻可见；草稿/团队列/引导圈仍隐藏', () => {
     expect(css).toContain('.sc-mobile-agent-entry { display: none !important; }');
     expect(css).toContain('.sc-mobile-dock { display: none !important; }');
