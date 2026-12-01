@@ -11,6 +11,7 @@ import {
   RailSpace,
   RAIL_CRATE_LID,
   RAIL_CRATE_SEAM,
+  RAIL_GLYPH_BOX,
   RAIL_HALL,
   RAIL_HALL_FACE,
   RAIL_MESSAGE_BUBBLE,
@@ -82,11 +83,11 @@ describe('左轨自绘标记', () => {
     const lid = () => view.container.querySelector('path');
     const body = () => view.container.querySelector('rect');
     expect(lid()?.getAttribute('d')).toBe(RAIL_CRATE_LID);
-    expect(body()?.getAttribute('x')).toBe('5.1');
-    expect(body()?.getAttribute('y')).toBe('9.35');
-    expect(body()?.getAttribute('width')).toBe('13.8');
-    expect(body()?.getAttribute('height')).toBe('10.15');
-    expect(body()?.getAttribute('rx')).toBe('2');
+    expect(body()?.getAttribute('x')).toBe('3.82');
+    expect(body()?.getAttribute('y')).toBe('8.03');
+    expect(body()?.getAttribute('width')).toBe('16.36');
+    expect(body()?.getAttribute('height')).toBe('12.04');
+    expect(body()?.getAttribute('rx')).toBe('2.37');
     expect(lid()?.getAttribute('fill')).toBe('none');
     expect(body()?.getAttribute('fill')).toBe('none');
     expect(lid()?.getAttribute('stroke-width')).toBe(String(RAIL_STROKE));
@@ -98,6 +99,22 @@ describe('左轨自绘标记', () => {
     const seam = [...view.container.querySelectorAll('path')].find(path => path.getAttribute('d') === RAIL_CRATE_SEAM);
     expect(seam?.style.stroke).toBe(RAIL_PAPER);
     expect(seam?.getAttribute('stroke-width')).toBe('1.55');
+  });
+
+  it('收纳箱与气泡和圆环同处一个光学框，不再缩一号', () => {
+    // 2026-12-02 用户反馈左轨「大大小小」：收纳箱外框原为 16.45、气泡 17.65，而圆环是 19.75/20.05。
+    // 两枚描边字现在都落在 3.23–20.78 的路径边界上，加 1.65 描边 = 19.2，与圆环差 4%（方块对圆的面积补偿）。
+    const outer = (left: number, right: number) => Number((right - left + RAIL_STROKE).toFixed(2));
+    expect(outer(3.23, 20.78)).toBe(RAIL_GLYPH_BOX);
+    // 路径边界必须真的画到那里，否则上面这条会变成只锁常量。
+    expect(RAIL_CRATE_LID).toContain('M3.23 8.03');
+    expect(RAIL_CRATE_LID).toContain('L20.78 8.03');
+    expect(RAIL_MESSAGE_BUBBLE).toContain('M5.20 3.88');
+    expect(RAIL_MESSAGE_BUBBLE).toContain('20.78 5.86');
+    expect(RAIL_MESSAGE_BUBBLE).toContain('A0.99 0.99');
+    // 圆环原本就在这一档，没有跟着改；两边同档是可算出来的，不是看出来的。
+    expect(outer(12 - 9.05, 12 + 9.05)).toBeCloseTo(RAIL_GLYPH_BOX + 0.55, 2);
+    expect(outer(12 - RAIL_OUTDOOR.ring.r, 12 + RAIL_OUTDOOR.ring.r)).toBeCloseTo(RAIL_GLYPH_BOX + 0.85, 2);
   });
 
   it('场地是圆角方块加完整加号，选中方块填墨、加号留白', () => {

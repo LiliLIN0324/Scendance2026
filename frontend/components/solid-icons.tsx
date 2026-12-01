@@ -121,6 +121,10 @@ export const X = makeSolidIcon('close');
  * 门厅不参与反黑，始终实心 `--green-deep`。右下角也不再加品牌句点。
  */
 export const RAIL_STROKE = 1.65;
+/** 左轨描边字形共用一个光学框：24 网格里含描边占 19.2。
+ *  圆环比它大 4%（19.75 / 20.05）——方块比圆“满”，同框会显得重一档，这是面积补偿不是失配；
+ *  实心门厅脸 20.8，实心本就比线框重，也归在同一档。2026-12-02 用户反馈“大大小小”后按此对齐。 */
+export const RAIL_GLYPH_BOX = 19.2;
 /* 选中态跟随主题 token：填充 currentColor（= 按钮 active 的 --ink），镂空细节用 --paper。
    不再钉死 #141416 / #FFFFFF，否则暗色下图标填进黑底、只剩一条白缝。 */
 export const RAIL_SELECTED = 'currentColor';
@@ -268,14 +272,16 @@ export const RailSpace = makeCustomIcon((size, active) => (
   </svg>
 ));
 
-/** 物料：盖贴在盒身上的收纳箱。选中两块都填墨，接缝留一条纸色发丝线。 */
-export const RAIL_CRATE_LID = 'M4.6 9.35 L5.35 6.55 Q5.5 5.9 6.2 5.9 H17.8 Q18.5 5.9 18.65 6.55 L19.4 9.35 Z';
-export const RAIL_CRATE_SEAM = 'M5.1 9.35 H18.9';
+/** 物料：盖贴在盒身上的收纳箱。选中两块都填墨，接缝留一条纸色发丝线。
+ *  光学尺寸：外接框（含 1.65 描边）19.2 个 24 网格单位，与圆环（≈20）同档。
+ *  2026-12-02：原画只占 4.6–19.4（外框 16.45），在 24px 格子里比圆环小两成，看着“缩了一号”。 */
+export const RAIL_CRATE_LID = 'M3.23 8.03 L4.12 4.71 Q4.29 3.94 5.12 3.94 H18.88 Q19.71 3.94 19.89 4.71 L20.78 8.03 Z';
+export const RAIL_CRATE_SEAM = 'M3.82 8.03 H20.18';
 
 export const RailCrate = makeCustomIcon((size, active) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d={RAIL_CRATE_LID} {...filledShape(active)} />
-    <rect x={5.1} y={9.35} width={13.8} height={10.15} rx={2} {...filledShape(active)} />
+    <rect x={3.82} y={8.03} width={16.36} height={12.04} rx={2.37} {...filledShape(active)} />
     {active ? <path d={RAIL_CRATE_SEAM} fill="none" style={{ stroke: RAIL_PAPER }} strokeWidth={1.55} /> : null}
   </svg>
 ));
@@ -311,10 +317,11 @@ export const RailPlus = makeCustomIcon((size, active) => (
   </svg>
 ));
 
-/** 消息：圆角对话气泡，左下尖角；收进 4–20 安全区、圆角 1.8，选中气泡填墨，两条文字留纸色。 */
-export const RAIL_MESSAGE_BUBBLE = 'M5.8 4.6 H18.2 A1.8 1.8 0 0 1 20 6.4 V14.0 A1.8 1.8 0 0 1 18.2 15.8 H11.4 L7.2 19.4 A.9.9 0 0 1 6.0 18.3 V15.8 H5.8 A1.8 1.8 0 0 1 4 14.0 V6.4 A1.8 1.8 0 0 1 5.8 4.6 Z';
-export const RAIL_MESSAGE_LINE_1 = 'M7.6 8.7 H16.4';
-export const RAIL_MESSAGE_LINE_2 = 'M7.6 11.5 H12.6';
+/** 消息：圆角对话气泡，左下尖角；收进 3.23–20.78 安全区、圆角 1.97，选中气泡填墨，两条文字留纸色。
+ *  与收纳箱同档：外接框（含描边）19.2，原来只有 16 宽，排在圆环旁明显偏小。 */
+export const RAIL_MESSAGE_BUBBLE = 'M5.20 3.88 H18.80 A1.97 1.97 0 0 1 20.78 5.86 V14.19 A1.97 1.97 0 0 1 18.80 16.17 H11.34 L6.74 20.12 A0.99 0.99 0 0 1 5.42 18.91 V16.17 H5.20 A1.97 1.97 0 0 1 3.23 14.19 V5.86 A1.97 1.97 0 0 1 5.20 3.88 Z';
+export const RAIL_MESSAGE_LINE_1 = 'M7.17 8.38 H16.83';
+export const RAIL_MESSAGE_LINE_2 = 'M7.17 11.45 H12.66';
 
 export const RailMessage = makeCustomIcon((size, active) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
