@@ -1,6 +1,6 @@
 # DB / Edge 闸门 G1–G4 review 复核结论（2026-12-01）
 
-> 状态：**代理侧复核 + 第一性原理推荐口径**；执行迁移、线上库应用、Edge 发布仍需 DB / 服务端 review 真人签字。本档不写 `supabase/migrations/` 执行 SQL，不部署，不改 shared zod / 根依赖 / CI。
+> 状态：**owner 已于 2026-12-01 在签字板 `2026-12-01-gate-signoff-board.md` 逐条签批 S1–S6 推荐口径**；口径已定，但执行迁移、线上库应用、Edge 发布仍属发布边界——本地先落迁移草稿 + PGlite 回环测试，不应用线上库、不部署 Pages。
 > 对照：设计档 `../plans/2026-11-30-db-migration-design.md`、闸门工单 `2026-11-30-gate-landing-ticket.md`、评审档 `2026-11-30-plan-contract-review-and-cloud-table.md`。基线 HEAD `d4cb429c`。
 > 测试基线：定向 `tests/agent-events.test.ts` 11 failed（G1 `AI_BUSY` 连锁 + G2 形状断言）；`agent-runs` / `agent-guard-readiness` 定向通过。红例全部落在 DB 函数层，Edge 本地改动无法消除。
 
