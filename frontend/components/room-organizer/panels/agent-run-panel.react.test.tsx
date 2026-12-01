@@ -408,4 +408,39 @@ describe('思考记录（逐轮可见自述）', () => {
     expect(screen.getByText('1/2')).toBeTruthy();
     expect(document.querySelector('.ap-task-spin')).toBeNull();
   });
+
+  it('跑完后自动收成一行摘要，点开才看逐项', () => {
+    render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentPlan({items:[{id:'a',label:'读场地',status:'done'},{id:'b',label:'试排',status:'pending'}]});
+      appendAgentRunEvents([{seq:1,tool:'get_scene',stage:'finished',outcome:'success',errorCode:null}]);
+    });
+    // 跑着：默认展开，逐项可见
+    expect(screen.getByText('读场地')).toBeTruthy();
+    expect(screen.getByRole('progressbar',{name:'任务进度'})).toBeTruthy();
+    act(() => { endAgentRun(); });
+    fireEvent.click(screen.getByRole('button',{name:/过往任务/}));
+    // 跑完：静默收成一行，不占版面
+    const toggle = screen.getByRole('button',{name:/任务进度/});
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('读场地')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText(/还差 1 项/)).toBeTruthy();
+    // 点开：逐项才出现
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('读场地')).toBeTruthy();
+  });
+
+  it('每项都做完时收起行不写「还差 0 项」', () => {
+    render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentPlan({items:[{id:'a',label:'读场地',status:'done'}]});
+      appendAgentRunEvents([{seq:1,tool:'get_scene',stage:'finished',outcome:'success',errorCode:null}]);
+      endAgentRun();
+    });
+    fireEvent.click(screen.getByRole('button',{name:/过往任务/}));
+    expect(screen.getByText('1/1')).toBeTruthy();
+    expect(screen.queryByText(/还差/)).toBeNull();
+  });
 });

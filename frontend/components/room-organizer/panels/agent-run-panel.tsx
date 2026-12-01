@@ -158,9 +158,10 @@ function RunTaskProgress({ plan, events, running, runningLabel }: {
   runningLabel: string | null;
 }): JSX.Element | null {
   const view = buildRunChecklist({ plan, events, runningLabel });
-  // 同一趟里用户收起后不被计划更新顶开；下一趟开跑时回到展开。
-  const [open, setOpen] = useState(true);
-  useEffect(() => { if (running) setOpen(true); }, [running]);
+  // 跑着展开、跑完自动收成一行摘要；用户在某一趟里手动点开后，不会被同一趟的清单更新顶回去，
+  // 下一趟开跑时重新展开。
+  const [open, setOpen] = useState(running);
+  useEffect(() => { setOpen(running); }, [running]);
   if (!view) return null;
   const percent = view.total ? Math.round((view.done / view.total) * 100) : 0;
   const pending = view.total - view.done;
