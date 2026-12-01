@@ -3,10 +3,21 @@
  *
  * 平面画布与三维场景不共享 React 状态（一个在覆盖层、一个在场景 effect 里），
  * 所以这里放一个极小的模块级偏好：平面切了底图就写进来，三维贴地时读出来。
- * 记的是能直接拼图的公开源：OSM / Carto / 高德三档（高德瓦片不需要 key，
- * 且带 CORS 头，见 tdt-probe.ts）。天地图两档要走 `/api/tdt-tiles`，不进这份偏好。
+ *
+ * 2026-12-01（移植分支 05da6612）：记下的是**底图选择**（地图/卫星/深色/纸面）和该选择的
+ * 唯一图源 id，旧偏好里的全球卫星、天地图影像、OSM 在读出时收成同一个 id。
+ * 为什么：从前「卫星」能被记成 Esri 全球卫星，评审页又按同一种选择铺高德卫星，
+ * 同一方案两套影像接出显着色缝。归类与取瓦片统一在 `basemap-style`。
  */
 
+import {
+  BASEMAP_SOURCE,
+  BASEMAP_STYLE_STORAGE_KEY,
+  canonicalPlanGroundSource,
+  isRecordedImageryStyle,
+  styleFromProvider,
+  type RecordedImageryStyle,
+} from './basemap-style';
 import type { PlanGroundSource } from './plan-ground-capture';
 
 const STORAGE_KEY = 'scendance-plan-basemap-source-v1';
@@ -29,6 +40,32 @@ let cached: PlanGroundSource | null = null;
 
 const listeners = new Set<() => void>();
 
+/** 记下的选择键。它只是「哪种选择」的缓存，图源仍由 `basemap-style` 解析。 */
+function readStyleKey(): RecordedImageryStyle | null {
+  try {
+    const stored = globalThis.localStorage?.getItem(BASEMAP_STYLE_STORAGE_KEY);
+    return isRecordedImageryStyle(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistSource(source: PlanGroundSource): void {
+  try {
+    globalThis.localStorage?.setItem(STORAGE_KEY, source);
+  } catch {
+    // 存不下就算了，本会话内仍然生效。
+  }
+}
+
+function persistStyleKey(style: RecordedImageryStyle): void {
+  try {
+    globalThis.localStorage?.setItem(BASEMAP_STYLE_STORAGE_KEY, style);
+  } catch {
+    // 同上。
+  }
+}
+
 /**
  * 订阅图源偏好变化（主舞台 GeoGround effect 用 useSyncExternalStore 消费）。
  * 返回退订函数。
@@ -42,32 +79,44 @@ export function subscribePlanGroundSource(listener: () => void): () => void {
 
 export function readPlanGroundSource(): PlanGroundSource {
   if (cached) return cached;
-  try {
-    const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
-    if (isPlanGroundSource(stored)) {
-      cached = stored;
-      return stored;
-    }
-  } catch {
-    // 隐私模式 / 无 localStorage 时用缺省。
+  // 已记下的选择优先于旧图源 id：否则「卫星」仍可能从 esri-satellite 读出来，
+  // 和评审页按同一种选择解析出的高德卫星不是一张图。
+  const recorded = readStyleKey();
+  if (recorded) {
+    cached = BASEMAP_SOURCE[recorded];
+    persistSource(cached);
+    return cached;
   }
-  // 缺省用高德街道：OSM/Carto 为 WGS-84 直连源，在国内网络下浏览器批量并发瓦片易被
-  // 限流挂起（首帧整批 inflight、底图空白）；高德瓦片是 GCJ-02 网格、与场地锚点同坐标系，
-  // 不需 key 且带 CORS 头（见 tdt-probe.ts）。用户仍可在底图面板切回其他源。
-  cached = 'amap-streets';
-  return 'amap-streets';
+  let stored: string | null = null;
+  try {
+    stored = globalThis.localStorage?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    stored = null;
+  }
+  // 缺省用高德街道：高德瓦片是 GCJ-02 网格、与场地锚点同坐标系，
+  // 不需 key 且带 CORS 头（见 tdt-probe.ts）。
+  const canonical = isPlanGroundSource(stored) ? canonicalPlanGroundSource(stored) : 'amap-streets';
+  cached = canonical;
+  persistSource(canonical);
+  persistStyleKey(styleFromProvider(canonical));
+  return canonical;
 }
 
 export function writePlanGroundSource(value: string | null | undefined): void {
   if (!isPlanGroundSource(value)) return;
-  const changed = cached !== value;
-  cached = value;
-  try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, value);
-  } catch {
-    // 存不下就算了，本会话内仍然生效。
-  }
+  // 全球卫星 / 天地图影像 / OSM 等旧 id 收成该选择的唯一源，避免又记成第二种卫星。
+  const canonical = canonicalPlanGroundSource(value);
+  const changed = cached !== canonical;
+  cached = canonical;
+  persistSource(canonical);
+  persistStyleKey(styleFromProvider(canonical));
   if (changed) listeners.forEach((listener) => listener());
+}
+
+/** 测试用：丢掉模块级缓存（localStorage 由用例自己清）。 */
+export function resetPlanBasemapSourceCacheForTest(): void {
+  cached = null;
+  cachedMode = null;
 }
 
 /* ---------------- 地面形态（docs/46 V-P1）：真地图 / 纸面（虚拟场地） ---------------- */

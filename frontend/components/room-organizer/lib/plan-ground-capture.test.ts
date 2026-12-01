@@ -11,7 +11,7 @@ import {
   zoomForGroundSpan,
   PLAN_GROUND_BACKDROP,
 } from './plan-ground-capture';
-import { isPlanGroundSource, readPlanGroundSource, writePlanGroundSource } from './plan-basemap-source';
+import { isPlanGroundSource, readPlanGroundSource, resetPlanBasemapSourceCacheForTest, writePlanGroundSource } from './plan-basemap-source';
 
 // 杭州平湖秋月一带：约 100 m × 80 m 的场地。
 const BOUNDS = { west: 120.1472, south: 30.2455, east: 120.14825, north: 30.24622 };
@@ -116,5 +116,46 @@ describe('plan-basemap-source', () => {
     writePlanGroundSource('vec');
     writePlanGroundSource('img');
     expect(window.localStorage.getItem('scendance-plan-basemap-source-v1')).toBe('carto-light');
+  });
+});
+
+/**
+ * 2026-12-01：一种选择只记一个图源。
+ *
+ * 这一组不是新功能，是 2026-11-23 那道色缝的回归护栏：工作台曾把「卫星」记成全球卫星
+ * （Esri），评审页按同一选择铺高德卫星，同一方案两套影像。只要写入时没收成唯一源，
+ * 或者读盘时又信任了旧的图源 id，这里就会红。
+ */
+describe('plan-basemap-source 只记一种选择', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetPlanBasemapSourceCacheForTest();
+  });
+
+  it('全球卫星 / 天地图影像写入就收成高德卫星，不再作为第二种卫星留下', () => {
+    writePlanGroundSource('esri-satellite');
+    expect(readPlanGroundSource()).toBe('amap-satellite');
+    expect(window.localStorage.getItem('scendance-plan-basemap-source-v1')).toBe('amap-satellite');
+    writePlanGroundSource('img');
+    expect(window.localStorage.getItem('scendance-plan-basemap-source-v1')).toBe('amap-satellite');
+  });
+
+  it('OSM 收成地图档的高德街道（境外换源发生在取瓦片时，不写进偏好）', () => {
+    writePlanGroundSource('osm');
+    expect(readPlanGroundSource()).toBe('amap-streets');
+    expect(window.localStorage.getItem('scendance-plan-basemap-source-v1')).toBe('amap-streets');
+  });
+
+  it('顺手记下选择本身：深色写 dark、浅色旧值写 light', () => {
+    writePlanGroundSource('carto-dark');
+    expect(window.localStorage.getItem('scendance-basemap-style-v1')).toBe('dark');
+    writePlanGroundSource('carto-light');
+    expect(window.localStorage.getItem('scendance-basemap-style-v1')).toBe('light');
+  });
+
+  it('读盘时已记下的选择优先：不会再从 esri-satellite 猜回全球卫星', () => {
+    window.localStorage.setItem('scendance-basemap-style-v1', 'satellite');
+    window.localStorage.setItem('scendance-plan-basemap-source-v1', 'esri-satellite');
+    expect(readPlanGroundSource()).toBe('amap-satellite');
   });
 });

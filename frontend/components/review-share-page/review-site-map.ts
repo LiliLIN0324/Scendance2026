@@ -10,11 +10,12 @@
  * 非高德源先把视点换到该源网格（alignedTileCenter），否则杭州一带会偏大约 500 米。
  */
 
-import { alignedTileCenter, sourceForLocation } from '../room-organizer/lib/basemap-alignment';
+import { alignedTileCenter } from '../room-organizer/lib/basemap-alignment';
+import { tileSourceForBasemapStyle } from '../room-organizer/lib/basemap-style';
 import { basemapNativeMaxZoom, type BasemapNativeSource } from '../room-organizer/lib/basemap-zoom-caps';
 import { enuToLngLat, planMetersPerPixel, planPixelToPoint, planPointToPixel, type PlanViewport } from '../room-organizer/lib/outdoor-plan-canvas';
-import { PROBE_PUBLIC_SOURCES, publicSourceTileUrl, type ProbePublicSource } from '../room-organizer/lib/tdt-probe';
-import { REVIEW_LEGACY_LIGHT_SOURCE, REVIEW_QUICK_SOURCE, type ReviewBasemapStyle } from './review-access';
+import { publicSourceTileUrl, type ProbePublicSource } from '../room-organizer/lib/tdt-probe';
+import type { ReviewBasemapStyle } from './review-access';
 import type { PlanPoint, SitePlanData } from '../../../supabase/functions/_shared/site-plan';
 
 export const REVIEW_TILE_PX = 256;
@@ -36,16 +37,8 @@ export interface ReviewTile {
 }
 
 export function reviewTileSource(style: ReviewBasemapStyle, lng: number, lat: number): ProbePublicSource | null {
-  if (style === 'paper') return null;
-  const requested = style === 'satellite'
-    ? REVIEW_QUICK_SOURCE.satellite
-    : style === 'dark'
-      ? REVIEW_QUICK_SOURCE.dark
-      : style === 'light'
-        ? REVIEW_LEGACY_LIGHT_SOURCE
-        : REVIEW_QUICK_SOURCE.map;
-  const resolved = sourceForLocation(requested, lng, lat);
-  return (PROBE_PUBLIC_SOURCES as readonly string[]).includes(resolved) ? resolved as ProbePublicSource : REVIEW_QUICK_SOURCE.map;
+  // 与工作台共用同一份解析：评审页不再自己维护第二张「星=高德/全球卫星」的平行表。
+  return tileSourceForBasemapStyle(style, lng, lat);
 }
 
 export function reviewViewport(input: {

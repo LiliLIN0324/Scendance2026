@@ -6,6 +6,8 @@
  * 权限跟短链载荷走，不改方案哈希，长短链仍对齐同一组钉。
  */
 
+import { BASEMAP_LABEL, BASEMAP_SOURCE, styleFromGround } from '../room-organizer/lib/basemap-style';
+
 /**
  * 评审页可切换的四档，与工作台左下快捷条同一套：地图 / 卫星 / 深色 / 纸面。
  * 图源 id 见 REVIEW_QUICK_SOURCE。已发出的链接里单色档曾经写成 `light`
@@ -36,28 +38,21 @@ export const DEFAULT_REVIEW_ACCESS: ReviewAccess = {
   basemapStyle: 'map',
 };
 
-export const REVIEW_BASEMAP_LABEL: Record<ReviewBasemapStyle, string> = {
-  map: '地图',
-  satellite: '卫星',
-  dark: '深色',
-  /** 旧链接。快捷条与新评审页不再提供这一档。 */
-  light: '浅色',
-  paper: '纸面',
-};
+export const REVIEW_BASEMAP_LABEL: Record<ReviewBasemapStyle, string> = BASEMAP_LABEL;
 
 /**
  * 工作台快捷条点下去的图源。评审页同一档走同一张瓦片：
  * 卫星是高德卫星（不是 Esri）；深色是 Carto 深色（不是浅色）。
- * 境外仍由 sourceForLocation 换全球源，这里不另写一套。
+ * 表本身在 `basemap-style`，这里只是评审页侧的别名，不另维护一份。
  */
 export const REVIEW_QUICK_SOURCE = {
-  map: 'amap-streets',
-  satellite: 'amap-satellite',
-  dark: 'carto-dark',
+  map: BASEMAP_SOURCE.map,
+  satellite: BASEMAP_SOURCE.satellite,
+  dark: BASEMAP_SOURCE.dark,
 } as const;
 
 /** 旧链接 `basemapStyle=light` 铺的图。新分享不再写入这个值。 */
-export const REVIEW_LEGACY_LIGHT_SOURCE = 'carto-light' as const;
+export const REVIEW_LEGACY_LIGHT_SOURCE = BASEMAP_SOURCE.light;
 
 export function parseReviewAccess(value: unknown): ReviewAccess {
   if (!value || typeof value !== 'object') return { ...DEFAULT_REVIEW_ACCESS };
@@ -78,13 +73,9 @@ export function parseReviewAccess(value: unknown): ReviewAccess {
   };
 }
 
-/** 工作台当前地面：纸面优先，其余按图源归到评审页的档。快捷条「深色」记成 dark，不再掉进地图档。 */
+/** 工作台当前地面：纸面优先，其余交 `basemap-style` 归类（深色记成 dark，浅色只作旧值）。 */
 export function reviewBasemapFromGround(mode: string | null | undefined, source: string | null | undefined): ReviewBasemapStyle {
-  if (mode === 'paper') return 'paper';
-  if (source === 'amap-satellite' || source === 'esri-satellite' || source === 'img') return 'satellite';
-  if (source === 'carto-dark') return 'dark';
-  if (source === 'carto-light') return 'light';
-  return 'map';
+  return styleFromGround(mode, source);
 }
 
 export function reviewLinkFailureCopy(reason: string): string {
