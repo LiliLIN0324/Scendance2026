@@ -83,3 +83,35 @@ function notAttendingReason(guest: BriefGuest): RosterSeatReason | null {
   if (guest.status === 'waitlisted') return 'waitlisted';
   return ATTENDING.has(guest.status) ? null : 'waitlisted';
 }
+
+/** 人数与物料（座位供给）对账结果。 */
+export interface RosterSeatSupply {
+  /** 现场真实摆放的座位数。 */
+  seatsSupplied: number;
+  /** 按状态应到场的人数（含随行）。 */
+  headsExpected: number;
+  /** 供给减应到：负数=缺座，正数=多出的座。 */
+  gap: number;
+  verdict: 'matched' | 'short' | 'idle';
+  /** 缺座时要补的席数；不缺为 0。 */
+  seatsToAdd: number;
+}
+
+/**
+ * P4 第二片：人数与物料对账（验收口径「人数与物料一致」的纯函数侧）。
+ *
+ * 只回答「座够不够」，不提议怎么改物料；缺口以人头为单位，含随行。
+ * 供给数允许来自任何来源（物料库、手改、导出前的实测），这里只做归一与判定。
+ */
+export function checkSeatSupply(summary: RosterSeatSummary, seatsSupplied: number): RosterSeatSupply {
+  const supplied = Number.isFinite(seatsSupplied) ? Math.max(0, Math.floor(seatsSupplied)) : 0;
+  const heads = summary.headsExpected;
+  const gap = supplied - heads;
+  return {
+    seatsSupplied: supplied,
+    headsExpected: heads,
+    gap,
+    verdict: gap < 0 ? 'short' : gap > 0 ? 'idle' : 'matched',
+    seatsToAdd: gap < 0 ? -gap : 0,
+  };
+}

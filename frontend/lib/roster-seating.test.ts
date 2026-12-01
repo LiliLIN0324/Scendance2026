@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planRosterSeats } from './roster-seating';
+import { checkSeatSupply, planRosterSeats } from './roster-seating';
 import type { BriefGuest, BriefRoster } from './event-brief';
 
 /**
@@ -85,5 +85,43 @@ describe('planRosterSeats', () => {
   it('饮食与无障碍随人带出，交场时不用再回读名册', () => {
     const out = planRosterSeats(roster(guest({ id: 'g1', dietary: '素食', accessibility: '轮椅通道' })), 1);
     expect(out.rows[0]).toMatchObject({ dietary: '素食', accessibility: '轮椅通道' });
+  });
+});
+
+describe('checkSeatSupply', () => {
+  const three = planRosterSeats(roster(guest({ id: 'a' }), guest({ id: 'b', plusOnes: 1 })), 10);
+
+  it('座数与应到人数相等时判 matched，不补不减', () => {
+    const out = checkSeatSupply(three, 3);
+    expect(out).toMatchObject({ seatsSupplied: 3, headsExpected: 3, gap: 0, verdict: 'matched', seatsToAdd: 0 });
+  });
+
+  it('座不够时判 short，并给出要补的席数（含随行）', () => {
+    const out = checkSeatSupply(three, 1);
+    expect(out).toMatchObject({ gap: -2, verdict: 'short', seatsToAdd: 2 });
+  });
+
+  it('座多时判 idle，但不算异常也不要求减座', () => {
+    const out = checkSeatSupply(three, 8);
+    expect(out).toMatchObject({ gap: 5, verdict: 'idle', seatsToAdd: 0 });
+  });
+
+  it('没人来时不因「摆了座」就判 idle（人数为 0，座都算多出）', () => {
+    const nobody = planRosterSeats(roster(guest({ id: 'x', status: 'declined' })), 0);
+    expect(checkSeatSupply(nobody, 0)).toMatchObject({ headsExpected: 0, gap: 0, verdict: 'matched' });
+    expect(checkSeatSupply(nobody, 4)).toMatchObject({ headsExpected: 0, gap: 4, verdict: 'idle' });
+  });
+
+  it('供给数归一：负数/小数/NaN 都当 0，不猜', () => {
+    expect(checkSeatSupply(three, -3).seatsSupplied).toBe(0);
+    expect(checkSeatSupply(three, 2.9).seatsSupplied).toBe(2);
+    expect(checkSeatSupply(three, Number.NaN).seatsSupplied).toBe(0);
+    expect(checkSeatSupply(three, Number.NaN).verdict).toBe('short');
+  });
+
+  it('与 planRosterSeats 接得上：未座人数与缺座数同源', () => {
+    const tight = planRosterSeats(roster(guest({ id: 'a' }), guest({ id: 'b' })), 1);
+    const supply = checkSeatSupply(tight, 1);
+    expect(supply.seatsToAdd).toBe(tight.headsUnseated);
   });
 });
