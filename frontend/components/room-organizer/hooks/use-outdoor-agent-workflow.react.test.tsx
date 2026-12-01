@@ -272,6 +272,15 @@ it('说「这条路 6 米宽」把场地道路宽度改成 6 m，走向不动',a
   expect(JSON.stringify(plan.routes[0]!.points)).toBe(pointsBefore);
 });
 
+it('附图说「按这张照片重排」：不再停在追问，直接走设计并标明图上只作倾向依据',async()=>{
+  await confirmScope();
+  understand.mockResolvedValueOnce(response('ask',{}, { reply:'建议在右上角加签到处。' }));
+  await act(async()=>{ await flow.handle('按这张照片重排一版', undefined, ['data:image/png;base64,AA==']); });
+  // 模型的建议不再被当成最终回复拦在那里；改由图触发设计（继续按分区用途与真实尺寸试排）。
+  expect(saySpy.mock.calls.some(([text])=>String(text).includes('右上角加签到处'))).toBe(false);
+  expect(host.textContent).toContain('按分区用途');
+});
+
 it('婚礼自主重排不因缺参数请求云端追问，生成地图候选并在应用前保存完整恢复版本',async()=>{
   plan.zones=[{id:crypto.randomUUID(),name:'仪式区',purpose:'audience',semantic:'audience',environment:'outdoor',polygon:[{x:1,y:1},{x:3,y:1},{x:3,y:3},{x:1,y:3}],notes:''}];
   bridge.readLibrary=vi.fn(async()=>[]);

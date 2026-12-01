@@ -4,6 +4,7 @@ import { AGENT_RANGE_BASIS_NOTE, reviseVenueRange, waterCheckLines, type VenueRa
 import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, type WeddingCandidateMetrics } from "../lib/wedding-layout";
 import { describeSiteFacts, isSiteRoadRoute, readSiteFacts } from "../lib/site-facts";
 import { applyRouteWidth, readRouteWidthRequest, ROUTE_WIDTH_MAX_M } from "../lib/route-width";
+import { isImageLedDesignRequest } from "../lib/image-led-design";
 import { authorizesAutonomousWedding, isWeddingEvent, requestsWeddingOptimization, weddingDesignRequest } from "../lib/wedding-request";
 import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
 import { outdoorCorridorStrips, outdoorRingsOverlap } from "../lib/outdoor-event-logic";
@@ -2051,6 +2052,16 @@ export function useOutdoorAgentWorkflow(input: {
         askStreakRef.current = 0;
         designStep("已授权自主起稿：按已知用途、面积和物料继续规划，缺失的可调整参数采用标记的默认值，是否应用由监督设置和实际改动决定。");
         await act({ ...turn, action: "objects", reply: "", references: [], facts: {} }, message, continueDesign);
+        return;
+      }
+      // 2026-12-01 ②：附图 + 明确的重排意图 → 直接走设计，不再停在追问。
+      // 图只作倾向依据：坐标、避让、落点全由引擎算，placeSteps 逐条过既有安全门。
+      if (imageCount > 0 && isImageLedDesignRequest(message, imageCount)) {
+        designStep("按附图重排一版：图上事实只作倾向依据，落点与避让由引擎算，安全门不放宽。");
+        await act(
+          { ...turn, action: isWeddingEvent(stateRef.current.brief.event, message) ? "design-event" : "objects", reply: "", references: [], facts: turn.facts },
+          message, continueDesign, documents, imageCount,
+        );
         return;
       }
       askStreakRef.current += 1;
