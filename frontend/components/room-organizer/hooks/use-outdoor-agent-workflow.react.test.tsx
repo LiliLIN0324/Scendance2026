@@ -253,6 +253,25 @@ it('确认范围时自动抓场地信息：建筑随红线一起写入，过程�
   expect(host.textContent).toContain('场内道路 1 条');
 });
 
+it('说「这条路 6 米宽」把场地道路宽度改成 6 m，走向不动',async()=>{
+  bridge.mapContext=vi.fn(async()=>({
+    version:'map:1',status:'ready' as const,text:'{}',unknowns:[],featureIds:[],
+    buildingAreas:()=>[],
+    roadLines:()=>[{id:'r1',name:'主路',points:[{x:0,y:30},{x:80,y:30}]}],
+    water:()=>[],
+  }));
+  await action('scope');
+  await action('confirm');
+  expect(plan.routes[0]!.widthM).toBe(3);
+  const pointsBefore=JSON.stringify(plan.routes[0]!.points);
+  await act(async()=>{await flow.handle('这条路 6 米宽');});
+  expect(flow.proposal?.next.routes[0]!.widthM).toBe(6);
+  expect(flow.proposal?.next.routes[0]!.points).toHaveLength(JSON.parse(pointsBefore).length);
+  await action('confirm');
+  expect(plan.routes[0]!.widthM).toBe(6);
+  expect(JSON.stringify(plan.routes[0]!.points)).toBe(pointsBefore);
+});
+
 it('婚礼自主重排不因缺参数请求云端追问，生成地图候选并在应用前保存完整恢复版本',async()=>{
   plan.zones=[{id:crypto.randomUUID(),name:'仪式区',purpose:'audience',semantic:'audience',environment:'outdoor',polygon:[{x:1,y:1},{x:3,y:1},{x:3,y:3},{x:1,y:3}],notes:''}];
   bridge.readLibrary=vi.fn(async()=>[]);

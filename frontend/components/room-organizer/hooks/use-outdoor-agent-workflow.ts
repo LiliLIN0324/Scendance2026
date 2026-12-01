@@ -3,6 +3,7 @@ import type { AgentDocument } from "../lib/agent-documents";
 import { AGENT_RANGE_BASIS_NOTE, reviseVenueRange, waterCheckLines, type VenueRangeBasis } from "../lib/agent-venue-range";
 import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, type WeddingCandidateMetrics } from "../lib/wedding-layout";
 import { describeSiteFacts, isSiteRoadRoute, readSiteFacts } from "../lib/site-facts";
+import { applyRouteWidth, readRouteWidthRequest, ROUTE_WIDTH_MAX_M } from "../lib/route-width";
 import { authorizesAutonomousWedding, isWeddingEvent, requestsWeddingOptimization, weddingDesignRequest } from "../lib/wedding-request";
 import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
 import { outdoorCorridorStrips, outdoorRingsOverlap } from "../lib/outdoor-event-logic";
@@ -3249,6 +3250,28 @@ export function useOutdoorAgentWorkflow(input: {
     lastActionRef.current=null;
     lastRequestRef.current={scope:scopeRef.current,ownerId:currentActorId(),message,clarification,images:images??[],documents:documents??[]};
     // 2026-11-20 P1：选中对象 + 明确位移句在本地完成，先于模型理解。
+    // 2026-12-01 用户指令「路线宽度可改，这条路 6 米」：宽度是几何属性，同样在本地落成 widthM，
+    // 不让模型再猜一遍；只改宽度，不改走向/端点/颜色。
+    const routeWidth = !clarification && !images?.length && !documents?.length
+      ? readRouteWidthRequest(message)
+      : null;
+    if (routeWidth) {
+      if (routeWidth.widthM > ROUTE_WIDTH_MAX_M) {
+        status(`路线宽度上限 ${ROUTE_WIDTH_MAX_M} m；这句写的是 ${routeWidth.widthM} m，未改。`, 'ask');
+        return true;
+      }
+      const applied = applyRouteWidth(plan, routeWidth);
+      if (applied) {
+        const job = start();
+        offer(applied.plan, 'objects', `路线宽度改为 ${applied.widthM} m`, job, [
+          `${applied.changed.length} 条路线按你这句话改成 ${applied.widthM} m 宽：${applied.changed.join('、')}；走向与端点没动。`,
+        ]);
+        setBusy(false);
+        return true;
+      }
+      status('画布上还没有可改宽度的路线：先画一条，或确认场地后我把道路写成路线。', 'ask');
+      return true;
+    }
     // 「按东侧 / 按屏幕」只在上一次真问过方向口径时当成回答，避免吞掉地名。
     if (!clarification) {
       if (basisAsked.current) {
