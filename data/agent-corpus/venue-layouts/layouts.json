@@ -12,7 +12,8 @@
       "source": {
         "path": "deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/幕景宁波货博会_匿名服务区平面.dxf",
         "bytes": 3906,
-        "sha256": "0c80b3cbde9da3e794e4b2177027ea35baf87f3398b50515e805b73a12f54a34"
+        "sha256": "0c80b3cbde9da3e794e4b2177027ea35baf87f3398b50515e805b73a12f54a34",
+        "inRepo": false
       },
       "boundarySource": "walls-polyline（图层 WALLS 的闭合多段线，不是用地红线）",
       "coordinateTransform": {
@@ -404,7 +405,8 @@
       "source": {
         "path": "deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/幕景杭博二期_匿名首层示意.dxf",
         "bytes": 2654,
-        "sha256": "db57ab14fb28245d8f95445d5f0ddd991e50f9aea50a19726012af8eccfefd4a"
+        "sha256": "db57ab14fb28245d8f95445d5f0ddd991e50f9aea50a19726012af8eccfefd4a",
+        "inRepo": false
       },
       "boundarySource": "walls-polyline（图层 WALLS 的闭合多段线，不是用地红线）",
       "coordinateTransform": {
@@ -656,7 +658,8 @@
       "source": {
         "path": "deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/盐官潮乐之城_设计资料包/salt-layout-before.geojson",
         "bytes": 2339,
-        "sha256": "993d9066554abcb4092a1b5f3f4dd4f09dc18d45813b01767d9917f4bca7f554"
+        "sha256": "993d9066554abcb4092a1b5f3f4dd4f09dc18d45813b01767d9917f4bca7f554",
+        "inRepo": false
       },
       "boundarySource": "bbox-of-features（所有要素外接框）",
       "coordinateTransform": {
@@ -814,7 +817,8 @@
       "source": {
         "path": "deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/盐官潮乐之城_设计资料包/salt-layout-after.geojson",
         "bytes": 2338,
-        "sha256": "b508ce3e4e8c2355744d13ab7a7a4b87cf49ed0706651c1cca9325ce8976f7af"
+        "sha256": "b508ce3e4e8c2355744d13ab7a7a4b87cf49ed0706651c1cca9325ce8976f7af",
+        "inRepo": false
       },
       "boundarySource": "bbox-of-features（所有要素外接框）",
       "coordinateTransform": {
@@ -972,7 +976,8 @@
       "source": {
         "path": "deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/幕景乌镇AB馆_匿名双空间布置.json",
         "bytes": 17037,
-        "sha256": "03b6186e0699fd19cdf2abce1e1a35b1faa58e516887818dd7df7b50a0b3f4ea"
+        "sha256": "03b6186e0699fd19cdf2abce1e1a35b1faa58e516887818dd7df7b50a0b3f4ea",
+        "inRepo": false
       },
       "boundarySource": "layout-envelope（草稿的 width×height 范围）",
       "coordinateTransform": {

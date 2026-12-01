@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -15,6 +15,11 @@ const csvPath = path.join(
   'deliverables/幕景中国研究资料包_2026-11-18/06_卫星图活动试验/卫星底图活动试验清单.csv',
 );
 const venueDir = path.join(root, 'deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练');
+if (!existsSync(venueDir)) {
+  console.error(`缺场地档案目录：${venueDir}`);
+  console.error('这份资料包从未入库。要重跑本脚本，先把 04_场地档案与演练 放回上述路径。');
+  process.exit(1);
+}
 const outDir = path.join(root, 'data/agent-corpus/cases');
 
 function parseCsv(text) {
@@ -131,7 +136,8 @@ const venues = [...venueMap.entries()].sort(([a], [b]) => a.localeCompare(b, 'zh
   fileCount: files.length,
   templateHints: venueHints(files),
   confidence: '自有演练档案；匿名化命名，未含真实客户与报价',
-  evidence: { dir: 'deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练' },
+  // 本脚本只读得到文件时才能生成；inRepo=false 是数据侧的人工标注（资料包未入库），重跑会写回 true
+  evidence: { dir: 'deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练', inRepo: true },
 }));
 
 /**

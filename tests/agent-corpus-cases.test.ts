@@ -30,7 +30,14 @@ type CaseFile = {
     confidence: string;
     evidence: Record<string, string>;
   }[];
-  venues: { id: string; name: string; files: string[]; fileCount: number; templateHints: string[]; evidence: { dir: string } }[];
+  venues: {
+    id: string;
+    name: string;
+    files: string[];
+    fileCount: number;
+    templateHints: string[];
+    evidence: { dir: string; inRepo?: boolean };
+  }[];
   incidents: {
     id: string;
     name: string;
@@ -133,18 +140,30 @@ describe('案例库：底图核对 43 案', () => {
 });
 
 describe('案例库：自有场地档案', () => {
-  it('场地数与文件数对得上，且每个文件真实存在', () => {
+  it('场地数与文件数对得上；来源文件在则必须存在，不在则必须显式标注未入库', () => {
     expect(cases.venues.length).toBe(cases.counts.venues);
     const total = cases.venues.reduce((sum, venue) => sum + venue.fileCount, 0);
     expect(total).toBe(cases.counts.venueFiles);
+    let missingFiles = 0;
+    let markedVenues = 0;
     for (const venue of cases.venues) {
       expect(venue.fileCount).toBe(venue.files.length);
       expect(venue.files.length).toBeGreaterThan(0);
-      for (const file of venue.files) {
-        expect(existsSync(path.join(root, venue.evidence.dir, file))).toBe(true);
+      const present = venue.files.filter((file) => existsSync(path.join(root, venue.evidence.dir, file)));
+      missingFiles += venue.files.length - present.length;
+      if (venue.evidence.inRepo === false) {
+        markedVenues += 1;
+        // 标成未入库就必须整条都缺：只补回一部分时这里先红，逼着改标注而不是假装齐了
+        expect(present).toHaveLength(0);
+      } else {
+        expect(present).toHaveLength(venue.files.length);
       }
       for (const hint of venue.templateHints) expect(templateIds.has(hint)).toBe(true);
     }
+    // 已知缺口钉死：资料包从未入库，20 个场地 / 30 份文件全部缺席（2026-12-01 核实）。
+    // 补回资料包后这两条会红，按实际文件数与标注一起改，不许把缺口改大。
+    expect(markedVenues).toBe(20);
+    expect(missingFiles).toBe(30);
   });
 
   it('不再出现「未分组」这类兜底名', () => {

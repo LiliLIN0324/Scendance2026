@@ -371,6 +371,8 @@ for (const source of SOURCES) {
       path: path.relative(root, absolute).replace(/\\/g, '/'),
       bytes: statSync(absolute).size,
       sha256: sha256(buffer),
+      // 能跑出这一行就说明文件在手；inRepo=false 是数据侧的人工标注（资料包未入库），重跑会写回 true
+      inRepo: true,
     },
     boundarySource:
       source.type === 'dxf'

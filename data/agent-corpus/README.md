@@ -18,6 +18,14 @@
 | `sites/yanguan.json` + `yanguan-check.json` | OSM 真实建筑轮廓（ODbL）与一次真实数据回执：GEN-07 退距 9.8 m | `sites/raw/` 的 Overpass 导出（见 `docs/62`） |
 | `materials.csv` | 物料尺寸与部署参数；尺寸取自代码，重量/风载等未有的标 `待核` | `site-plan-facilities.ts`、`oneplan-library-size.ts` || `frontend/lib/agent-corpus/` | 执行器：11 条可算判据 + 69 条 `unsupported` 原因码；提示词摘要生成器（21 条 / 1600 字符预算） | `layout-assertions.json` |
 
+## 来源文件是否入库（2026-12-01）
+
+`cases.json` 里每个 venue 的 `evidence.inRepo`、`venue-layouts/layouts.json` 里每份布局的 `source.inRepo` 声明该来源是否随仓库提交。
+
+`false` 表示资料包 `deliverables/幕景中国研究资料包_2026-11-18/` 从未入库、本机也没有副本：`tests/agent-corpus-cases.test.ts` 与 `tests/agent-corpus-venue-layouts.test.ts` 对此只校验结构与计数，不要求文件存在，并把缺口数量钉死（20 个场地 / 30 份文件 / 5 份布局）。
+
+补回文件后把标记改回 `true`：存在性与 sha256 校验会自动恢复，钉死的缺口数也要跟着改。
+
 ## 三条硬规矩
 
 1. **数值只能来自上游，不得在此新增。** 改判据先改 `activity-space-norms`，再同步本目录；`tests/agent-corpus.test.ts` 会核对每个 `id` 在规范文档里存在。
