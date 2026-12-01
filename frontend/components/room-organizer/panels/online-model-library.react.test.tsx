@@ -935,6 +935,9 @@ describe('不同人群（2026-11-20 去重）', () => {
     const security = await screen.findByRole('button', { name: '保安 2' });
     expect(security.querySelector('.sc-lib-tree-hint')).toBeNull();
     expect(screen.queryByText('秩序与安保')).toBeNull();
+    // 2026-12-01 追问：工作人员的「布场、检票、引导」也删，13 行都不带小字。
+    expect(screen.getByLabelText('工作人员 0').querySelector('.sc-lib-tree-hint')).toBeNull();
+    expect(screen.queryByText('布场、检票、引导')).toBeNull();
     // 游客那条不是复述：古装角色归游客的口径，名字里读不出来。
     const visitor = screen.getByRole('button', { name: /^游客 \d+$/ });
     expect(visitor.querySelector('.sc-lib-tree-hint')?.textContent).toBe('汉服/唐服/明服等古装角色');
