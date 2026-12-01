@@ -64,6 +64,17 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(css).toContain('.sc-rail-messages span[data-rail-active] > svg');
   });
 
+  it('带标签那一档（481–768）账户格也得有字，≤480 与桌面不显示', () => {
+    // 600×900 实测：五格是「图标 + 10px 文字」，账户格只有头像，读起来像另一个部件。
+    const panel = read('cloud-panel.tsx');
+    expect(panel).toContain('sc-rail-label sc-rail-label-account');
+    // 默认（桌面 / ≤480）不显示，只有 ≤768 那段把它放开。
+    expect(css).toContain('.sc-mode-rail .sc-rail-label-account { display: none !important; }');
+    expect(css).toContain('> .sc-rail-label-account {');
+    expect(css).toContain('display: block !important; flex: none; color: var(--wk-ink-soft); font-size: 10px; line-height: 14px;');
+    expect(css).toContain('height: 48px !important; min-height: 48px; }');
+  });
+
   it('「?」收进账户：一级条不再单独一格，帮助与上手在账户框脚注', () => {
     // 2026-12-01 用户指令：把「?」收到「我的」里面。窄屏只隐藏这一枚入口，
     // 桌面左轨不变；入口改挂 cloud-panel 的 .sc-account-sheet-foot。

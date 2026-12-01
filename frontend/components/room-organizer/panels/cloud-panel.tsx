@@ -1407,6 +1407,9 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
       setMenuOpen(open => !open);
     }}>
       <span className="sc-account-trigger-avatar" aria-hidden="true"><img src={avatar.src} alt=""/></span>
+      {/* 窄屏「带标签」那一档（481–768）其它五格都有文字，账户格没字就自成一体；
+          ≤480 与桌面左轨由 CSS 隐起来（.sc-rail-label-account）。 */}
+      <span className="sc-rail-label sc-rail-label-account" aria-hidden="true">账户</span>
     </button>
     <AccountMenu
       open={menuOpen}

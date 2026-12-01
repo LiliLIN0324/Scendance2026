@@ -17,6 +17,10 @@
    它是链接而不是按钮，去掉默认下划线，其余沿用 sc-rail-tool。 */
 .sc-rail-capture { color: inherit; }
 
+/* 账户格的文字标签：只有手机壳「带标签」那一档（481–768）该出现，
+   桌面左轨（含 .is-wide）与 ≤480 都不该有字。 */
+.sc-workbench .sc-mode-rail .sc-rail-label-account { display: none !important; }
+
 @media (max-width: 768px) {
   .sc-workbench {
     /* 底部一级条 ~64px + 下缘悬浮 12px；画布、右下胶囊壳、工具岛都从它推算 */
@@ -346,7 +350,7 @@
      手机上只留总控 / Bingo / 素材 / 规划 / 消息 / 账户六格。 */
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-head {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0;
-    flex: 1 1 auto; min-width: 0; align-items: stretch;
+    flex: 0 0 calc(100% * 5 / 6); min-width: 0; align-items: stretch;
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-primary { display: contents; }
   /* 一级条里消息格回归正式一格；草稿状态文字仍收。 */
@@ -375,6 +379,10 @@
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture > span.sc-rail-label {
     display: block; flex: none; color: var(--wk-ink-soft); font-size: 10px; line-height: 14px; white-space: nowrap;
   }
+  /* 这一档五格都有字，账户格也得有——且与它们同字号、同色、同基线 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger > .sc-rail-label-account {
+    display: block !important; flex: none; color: var(--wk-ink-soft); font-size: 10px; line-height: 14px; white-space: nowrap;
+  }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.is-active > span.sc-rail-label { color: var(--wk-ink); font-weight: 600; }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail [data-tip]::after { display: none !important; }
   /* 工具行：只剩账户一格，定成 1/6 宽 —— head 五格各拿 1/6，六格格心落在同一节奏上；
@@ -389,8 +397,8 @@
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-tool-menu > button,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger {
-    display: grid; place-items: center;
-    width: 100% !important; height: 48px !important; min-width: 0; min-height: 48px; padding: 2px;
+    display: grid; place-items: center; gap: 3px;
+    width: 100% !important; height: 52px !important; min-width: 0; min-height: 52px; padding: 2px;
     border: 0 !important; /* 桌面那圈 999px 细环是“头像钮”的可点提示；六格都是裸图标，这里不需要 */
     border-radius: 10px;
   }
@@ -479,9 +487,13 @@
 @media (max-width: 480px) {
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button > span.sc-rail-label,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture > span.sc-rail-label { display: none; }
+  /* 上面那条 display:block !important 会把账户格的标签带到这一档，这里压回去 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger > .sc-rail-label-account { display: none !important; }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture { height: 48px; min-height: 48px; }
+  /* 这一档没字，六格降回 48；账户格跟着降，否则它比旁边五格高 4px */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger { height: 48px !important; min-height: 48px; }
   /* 44 方块里再挤「图层」两个字，字号只能到 9px 且压掉一半缩略图；
      按钮自己的 aria-label 已念「图层，当前底图 xxx」，这里只留居中的图层字形。 */
   .sc-workbench .oc-layer-entry__caption { inset: 0; display: grid; place-items: center; padding: 0; }
