@@ -21,6 +21,22 @@ export function anchorMovedMeters(from: { lng: number; lat: number }, to: { lng:
   );
 }
 
+/** 换锚点时算「活内容」的实体集合（与 canReanchorOutdoorPlan 的判据一致）。 */
+const FRAME_ENTITY_KEYS = ['zones', 'routes', 'nodes', 'facilities', 'workers', 'vehicles', 'annotations', 'measurements'] as const;
+
+/**
+ * 2026-12-02 用户实测「生成场地会自动带出建筑与流线，之后换场得先把旧场地清空」：
+ * 换场提案是否原样带着当前场地的实体跨到新锚点。按实体编号比对，不看提案自带的新场地内容——
+ * 确认范围时新场地的道路（plan.routes）与建筑是新编号、属于新坐标系，不是被搬过去的旧内容。
+ * 携带旧实体才是「静默搬家」，仍由 canReanchorOutdoorPlan 拦下。
+ */
+export function carriesOldFrameEntities(current: SitePlanData, next: SitePlanData): boolean {
+  return FRAME_ENTITY_KEYS.some(key => {
+    const currentIds = new Set(((current[key] ?? []) as ReadonlyArray<{ id: string }>).map(item => item.id));
+    return ((next[key] ?? []) as ReadonlyArray<{ id: string }>).some(item => currentIds.has(item.id));
+  });
+}
+
 /** Changing the local geographic frame must never silently relocate existing work. */
 export function canReanchorOutdoorPlan(plan: SitePlanData, anchor: NonNullable<SitePlanData['anchor']>): boolean {
   // 车辆也算内容：只有车（plan.vehicles，2026-11-16 #118）的平面若被判为空，换锚点会让所有车整体位移。

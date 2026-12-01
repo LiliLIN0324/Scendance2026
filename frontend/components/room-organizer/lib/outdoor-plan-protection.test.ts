@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createStarterOutdoorPlan } from './outdoor-project-store';
 import { checkBoundaryRing } from './site-plan-editing';
 import { lngLatToEnu } from './outdoor-plan-canvas';
-import { boundaryAtNewAnchor, canReanchorOutdoorPlan, clearPlanBoundary, planForPickedVenue } from './outdoor-plan-protection';
+import { boundaryAtNewAnchor, canReanchorOutdoorPlan, carriesOldFrameEntities, clearPlanBoundary, planForPickedVenue } from './outdoor-plan-protection';
 import { trueFootprintBoundary } from './outdoor-venue-sync';
 it('空规划允许真实选址；已有入口/物料等不随新地名悄悄搬家，原对象不变', () => {
   const plan = createStarterOutdoorPlan(); const next = { ...plan.anchor!, lng: plan.anchor!.lng + 0.1 };
@@ -24,6 +24,29 @@ it('只有车（plan.vehicles）的平面也算有内容：不许整体改锤点
   // 锤点没变时仍允许重复提交同一锤点（幂等），且判定纯读不改 plan。
   expect(canReanchorOutdoorPlan(plan, plan.anchor!)).toBe(true);
   expect(JSON.stringify(plan)).toBe(before);
+});
+
+it('换场提案只带新场地的道路：不算携带旧内容，不必先手动清空', () => {
+  const plan = createStarterOutdoorPlan();
+  plan.zones.push({ id: '11111111-1111-4111-8111-111111111111', semantic: 'audience', name: '旧观众区', polygon: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 5 }, { x: 1, y: 5 }], notes: '' });
+  plan.routes.push({ id: '22222222-2222-4222-8222-222222222222', kind: 'pedestrian', name: '旧流线', points: [{ x: 1, y: 6 }, { x: 5, y: 6 }], oneWay: false, notes: '' });
+  const next = {
+    ...plan,
+    anchor: { ...plan.anchor!, lng: plan.anchor!.lng + 0.3 },
+    zones: [],
+    routes: [{ id: '33333333-3333-4333-8333-333333333333', kind: 'vehicle' as const, carrier: 'vehicle' as const, name: '场地道路 · 主路', points: [{ x: -10, y: 0 }, { x: 10, y: 0 }], oneWay: false, widthM: 3, notes: '' }],
+    buildings: [{ id: 'building:0', points: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }] }],
+  };
+  expect(carriesOldFrameEntities(plan, next)).toBe(false);
+});
+
+it('换场提案原样带着旧场地的分区/流线：算携带，仍拦下', () => {
+  const plan = createStarterOutdoorPlan();
+  plan.zones.push({ id: '11111111-1111-4111-8111-111111111111', semantic: 'audience', name: '旧观众区', polygon: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 5 }, { x: 1, y: 5 }], notes: '' });
+  plan.routes.push({ id: '22222222-2222-4222-8222-222222222222', kind: 'pedestrian', name: '旧流线', points: [{ x: 1, y: 6 }, { x: 5, y: 6 }], oneWay: false, notes: '' });
+  expect(carriesOldFrameEntities(plan, { ...plan, anchor: { ...plan.anchor!, lng: plan.anchor!.lng + 0.3 } })).toBe(true);
+  // 空提案不虚构携带。
+  expect(carriesOldFrameEntities(plan, { ...plan, zones: [], routes: [] })).toBe(false);
 });
 
 it('旧 plan 不带 vehicles 字段不虚构车：空规划仍可换锤点', () => {

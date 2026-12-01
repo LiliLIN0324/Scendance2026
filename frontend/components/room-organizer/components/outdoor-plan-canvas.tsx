@@ -15,7 +15,7 @@ import { onOutdoorPlanIssueFocus, onOutdoorPlanPointFocus, publishOutdoorPlanIss
 import { firstModelSlug } from '../lib/asset-namespace';
 import type { OutdoorEvidenceHighlight } from '../lib/outdoor-map-context';
 import type { OutdoorMapEditHighlight } from '../lib/outdoor-agent-contract';
-import { anchorMovedMeters, boundaryAtNewAnchor, canReanchorOutdoorPlan, clearPlanBoundary, planForPickedVenue } from '../lib/outdoor-plan-protection';
+import { anchorMovedMeters, boundaryAtNewAnchor, canReanchorOutdoorPlan, carriesOldFrameEntities, clearPlanBoundary, planForPickedVenue } from '../lib/outdoor-plan-protection';
 import { CAR_ROW_LABEL, PLAN_VEHICLE_ROW_LABEL, VEHICLE_TYPES } from '../lib/vehicle-types';
 import { vehicleLabelOf } from '../lib/vehicle-entities';
 
@@ -5394,8 +5394,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       if (!samePlanContent(current, baseline) || !next.anchor || refusePlanWrite(next, true, venueSwitch)) return false;
       // 2026-11-14「以第一个选区为准」：提案已不携带任何旧坐标系内容（换场清空）时允许换锚点——
       // 没有内容被静默搬动；内容存续时维持原有换锚保护。
-      const frameBound=[next.zones,next.routes,next.nodes,next.facilities,next.workers,next.annotations,next.measurements].some(items=>items?.length);
-      if(frameBound&&!canReanchorOutdoorPlan(current,next.anchor))return false;
+      // 2026-12-02 用户实测「生成场地自动带出建筑和流线后，换场得先把旧场地清空」：旧口径把
+      // 「提案里有道路」当成携带旧内容——可那是新场地自己的道路（新编号、新坐标系），于合法的换场提案
+      // 必被拒。改成按实体编号判断：只有当前场地的实体原样跟过去才算携带。
+      if(carriesOldFrameEntities(current,next)&&!canReanchorOutdoorPlan(current,next.anchor))return false;
       if (samePlanContent(current, next)) return true;
       try{validateWorkflowPlan(current,next);}catch{return false;}
       // 2026-11-17 「同一标准」兜底：提议自己换了红线却没带白框（旧提案 / 别的产出路径），
@@ -5407,7 +5409,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       });
       const applied = scope ? { ...next, designScope: scope } : next;
       if (samePlanContent(current, applied)) return true;
-      if(!commitPlan(applied, true, venueSwitch))return false;setEditMessage('已应用当前对话提案，可整批撤销。');draw();return true;
+      if(!commitPlan(applied, true, venueSwitch))return false;
+      // 2026-12-02 用户实测「换场后按撤销没退回旧场」：换场是一整笔，撤销栈顶必须是换场前的现场
+      // （旧锚点、旧分区、旧流线）。旧坐标系里的历史换场后本来也用不了，直接收成一格；
+      // 随后底图/属性回灌只走 adoptPlan，不会再把这格挤成「撤了等于没撤」。
+      if(venueSwitch)adoptHistoryStacks({past:[current],future:[]});
+      setEditMessage('已应用当前对话提案，可整批撤销。');draw();return true;
     },
     openFacilityUpload:id=>{if(!planRef.current.facilities.some(f=>f.id===id))return false;setMode('select');selectFacility(id);if(selectionPanelOnRef.current)setInspectorPanel('selection',true);requestAnimationFrame(()=>glbImportInputRef.current?.click());return true;},
     applyVenue: (anchor, boundary) => {
