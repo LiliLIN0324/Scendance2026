@@ -239,6 +239,10 @@
   }
   .sc-mobile-grip:active { cursor: grabbing; }
   .sc-mobile-grip:focus-visible { outline: 2px solid var(--ink); outline-offset: -6px; }
+  /* 2026-12-01：「顶部留空」主要是这条带 —— 44 里只有中间 4px 是横杠。带上收到 30，
+     横杠仍在 8px，拖拽/点按行为不变，触控目标仍宽裕于 24 下限。 */
+  .sc-left-column[data-mobile-sheet] .sc-mobile-grip { height: 30px; min-height: 30px; }
+  .sc-left-column[data-mobile-sheet] .sc-mobile-grip::before { top: 8px; }
 
   /* 蒙版铺满整屏。两条都是 2026-12-01 用户报「弹出和蒙版都不太对」时改的：
        1. 原来它跟着框一起左右各缩 8px、下缘停在「条 + 8px」，屏幕上就留了一圈
@@ -438,6 +442,15 @@
     /* 46 = 桌面那头（上 10 + 32 钮 + 下 4）；素材页的「素材 / 文件」是绝对定位在这一带里的，
        卡头一塔（手机上钮已收）它们就盖到分类行上。 */
     min-height: 46px;
+  }
+  /* 2026-12-01 用户「顶部有一个留空，不需要留空，往上推一点」：
+     素材卡的卡头本来是空的（没有标题、X 已收到抓手里），撒掉它；
+     「素材 / 文件」从绝对定位改回普通流，不再需要那条垫带，分类行自然上提。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .sc-left-drawer.is-outdoor-card > .sc-left-heading {
+    display: none !important;
+  }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .sc-asset-root-tabs {
+    position: static; flex: 0 0 auto; height: 34px; margin: 0; padding: 0 14px; align-items: center;
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .ap-head { padding: 10px 14px; }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .ap-feed { padding: 12px 14px 16px; }

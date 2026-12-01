@@ -135,8 +135,12 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(css).toContain('.sc-left-card-resizer { display: none !important; }');
     // 框内滚动条跟表面色走，深色下不再出现浅色轨道。
     expect(css).toContain('scrollbar-width: thin; scrollbar-color: var(--hair-strong) transparent;');
-    // 卡头留回 46px：素材页的「素材 / 文件」绝对定位在这一带，卡头塌了会盖到分类行上。
-    expect(css).toContain('min-height: 46px;');
+    // 2026-12-01：卡头不再留 46px 垫带——用户报「顶部有留空」。素材卡头本就空，
+    // 直接藏掉；「素材 / 文件」从绝对定位回到普通流，自己占住那一行。
+    expect(css).toContain('.sc-left-drawer.is-outdoor-card > .sc-left-heading {\n    display: none !important;');
+    expect(css).toContain("position: static; flex: 0 0 auto; height: 34px;");
+    // 抓手带 44 → 30，横杠仍在 8px。
+    expect(css).toContain('height: 30px; min-height: 30px; }');
     // 深色下的白胶囊搜索是 globals.css 明写的灵动岛设计，框内不再另立一套。
     expect(css).not.toContain('[data-mobile-sheet] .sc-catalog-search');
   });
