@@ -81,7 +81,7 @@ export function GenerationSheetHost({ controller, onAddLocalGlb, className, styl
   controller?: BackendSession | undefined;
   /** 导入的本机 GLB 在「物料」来路下落进哪里（room-organizer 传 placeFromCatalog）。 */
   onAddLocalGlb?: ((item: CatalogItem) => void) | undefined;
-  /** 2026-11-19 左栏半卡片堆栈：与户外规划同时开着时，由外部给类名、排序与标题抓取手势。 */
+  /** 2026-11-19 左栏卡片：外部给类名与标题抓取手势（2026-12-01 分屏下线：占栏即整栏）。 */
   className?: string;
   style?: CSSProperties;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;

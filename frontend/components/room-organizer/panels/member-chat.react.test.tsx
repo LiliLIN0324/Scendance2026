@@ -101,14 +101,14 @@ describe('the conversation that fills the left column', () => {
   });
 });
 
-describe('the conversation card wired into the left-stack half-card system', () => {
-  // 2026-11-12 左栏半卡片堆栈：与户外/Bingo/拍摄场地同一套交互（is-stack-first/second、is-detached）。
-  it('takes the stack class and the DOM order when it joins the splitter pair', async () => {
+describe('the conversation card wired into the left rail', () => {
+  // 2026-12-01 分屏下线：私信卡只会是「占满整栏」或「独立小窗」两种形态，不再有 is-stack-*。
+  it('takes the host class and inline style for placement', async () => {
     render(<MemberChat controller={controller} team={team} peerId="user-b" onClose={() => {}}
-      className="is-stack-first" style={{ order: 0 }}/>);
+      className="sc-host-slot" style={{ order: 0 }}/>);
     await screen.findByText('方案改了两版');
     const root = document.querySelector('.sc-person-chat') as HTMLElement;
-    expect(root.className).toContain('is-stack-first');
+    expect(root.className).toContain('sc-host-slot');
     expect(root.style.order).toBe('0');
   });
 

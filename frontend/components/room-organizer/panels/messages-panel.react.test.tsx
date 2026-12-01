@@ -135,10 +135,10 @@ describe('messages panel list', () => {
     expect(screen.queryByRole('button', { name: '和 终树 的对话' })).toBeNull();
   });
 
-  it('passes the stack class and DOM order to the list root', () => {
-    render(<Shell panelProps={{ className: 'is-stack-first', style: { order: 0 } }}/>);
+  it('passes the host class and inline placement to the list root', () => {
+    render(<Shell panelProps={{ className: 'sc-host-slot', style: { order: 0 } }}/>);
     const root = document.querySelector('.sc-messages-panel') as HTMLElement;
-    expect(root.className).toContain('is-stack-first');
+    expect(root.className).toContain('sc-host-slot');
     expect(root.style.order).toBe('0');
   });
 

@@ -41,7 +41,7 @@ export function MessagesPanel({ controller, team, onClose, className, style, onH
   controller: BackendSession;
   team: TeamSnapshot;
   onClose(): void;
-  /** 左栏半卡片堆栈：外部传入的类/样式/头部抓取手势与独立小窗装饰。 */
+  /** 左栏卡片：外部传入的类/样式、头部抓取手势与独立小窗装饰（2026-12-01 起不再有上下分屏）。 */
   className?: string;
   style?: CSSProperties;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;

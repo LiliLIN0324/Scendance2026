@@ -6,11 +6,8 @@ import {
   LEFT_STACK_FLOAT_MIN_HEIGHT,
   LEFT_STACK_FLOAT_MIN_WIDTH,
   LEFT_STACK_MAX_DETACHED,
-  LEFT_STACK_RATIO_MAX,
-  LEFT_STACK_RATIO_MIN,
   LEFT_STACK_STORAGE_KEY,
   clampFloatRect,
-  clampRatio,
   defaultFloatRect,
   defaultLeftStackState,
   detachLeftStackPanel,
@@ -20,11 +17,8 @@ import {
   normalizeLeftStackState,
   pointInDockBand,
   raiseLeftStackPanel,
-  ratioFromPointer,
   readLeftStackState,
-  swapLeftStackOrder,
   toggleLeftStackDetached,
-  withLeftStackRatio,
   writeLeftStackState,
   type LeftStackState,
 } from './left-stack';
@@ -48,10 +42,10 @@ function fakeStorage(seed?: string) {
 const VIEWPORT = { width: 1440, height: 900 };
 
 describe('left stack layout state', () => {
-  it('默认户外在上、五五分，没有浮着的小窗，五张卡的独立小窗矩形都落在视口里', () => {
+  it('默认没有浮着的小窗，也没有上下分屏的比例，五张卡的独立小窗矩形都落在视口里', () => {
     const state = defaultLeftStackState(VIEWPORT);
-    expect(state.first).toBe('outdoor');
-    expect(state.ratio).toBe(0.5);
+    // 2026-12-01 用户：左栏不再有「半屏」——状态里只剩浮窗列表与浮窗矩形。
+    expect(Object.keys(state).sort()).toEqual(['detached', 'rects']);
     expect(state.detached).toEqual([]);
     for (const panel of ['outdoor', 'bingo', 'capture', 'chat', 'generation'] as const) {
       const rect = state.rects[panel];
@@ -60,23 +54,6 @@ describe('left stack layout state', () => {
       expect(rect.y).toBeGreaterThanOrEqual(LEFT_STACK_FLOAT_MARGIN);
       expect(rect.x + rect.width).toBeLessThanOrEqual(VIEWPORT.width);
     }
-  });
-
-  it('比例夹在可读区间里，坏数字回落到一半', () => {
-    expect(clampRatio(0.05)).toBe(LEFT_STACK_RATIO_MIN);
-    expect(clampRatio(0.99)).toBe(LEFT_STACK_RATIO_MAX);
-    expect(clampRatio(Number.NaN)).toBe(0.5);
-    const state = withLeftStackRatio(defaultLeftStackState(VIEWPORT), 0.9);
-    expect(state.ratio).toBe(LEFT_STACK_RATIO_MAX);
-    // 已经贴着上限了就不必造新对象
-    expect(withLeftStackRatio(state, 0.9)).toBe(state);
-  });
-
-  it('上下换序：first 让位给另一张卡，传同一张时幂等', () => {
-    const once = swapLeftStackOrder(defaultLeftStackState(VIEWPORT), 'bingo');
-    expect(once.first).toBe('bingo');
-    expect(swapLeftStackOrder(once, 'outdoor').first).toBe('outdoor');
-    expect(swapLeftStackOrder(once, 'bingo')).toBe(once);
   });
 
   it('最多同时两枚独立小窗：第二枚入列，第三枚把最早弹出的那枚挤回栏内', () => {
@@ -136,17 +113,16 @@ describe('left stack layout state', () => {
 
   it('坏存档不影响开面板：一律回落默认值', () => {
     const fallback = normalizeLeftStackState({ order: 'sideways', ratio: 'tall', detached: 'camera', rects: { outdoor: { x: 0 } } }, VIEWPORT);
-    expect(fallback.first).toBe('outdoor');
-    expect(fallback.ratio).toBe(0.5);
     expect(fallback.detached).toEqual([]);
+    expect(fallback).toEqual(defaultLeftStackState(VIEWPORT));
     expect(fallback.rects.outdoor).toEqual(defaultFloatRect('outdoor', VIEWPORT));
   });
 
   it('旧版单 id 存档迁移成数组；数组存档去重并截断到上限', () => {
+    // 分屏时代的 first / ratio / order 字段已删：旧存档带着它们也不会报错，只是被忽略。
     const legacy = normalizeLeftStackState({ order: 'bingo-first', ratio: 0.4, detached: 'bingo', rects: { outdoor: { x: 10, y: 20, width: 300, height: 400 }, bingo: { x: 10, y: 20, width: 300, height: 400 } } }, VIEWPORT);
-    expect(legacy.first).toBe('bingo');
-    expect(legacy.ratio).toBe(0.4);
     expect(legacy.detached).toEqual(['bingo']);
+    expect(Object.keys(legacy).sort()).toEqual(['detached', 'rects']);
     expect(legacy.rects.outdoor).toEqual({ x: 10, y: 20, width: 300, height: 400 });
     expect(legacy.rects.capture).toEqual(defaultFloatRect('capture', VIEWPORT));
     expect(legacy.rects.chat).toEqual(defaultFloatRect('chat', VIEWPORT));
@@ -160,18 +136,12 @@ describe('left stack layout state', () => {
     const storage = fakeStorage();
     expect(readLeftStackState(storage, VIEWPORT)).toEqual(defaultLeftStackState(VIEWPORT));
 
-    const custom: LeftStackState = { ...defaultLeftStackState(VIEWPORT), first: 'bingo', ratio: 0.32, detached: ['bingo'] };
+    const custom: LeftStackState = { ...defaultLeftStackState(VIEWPORT), detached: ['bingo'] };
     writeLeftStackState(custom, storage);
     expect(readLeftStackState(storage, VIEWPORT)).toEqual(custom);
 
     const broken = fakeStorage('{not json');
     expect(readLeftStackState(broken, VIEWPORT)).toEqual(defaultLeftStackState(VIEWPORT));
-  });
-
-  it('分隔条拖动换算：第一张卡在上，往下拖它就变高', () => {
-    expect(ratioFromPointer(300, 100, 800)).toBeCloseTo(0.25, 5);
-    expect(ratioFromPointer(700, 100, 800)).toBeCloseTo(0.75, 5);
-    expect(ratioFromPointer(0, 0, 0)).toBe(0.5);
   });
 });
 

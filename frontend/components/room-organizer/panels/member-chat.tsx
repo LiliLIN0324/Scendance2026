@@ -27,7 +27,7 @@ export function MemberChat({ controller, team, peerId, onClose, onBack, classNam
   onClose(): void;
   /** 从消息列表进入时的返回钮；不传给本组件时顶栏只有关闭钮（旧独立私信窗形态）。 */
   onBack?(): void;
-  /** 2026-11-12 左栏半卡片堆栈：外部传入的类/样式/头部抓取手势与独立小窗装饰。 */
+  /** 2026-11-12 左栏卡片：外部传入的类/样式/头部抓取手势与独立小窗装饰（2026-12-01 分屏已下线）。 */
   className?: string;
   style?: CSSProperties;
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;

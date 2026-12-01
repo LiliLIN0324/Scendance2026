@@ -1,20 +1,16 @@
 /**
- * 左栏双面板堆栈的排版状态（2026-11-12 泛化：任意两张可见卡共用同一套交互）。
+ * 左栏卡片的浮窗状态（2026-12-01 收敛：不再有「上下各一半」的分屏）。
  *
- * 2026-11-11 用户要求：两个面板同开时
- *   1. 中间要有清晰的分隔；
- *   2. 可以上下换序；
- *   3. 可以拖动改高度（一个高另一个就矮）；
- *   4. 可以把其中一个抓出来变成独立小窗（还能收回去）。
- * 2026-11-12 用户确认：这套「半卡片」交互推广到左栏所有卡片（拍摄场地、成员私聊
- *   也参与；收起下限不变，默认一半一半）。
+ * 用户口径（2026-12-01）：「侧边不要出现这种半屏，半屏的代码去掉，默认就是整个的。」
+ * 于是原来的比例堆栈（first / ratio / 分隔条 / 上下换序）整套删除：左栏任何时刻只有
+ * 一张卡，占满整栏；要同时看两张，就把其中一张抓成独立小窗（这条能力保留）。
  *
  * 这里只放纯函数与本地持久化，DOM 与指针逻辑留在 room-organizer.tsx。
  */
 
 import { NAV_RAIL_WIDTH_PX } from './nav-chrome';
 
-/** 左栏堆栈成员：户外规划卡 / Bingo 会话卡 / 拍摄场地卡 / 成员私聊卡 / 创作（生成）卡。 */
+/** 左栏卡片：户外规划卡 / Bingo 会话卡 / 拍摄场地卡 / 成员私聊卡 / 创作（生成）卡。 */
 export type LeftStackPanelId = 'outdoor' | 'bingo' | 'capture' | 'chat' | 'generation';
 
 /**
@@ -31,18 +27,12 @@ export interface LeftStackRect {
 }
 
 export interface LeftStackState {
-  /** 堆栈时摆在上面（DOM 视觉顺序在前）的那张卡。 */
-  first: LeftStackPanelId;
-  /** 共存时第一张卡占的高度比例（0..1），第二张吃剩下的。 */
-  ratio: number;
   /** 抓出来变成独立小窗的面板；最多同时两枚可见（见 LEFT_STACK_MAX_DETACHED）。 */
   detached: LeftStackDetachedList;
   rects: Record<LeftStackPanelId, LeftStackRect>;
 }
 
 export const LEFT_STACK_STORAGE_KEY = 'scendance-left-stack-v1';
-export const LEFT_STACK_RATIO_MIN = 0.22;
-export const LEFT_STACK_RATIO_MAX = 0.78;
 export const LEFT_STACK_FLOAT_MIN_WIDTH = 280;
 export const LEFT_STACK_FLOAT_MIN_HEIGHT = 240;
 /** 独立小窗离视口边缘至少要留的空隙。 */
@@ -98,11 +88,9 @@ export function defaultFloatRect(panel: LeftStackPanelId, viewport: { width: num
   return { x, y, width, height };
 }
 
-/** 流程默认：第一张卡在上、各半（用户确认的「一半一半」）。 */
+/** 流程默认：没有浮着的小窗，五张卡的独立小窗矩形各自落在视口里。 */
 export function defaultLeftStackState(viewport: { width: number; height: number } = FALLBACK_VIEWPORT): LeftStackState {
   return {
-    first: 'outdoor',
-    ratio: 0.5,
     detached: [],
     rects: {
       outdoor: defaultFloatRect('outdoor', viewport),
@@ -112,11 +100,6 @@ export function defaultLeftStackState(viewport: { width: number; height: number 
       generation: defaultFloatRect('generation', viewport),
     },
   };
-}
-
-export function clampRatio(value: number): number {
-  if (!Number.isFinite(value)) return 0.5;
-  return Math.min(LEFT_STACK_RATIO_MAX, Math.max(LEFT_STACK_RATIO_MIN, value));
 }
 
 /**
@@ -159,19 +142,17 @@ function normalizeDetached(raw: unknown): LeftStackDetachedList {
   return [...seen];
 }
 
+/**
+ * 旧存档里还留着已删除的 `first` / `ratio` / `order` 字段（分屏时代的比例与上下序）：
+ * 这里一律忽略，不报错也不迁移——栏内再也没有「第一张/第二张」这回事。
+ */
 export function normalizeLeftStackState(input: unknown, viewport?: { width: number; height: number }): LeftStackState {
   const fallback = defaultLeftStackState(viewport);
   if (!input || typeof input !== 'object') return fallback;
-  const raw = input as Record<string, unknown> & Partial<LeftStackState> & { order?: unknown };
-  const detached = normalizeDetached(raw.detached);
-  const first = isPanelId(raw.first)
-    ? raw.first
-    : raw.order === 'bingo-first' ? 'bingo' : raw.order === 'outdoor-first' ? 'outdoor' : fallback.first;
+  const raw = input as Record<string, unknown> & Partial<LeftStackState>;
   const rects = raw.rects && typeof raw.rects === 'object' ? (raw.rects as Partial<Record<LeftStackPanelId, LeftStackRect>>) : {};
   return {
-    first,
-    ratio: typeof raw.ratio === 'number' ? clampRatio(raw.ratio) : fallback.ratio,
-    detached,
+    detached: normalizeDetached(raw.detached),
     rects: {
       outdoor: isRect(rects.outdoor) ? clampFloatRect(rects.outdoor, viewport ?? FALLBACK_VIEWPORT) : fallback.rects.outdoor,
       bingo: isRect(rects.bingo) ? clampFloatRect(rects.bingo, viewport ?? FALLBACK_VIEWPORT) : fallback.rects.bingo,
@@ -206,18 +187,6 @@ export function writeLeftStackState(state: LeftStackState, storage?: WritableSto
   } catch {
     /* 隐私模式/配额满：排版偏好丢了不影响使用 */
   }
-}
-
-/** 换序：把「现在在上面」让给另一张卡（两张卡 id 都来自当前可见对）。 */
-export function swapLeftStackOrder(state: LeftStackState, other: LeftStackPanelId): LeftStackState {
-  if (state.first === other) return state;
-  return { ...state, first: other };
-}
-
-export function withLeftStackRatio(state: LeftStackState, ratio: number): LeftStackState {
-  const next = clampRatio(ratio);
-  if (Math.abs(next - state.ratio) < 0.001) return state;
-  return { ...state, ratio: next };
 }
 
 /** 某张卡当前是否浮成独立小窗。 */
@@ -291,12 +260,4 @@ export function toggleLeftStackDetached(
 
 export function withLeftStackRect(state: LeftStackState, panel: LeftStackPanelId, rect: LeftStackRect): LeftStackState {
   return { ...state, rects: { ...state.rects, [panel]: rect } };
-}
-
-/**
- * 分隔条拖动量 → 第一张卡（永远在上）的占比：指针往下第一张就变高。
- */
-export function ratioFromPointer(pointerY: number, stackTop: number, stackHeight: number): number {
-  if (!Number.isFinite(pointerY) || !Number.isFinite(stackTop) || stackHeight <= 0) return 0.5;
-  return clampRatio((pointerY - stackTop) / stackHeight);
 }

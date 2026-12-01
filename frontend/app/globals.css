@@ -2341,62 +2341,17 @@ body.is-theme-dark .sc-material-tagpin {
    收起时只做视觉隐藏（DOM 常驻，画布浮窗宿主仍挂得上）；上面几条 display:flex
    与卡片自带的行内 display 都会盖掉 [hidden] 的 UA 样式，所以这里必须 !important。 */
 .sc-workbench .is-docked-layout .sc-left-column > .sc-left-drawer.is-outdoor-card[hidden] { display: none !important; }
-/* 2026-11-12 半卡片堆栈泛化（用户拍板：左栏所有卡片统一交互）：堆栈态的第一张卡吃
-   --sc-left-stack-percent（分隔条拖动改这个变量），第二张吃剩余；不再限定户外/Bingo 两张。
-   特异性必须压过 1336 行的 flex:1 1 auto !important 与各卡自己的 flex 规则。 */
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-left-drawer.is-stack-first,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-agent-panel.is-stack-first,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-workbench-capture.is-stack-first,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-person-chat.is-stack-first,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-generation-card.is-stack-first {
-  /* 百分比必须由变量直接给（calc(比例 * 100%) 在本机 Chrome 会被整条丢弃）。 */
-  flex: 0 0 var(--sc-left-stack-percent, 50%) !important;
-  min-height: 0; height: auto !important; width: 100% !important; max-width: none !important;
-}
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-left-drawer.is-stack-second,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-agent-panel.is-stack-second,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-workbench-capture.is-stack-second,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-person-chat.is-stack-second,
-.sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-generation-card.is-stack-second {
-  flex: 1 1 0 !important; min-height: 0 !important; max-height: none !important;
-  width: 100% !important; max-width: none !important;
-}
-/* 双面板之间的分隔条：上下两条发丝线夹一条可见抓手，hover/拖动时变强调色。
-   右侧小按钮：上下换序（标题也可直接拖）。 */
-/* 住在左栏时，堆栈成员的标题都能直接抓住往外拖（拖成小窗）或上下拖（换顺序）。 */
+/* 2026-12-01 用户：「侧边不要出现这种半屏，半屏的代码去掉，默认就是整个的。」
+   左栏不再上下分屏——is-stack-first / is-stack-second / 分隔条 / --sc-left-stack-percent
+   整套比例堆栈随之下线：栏里任何时刻只有一张卡，flex 撑满整栏。 */
+/* 住在左栏时，卡片的标题都能直接抓住往外拖（拖成独立小窗）。 */
 .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-agent-panel .ap-head.ap-session-head,
 .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-person-chat .sc-person-chat-head,
 .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-workbench-capture .cg-top {
   cursor: grab; touch-action: none;
 }
-/* 2026-12-01 用户：「这条横着的线都没有必要吧」——分隔条平时不画线也不留拓手，
-   只保留 15px 的拖拽热区；hover/拖动时才浮现发丝线与抓手。 */
-.sc-left-stack-splitter {
-  position: relative; z-index: 6; flex: 0 0 15px; min-height: 15px; order: 1;
-  display: flex; align-items: center; justify-content: center;
-  background: transparent;
-  border-top: 1px solid transparent; border-bottom: 1px solid transparent;
-  cursor: row-resize; touch-action: none; user-select: none;
-}
-.sc-left-stack-splitter:hover, .sc-left-stack-splitter.is-dragging {
-  background: color-mix(in oklab, var(--wk-paper) 92%, var(--sc-accent) 8%);
-  border-color: color-mix(in oklab, var(--sc-line) 55%, var(--sc-accent) 45%);
-}
-.sc-left-stack-grip {
-  width: 44px; height: 4px; border-radius: 999px; background: transparent;
-  transition: background-color .15s ease, width .15s ease;
-}
-.sc-left-stack-splitter:hover .sc-left-stack-grip, .sc-left-stack-splitter.is-dragging .sc-left-stack-grip {
-  width: 56px; background: var(--sc-accent);
-}
-.sc-left-stack-actions { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; }
-.sc-left-stack-actions button {
-  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
-  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--sc-muted);
-  cursor: pointer; padding: 0;
-}
-.sc-left-stack-actions button:hover { color: var(--sc-ink); background: rgba(20, 20, 22, .06); border-color: var(--sc-line); }
-.sc-left-stack-actions button:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 1px; }
+/* 2026-12-01 用户：「这条横着的线都没有必要吧」→ 紧接着「半屏的代码去掉」，
+   分隔条的样式与拖拽热区一并删除，左栏不再有上下分界。 */
 /* 抓出来的独立小窗：脱离左栏流，浮在工作台之上，标题条拖动、右下角缩放。
    选择器要压过 1061 行与组件样式里 !important 的 position:relative。 */
 .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column > .sc-left-drawer.is-detached,
@@ -2464,9 +2419,6 @@ body.sc-panel-dragging * {
   content: ''; position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px;
   border-right: 2px solid var(--sc-muted); border-bottom: 2px solid var(--sc-muted);
   border-radius: 0 0 4px 0; opacity: .55;
-}
-@media (max-width: 768px) {
-  .sc-left-stack-splitter { display: none; }
 }
 /* 方案会话不再常驻左栏；History overlay 在Bingo面板内（session-history-panel + agent-panel.css）。
    执行资料已离开画布，挂在左栏 .sc-data-host。这里的 .sc-canvas-share 只留给选中物料和场地观感。

@@ -26,7 +26,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, writable: true, value() {} });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
-  const layout = makeLayout({ id: 'left-stack-pair', name: '左栏分屏', width: 12, height: 9, roof: { style: 'none' }, floors: [makeFloor({ id: 'floor', items: [] })] });
+  const layout = makeLayout({ id: 'left-stack-pair', name: '左栏单卡', width: 12, height: 9, roof: { style: 'none' }, floors: [makeFloor({ id: 'floor', items: [] })] });
   layoutStore.setState({ layout, activeFloorIndex: 0 });
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
 });
@@ -40,28 +40,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('生成卡与规划卡同开时两张卡都留在左栏，并给出一根分隔条', async () => {
+// 2026-12-01 用户：「侧边不要出现这种半屏，半屏的代码去掉，默认就是整个的。」
+// 原来这两条断言的是「两张卡各占一半 + 一根分隔条」，现在反过来钉：栏里只有一张卡、占满整栏。
+it('开生成卡时把规划卡收掉：栏里只留一张卡，也没有分隔条', async () => {
   render(<RoomOrganizer />);
-  // 2026-11-30：左轨不再有「创作」钮（生成入口并进素材面板的页首），开卡改走生成卡自己的 store；
-  // 而且只有规划卡先占住 outdoorPanel，生成卡才是独立卡（generationEmbedded 要求 outdoorPanel === null）。
   fireEvent.click(screen.getByRole('button', { name: '规划' }));
   const outdoor = await screen.findByTestId('outdoor-left-card');
-  act(() => openGenerationSheet({ scope: 'venue' }));
-  expect(await screen.findByTestId('generation-sheet')).toBeTruthy();
-
   expect(outdoor.hasAttribute('hidden')).toBe(false);
-  expect(screen.getByTestId('generation-sheet').hasAttribute('hidden')).toBe(false);
-  expect(screen.getByTestId('left-stack-splitter')).toBeTruthy();
 
-  await waitFor(() => {
-    expect(outdoor.className).toContain('is-stack-first');
-    expect(screen.getByTestId('generation-sheet').className).toContain('is-stack-second');
-  });
+  // 2026-11-30：开卡走生成卡自己的 store（左轨已无「创作」钮）。
+  act(() => openGenerationSheet({ scope: 'venue' }));
+  const sheet = await screen.findByTestId('generation-sheet');
 
-  // 分隔条上的「上下换序」也要认创作卡：默认户外在上，点一下换创作到上面。
-  fireEvent.click(screen.getByTestId('left-stack-swap'));
-  await waitFor(() => {
-    expect(outdoor.className).toContain('is-stack-second');
-    expect(screen.getByTestId('generation-sheet').className).toContain('is-stack-first');
-  });
+  await waitFor(() => expect(outdoor.hasAttribute('hidden')).toBe(true));
+  expect(sheet.hasAttribute('hidden')).toBe(false);
+  expect(screen.queryByTestId('left-stack-splitter')).toBeNull();
+  expect(screen.queryByTestId('left-stack-swap')).toBeNull();
+  expect(outdoor.className).not.toContain('is-stack-first');
+  expect(outdoor.className).not.toContain('is-stack-second');
+  expect(sheet.className).not.toContain('is-stack-first');
+  expect(sheet.className).not.toContain('is-stack-second');
+});
+
+it('生成卡占栏时点左轨「规划」：规划卡整栏回来，生成卡收掉', async () => {
+  render(<RoomOrganizer />);
+  act(() => openGenerationSheet({ scope: 'venue' }));
+  const sheet = await screen.findByTestId('generation-sheet');
+  expect(sheet.hasAttribute('hidden')).toBe(false);
+
+  fireEvent.click(screen.getByRole('button', { name: '规划' }));
+  const outdoor = await screen.findByTestId('outdoor-left-card');
+  await waitFor(() => expect(outdoor.hasAttribute('hidden')).toBe(false));
+  // 生成卡关掉后整张卸载（GenerationSheetHost 在 !open 时 return null）。
+  await waitFor(() => expect(screen.queryByTestId('generation-sheet')).toBeNull());
 });

@@ -34,8 +34,9 @@ describe('左轨主入口面板', () => {
     const source = readFileSync(join(here, '../room-organizer.tsx'), 'utf8');
     expect(source).toContain('agentPanelVisible = (!agentCollapsed || agentClosing) && !sidePanel');
     expect(source).toContain('agentPanelOpen = !agentCollapsed && !agentClosing && !sidePanel');
-    // 2026-11-19：生成卡/拍摄卡/私信/消息占栏时 Bingo 都不渲染（它已进左栏堆栈，但只与户外卡共存）。
-    expect(source).toContain('!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane && <AgentPanel');
+    // 2026-12-01：左栏不再分屏——Bingo 卡在生成/拍摄/私信/消息/户外素材卡占栏时都不渲染，
+    // 保证栏里始终只有一张卡（用户：「侧边不要出现这种半屏」）。
+    expect(source).toContain('!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane && !resourcePanelOpen && <AgentPanel');
   });
 
   it('combines object entries into assets and keeps planning as a separate rail action', () => {

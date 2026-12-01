@@ -5,7 +5,7 @@
  * 只做必要接线（LOD hook、primaryVisible、自动挂载门、一个 POI 标记），未重构其他部分。
  */
 
-import { ArrowUpDown, Loader2, Minimize2, PanelLeftClose, RailCrate, RailMap, Scan, X } from '@/components/solid-icons';
+import { Loader2, Minimize2, PanelLeftClose, RailCrate, RailMap, Scan, X } from '@/components/solid-icons';
 import dynamic from 'next/dynamic';
 import '@/components/capture-guide/capture-guide.css';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -67,11 +67,8 @@ import {
   isLeftStackDetached,
   pointInDockBand,
   raiseLeftStackPanel,
-  ratioFromPointer,
   readLeftStackState,
-  swapLeftStackOrder,
   toggleLeftStackDetached,
-  withLeftStackRatio,
   withLeftStackRect,
   writeLeftStackState,
   type LeftStackPanelId,
@@ -604,7 +601,8 @@ export function RoomOrganizer({ controller: providedController, isActive = true,
   const openCapturePanel = () => {
     captureReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // 2026-11-15：生成卡与拍摄卡同栏不同屏——去现场拍摄就把生成卡收掉，避免两张挤一条栏。
-    closeGenerationSheet();
+    // 2026-12-01：分屏下线后这条规矩扩到整栏——开拍摄卡先收掉栏里原有的卡（含户外规划/私聊）。
+    closeOtherLeftCards('capture');
     setCapturePanel('open');
   };
   const closeCapturePanel = () => {
@@ -617,13 +615,19 @@ export function RoomOrganizer({ controller: providedController, isActive = true,
   useEffect(() => { if (captureOpen) capturePanelRef.current?.focus(); }, [captureOpen]);
   useEffect(() => {
     if (!generationOpen) return;
-    // 拍摄卡与生成卡仍互斥：占栏时把拍摄卡收掉（生成卡可与户外卡堆叠，不在此列）。
+    // 拍摄卡与生成卡仍互斥：占栏时把拍摄卡收掉。
+    // 2026-12-01：左栏改成「一张卡占满整栏」后，生成卡开起来同样要把私信/消息/户外卡收掉——
+    // 栏里只留正在看的这张，不再做上下分屏。
     // 左栏的可视性由 columnExpanded（已含 generationOpen）控制，
     // 这里不能再把 sidebarCollapsed 置 false——那会把「空间/物料」那张抽屉也同时叫出来，两张卡叠一栏。
     // 2026-11-16 用户反馈「第一次点场地白屏一下」：'new' 表示拍摄卡从未打开过，不能借
     // 'hidden' 这个「关过」哨兵去关它——那会把隐藏的拍摄向导也挂载起来，首次加载 chunk
     // 挂起根 Suspense，整页被启动骨架屏顶掉。只收真正开着的卡。
     setCapturePanel(current => current === 'open' ? 'hidden' : current);
+    setChatPeerId(null);
+    setMessagesOpen(false);
+    // 2026-12-01：栏里只留生成卡——户外/素材卡也一并收掉，不再与它上下分屏。
+    setOutdoorPanel(null);
   }, [generationOpen]);
   // 户外规划覆盖层（P2-c）：同一页面内的户外面。默认是同一张地图的「3D 场地」视角，
   // 不是工作台预览；切「2D 地图」只换看法，规划功能不变。关掉才回到工作台 3D。
@@ -795,8 +799,8 @@ useEffect(() => {
       return same ? current : next;
     });
   }, []);
-  // 2026-11-11 用户要求：Bingo 与户外规划同开时——中间分隔要清楚、可上下换序、可拖动改高度、
-  // 可把其中一个抓成独立小窗（还能收回去）。排版状态落本地，下次打开还是上次的样子。
+  // 2026-12-01 用户：「侧边不要出现这种半屏」——左栏不再上下分屏，栏内恒定一张卡占满整栏；
+  // 这里只剩「抓成独立小窗」的位置/尺寸/层叠状态（仍落本地，下次打开还是上次的位置）。
   const [leftStack, setLeftStack] = useState<LeftStackState>(() => defaultLeftStackState());
   const [leftStackDragging, setLeftStackDragging] = useState(false);
   /** 拖拽中的浮窗指针正停在左栏停靠吸附带内：用于高亮停靠槽位（成熟可停靠面板的 ghost 占位）。 */
@@ -804,16 +808,13 @@ useEffect(() => {
   const leftStackHydratedRef = useRef(false);
   const leftStackColumnRef = useRef<HTMLDivElement | null>(null);
   const leftStackViewportRef = useRef({ width: 1280, height: 800 });
-  /** 当前可见的堆栈卡对（≤2 张时参与比例调节）；赋值在 outdoor3dTakeover 声明之后。 */
-  const leftStackPairRef = useRef<LeftStackPanelId[] | null>(null);
   const leftStackDragRef = useRef<null | {
-    kind: 'split' | 'move' | 'resize' | 'pull';
+    kind: 'move' | 'resize' | 'pull';
     panel?: LeftStackPanelId;
     startX: number;
     startY: number;
     rect: { x: number; y: number; width: number; height: number };
     pulled?: boolean;
-    reordered?: boolean;
   }>(null);
   useEffect(() => {
     leftStackViewportRef.current = { width: window.innerWidth, height: window.innerHeight };
@@ -852,18 +853,10 @@ useEffect(() => {
     const onMove = (event: PointerEvent) => {
       const drag = leftStackDragRef.current;
       if (!drag) return;
-      if (drag.kind === 'split') {
-        const box = leftStackColumnRef.current?.getBoundingClientRect();
-        if (!box) return;
-        setLeftStack(current => withLeftStackRatio(current, ratioFromPointer(event.clientY, box.top, box.height)));
-        return;
-      }
       const panel = drag.panel;
       if (!panel) return;
       if (drag.kind === 'pull') {
-        if (drag.reordered) return;
         const dx = event.clientX - drag.startX;
-        const dy = event.clientY - drag.startY;
         const box = leftStackColumnRef.current?.getBoundingClientRect();
         if (!box) return;
         // 往左栏外拽（或横向拖出栏宽的一半）→ 抓成独立小窗，窗口跟着指针走。
@@ -880,20 +873,8 @@ useEffect(() => {
           drag.startX = event.clientX;
           drag.startY = event.clientY;
           setLeftStack(current => withLeftStackRect(detachLeftStackPanel(current, panel, leftStackViewportRef.current), panel, rect));
-          return;
         }
-        // 左栏内上下拖 → 上下换序：被拖的若在下面就提到首位；被拖的若在上面，就把对手提到首位。
-        if (!drag.pulled && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx) * 1.4) {
-          drag.reordered = true;
-          if (drag.panel) {
-            const dragged = drag.panel;
-            setLeftStack(current => {
-              const other = leftStackPairRef.current?.find(id => id !== dragged);
-              const newTop = current.first === dragged ? (other ?? dragged) : dragged;
-              return swapLeftStackOrder(current, newTop);
-            });
-          }
-        }
+        // 2026-12-01：栏内上下拖换序随分屏一起下线——栏里只有一张卡，没有「上下」可换。
         return;
       }
       const next = clampFloatRect({
@@ -903,7 +884,7 @@ useEffect(() => {
           : { width: drag.rect.width + (event.clientX - drag.startX), height: drag.rect.height + (event.clientY - drag.startY) }),
       }, leftStackViewportRef.current);
       setLeftStack(current => withLeftStackRect(current, panel, next));
-      // 只有跟着指针走的 move 小窗参与停靠吸附高亮；缩放 / 拆分不判断槽位。
+      // 只有跟着指针走的 move 小窗参与停靠吸附高亮；缩放不判断槽位。
       if (drag.kind === 'move') {
         const hover = overDock(event.clientX, event.clientY);
         setLeftStackDockHover(prev => (prev === hover ? prev : hover));
@@ -938,7 +919,7 @@ useEffect(() => {
       document.body.classList.remove('sc-panel-dragging');
     };
   }, [leftStack.rects, leftColumnWidth]);
-  const beginLeftStackDrag = useCallback((kind: 'split' | 'move' | 'resize', panel: LeftStackPanelId | undefined, event: React.PointerEvent) => {
+  const beginLeftStackDrag = useCallback((kind: 'move' | 'resize', panel: LeftStackPanelId | undefined, event: React.PointerEvent) => {
     event.preventDefault();
     event.stopPropagation();
     document.body.classList.add('sc-panel-dragging');
@@ -1081,10 +1062,9 @@ useEffect(() => {
       setOutdoor2DOpen(true);
     }
     if (id === 'material') setWorkbenchMode('layout');
-    if (id === 'space' || id === 'material') {
-      setLastAssetCategory(id);
-      setOutdoorPanel(null);
-    }
+    if (id === 'space' || id === 'material') setLastAssetCategory(id);
+    // 2026-12-01：左栏不再分屏——切到任一格，栏里原有的户外/素材卡先收掉。
+    setOutdoorPanel(null);
     // 点四格任意一格 = 栏里换回那个 agent 的卡，私信与消息面板先收起。
     setChatPeerId(null);
     setMessagesOpen(false);
@@ -2476,6 +2456,20 @@ useEffect(() => {
         ? (lastAssetCategory === 'people' ? 'people' : 'material')
         : lastAssetCategory;
   useEffect(() => { if (assetBrowserOpen) setLastAssetCategory(assetCategory); }, [assetBrowserOpen, assetCategory]);
+  /**
+   * 2026-12-01 用户指令：「侧边不要出现这种半屏，半屏的代码去掉，默认就是整个的。」
+   * 左栏不再上下分屏：栏内任何时刻只有一张卡、占满整栏。开新卡就把别的卡收掉——
+   * 谁最后打开谁占栏；真要同时看两张，只能把其中一张抓成独立小窗。
+   */
+  const closeOtherLeftCards = (keep: LeftStackPanelId): void => {
+    if (keep !== 'generation') closeGenerationSheet();
+    if (keep !== 'capture') setCapturePanel(value => (value === 'open' ? 'hidden' : value));
+    if (keep !== 'chat') { setChatPeerId(null); setMessagesOpen(false); }
+    if (keep !== 'outdoor' && outdoorPanel !== null) {
+      setOutdoorPanel(null);
+      if (assetLane) { setAgentClosing(false); setAgentCollapsed(true); }
+    }
+  };
   const selectAssetCategory = (category: AssetCategory): void => {
     setLastAssetCategory(category);
     if (category !== 'layers' && category !== 'inventory') {
@@ -2484,10 +2478,7 @@ useEffect(() => {
       return;
     }
     clearPendingPlacement();
-    closeGenerationSheet();
-    setCapturePanel(value => value === 'open' ? 'hidden' : value);
-    setChatPeerId(null);
-    setMessagesOpen(false);
+    closeOtherLeftCards('outdoor');
     hideBusinessCard();
     if (assetLane) { setAgentClosing(false); setAgentCollapsed(true); }
     setOutdoorPanel(category);
@@ -2506,8 +2497,8 @@ useEffect(() => {
   const togglePlanning = (): void => {
     if (planningOpen) { closeAssetBrowser(); return; }
     clearPendingPlacement();
-    closeGenerationSheet();
     hideBusinessCard();
+    closeOtherLeftCards('outdoor');
     setOutdoorPanel('library');
     if (!outdoor2DOpen && !outdoor3dTakeoverActive) {
       setView(current => ({ ...current, view2D: false }));
@@ -2517,27 +2508,16 @@ useEffect(() => {
     }
   };
 
+  // 2026-12-01：分屏（半卡片堆栈）整套下线。栏里只该有一张卡；这份名单只用来判断
+  // 「栏里还有没有卡在占位」以及各卡是否浮成了独立小窗。
   const leftStackCards: LeftStackPanelId[] = [
-    // 2026-11-19：创作卡也进堆栈——与户外规划同开时上下分屏，不再把户外卡藏起来。
     ...(generationStandalone && !businessCardOpen ? ['generation' as const] : []),
-    // 拍摄/私聊/Bingo 与生成卡仍互斥：生成卡占栏时它们不参与成对（渲染侧也已让位）。
     ...(captureOpen && !generationStandalone && !businessCardOpen ? ['capture' as const] : []),
     ...((personChat || messagesOpen) && !generationStandalone && !businessCardOpen ? ['chat' as const] : []),
     ...(resourcePanelOpen ? ['outdoor' as const] : []),
-    ...(!captureOpen && !generationStandalone && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane ? ['bingo' as const] : []),
+    ...(!captureOpen && !generationStandalone && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane && !resourcePanelOpen ? ['bingo' as const] : []),
   ];
-  leftStackPairRef.current = leftStackCards.length === 2 ? leftStackCards : null;
-  const leftStackPair = leftStackPairRef.current;
-  // first 必须在当前可见对里；不可见时回落到对的第一张。
-  const leftStackFirst: LeftStackPanelId | null = leftStackPair
-    ? (leftStackPair.includes(leftStack.first) ? leftStack.first : leftStackPair[0])
-    : null;
-  const leftStackSecond: LeftStackPanelId | null = leftStackPair && leftStackFirst ? (leftStackPair.find(id => id !== leftStackFirst) ?? null) : null;
-  // 双卡片堆栈：成对的两张都还在栏内才分上下；任一被抓成小窗，留在栏内的那张独占整栏。
-  const leftStackSplit = !!leftStackPair && leftStackPair.every(id => !isLeftStackDetached(leftStack, id));
   const generationDetached = isLeftStackDetached(leftStack, 'generation');
-  const generationStackFirst = leftStackSplit && leftStackFirst === 'generation';
-  const generationStackSecond = leftStackSplit && leftStackSecond === 'generation';
   // 栏内实际还占着位置的卡片：已浮成独立小窗的不算。抽屉非收起时也占栏。
   // 全浮走时左栏只留一个白底空壳——此时把列宽/底/调节条收起，fixed 浮窗仍挂在列内不受影响。
   const dockedCards = leftStackCards.filter(id => !isLeftStackDetached(leftStack, id));
@@ -4680,7 +4660,7 @@ useEffect(() => {
             {capacityText}
           </span>
         </div>
-        <main data-nav={columnExpanded ? 'expanded' : 'collapsed'} className={`sc-workspace is-docked-layout is-mode-rail${columnExpanded ? ' has-left-column' : ''}${dockColumnOccupied ? '' : ' is-empty-dock'}${leftStackDragging ? ' is-panel-dragging' : ''}${leftStackDragging && leftStackDockHover ? ' is-dock-hover' : ''}${agentCollapsed?' is-agent-collapsed':''}${conversationOpen?' has-conversation':''}${chromeHidden ? ' is-chrome-hidden' : ''}`} style={{ ['--sc-left-card-width' as string]: `${leftColumnWidth}px`, ['--sc-left-stack-percent' as string]: `${(leftStack.ratio * 100).toFixed(2)}%` }}>
+        <main data-nav={columnExpanded ? 'expanded' : 'collapsed'} className={`sc-workspace is-docked-layout is-mode-rail${columnExpanded ? ' has-left-column' : ''}${dockColumnOccupied ? '' : ' is-empty-dock'}${leftStackDragging ? ' is-panel-dragging' : ''}${leftStackDragging && leftStackDockHover ? ' is-dock-hover' : ''}${agentCollapsed?' is-agent-collapsed':''}${conversationOpen?' has-conversation':''}${chromeHidden ? ' is-chrome-hidden' : ''}`} style={{ ['--sc-left-card-width' as string]: `${leftColumnWidth}px` }}>
           <button ref={reviewEntryRef} type="button" hidden aria-hidden tabIndex={-1}/>
           <button ref={deliveryEntryRef} type="button" hidden aria-hidden tabIndex={-1}/>
           <div className="sc-mode-rail" id="sc-agent-rail" data-mobile-open={mobileRailOpen ? 'true' : 'false'}>
@@ -4713,16 +4693,16 @@ useEffect(() => {
                 </button>
                 <RailMessagesButton controller={controller} team={team} open={messagesOpen}
                   onToggle={() => {
-                    // 左栏一次只留一张卡：开消息面板就收掉生成卡。
-                    closeGenerationSheet();
+                    // 左栏一次只留一张卡：开消息面板就把栏里原有的卡收掉（分屏已下线）。
+                    if (!messagesOpen) closeOtherLeftCards('chat');
                     setMessagesOpen(current => !current);
                   }}
                   onOpenAccount={() => setAccountOpenRequest(current => ({ serial: (current?.serial ?? 0) + 1, section: 'settings' }))}/>
               </nav>
             </div>
             <RailTeamBlock controller={controller} team={team} onOpenChat={member => {
-              // 左栏一次只留一张卡：开私信就收掉生成卡。
-              closeGenerationSheet();
+              // 左栏一次只留一张卡：开私信就把栏里原有的卡收掉（分屏已下线）。
+              if (chatPeerId !== member.userId) closeOtherLeftCards('chat');
               // 2026-11-16 用户指令：私信卡也浮在 3D 上，不再为开私信退回 2D。
               setChatPeerId(current => current === member.userId ? null : member.userId);
             }} onOpenTeam={() => setAccountOpenRequest(current => ({ serial: (current?.serial ?? 0) + 1, section: 'team' }))}/>
@@ -4764,13 +4744,13 @@ useEffect(() => {
           <MobileSheetGrip phase={leftSheetPhase} onDismiss={closeLeftSheet} />
           {leftStackDragging && leftStackDockHover && !dockColumnOccupied && <div className="sc-dock-ghost" aria-hidden="true">放回左栏</div>}
           {/* 2026-11-15 统一生成面板：左栏卡片（同拍摄场地/户外规划），不是弹窗。
-              2026-11-19：接入左栏双卡堆栈——与户外规划同开时各占一半，可拖分隔条/换序/抓成小窗。 */}
+              2026-12-01：左栏不再分屏——生成卡占栏就是整栏，可抓成独立小窗。 */}
           {!generationEmbedded && <GenerationSheetHost
             onOpenCapture={openCapturePanel}
             controller={controller}
             onAddLocalGlb={item => { const id = placeFromCatalog(item); if (id) selectOnly(id, { keepPanel: true }); }}
-            className={`${generationDetached ? 'is-detached' : generationStackFirst ? 'is-stack-first' : generationStackSecond ? 'is-stack-second' : ''}`}
-            style={generationDetached ? leftStackFloatStyle('generation') : generationStackFirst ? { order: 0 } : generationStackSecond ? { order: 2 } : {}}
+            className={generationDetached ? 'is-detached' : ''}
+            style={generationDetached ? leftStackFloatStyle('generation') : {}}
             {...(generationDetached ? {
               floatBar: (
                 <div
@@ -4787,9 +4767,9 @@ useEffect(() => {
             })}
           />}
           {capturePanel !== 'new' && <aside ref={capturePanelRef} id="workbench-capture-card" aria-hidden={!captureOpen}
-            className={`sc-workbench-capture${isLeftStackDetached(leftStack, 'capture') ? ' is-detached' : leftStackSplit && leftStackFirst === 'capture' ? ' is-stack-first' : leftStackSplit && leftStackSecond === 'capture' ? ' is-stack-second' : ''}`}
+            className={`sc-workbench-capture${isLeftStackDetached(leftStack, 'capture') ? ' is-detached' : ''}`}
             style={{
-              ...(isLeftStackDetached(leftStack, 'capture') ? leftStackFloatStyle('capture') : leftStackSplit && leftStackFirst === 'capture' ? { order: 0 } : leftStackSplit && leftStackSecond === 'capture' ? { order: 2 } : {}),
+              ...(isLeftStackDetached(leftStack, 'capture') ? leftStackFloatStyle('capture') : {}),
             }}
             aria-label="场地采集" tabIndex={-1} hidden={!captureOpen}
             onKeyDown={event => {
@@ -4826,10 +4806,6 @@ useEffect(() => {
               </div>,
               floatFooter: <div className="sc-float-resize" role="separator" aria-label="调整独立窗口大小" onPointerDown={event => beginLeftStackDrag('resize', 'chat', event)} />,
             } : {
-              ...(leftStackSplit ? {
-                className: leftStackFirst === 'chat' ? 'is-stack-first' : 'is-stack-second',
-                style: { order: leftStackFirst === 'chat' ? 0 : 2 },
-              } : {}),
               onHeaderPointerDown: event => beginLeftStackPull('chat', event),
             })} />}
           {!captureOpen && !generationOpen && messagesOpen && !businessCardOpen && <MessagesPanel controller={controller} team={team} onClose={() => setMessagesOpen(false)}
@@ -4841,10 +4817,6 @@ useEffect(() => {
               </div>,
               floatFooter: <div className="sc-float-resize" role="separator" aria-label="调整独立窗口大小" onPointerDown={event => beginLeftStackDrag('resize', 'chat', event)} />,
             } : {
-              ...(leftStackSplit ? {
-                className: leftStackFirst === 'chat' ? 'is-stack-first' : 'is-stack-second',
-                style: { order: leftStackFirst === 'chat' ? 0 : 2 },
-              } : {}),
               onHeaderPointerDown: event => beginLeftStackPull('chat', event),
             })} />}
           {/* 2026-11-29：空间/物料/户外合为素材卡，左轨只留一个入口。
@@ -4852,18 +4824,13 @@ useEffect(() => {
               卸载会让这些面板回落到画布内浮窗，等于又「自动打开」了。 */}
             <aside
               id={planningOpen ? 'planning-browser' : 'asset-browser'} aria-label={planningOpen ? '规划' : '素材'}
-              className={`sc-left-drawer sc-float-layer is-outdoor-card${isLeftStackDetached(leftStack, 'outdoor') ? ' is-detached' : leftStackSplit && leftStackFirst === 'outdoor' ? ' is-stack-first' : leftStackSplit && leftStackSecond === 'outdoor' ? ' is-stack-second' : ''}`}
+              className={`sc-left-drawer sc-float-layer is-outdoor-card${isLeftStackDetached(leftStack, 'outdoor') ? ' is-detached' : ''}`}
               data-testid="outdoor-left-card"
               hidden={!resourcePanelOpen}
               style={{
                 position: 'relative', width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden',
-                // 堆栈态高度交给 CSS（is-stack-first 吃 --sc-left-stack-percent，第二张吃剩余）；
-                // 独占/无对时占满。独立小窗时位置尺寸从 --sc-float-* 来。
-                ...(isLeftStackDetached(leftStack, 'outdoor')
-                  ? {}
-                  : leftStackSplit && (leftStackFirst === 'outdoor' || leftStackSecond === 'outdoor')
-                    ? { order: leftStackFirst === 'outdoor' ? 0 : 2 }
-                    : { height: '100%' }),
+                // 2026-12-01：分屏下线——栏里只有它一张卡，默认占满整栏；独立小窗时位置尺寸从 --sc-float-* 来。
+                ...(isLeftStackDetached(leftStack, 'outdoor') ? {} : { height: '100%' }),
                 ...(isLeftStackDetached(leftStack, 'outdoor') ? leftStackFloatStyle('outdoor') : {}),
               }}
             >
@@ -4882,7 +4849,7 @@ useEffect(() => {
                   ? event => beginLeftStackDrag('move', 'outdoor', event)
                   : event => beginLeftStackPull('outdoor', event)}
                 style={{ cursor: 'grab', touchAction: 'none' }}
-                title="抓住这里往左栏外拖，可以变成独立小窗；上下拖可以换顺序"
+                title="抓住这里往左栏外拖，可以变成独立小窗"
               >
                 {!isLeftStackDetached(leftStack, 'outdoor') && (planningOpen ? <strong>规划</strong> : <span className="spacer" />)}
                 <button type="button" className="sc-left-close" aria-label={planningOpen ? '关闭规划面板' : '关闭素材面板'} onClick={closeAssetBrowser}><X size={18}/></button>
@@ -4958,29 +4925,7 @@ useEffect(() => {
               </div>
               {isLeftStackDetached(leftStack, 'outdoor') && <div className="sc-float-resize" role="separator" aria-label="调整独立窗口大小" onPointerDown={event => beginLeftStackDrag('resize', 'outdoor', event)} />}
             </aside>
-
-          {leftStackSplit && (
-            <div
-              className={`sc-left-stack-splitter${leftStackDragging ? ' is-dragging' : ''}`}
-              role="separator"
-              aria-orientation="horizontal"
-              aria-label="拖动中间这条线调整上下高度；把面板标题往左栏外拖可以抓成独立小窗，拖回左栏松手收回"
-              data-testid="left-stack-splitter"
-              onPointerDown={event => beginLeftStackDrag('split', undefined, event)}
-            >
-              <span className="sc-left-stack-grip" aria-hidden="true" />
-              <div className="sc-left-stack-actions" onPointerDown={event => event.stopPropagation()}>
-                <button
-                  type="button"
-                  aria-label="上下换序"
-                  title="上下换序（也可以直接拖面板标题上下换）"
-                  data-testid="left-stack-swap"
-                  onClick={() => { const other = leftStackSecond; if (other) setLeftStack(current => swapLeftStackOrder(current, other)); }}
-                ><ArrowUpDown size={14} /></button>
-              </div>
-            </div>
-          )}
-          {!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane && <AgentPanel onClose={closeBingo} activeAgent={activeAgent} {...(isLeftStackDetached(leftStack, 'bingo') ? {} : { onHeaderPointerDown: (event: React.PointerEvent<HTMLElement>) => beginLeftStackPull('bingo', event) })} {...(isLeftStackDetached(leftStack, 'bingo') ? { className: 'is-detached', style: leftStackFloatStyle('bingo') } : leftStackSplit ? { className: leftStackFirst === 'bingo' ? 'is-stack-first' : 'is-stack-second', style: { order: leftStackFirst === 'bingo' ? 0 : 2 } } : {})}{...(isLeftStackDetached(leftStack, 'bingo') ? {
+          {!captureOpen && !generationOpen && !personChat && !messagesOpen && agentPanelVisible && !businessCardOpen && !assetLane && !resourcePanelOpen && <AgentPanel onClose={closeBingo} activeAgent={activeAgent} {...(isLeftStackDetached(leftStack, 'bingo') ? {} : { onHeaderPointerDown: (event: React.PointerEvent<HTMLElement>) => beginLeftStackPull('bingo', event) })} {...(isLeftStackDetached(leftStack, 'bingo') ? { className: 'is-detached', style: leftStackFloatStyle('bingo') } : {})}{...(isLeftStackDetached(leftStack, 'bingo') ? {
                 floatBar: (
                   <div
                     className={`sc-agent-float-bar${leftStackDragging ? ' is-dragging' : ''}`}
