@@ -13373,7 +13373,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                                   aria-hidden
                                   className="sc-seg__pill"
                                   style={{
-                                    left: `calc((100% + ${segGap}px) * ${activeIndex / shapeOptions.length})`,
+                                    transform: `translateX(calc(${activeIndex} * (100% + ${segGap}px)))`,
                                     width: `calc((100% - ${segGap * (shapeOptions.length - 1)}px) / ${shapeOptions.length})`,
                                     background: PLANNING_SURFACE.activeBg,
                                     boxShadow: '0 1px 2px rgba(20, 24, 32, 0.10)',
@@ -13413,7 +13413,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                                   aria-hidden
                                   className="sc-seg__pill"
                                   style={{
-                                    left: `calc((100% + ${segGap}px) * ${activeIndex / finishOptions.length})`,
+                                    transform: `translateX(calc(${activeIndex} * (100% + ${segGap}px)))`,
                                     width: `calc((100% - ${segGap * (finishOptions.length - 1)}px) / ${finishOptions.length})`,
                                     background: PLANNING_SURFACE.activeBg,
                                     boxShadow: '0 1px 2px rgba(20, 24, 32, 0.10)',
@@ -13488,7 +13488,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                               aria-hidden
                               className="sc-seg__pill"
                               style={{
-                                left: `calc((100% + ${segGap}px) * ${activeStrokeIndex / segCount})`,
+                                transform: `translateX(calc(${activeStrokeIndex} * (100% + ${segGap}px)))`,
                                 width: `calc((100% - ${segGap * (segCount - 1)}px) / ${segCount})`,
                                 background: PLANNING_SURFACE.activeBg,
                                 boxShadow: '0 1px 2px rgba(20, 24, 32, 0.10)',
@@ -13845,7 +13845,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                                 background: active ? tint : 'transparent',
                                 color: active ? '#ffffff' : PLANNING_SURFACE.panelText,
                                 boxShadow: active ? '0 1px 2px rgba(20, 24, 32, 0.18)' : 'none',
-                                transition: 'background 120ms ease, color 120ms ease',
                               }}
                               onClick={() => updateRoute(selectedRoute.id, { kind })}
                             >
@@ -13890,7 +13889,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                                   // 这样左右边距永远对称（以前第 2/3 颗会偏 3~5 px）。
                                   background: active ? PLANNING_SURFACE.activeBg : 'transparent',
                                   boxShadow: active ? '0 1px 2px rgba(20, 24, 32, 0.10)' : 'none',
-                                  transition: 'background 120ms ease, color 120ms ease',
                                   color: active ? PLANNING_SURFACE.selectedBorder : PLANNING_SURFACE.panelText,
                                   opacity: disabled ? 0.35 : 1,
                                   cursor: disabled ? 'not-allowed' : 'pointer',

@@ -1475,12 +1475,20 @@ body.is-theme-dark .sc-material-tagpin {
 .sc-icon-button:disabled { color: var(--faint); cursor: not-allowed; }
 
 /* 分段滑动药丸：等宽轨道 + 单个药丸随选中段水平滑动（属性卡线型等单选）。
-   轨道/药丸底色由调用方内联传入；这里只管布局、定位、滑动过渡与焦点态。 */
+   轨道/药丸底色由调用方内联传入；这里只管布局、定位、滑动过渡与焦点态。
+   2026-12-01 交互：药丸改走 transform（不再动 left/width 触发重排），悬停/按下补反馈。 */
 .sc-seg { position: relative; display: flex; gap: 4px; padding: 3px; border-radius: 999px; overflow: hidden; }
-.sc-seg__pill { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 999px; z-index: 0; transition: left 140ms ease, width 140ms ease; }
-.sc-seg__btn { position: relative; z-index: 1; flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; cursor: pointer; padding: 4px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.sc-seg__pill { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 999px; z-index: 0; transition: transform 180ms var(--ease-spec), width 180ms var(--ease-spec), background-color 160ms var(--ease-spec); }
+.sc-seg__btn { position: relative; z-index: 1; flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; cursor: pointer; padding: 4px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; transition: color 120ms var(--ease-spec), background-color 150ms var(--ease-spec), transform 90ms var(--ease-spec); }
+/* 悬停用叠层而不是改 background：分段按钮的底色多为内联写入，改 background 会被内联盖掉。 */
+.sc-seg__btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, currentColor 10%, transparent); opacity: 0; transition: opacity 120ms var(--ease-spec); pointer-events: none; }
+.sc-seg__btn:hover:not([aria-pressed="true"]):not(:disabled)::after { opacity: 1; }
+.sc-seg__btn:active:not([aria-disabled="true"]) { transform: scale(.96); }
 .sc-seg__btn:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 1px; }
-@media (prefers-reduced-motion: reduce) { .sc-seg__pill { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sc-seg__pill, .sc-seg__btn, .sc-seg__btn::after { transition: none; }
+  .sc-seg__btn:active:not([aria-disabled="true"]) { transform: none; }
+}
 
 /* 空态类型 chip：紧凑提示条里的快速开始入口，描边小药丸，hover 淡绿底。 */
 .sc-empty-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--sc-line); background: var(--paper, #fff); color: var(--sc-ink); border-radius: 999px; padding: 4px 10px; font-size: 11px; cursor: pointer; white-space: nowrap; transition: background 120ms ease, color 120ms ease; }
@@ -3104,6 +3112,12 @@ body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster .oc-share button#to
   box-shadow: 0 1px 2px rgba(60, 64, 67, .30), 0 1px 4px rgba(60, 64, 67, .15);
   color: #5f6368;
   display: inline-flex; align-items: center; justify-content: center;
+  /* 2026-12-01 交互：悬停/按下不再硬切，底色、阴影、按压缩放都走短过渡。 */
+  transition: background-color 120ms var(--ease-spec), box-shadow 160ms var(--ease-spec), color 120ms var(--ease-spec), transform 90ms var(--ease-spec);
+}
+.sc-workbench .sc-tool-column .oc-cluster.oc-gmaps button.oc-gm-round:active:not(:disabled),
+.sc-workbench .sc-tool-column .oc-cluster.oc-gmaps .oc-gm-zoom:active:not(:disabled) {
+  transform: scale(.94);
 }
 /* 罗盘是圆钮，其余是圆角方块。罗盘单独放大到 44px：白底双色指针，
    交互对齐 MapLibre：拖动旋转、点击回正北。

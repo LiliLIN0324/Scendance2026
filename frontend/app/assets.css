@@ -1,9 +1,11 @@
 .sc-assets{border-top:0;padding-top:0;margin-top:0;text-align:left}
 /* 与分享面板同一条轨道：plane 底，选中是白药丸 + 墨字，未选中灰字。不要给选中项加草绿描边。 */
 .sc-assets .sc-assets-panes{display:inline-flex;gap:2px;margin:0 0 16px;padding:3px;border-radius:10px;background:var(--plane,#F4F5F7)}
-.sc-assets .sc-assets-panes .sc-assets-pane{display:flex;flex:0 0 auto;align-items:center;justify-content:center;gap:6px;max-width:none;margin:0;padding:7px 12px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--ink-soft,#55585F);font-size:13px;font-weight:500;text-align:center}
+.sc-assets .sc-assets-panes .sc-assets-pane{display:flex;flex:0 0 auto;align-items:center;justify-content:center;gap:6px;max-width:none;margin:0;padding:7px 12px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--ink-soft,#55585F);font-size:13px;font-weight:500;text-align:center;transition:background-color 140ms var(--ease-spec,ease),color 120ms var(--ease-spec,ease),transform 90ms var(--ease-spec,ease)}
+.sc-assets .sc-assets-panes .sc-assets-pane:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){.sc-assets .sc-assets-panes .sc-assets-pane{transition:none}.sc-assets .sc-assets-panes .sc-assets-pane:active{transform:none}}
 .sc-assets .sc-assets-panes .sc-assets-pane[aria-selected=true]{border-color:transparent;background:var(--paper,#fff);box-shadow:none;color:var(--ink,#141416);font-weight:600}
-.sc-assets .sc-assets-panes .sc-assets-pane:hover:not([aria-selected=true]){color:var(--ink,#141416)}
+.sc-assets .sc-assets-panes .sc-assets-pane:hover:not([aria-selected=true]){color:var(--ink,#141416);background:color-mix(in srgb,var(--ink,#141416) 6%,transparent)}
 .sc-assets .sc-assets-pane small{font-size:12px;color:inherit;font-variant-numeric:tabular-nums;font-weight:500}
 .sc-assets .sc-assets-row-actions{display:flex;flex:none;align-items:center;gap:4px}
 .sc-cloud-dialog .sc-assets .sc-assets-list .sc-assets-star,.sc-assets .sc-assets-list .sc-assets-star{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:26px;min-width:26px;height:26px;max-width:none;padding:0;border:0;border-radius:999px;background:color-mix(in srgb,var(--paper,#fff) 88%,transparent);box-shadow:none;color:var(--sc-muted)}
