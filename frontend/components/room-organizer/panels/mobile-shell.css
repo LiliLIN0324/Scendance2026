@@ -188,7 +188,10 @@
     height: var(--sc-sheet-h) !important; max-height: none !important; min-height: 0 !important;
     margin: 0 !important;
     overflow: hidden !important;
-    z-index: var(--sc-sheet-z);
+    /* needs !important：globals.css 的 `.sc-workbench … > .sc-left-column { z-index: 45 }`
+       比这一条更特指，不许它把框压到蒙版（79-1）下面——那样框里的东西一个也点不到，
+       点哪都会落到蒙版上（2026-12-01 实测 elementFromPoint 全返回 scrim）。 */
+    z-index: var(--sc-sheet-z) !important;
     border: 1px solid var(--wk-hair) !important;
     border-radius: var(--sc-sheet-radius) !important;
     background: var(--wk-paper) !important;
@@ -259,27 +262,15 @@
      生成面板与左轨头部的 X 用的是另一处，手机上仍是它们唯一的收起入口，不在此列。 */
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-heading.is-oneplan-head .sc-left-close { display: none !important; }
 
+  /* 左栏右缘那条拉宽线是给桌面鼠标的：手机上它是一条 8px 的白条，正好盖在框内的滚动条上，
+     宽度也没得调（框已铺满）。 */
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-left-card-resizer { display: none !important; }
+
   /* 框内滚动条跟着表面色走：默认浅灰轨道压在深色卡上像一道白口子。4px 细条、透明轨道。 */
   .sc-left-column[data-mobile-sheet] * { scrollbar-width: thin; scrollbar-color: var(--hair-strong) transparent; }
   .sc-left-column[data-mobile-sheet] *::-webkit-scrollbar { width: 4px; height: 4px; }
   .sc-left-column[data-mobile-sheet] *::-webkit-scrollbar-thumb { background: var(--hair-strong); border-radius: 999px; }
   .sc-left-column[data-mobile-sheet] *::-webkit-scrollbar-track { background: transparent; }
-
-  /* 框内的目录搜索跟随卡片表面：那块白胶囊是给「压在地图上的灵动岛」的，
-     搬进深色框里就是一块光。地图上那枚（不在 [data-mobile-sheet] 内）不受影响。 */
-  [data-mobile-sheet] .sc-catalog-search {
-    background: var(--wk-paper);
-    color: var(--wk-ink);
-    border-color: var(--wk-hair);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
-  }
-  [data-mobile-sheet] .sc-catalog-search:focus-within {
-    border-color: var(--wk-hair-strong);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--wk-ink) 12%, transparent);
-  }
-  [data-mobile-sheet] .sc-catalog-search-toggle[aria-pressed='true'] {
-    background: var(--wk-ink); color: var(--wk-paper);
-  }
   /* 手机只留一行：隐藏分隔线、收紧间距，给右侧控制列让出位置。 */
   .sc-workbench .sc-tool-column .oc-dock .oc-cluster.oc-bb {
     gap: 2px; padding: 4px 0 4px 4px;
@@ -343,7 +334,7 @@
     padding: 6px; box-sizing: border-box;
     background: var(--wk-paper); border: 1px solid var(--wk-hair); border-radius: 22px;
     box-shadow: 0 12px 32px rgb(20 20 22 / 14%);
-    z-index: 79; overflow: visible; /* 与上拉框同层、压在 78 的蒙版之上：整屏压暗后条仍可点 */
+    z-index: var(--sc-sheet-z) !important; overflow: visible; /* 压在 78 的蒙版之上，且不被 globals 的 46 抢走：整屏压暗后条仍可点换格 */
     opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
     transform: none !important;
     transition: none;
@@ -418,6 +409,9 @@
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .sc-left-drawer.is-outdoor-card > .sc-left-heading,
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .sc-left-drawer.has-business > .sc-left-heading {
     display: flex !important; align-items: center; gap: 8px; padding: 6px 10px 6px 14px;
+    /* 46 = 桌面那头（上 10 + 32 钮 + 下 4）；素材页的「素材 / 文件」是绝对定位在这一带里的，
+       卡头一塔（手机上钮已收）它们就盖到分类行上。 */
+    min-height: 46px;
   }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .ap-head { padding: 10px 14px; }
   .sc-workbench .is-docked-layout.is-mode-rail .sc-left-column .ap-feed { padding: 12px 14px 16px; }

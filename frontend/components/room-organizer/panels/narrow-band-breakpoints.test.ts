@@ -91,15 +91,24 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(css).toContain('position: fixed; inset: 0;\n    z-index: calc(var(--sc-sheet-z) - 1);');
     expect(css).toContain('background: rgb(12 14 17 / 34%)');
     expect(css).not.toContain('inset: 0 var(--sc-sheet-gap) var(--sc-sheet-bottom)');
-    // 整屏压暗后底部一级条仍要能点格换框：它得在蒙版（79-1）之上。
-    expect(css).toContain('z-index: 79; overflow: visible;');
+    // 整屏压暗后底部一级条仍要能点格换框：它得在蒙版（79-1）之上，
+    // 并且不能被 globals.css 的 `.sc-mode-rail { z-index: 46 }` / `.sc-left-column { z-index: 45 }` 抢走。
+    expect(css).toContain('z-index: var(--sc-sheet-z) !important; overflow: visible;');
+    expect(css).toMatch(/z-index: var\(--sc-sheet-z\) !important;\n    border: 1px solid/);
+    // 框与蒙版必须分层：框在下时整张卡点不动（命中全落在 scrim 上）。
+    expect(css).not.toContain('z-index: var(--sc-sheet-z);\n    border: 1px solid');
     // 进/出场只走位移：带 opacity 滑入会先透出一片后面的地图。
     expect(css).not.toContain('opacity: .6');
     // 收起只留抓手：规划/素材卡头的 X 与 44px 抓手重复了一次。
     expect(css).toContain('.sc-left-heading.is-oneplan-head .sc-left-close { display: none !important; }');
-    // 框内滚动条与目录搜索跟着表面走，深色下不再出现浅色轨道和一块白胶囊。
+    // 桌面那条拉宽线在手机上是一条盖住滚动条的白条。
+    expect(css).toContain('.sc-left-card-resizer { display: none !important; }');
+    // 框内滚动条跟表面色走，深色下不再出现浅色轨道。
     expect(css).toContain('scrollbar-width: thin; scrollbar-color: var(--hair-strong) transparent;');
-    expect(css).toContain('[data-mobile-sheet] .sc-catalog-search');
+    // 卡头留回 46px：素材页的「素材 / 文件」绝对定位在这一带，卡头塌了会盖到分类行上。
+    expect(css).toContain('min-height: 46px;');
+    // 深色下的白胶囊搜索是 globals.css 明写的灵动岛设计，框内不再另立一套。
+    expect(css).not.toContain('[data-mobile-sheet] .sc-catalog-search');
   });
 
   it('手机壳宽度断点白名单：768 + 480', () => {
