@@ -105,6 +105,7 @@ import type { OutdoorAgentBridge, OutdoorBrief } from '../lib/outdoor-agent-cont
 import { parseOutdoorEventTurn } from '../lib/outdoor-event-turn';
 import { isHeadcountOnlyMessage } from '../lib/outdoor-headcount-adjustment';
 import { matchesLocalOutdoorCommand } from '../lib/outdoor-local-commands';
+import { takeSeatMoveReply } from './seat-roster-store';
 import { outdoorEventIssue, isShorelineEvent, supportedOutdoorEvent, confirmedOutdoorEntrances, outdoorEventSiteSummary, outdoorEventTemplatesSummary } from '../lib/outdoor-event-logic';
 import { buildZoneEventProposal, matchZoneCommand, type ZoneEventProposal } from '../lib/zone-event-proposal';
 import { buildSubEntranceProposal, matchSubEntranceCommand } from '../lib/sub-entrance';
@@ -3987,6 +3988,14 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   }
   /** The fence starts synchronously on submit, including turns waiting in the queue. */
   async function send(text:string,allowUncertainRetry=false,queued=false,queuedAttachment?:{file:File;url:string}|null,queuedHistory?:Array<{role:'user'|'assistant';text:string}>):Promise<void>{
+    // 改座先判：名单在场时，「把张三换到第 5 席」这类句子直接落到座位上并回一句回执，
+    // 不发给模型（座位是确定性事实，不需要模型猜）。没有名单或不是改座句则原路走。
+    const seatReply = queued ? null : takeSeatMoveReply(text);
+    if (seatReply !== null) {
+      if (text.trim()) say({ role: 'user', text: text.trim() });
+      say({ role: 'agent', text: seatReply });
+      return;
+    }
     let finish=()=>{};
     if(text.trim()||(queued?queuedAttachment:pendingFiles[0])){
       try{

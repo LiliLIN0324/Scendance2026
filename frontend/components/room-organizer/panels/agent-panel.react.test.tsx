@@ -11,6 +11,7 @@ import { backendSceneToLayout } from '../lib/backend-adapter';
 import * as localPlanModule from '../lib/local-plan';
 import { STORAGE_KEY } from '../lib/constants';
 import { setAgentSupervision } from '../lib/agent-supervision-store';
+import { clearSeatRoster, setSeatRoster } from './seat-roster-store';
 import { INITIAL_BRIEF } from '../lib/creative-brief';
 import { INITIAL_LAYOUT } from '../lib/initial-layout';
 import { STAGE_PLATFORM_ASSET_ID } from '../lib/stage-platform-plan';
@@ -545,6 +546,31 @@ describe('chat column', () => {
     expect(trace?.textContent).not.toContain('已落画布');
     expect(trace?.textContent).not.toContain(message);
   }, 20000);
+
+  it('名单在场时，「把张三换到第4席」直接落到座位上并回一句，不叫模型', async () => {
+    vi.stubEnv('NEXT_PUBLIC_AGENT_ENABLED', '1');
+    setSeatRoster({
+      roster: {
+        schemaVersion: 1, dataKind: 'unspecified',
+        guests: [{ id: 'g-a', name: '张三', role: '', status: 'registered', optedOut: false, plusOnes: null, dietary: '', accessibility: '' }],
+      } as never,
+      seatsSupplied: 4,
+    });
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel /></LayoutAgentProvider>);
+    send('把张三换到第4席');
+    await waitFeed('张三 换到第 4 席。');
+    expect(studioMock.controller.briefExtract).not.toHaveBeenCalled();
+    clearSeatRoster();
+  });
+
+  it('没名单时同一句话不被吃：照旧交给模型', async () => {
+    vi.stubEnv('NEXT_PUBLIC_AGENT_ENABLED', '1');
+    clearSeatRoster();
+    studioMock.controller.briefExtract.mockImplementationOnce(() => new Promise(() => {}));
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><AgentPanel /></LayoutAgentProvider>);
+    send('把张三换到第4席');
+    await waitFor(() => expect(studioMock.controller.briefExtract).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe('single-agent input bridge',()=>{

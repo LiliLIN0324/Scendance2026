@@ -1,0 +1,65 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clearAgentDecisions, getAgentDecisions } from './agent-decision-log';
+import { clearSeatRoster, getSeatAssignments, getSeatRoster, setSeatRoster, takeSeatMoveReply } from './seat-roster-store';
+import type { Roster } from '../../../lib/event-roster';
+
+/**
+ * 名单来源（发送口用的那份快照）：
+ * - 没名单时把话原样放过（交给模型），不假装能改座；
+ * - 换名单就把人工改座清掉（新名单重新自动排，旧改座不再作数）；
+ * - 换成才推进改座列表并留痕，没换成只回一句话。
+ */
+const roster = (guests: Roster['guests']): Roster => ({ schemaVersion: 1, dataKind: 'unspecified', guests } as unknown as Roster);
+const two = roster([
+  { id: 'a', name: '张三', role: '', status: 'registered', optedOut: false, plusOnes: null, dietary: '', accessibility: '' },
+  { id: 'b', name: '李四', role: '', status: 'registered', optedOut: false, plusOnes: null, dietary: '', accessibility: '' },
+] as Roster['guests']);
+
+beforeEach(() => {
+  clearSeatRoster();
+  clearAgentDecisions();
+});
+afterEach(() => clearSeatRoster());
+
+describe('takeSeatMoveReply', () => {
+  it('没有名单：不是改座，返回 null（原路交给模型）', () => {
+    expect(getSeatRoster()).toBeNull();
+    expect(takeSeatMoveReply('把张三换到第4席')).toBeNull();
+    expect(getAgentDecisions()).toHaveLength(0);
+  });
+
+  it('换了名单：座位重排，旧的人工改座不作数', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    expect(takeSeatMoveReply('把张三换到第4席')).toBe('张三 换到第 4 席。');
+    expect(getSeatAssignments()).toEqual([{ guestId: 'a', seatStart: 4 }]);
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    expect(getSeatAssignments()).toEqual([]);
+  });
+
+  it('换成：回执一句、改座列表推进、留痕记一条', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    expect(takeSeatMoveReply('把李四换到第3席')).toBe('李四 换到第 3 席。');
+    expect(getSeatAssignments()).toEqual([{ guestId: 'b', seatStart: 3 }]);
+    expect(getAgentDecisions()).toHaveLength(1);
+    expect(getAgentDecisions()[0]?.label).toBe('座位：李四 第 3 席');
+  });
+
+  it('没换成：回执说清原因，改座列表与留痕都不动', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    expect(takeSeatMoveReply('把张三换到第2席')).toBe('没换：第 2 席是李四。');
+    expect(getSeatAssignments()).toEqual([]);
+    expect(getAgentDecisions()).toHaveLength(0);
+  });
+
+  it('不是改座句：返回 null，不当成改座', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    expect(takeSeatMoveReply('再加两把椅子')).toBeNull();
+    expect(getSeatAssignments()).toEqual([]);
+  });
+
+  it('座位数取整并夹到非负：负数当 0，改座会报越界', () => {
+    setSeatRoster({ roster: two, seatsSupplied: -5 });
+    expect(getSeatRoster()?.seatsSupplied).toBe(0);
+    expect(takeSeatMoveReply('把张三换到第1席')).toBe('没换：只有 0 席。');
+  });
+});
