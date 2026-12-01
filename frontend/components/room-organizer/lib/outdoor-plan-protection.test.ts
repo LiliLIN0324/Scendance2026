@@ -108,6 +108,27 @@ it('换场地：标注与测量一并清掉，计数与实际清空一致', () =
   expect(plan.measurements).toHaveLength(1);
 });
 
+// 2026-12-02 用户实机：「换了一个地方，建筑分区跟着过来了」——建筑足迹是锚点坐标系里的场地事实，
+// 换锚点必须跟分区/车一样整批清掉；同一锚点重画红线仍保留（那还是这块地）。
+it('换场地：旧场地的建筑足迹随场清掉，不在新锚点上错位重画', () => {
+  const plan = createStarterOutdoorPlan();
+  plan.buildings = [{ id: 'building:0', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }] }];
+  const nextAnchor = { lng: plan.anchor!.lng + 0.1, lat: plan.anchor!.lat, crs: 'gcj-02' as const, source: 'picker' as const };
+  const boundary = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }];
+  const moved = planForPickedVenue(plan, nextAnchor, boundary);
+  // 只有建筑（没有分区/物料）也算换场：锚点真挪了，房屋环不许跨场。
+  expect(moved.plan.buildings).toEqual([]);
+  expect(moved.plan.anchor).toEqual(nextAnchor);
+  // 建筑不是用户内容：换场提示不把它算进「清掉 N 项」。
+  expect(moved.cleared).toBe(0);
+  // 纯函数：原方案不被就地改（撤销还靠它）。
+  expect(plan.buildings).toHaveLength(1);
+  // 同一锚点原地重画红线：这还是这块地，建筑留着。
+  const same = planForPickedVenue(plan, { ...plan.anchor! }, boundary);
+  expect(same.replaced).toBe(false);
+  expect(same.plan.buildings).toHaveLength(1);
+});
+
 it('同一锚点原地重画边界：内容原样保留，只换 boundary', () => {
   const plan = createStarterOutdoorPlan();
   plan.nodes.push({ id: 'entry', name: '入口', kind: 'both', notes: '', position: { x: 0, y: 0 } });

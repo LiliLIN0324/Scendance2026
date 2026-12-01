@@ -177,6 +177,25 @@ it("经典案例载入、显示与本机保存保持核验过的设施占地", a
   await waitFor(() => expect(saveState).toHaveBeenCalledWith(expect.objectContaining({ state: "saved" })), { timeout: 2000 });
   expect(readOutdoorProjectRecord(projectId)?.plan).toEqual(plan);
 });
+it("存量项目：换场遗留的旧建筑随载入清掉，围内建筑留着", async () => {
+  // 2026-12-02 用户实机：旧场地的房屋环留在了新场地坐标系里（换场时未清，已修）。
+  // 已存盘的项目载入时自检一遍：与当前红线无面积交集的丢掉，围内/跨线的留着。
+  const projectId = "stale-buildings";
+  const plan = createStarterOutdoorPlan();
+  plan.boundary = [{ x: -40, y: -30 }, { x: 40, y: -30 }, { x: 40, y: 30 }, { x: -40, y: 30 }];
+  plan.buildings = [
+    { id: "building:in", points: [{ x: -10, y: -10 }, { x: 10, y: -10 }, { x: 10, y: 10 }, { x: -10, y: 10 }] },
+    { id: "building:stale", points: [{ x: 400, y: 400 }, { x: 420, y: 400 }, { x: 420, y: 420 }, { x: 400, y: 420 }] },
+  ];
+  saveOutdoorProjectRecord({ v: 1, projectId, name: "旧场遗留", createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z", plan });
+  render(<Overlay projectId={projectId} />);
+  expect(state.canvas?.plan.buildings?.map(building => building.id)).toEqual(["building:in"]);
+  // 清掉后与盘上那版不同 → 走一次常规落盘：下次打开不再出现旧建筑（存量修复落真数据）。
+  await waitFor(
+    () => expect(readOutdoorProjectRecord(projectId)?.plan?.buildings?.map(building => building.id)).toEqual(["building:in"]),
+    { timeout: 2000 },
+  );
+});
 it("keeps outside clicks through and exposes a clean map details panel", () => {
   render(<Overlay projectId="guide-outside-action" seedPlan={createStarterOutdoorPlan()} />);
   // 2026-11-20：三步气泡退役后，覆盖层不再挂 window 捕获监听；这里钉住「别把引导做成拦截器」。

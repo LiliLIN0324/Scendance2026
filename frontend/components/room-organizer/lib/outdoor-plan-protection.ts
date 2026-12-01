@@ -48,8 +48,14 @@ export function planForPickedVenue(
   anchor: NonNullable<SitePlanData['anchor']>,
   boundary: SitePlanData['boundary'],
 ): { plan: SitePlanData; replaced: boolean; cleared: number } {
+  // 2026-12-02 用户实测「换了一个地方，建筑分区跟着过来了，而不是按新地方做设计」：
+  // 建筑足迹也是锚点坐标系里的场地事实（OSM 拉回来的环），跟分区/车/标注同一类——
+  // 换了锚点就整批丢，留给新场地重新拉一遍；同一锚点重画红线仍原样保留（那还是这块地）。
+  const buildingsDropped = current.anchor && anchorMovedMeters(current.anchor, anchor) >= 0.01
+    ? { buildings: [] }
+    : {};
   if (canReanchorOutdoorPlan(current, anchor)) {
-    return { plan: { ...current, anchor, boundary }, replaced: false, cleared: 0 };
+    return { plan: { ...current, anchor, boundary, ...buildingsDropped }, replaced: false, cleared: 0 };
   }
   const cleared = [current.zones, current.routes, current.nodes, current.facilities, current.workers, current.vehicles, current.annotations, current.measurements]
     .reduce<number>((sum, items) => sum + (items?.length ?? 0), 0);
@@ -70,6 +76,9 @@ export function planForPickedVenue(
       // plan 却没清，换场后钉在新场地坐标系上（与 #118 车辆同一类漏）。
       annotations: [],
       measurements: [],
+      // 2026-12-02：建筑足迹同理——旧场地的房屋环钉在新坐标系里会错位成「凭空多出几栋楼，
+      // 分区还围着它做」，用户看到的就是「建筑分区跟着过来了」。清空后由新场地重新拉取。
+      buildings: [],
     },
     replaced: true,
     cleared,

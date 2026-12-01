@@ -29,6 +29,7 @@ import { printPlanDeck } from '@/components/room-organizer/lib/site-plan-pdf';
 import { downloadPlanGeoJson } from '@/components/room-organizer/lib/site-plan-geojson';
 import PlanPlaceSearch from '@/components/room-organizer/components/plan-place-search';
 import { normalizePlanFacilityFootprints } from '@/components/room-organizer/lib/facility-footprint-lock';
+import { repairOffVenueBuildings } from '@/components/room-organizer/lib/plan-building-repair';
 import { usePlaceShapeLookup } from '../hooks/use-place-shape-lookup';
 import { isOverseasLocation } from '../lib/basemap-alignment';
 import { REVIEW_BASEMAP_LABEL, REVIEW_QUICK_SOURCE } from '../../review-share-page/review-access';
@@ -661,9 +662,12 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     // #51 方案甲：载入即吸附设施权威宽高比（幂等），anchor 缺省分支在规整结果上继续。
     const storedPlan = record?.plan ?? seedPlanRef.current ?? createStarterOutdoorPlan();
     // 经典案例的占地来自参考图（同一模板可代表不同规格），载入时不能再按图标默认比例改尺寸。
-    const loaded = slotId.startsWith('replica-')
+    const footprintPlan = slotId.startsWith('replica-')
       ? storedPlan
       : normalizePlanFacilityFootprints(storedPlan);
+    // 2026-12-02：存量项目里换场遗留的旧建筑随载入清掉（只留与当前红线有面积交集的）。
+    // 真丢了就与盘上那版不同，下面不会标记 persisted，走一次常规落盘——下次打开不再出现。
+    const loaded = repairOffVenueBuildings(footprintPlan);
     setLoadedSlotId(slotId);
     // 2026-11-20（B6/F9）：本会话的云端版本基线只在这里建立一次；之后只随本会话成功回执
     // 或用户明确「用服务器那版」推进，绝不从共享记录里借另一个窗口刚写进去的版本号。
@@ -1040,7 +1044,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       }
       // 画布跟着 `plan` prop 走（outdoor-plan-canvas 里 `planRef.current = plan`），
       // 所以整份换成服务器那版只需换 state，不用逐项合。
-      setPlan(remote.plan);
+      // 2026-12-02：服务器那版同样做一次建筑自检——存量项目里换场遗留的旧建筑不能借这次换成换回来。
+      setPlan(repairOffVenueBuildings(remote.plan));
       setPlacePin(null);
       setPlaceArea(null);
       // 用户明确接受了远端版本：这才允许推进本会话的基线（冲突本身不算授权）。

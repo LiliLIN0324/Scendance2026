@@ -1534,7 +1534,9 @@ export function prunePlanForBoundary(
     const name = (items: { name: string }[]) => items.map((item) => item.name);
     return {
       // 2026-11-28：车辆也是旧坐标系的活内容（#118 同口径），随场清掉；cleared 供换场确认句计数。
-      next: { ...base, zones: [], facilities: [], routes: [], workers: [], nodes: [], annotations: [], measurements: [], vehicles: [] },
+      // 2026-12-02：建筑足迹同口径——旧场地的房屋环不清，会跟着新锚点错位落进新场地，
+      // 分区与排布又围着一堆不存在的楼做（用户：「建筑分区跟着过来了」）。新场地由确认范围时重新拉取。
+      next: { ...base, zones: [], facilities: [], routes: [], workers: [], nodes: [], annotations: [], measurements: [], vehicles: [], buildings: [] },
       droppedZones: name(base.zones),
       droppedFacilities: name(base.facilities),
       droppedRoutes: name(base.routes),

@@ -757,16 +757,23 @@ it("换场确认卡写明原场地名：boundaryName 跟着流程状态走", asy
   expect(host.textContent).toContain("会清掉：当前活动范围「IN77 E区」");
   expect(host.textContent).toContain("会保留：已记下的分区用途和活动需求。");
 });
-it("换场确认卡确认后：旧坐标系内容整批清空（含车辆/标注/测量），新锚点新红线写入", async () => {
+it("换场确认卡确认后：旧坐标系内容整批清空（含车辆/标注/测量/建筑足迹），新锚点新红线写入", async () => {
+  // 2026-12-02 用户实机：「换了一个地方，建筑分区跟着过来了，而不是根据我新的地方去做设计」——
+  // 旧场地的房屋环没跟其他内容一起清，旧锚点坐标钉进新坐标系，分区又围着它做。
   supervision = "auto";
   plan = {
     ...plan,
     zones: [{ id: "11111111-1111-4111-8111-111111111111", name: "旧观众区", purpose: "audience", semantic: "audience", environment: "outdoor", polygon: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 5 }, { x: 1, y: 5 }], notes: "" }],
     vehicles: [{ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", type: "coach", count: 2, position: { x: 6, y: 8 }, notes: "" }],
+    buildings: [{ id: "building:0", points: [{ x: 10, y: 10 }, { x: 20, y: 10 }, { x: 20, y: 20 }, { x: 10, y: 20 }] }],
   };
+  // 新场地建筑没拉回来（地图读取失败）：旧场地的房子更不能顶上，只能空着并在过程里点名未核对。
+  bridge.mapContext = vi.fn(async () => { throw new Error("map unavailable"); });
   await act(async () => {
     await flow.offerBoundary({ ...plan.anchor!, lng: plan.anchor!.lng + 0.3 }, ring, "水上森林", undefined, undefined, true);
   });
+  // 提案本身已经不带旧建筑（不必等确认卡落地才修）。
+  expect(flow.proposal?.next.buildings).toEqual([]);
   const confirm = [...host.querySelectorAll("button")].find(
     (b) => b.textContent?.includes("清空并换场"),
   )!;
@@ -774,6 +781,7 @@ it("换场确认卡确认后：旧坐标系内容整批清空（含车辆/标注
   expect(apply).toHaveBeenCalledTimes(1);
   expect(plan.zones).toEqual([]);
   expect(plan.vehicles).toEqual([]);
+  expect(plan.buildings ?? []).toEqual([]);
   expect(plan.boundary).toEqual(ring);
 });
 it("自动档下范围确认后重画红线：新范围直接生效，流程继续不卡死", async () => {
