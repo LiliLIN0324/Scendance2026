@@ -267,6 +267,7 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 | R9 收尾 | 删零调用导出 `bingoHeaderStatus`（`FAILED_STATES` 仍在用，保留） | `704b5848`，556 passed |
 | **P2-4（判定）** | 「计划先行」闸**保留**：框架 §3 原文针对的是「普通动作都要求批准计划」，不是用户自己索取计划；判定条件抽为 `wantsPlanFirst` 并钉两组用例 | `ec1ca7b7`，143 passed |
 | A4（第二批） | 教程卡删免责尾注「非室内场景 Beta，质量可能不稳」（§九 第 2 类）；重建卡能力边界句保留；新用例按位置断言「世界卡卡底无 foot」 | `d13f38a5`，2 passed |
+| A4（第三批） | 运行卡 0 轮时不印「已进行 0 轮模型调用」（当前卡 + 归档条各自按位置加条件）；新用例锚 `.ap-run` 断言副行不渲染 | `ffbf1188`，35 passed / 面板 415 passed |
 
 #### 待做（按新方向重排，上面的先做）
 
