@@ -33,7 +33,7 @@ import { briefTarget, deadlinePressure, renderTurnBrief, type TurnTraceEntry } f
 import { rankCandidates, explainRanking, type ScoreInput } from './scorecard.ts';
 import {reviewAgentCandidate} from './agent-candidate-review.ts';
 import {trialModelRoundDiagnostic,trialSubmissionDiagnostic,trialValidationDiagnostic,type AgentTrialDiagnostic} from './agent-trial-diagnostic.ts';
-import {agentEventOutcome,agentEventTool,agentRoundThought,type AgentEvent} from './agent-events.ts';
+import {agentEventOutcome,agentEventTool,agentRoundThought,agentPlanFromItems,type AgentEvent,type AgentPlan} from './agent-events.ts';
 import type { Backend } from './backend.ts';
 import {
   addPlanFacilities,addPlanRoutes,addPlanWorkers,addPlanZones,buildPlanCandidate,createStarterOutdoorPlan,emptyAdded,
@@ -119,6 +119,7 @@ const schemas={
   prepare_plan_workers:z.strictObject({workers:z.array(planWorkerInputSchema).max(500)}),
   validate_plan_candidate:planPreparedSchema,
   submit_plan_candidates:z.strictObject({candidates:z.array(planSubmitItemSchema).min(1).max(3)}),
+  update_plan:z.strictObject({items:z.array(z.strictObject({id:z.string().trim().min(1).max(24),label:z.string().trim().min(1).max(40),status:z.enum(['pending','doing','done','skipped'])})).min(1).max(8)}),
 };
 const descriptions:Record<keyof typeof schemas,string>={get_scene:'读取本次未保存草稿和选中物件。',search_resources:'检索有授权的公共/个人数字模型；空字符串列出目录。返回模型资源引用和标称米制尺寸，不代表实物库存或供应。',search_places:'联网查询高德地点名称和坐标。输入地点关键词而非网址，返回来源、时间和地点；不能证明场地可租、容量、价格或档期，也不是场地平面图。',
   search_web:'检索公开网页。输入检索词而非网址；返回网页内容，不是已核验事实：页面可能过期，容纳能力/承租/价格/档期必须逐条引用来源编号（W1、W2…），没有来源就不要给结论，也不要给匹配率。',
@@ -133,7 +134,7 @@ const descriptions:Record<keyof typeof schemas,string>={get_scene:'读取本次�
   prepare_plan_routes:'在本次户外草稿上试算新增出入口节点与动线批次。节点是动线唯一端点来源；起点/终点引用的节点必须存在。宽度可选，缺宽度视为待处理问题，不虚构通行净宽。返回 preparedId。',
   prepare_plan_workers:'在本次户外草稿上试算新增人员点位批次。给岗位、人数（1–9999）、位置与可选归属分区；人数为本次输入假设，不代表核定容量。返回 preparedId。',
   validate_plan_candidate:'在户外草稿上复核 prepare_plan_* 得到的候选，不保存。valid 为 true 时返回本次运行专用 validatedId；修改后必须重新检查。valid 仅表示构建与部分几何/引用检查通过，warnings 与 uncovered 仍须查看，不代表通行、消防、无障碍或规范通过。',
-  submit_plan_candidates:'结束本次户外运行并提交 1–3 个户外方案。优先用 validate_plan_candidate 返回的 {validatedId}，否则用 {preparedId}。候选仅预览，只有用户确认后才会落到本机户外平面；不能提前声称已应用。'};
+  submit_plan_candidates:'结束本次户外运行并提交 1–3 个户外方案。优先用 validate_plan_candidate 返回的 {validatedId}，否则用 {preparedId}。候选仅预览，只有用户确认后才会落到本机户外平面；不能提前声称已应用。',update_plan:'更新本次任务清单（整表覆盖，1–8 项，每项 id/label/status）。只用于让用户看到「还要做哪几件事、做到哪了」；它不是进度回执，也不能代替工具调用或提交候选。'};
 /** Whitelist-only, truncated argument digest for telemetry. Never stores full geometry, prompts or secrets. */
 function summarizeToolArgs(name:string, raw:string):string|null{
   let args:Record<string,unknown>;
@@ -182,7 +183,7 @@ const candidateValidationCoverage={status:'partial' as const,
 const progressLabels:Record<keyof typeof schemas,string>={get_scene:'正在读取当前场景',search_resources:'正在检索模型资源',search_places:'正在查询地点',search_web:'正在检索网页',fetch_page:'正在读取网页正文',
   inspect_zone:'正在读取局部平面',find_free_areas:'正在搜索可落点',prepare_seating_candidate:'正在试排课桌椅',prepare_shared_seating_candidate:'正在试排双人课桌椅',
   create_parametric_model:'正在创建参数化模型',inspect_materials:'正在读取模型材质',customize_material:'正在创建材质副本',validate_candidate:'正在检查方案',submit_candidates:'正在整理候选方案',get_bom:'正在统计物料清单',start_lux3d_model:'正在准备模型生成需求',
-  get_outdoor_plan:'正在读取户外平面',prepare_plan_zones:'正在试算新增分区',prepare_plan_facilities:'正在试算新增设施',prepare_plan_routes:'正在试算新增动线',prepare_plan_workers:'正在试算新增人员点位',validate_plan_candidate:'正在检查户外方案',submit_plan_candidates:'正在整理户外候选方案'};
+  get_outdoor_plan:'正在读取户外平面',prepare_plan_zones:'正在试算新增分区',prepare_plan_facilities:'正在试算新增设施',prepare_plan_routes:'正在试算新增动线',prepare_plan_workers:'正在试算新增人员点位',validate_plan_candidate:'正在检查户外方案',submit_plan_candidates:'正在整理户外候选方案',update_plan:'正在更新任务清单'};
 // 每个工具落在四段工作的哪一段。键是 schemas 的完整键集合，所以新增工具不填这一项
 // 会直接编译不过——阶段归属不能默默退回「看现状」。
 const phaseOfTool:Record<keyof typeof schemas,AgentPhase>={
@@ -190,7 +191,7 @@ const phaseOfTool:Record<keyof typeof schemas,AgentPhase>={
   find_free_areas:'locate',prepare_seating_candidate:'locate',prepare_shared_seating_candidate:'locate',create_parametric_model:'locate',start_lux3d_model:'locate',
   validate_candidate:'compose',customize_material:'compose',submit_candidates:'deliver',
   get_outdoor_plan:'survey',prepare_plan_zones:'locate',prepare_plan_facilities:'locate',prepare_plan_routes:'locate',prepare_plan_workers:'locate',
-  validate_plan_candidate:'compose',submit_plan_candidates:'deliver'};
+  validate_plan_candidate:'compose',submit_plan_candidates:'deliver',update_plan:'survey'};
 const tools=Object.entries(schemas).map(([name,schema])=>({type:'function',function:{name,description:descriptions[name as keyof typeof schemas],parameters:z.toJSONSchema(name==='submit_candidates'?submitToolSchema:schema,{io:'input'})}}));
 const baseTools=tools.filter(t=>t.function.name!=='start_lux3d_model');
 /** Bounds are checked against the submitted digital rectangle, not a measured site.
@@ -223,6 +224,7 @@ export const AGENT_SYSTEM_PROMPT=`你是幕景活动 Agent，使用工具调用�
 优先使用有授权的现成资源，缺少精确形状时使用六类参数化建模；不支持的自由雕塑/照片任意物体建模/纹理生成必须说明限制，不能声称 HY3 仍可调用。图片重建仍由独立重建流程处理。不得编造价格、库存或施工安全结论。
 每次最多6轮模型调用，尽早执行并提交；轮次或时间不够时先把已完成的阶段结果交出来，下一轮会带着上一轮的工具回执和当前场景接着做，不要为了「一次做完」把整场推倒重来。输入是当前未保存草稿，不是旧云端场景。
 每轮先写一到三行可见说明再调工具，固定用「计划：…」「下一步：…」「为什么：…」三个开头，总长不超过400字；这三行会随工具回执展示给用户。不要写长篇推理，也不要复述或声称引用了内部推理过程。
+需要三步以上才能做完的任务，开局先调 update_plan 列 3–6 项可核对的子任务（每项不超过16字，写「做什么」而不是「处理中」），之后每次有实质进展再整表更新一次状态；一步就能答完的问题不要建清单，清单项不得写成交付承诺。
 保留锁定对象；selectedIds非空时只能修改选中已有对象。尺寸单位米，地面XZ，坐标为占地中心，物件落地，禁止吊挂/叠放。独立物件避免重叠、固定结构与边界，留实际通道。无需为未指定风格反复确认；有安全可行部分先做。歧义目标或形状尺寸必须询问，不能偷偷猜测重要条件。
 context.seatingAllocation 记录本场每桌人数或未确定状态；source 为 unverified 时原话无法核对，不能声称用户已提供。shared_desk 与 unknown 不能擅自变成一人一桌。若用户未提供配比，一人一桌只能作为明确标记、可修改的探索假设，不能声称用户要求或已验证。
 明确要求每桌 2 人时，优先使用 prepare_shared_seating_candidate；未明确时禁止调用该工具。
@@ -371,6 +373,14 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     if(!thought||!backend.agentEvents||eventCount>=128)return;
     eventCount++;
     eventChain=eventChain.then(()=>backend.agentEvents!(actor,'append',{projectId,id,claim,event:thought})).catch(()=>{});
+  };
+  // Task plan frames: the model's own checklist of what is still to be done.
+  // A plan is a promise, not a receipt — the UI must never count it as work done,
+  // and a run without a plan keeps showing only real tool receipts.
+  const observePlan=(plan:AgentPlan)=>{
+    if(!backend.agentEvents||eventCount>=128)return;
+    eventCount++;
+    eventChain=eventChain.then(()=>backend.agentEvents!(actor,'append',{projectId,id,claim,event:{plan}})).catch(()=>{});
   };
   // Older clients have no structured field. Only a plain instruction or the
   // explicitly delimited current user sentence can serve as user evidence.
@@ -909,6 +919,15 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               :{scene:input.scene,presetObjectLabels:presetObjectLabels(input.scene),selectedIds:input.selectedIds,sceneResourceRefs:sceneResourceRefs(input.scene,resources),currentResources:currentResources()};
               const marks=input.context.annotationObservation;
               result=marks===undefined?sceneResult:{...sceneResult,annotationObservation:annotationForModel(marks,input.scene)};
+            }
+            else if(name==='update_plan'){
+              // A plan update is a statement about the work, not a change to it:
+              // no scene command, no handle, no approval. Invalid items are dropped;
+              // an entirely unusable list is refused instead of stored as an empty plan.
+              const plan=agentPlanFromItems((args as z.infer<typeof schemas.update_plan>).items);
+              if(!plan)throw new ApiError('INVALID_TOOL_INPUT',422,{hint:'清单至少需要一项含 label 与 pending/doing/done/skipped 状态。'});
+              observePlan(plan);
+              result={ok:true,items:plan.items.length};
             }
             else if(name==='get_outdoor_plan'){
               if(!outdoorDraft)outdoorDraft=createStarterOutdoorPlan();

@@ -45,6 +45,52 @@ export function agentRoundThought(round:number,content:string|null|undefined,too
  return fallback?{round,thought:fallback}:null;
 }
 export function agentEventTool(value:string):value is AgentEventTool{return (agentEventTools as readonly string[]).includes(value);}
+/**
+ * 任务清单：模型自己列出的、可核对的子任务，整表提交、整表覆盖。
+ *
+ * 为什么单独一种帧：清单回答「还要做哪几件事」，工具回执回答「刚做了什么」。
+ * 拿工具回执倒推清单就是前端替模型编计划；拿清单冒充回执就是把承诺当结果。
+ * 两者分帧，前端才能同时给出「已完成 N/M」和真实执行过程。
+ *
+ * 清单只是一份计划，不是完成证明：某项标 done 只代表模型这么说。
+ */
+export const agentPlanMaxItems=8;
+export const agentPlanLabelMaxChars=40;
+export const agentPlanIdMaxChars=24;
+export const agentPlanStatuses=['pending','doing','done','skipped'] as const;
+export type AgentPlanStatus=typeof agentPlanStatuses[number];
+export interface AgentPlanItem{id:string;label:string;status:AgentPlanStatus}
+export interface AgentPlan{items:AgentPlanItem[]}
+function agentPlanText(value:unknown,max:number):string|null{
+  if(typeof value!=='string')return null;
+  const text=value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
+  if(!text)return null;
+  const points=Array.from(text);
+  return points.length<=max?text:`${points.slice(0,max-1).join('')}…`;
+}
+/**
+ * 归一化模型给的清单项。非法项直接丢掉（不猜状态），按首次出现的 id 去重，
+ * 超过上限截断；一项都不剩时返回 null，调用方据此不发帧。
+ */
+export function agentPlanFromItems(value:unknown):AgentPlan|null{
+  if(!Array.isArray(value))return null;
+  const items:AgentPlanItem[]=[];
+  const seen=new Set<string>();
+  for(const raw of value){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))continue;
+    const item=raw as Record<string,unknown>;
+    const status=typeof item.status==='string'&&(agentPlanStatuses as readonly string[]).includes(item.status)?item.status as AgentPlanStatus:null;
+    if(!status)continue;
+    const label=agentPlanText(item.label,agentPlanLabelMaxChars);
+    if(!label)continue;
+    const id=agentPlanText(item.id,agentPlanIdMaxChars)??`p${items.length+1}`;
+    if(seen.has(id))continue;
+    seen.add(id);
+    items.push({id,label,status});
+    if(items.length>=agentPlanMaxItems)break;
+  }
+  return items.length?{items}:null;
+}
 /** A returned response may encode a failed operation despite the call completing normally. */
 export function agentEventOutcome(tool:AgentEventTool,value:unknown,expectedCandidates?:number):Pick<AgentEvent,'outcome'|'errorCode'> {
   if(!value||typeof value!=='object'||Array.isArray(value))return {outcome:'unknown',errorCode:null};

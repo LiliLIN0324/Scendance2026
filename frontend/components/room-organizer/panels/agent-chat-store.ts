@@ -17,7 +17,9 @@
 
 import { localWriteCapabilityGuard, type LocalWriteCapability } from '@/lib/local-write-lease';
 import type { AgentPhase } from '../../../../supabase/functions/_shared/agent-progress';
+import type { AgentPlan } from '../../../../supabase/functions/_shared/agent-events';
 import type { AgentRunEvent } from '@/lib/agent-run-events';
+import { mergePlan } from '@/lib/agent-run-plan';
 
 /** 四个格子各自一条线。 */
 export type ChatAgent = 'door' | 'bingo' | 'space' | 'material';
@@ -189,6 +191,11 @@ export interface AgentRunState {
   stepLog: AgentStepLogEntry[];
   /** Validated, ordered tool events for this run; no arguments or model text. */
   eventLog: Array<Pick<AgentRunEvent,'seq'|'tool'|'stage'|'outcome'>>;
+  /**
+   * 模型自己列的任务清单（服务端 plan 帧）。整表覆盖，不做增量合并。
+   * 它是计划，不是回执：某项标 done 只代表模型这么说。
+   */
+  plan: AgentPlan | null;
   shouldPauseAfterStep: boolean;
   stopRequested: boolean;
   steerNotes: string[];
@@ -217,6 +224,7 @@ const IDLE_RUN: AgentRunState = {
   thoughts: [],
   stepLog: [],
   eventLog: [],
+  plan: null,
   shouldPauseAfterStep: false,
   stopRequested: false,
   steerNotes: [],
@@ -374,6 +382,18 @@ export function appendAgentRunEvents(events:readonly AgentRunEvent[]):void {
     next.push({seq:event.seq,tool:event.tool,stage:event.stage,outcome:event.outcome});last=event.seq;
   }
   if(next.length!==run.eventLog.length)commitRun({...run,eventLog:next});
+}
+
+/**
+ * 任务清单入账。服务端每次给整张表，这里也整表替换，不做逐项合并；
+ * 内容没变就不提交，避免同一份清单反复触发重渲染。
+ */
+export function appendAgentPlan(plan:AgentPlan|null):void {
+  if(!plan||!plan.items.length)return;
+  // 模型会重发整张表，这里收敛成「有结论的项不回退」；内容没变就不提交。
+  const merged=mergePlan(run.plan,plan);
+  if(run.plan&&JSON.stringify(run.plan)===JSON.stringify(merged))return;
+  commitRun({...run,plan:merged});
 }
 
 /**

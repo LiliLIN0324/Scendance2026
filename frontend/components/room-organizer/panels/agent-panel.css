@@ -1789,3 +1789,37 @@ body.is-theme-dark .sc-agent-panel .ap-card-history-list li[data-decision="repla
   background: rgba(255, 255, 255, .06);
 }
 body.is-theme-dark .sc-agent-panel .ap-card-history-detail { background: rgba(255, 255, 255, .05); }
+
+/* 任务清单（当前动作 + 进度 + 逐项状态）。
+   结构照抄用户认可的那一版：先一句话说此刻在干什么，再给 N/M 和逐项；
+   颜色不跟它走蓝色，沿用品牌绿与纸底，避免在本面板里多出一套品牌色。
+   交互：头部整行可收起，收起后仍是「N/M · 正在做什么」一行摘要；跑完转为回执。 */
+.ap-task { display: flex; flex-direction: column; gap: 7px; padding: 8px 12px 10px; border-radius: 12px; background: rgba(92, 122, 84, .07); }
+.ap-task[data-open="false"] { padding: 7px 12px; }
+.ap-task-toggle { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ap-task-toggle:focus-visible { outline: 2px solid var(--wk-green); outline-offset: 3px; border-radius: 6px; }
+.ap-task-title { flex: none; font-size: 12.5px; font-weight: 600; color: var(--wk-ink); }
+.ap-task-count { flex: none; margin-left: auto; font-size: 11.5px; color: var(--wk-muted); font-variant-numeric: tabular-nums; }
+.ap-task-inline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--wk-muted); }
+.ap-task-chevron { flex: none; font-size: 9px; line-height: 1; color: var(--wk-muted); }
+.ap-task-now { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--wk-ink); }
+.ap-task-now-label { color: var(--wk-muted); font-size: 11.5px; }
+.ap-task-bar { height: 4px; border-radius: 999px; background: var(--wk-hair); overflow: hidden; }
+.ap-task-bar i { display: block; height: 100%; border-radius: 999px; background: var(--wk-green); transition: width .3s ease; }
+.ap-task-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.ap-task-row { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 24px; font-size: 12.5px; color: var(--wk-ink-soft); }
+.ap-task-row[data-status="doing"] { color: var(--wk-ink); font-weight: 600; }
+.ap-task-row[data-status="done"] .ap-task-label,
+.ap-task-row[data-status="skipped"] .ap-task-label { color: var(--wk-muted); }
+.ap-task-row[data-status="skipped"] .ap-task-label { text-decoration: line-through; }
+.ap-task-row[data-status="failed"] .ap-task-label { color: var(--warn); }
+.ap-task-label { min-width: 0; overflow-wrap: anywhere; }
+.ap-task-mark { width: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex: none; color: var(--wk-muted); }
+.ap-task-row[data-status="done"] .ap-task-mark { color: var(--wk-green); }
+.ap-task-row[data-status="failed"] .ap-task-mark { color: var(--warn); }
+.ap-task-note { flex: none; margin-left: auto; font-size: 10.5px; color: var(--wk-muted); }
+.ap-task-spin { width: 11px; height: 11px; border-radius: 999px; border: 1.6px solid rgba(92, 122, 84, .22); border-top-color: var(--wk-green); animation: ap-task-spin .9s linear infinite; flex: none; }
+@keyframes ap-task-spin { to { transform: rotate(360deg); } }
+body.is-theme-dark .ap-task { background: rgba(255, 255, 255, .05); }
+body.is-theme-dark .ap-task-spin { border-color: rgba(255, 255, 255, .18); border-top-color: var(--wk-green); }
+@media (prefers-reduced-motion: reduce) { .ap-task-spin { animation: none; } .ap-task-bar i { transition: none; } }

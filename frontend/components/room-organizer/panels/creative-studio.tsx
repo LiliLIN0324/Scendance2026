@@ -51,7 +51,7 @@ import {registerReadonlyDraftReader} from '../lib/readonly-draft-registry';
 import type {createSourceEditorCoordinator} from '@/lib/source-editor-coordinator';
 import type { ActivitySessionToken } from '../lib/activity-session-epoch';
 import { buildReviewReference } from '../lib/review-copy';
-import { appendAgentRunEvents, appendAgentThoughts, appendAgentStep, clearAgentSteerNotes, closeAgentStep, endAgentRun, getAgentRun, setAgentPhase, setAgentSteerDelivered, setAgentThoughtCount, startAgentRun } from './agent-chat-store';
+import { appendAgentPlan, appendAgentRunEvents, appendAgentThoughts, appendAgentStep, clearAgentSteerNotes, closeAgentStep, endAgentRun, getAgentRun, setAgentPhase, setAgentSteerDelivered, setAgentThoughtCount, startAgentRun } from './agent-chat-store';
 import { setBriefHeadcount } from './brief-headcount-store';
 import { addDesign, MAX_DESIGNS } from '../lib/scene-layers';
 import { buildVariantSaveMeta } from '../lib/variant-summary';
@@ -1615,7 +1615,7 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
             new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('event timeout')),2000);}),
           ]);
           if(!eventActive())return;
-          appendAgentRunEvents(response.events);appendAgentThoughts(response.thoughts);eventCursor=Math.max(eventCursor,response.nextCursor);
+          appendAgentRunEvents(response.events);appendAgentThoughts(response.thoughts);appendAgentPlan(response.plan);eventCursor=Math.max(eventCursor,response.nextCursor);
           if(response.events.length<50)return;
         }catch{eventUnavailable=true;return;}
         finally{if(timer)clearTimeout(timer);}
@@ -1634,7 +1634,7 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
         try{
           ending=await controller.streamAgentRunEvents(eventRunId,eventCursor,(page)=>{
             if(!eventActive())return;
-            appendAgentRunEvents(page.events);appendAgentThoughts(page.thoughts);
+            appendAgentRunEvents(page.events);appendAgentThoughts(page.thoughts);appendAgentPlan(page.plan);
             eventCursor=Math.max(eventCursor,page.nextCursor);
           },streamAbort.signal);
         }catch{streamDisabled=true;return;}

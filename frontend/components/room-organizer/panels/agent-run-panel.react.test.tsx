@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  appendAgentPlan,
   appendAgentStep,
   appendAgentRunEvents,
   appendAgentThoughts,
@@ -352,5 +353,59 @@ describe('思考记录（逐轮可见自述）', () => {
     });
     fireEvent.click(screen.getByRole('button',{name:/过往任务/}));
     expect(screen.getByText('这一轮的可见自述。')).toBeTruthy();
+  });
+
+  it('按固定流水线给出 N/M，当前关高亮，不另说一句当前动作', () => {
+    render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentRunEvents([
+        {seq:1,tool:'get_scene',stage:'started',outcome:null,errorCode:null},
+        {seq:2,tool:'get_scene',stage:'finished',outcome:'success',errorCode:null},
+        {seq:3,tool:'find_free_areas',stage:'started',outcome:null,errorCode:null},
+      ]);
+    });
+    expect(screen.getByText('任务进度')).toBeTruthy();
+    expect(screen.getByText('1/6')).toBeTruthy();
+    expect(screen.getByRole('progressbar',{name:'任务进度'}).getAttribute('aria-valuenow')).toBe('1');
+    expect(screen.getByText('找可落点').closest('li')?.dataset.status).toBe('doing');
+    expect(screen.queryByText('当前动作')).toBeNull();
+  });
+
+  it('模型清单优先于流水线，当前动作只在清单没亮时单说一句', () => {
+    render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentPlan({items:[
+        {id:'a',label:'读场地净尺寸',status:'done'},
+        {id:'b',label:'试排桌椅',status:'pending'},
+      ]});
+      appendAgentRunEvents([{seq:1,tool:'prepare_seating_candidate',stage:'started',outcome:null,errorCode:null}]);
+    });
+    expect(screen.getByText('1/2')).toBeTruthy();
+    expect(screen.getByText('读场地净尺寸')).toBeTruthy();
+    expect(screen.queryByText('读场地与资源')).toBeNull();
+    expect(screen.getByText('当前动作')).toBeTruthy();
+    expect(document.querySelector('.ap-task-now')?.textContent).toContain('试排课桌椅');
+  });
+
+  it('纯检索任务不画 0/6，也不给空进度条', () => {
+    render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentRunEvents([{seq:1,tool:'search_web',stage:'started',outcome:null,errorCode:null}]);
+    });
+    expect(screen.queryByText('任务进度')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByText('检索网页')).toBeTruthy();
+  });
+
+  it('跑完后清单转成回执：不再转圈，完成数留在归档里', () => {
+    render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentPlan({items:[{id:'a',label:'读场地',status:'done'},{id:'b',label:'试排',status:'pending'}]});
+      appendAgentRunEvents([{seq:1,tool:'get_scene',stage:'finished',outcome:'success',errorCode:null}]);
+      endAgentRun();
+    });
+    fireEvent.click(screen.getByRole('button',{name:/过往任务/}));
+    expect(screen.getByText('1/2')).toBeTruthy();
+    expect(document.querySelector('.ap-task-spin')).toBeNull();
   });
 });

@@ -39,3 +39,39 @@ describe('safe agent tool observations',()=>{
   ]) expect(()=>parseAgentRunEvents({events:[event],nextCursor:event.seq,mayBeIncomplete:true},0)).toThrow();
  });
 });
+
+describe('任务清单帧',()=>{
+ const item=(id:string,label:string,status='pending')=>({id,label,status});
+ const plan=(seq:number,items:unknown[])=>({seq,kind:'plan',plan:{items},tool:null,stage:null,outcome:null,errorCode:null,argsSummary:null,durationMs:null,round:null,thought:null});
+ it('把清单帧从工具回执和自述里分出来，不占工具序号',()=>{
+  const page=parseAgentRunEvents({events:[plan(1,[item('a','读场地')]),{...started,seq:2,kind:'tool'},plan(3,[item('a','读场地','done'),item('b','试排','doing')])],nextCursor:3,mayBeIncomplete:true},0);
+  expect(page.events.map(event=>event.seq)).toEqual([2]);
+  expect(page.plan?.items.map(entry=>entry.status)).toEqual(['done','doing']);
+  expect(page.nextCursor).toBe(3);
+ });
+ it('没有清单帧时 plan 为 null，不编空清单',()=>{
+  expect(parseAgentRunEvents({events:[started],nextCursor:1,mayBeIncomplete:true},0).plan).toBeNull();
+ });
+ it('迁移后每行都带 plan 列时旧帧仍能读，不因 null 报错',()=>{
+  const page=parseAgentRunEvents({events:[
+   {...started,plan:null},
+   {...finished,seq:2,plan:null},
+   {...thought,seq:3,plan:null},
+   {seq:4,kind:'plan',plan:{items:[{id:'a',label:'读场地',status:'done'}]},tool:null,stage:null,outcome:null,errorCode:null,thought:null,round:null,argsSummary:null,durationMs:null},
+  ],nextCursor:4,mayBeIncomplete:true},0);
+  expect(page.events).toHaveLength(2);
+  expect(page.thoughts).toHaveLength(1);
+  expect(page.plan?.items[0]?.status).toBe('done');
+ });
+ it('拒绝失控的清单：未知状态、超长、超项数、带工具字段',()=>{
+  for(const frame of [
+   plan(1,[{id:'a',label:'读场地',status:'done!'}]),
+   plan(1,[item('a','x'.repeat(41))]),
+   plan(1,[item('a','')]),
+   plan(1,Array.from({length:9},(_,index)=>item(`p${index}`,'一步'))),
+   plan(1,[]),
+   {...plan(1,[item('a','读场地')]),tool:'get_scene'},
+   {...plan(1,[item('a','读场地')]),private:'PRIVATE'},
+  ]) expect(()=>parseAgentRunEvents({events:[frame],nextCursor:1,mayBeIncomplete:true},0)).toThrow();
+ });
+});

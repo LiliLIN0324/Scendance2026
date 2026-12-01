@@ -25,7 +25,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {Box, ClipboardCheck, Map, MapPin, ShieldCheck, Sparkles} from '@/components/solid-icons';
 import { detectStall, type StallResult, type StallSnapshot } from '@/lib/stall-detect';
+import { buildRunChecklist, runningTool, type RunChecklistStatus } from '@/lib/agent-run-plan';
 import { phaseLabel } from '../../../../supabase/functions/_shared/agent-progress';
+import type { AgentPlan } from '../../../../supabase/functions/_shared/agent-events';
 import {
   chineseToolLabel,
   dismissAgentEmptyReceipt,
@@ -62,7 +64,7 @@ const LAYOUT_PROGRESS = new Set([
   '等待开始','正在读取当前场景','正在检索模型资源','正在查询地点','正在读取局部平面','正在搜索可落点',
   '正在试排课桌椅','正在试排双人课桌椅','正在创建参数化模型','正在读取模型材质','正在创建材质副本',
   '正在检查方案','正在整理候选方案','正在统计物料清单','正在提交 Lux3D 生成任务',
-  '已保存通过检查的候选方案','方案已准备好','执行已中断，保留有效结果','执行中断，原场景与有效方案已保留','已取消',
+  '已保存通过检查的候选方案','方案已准备好','执行已中断，保留有效结果','执行中断，原场景与有效方案已保留','已取消','正在更新任务清单',
 ]);
 function visibleProgress(value:string,scope:AgentRunScope):string {
   if(scope!=='layout')return chineseToolLabel(value);
@@ -140,6 +142,67 @@ function stepRowResult(outcome: 'running'|'done'|'error'|undefined): RowResult {
 
 const RESULT_MARK: Record<RowResult, string> = { running: '…', success: '✓', failed: '×', neutral: '·' };
 
+const TASK_MARK: Record<RunChecklistStatus, string> = { pending: '○', doing: '', done: '✓', failed: '×', skipped: '—' };
+
+/**
+ * 任务清单卡：当前动作 + 进度读数 + 逐项状态。
+ *
+ * 数据只来自两处：模型交的清单（plan 帧）或本产品固定流水线点亮的真实工具事件。
+ * 没有清单就不渲染——不画 0/0，也不自己编一项。
+ * 清单里已高亮当前项时，不再另起一行「当前动作」，同一句不出现两次。
+ */
+function RunTaskProgress({ plan, events, running, runningLabel }: {
+  plan: AgentPlan | null;
+  events: AgentRunState['eventLog'];
+  running: boolean;
+  runningLabel: string | null;
+}): JSX.Element | null {
+  const view = buildRunChecklist({ plan, events, runningLabel });
+  // 同一趟里用户收起后不被计划更新顶开；下一趟开跑时回到展开。
+  const [open, setOpen] = useState(true);
+  useEffect(() => { if (running) setOpen(true); }, [running]);
+  if (!view) return null;
+  const percent = view.total ? Math.round((view.done / view.total) * 100) : 0;
+  const pending = view.total - view.done;
+  return (
+    <div className="ap-task" data-open={open ? 'true' : 'false'}>
+      <button type="button" aria-expanded={open} className="ap-task-toggle" onClick={() => setOpen(value => !value)}>
+        <span className="ap-task-title">任务进度</span>
+        <span className="ap-task-count">{view.done}/{view.total}</span>
+        {!open && running && view.currentLabel && <span className="ap-task-inline">· {view.currentLabel}</span>}
+        {!open && !running && pending > 0 && <span className="ap-task-inline">· 还差 {pending} 项</span>}
+        <span aria-hidden="true" className="ap-task-chevron">{open ? '⌃' : '⌄'}</span>
+      </button>
+      {open && running && view.currentLabel && (
+        <div role="status" className="ap-task-now">
+          <i className="ap-task-spin" aria-hidden="true" />
+          <span className="ap-task-now-label">当前动作</span>
+          <strong>{view.currentLabel}</strong>
+        </div>
+      )}
+      {open && (
+        <>
+          <div role="progressbar" aria-label="任务进度" aria-valuemin={0} aria-valuemax={view.total} aria-valuenow={view.done} className="ap-task-bar">
+            <i style={{ width: `${percent}%` }} />
+          </div>
+          <ol className="ap-task-list">
+            {view.rows.map(row => (
+              <li key={row.id} aria-current={row.status === 'doing' ? 'step' : undefined} className="ap-task-row" data-status={row.status}>
+                <span aria-hidden="true" className="ap-task-mark">
+                  {row.status === 'doing' ? <i className="ap-task-spin" /> : TASK_MARK[row.status]}
+                </span>
+                <span className="ap-task-label">{row.label}</span>
+                {row.status === 'skipped' && <span className="ap-task-note">跳过</span>}
+                {row.status === 'failed' && <span className="ap-task-note">未通过</span>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** 归档的一次完成运行：快照进组件内存，不写库。 */
 interface ArchivedRun {
   id: number;
@@ -148,6 +211,7 @@ interface ArchivedRun {
   thoughts: AgentRunState['thoughts'];
   stepLog: AgentStepLogEntry[];
   eventLog: AgentRunState['eventLog'];
+  plan: AgentPlan | null;
 }
 
 /** 订阅决策留痕（你批准了 / 你拒绝了）——拒绝不是弹窗，是对话里的一行事实。 */
@@ -348,6 +412,7 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
           thoughts: run.thoughts,
           stepLog: run.stepLog,
           eventLog: run.eventLog,
+          plan: run.plan,
         };
         setArchive(prev => [...prev, snapshot].slice(-ARCHIVE_LIMIT));
         setCurrentArchived(true);
@@ -356,7 +421,7 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
     if (!wasRunning && run.isRunning) {
       setCurrentArchived(false);
     }
-  }, [run.isRunning, run.startedAt, run.phase, run.thoughtCount, run.thoughts, run.stepLog, run.eventLog]);
+  }, [run.isRunning, run.startedAt, run.phase, run.thoughtCount, run.thoughts, run.stepLog, run.eventLog, run.plan]);
 
   const visibleSteps = useMemo(() => {
     if (expandedAll) return run.stepLog;
@@ -376,6 +441,11 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
     () => run.stepLog.reduce((sum, s) => sum + (typeof s.itemCount === 'number' ? s.itemCount : 0), 0),
     [run.stepLog],
   );
+
+  // 清单不自己编：模型给了清单就用它的，否则用固定流水线点亮的真实事件。
+  // 当前在跑的工具名决定「当前动作」那一句，拿不到标签就不渲染那一行。
+  const runningNow = runningTool(run.eventLog);
+  const runningLabel = runningNow ? TOOL_LABELS[runningNow] ?? chineseToolLabel(runningNow) : null;
 
   // 账本是四张脸共用的：只认自己那张脸的账，别把别的功能域的运行过程搬过来。
   if (run.scope !== scope) return null;
@@ -425,6 +495,10 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
           {run.thoughtCount > 0 && <div className="ap-run-meta">
             <span>已进行 {run.thoughtCount} 轮模型调用</span>
           </div>}
+
+          {/* 任务清单（截图同款结构）：先给「此刻在做什么」，再给 N/M 与逐项状态。
+              有清单时它就是这一趟的骨架；没有清单时整块不出现，不画空的 0/0。 */}
+          <RunTaskProgress plan={run.plan} events={run.eventLog} running={run.isRunning} runningLabel={runningLabel} />
 
           {/* 思考记录（折叠区）：跑着的时候边收到边上屏；跑完收起但仍可回看。 */}
           <RunThoughtList thoughts={run.thoughts} running={run.isRunning} />
@@ -557,6 +631,7 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
                     {item.thoughtCount > 0 && <span className="ap-run-meta-inline">已进行 {item.thoughtCount} 轮模型调用</span>}
                   </div>
                   <RunThoughtList thoughts={item.thoughts} running={false} />
+                  <RunTaskProgress plan={item.plan} events={item.eventLog} running={false} runningLabel={null} />
                   <RunProcessList entry={{ stepLog: item.stepLog, eventLog: item.eventLog }} scope={scope} />
                   {idx < archive.length - 1 && <div className="ap-archive-divider" aria-hidden="true" />}
                 </div>
