@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>规划 · 场地范围 · 三个方向</title>
+<style>
+  :root{
+    --paper:#fff; --plane:#f4f5f6; --hair:#e5e6e9; --hair-strong:#d3d5da;
+    --ink:#151518; --ink-soft:#3e4249; --muted:#737880;
+    --green:#4a7c59; --green-ink:#2f5a3d; --green-soft:#eef3ef;
+    --red:#c0392b; --red-soft:#fbefed;
+    --ease:cubic-bezier(.2,0,0,1);
+    --shadow:0 12px 34px rgba(20,20,22,.10);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:40px 32px 56px;background:#e9ebee;color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page-head{max-width:1180px;margin:0 auto 24px}
+  .page-head h1{margin:0 0 8px;font-size:21px;font-weight:650;letter-spacing:.2px}
+  .page-head p{margin:0 0 4px;font-size:13px;line-height:20px;color:#54595f;max-width:900px}
+  .page-head code{font-size:12px;background:#dfe2e6;border-radius:4px;padding:1px 5px}
+
+  .board{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;align-items:start}
+  @media (max-width:1100px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:760px){.board{grid-template-columns:1fr}}
+
+  .option{display:flex;flex-direction:column;gap:10px}
+  .option-head{display:flex;gap:9px;align-items:flex-start}
+  .idx{flex:none;width:23px;height:23px;border-radius:7px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:650;margin-top:1px}
+  .option-head h2{margin:0 0 3px;font-size:14px;font-weight:650}
+  .option-head p{margin:0;font-size:12px;line-height:18px;color:#565b62}
+  .verdict{font-size:11.5px;line-height:17px;color:var(--green-ink);background:var(--green-soft);border:1px solid #d9e5dc;border-radius:8px;padding:7px 9px}
+
+  /* ============ 规划面板外壳（实测 320px） ============ */
+  .panel{
+    width:320px;max-width:100%;background:var(--paper);border:1px solid var(--hair);border-radius:16px;
+    box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;
+  }
+  .panel-head{display:flex;align-items:center;gap:8px;padding:12px 12px 6px}
+  .panel-head strong{font-size:14.5px;font-weight:650}
+  .panel-head .spacer{flex:1}
+  .panel-head .close{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--muted);border:0;background:transparent;cursor:pointer}
+  .panel-head .close:hover{background:var(--plane);color:var(--ink)}
+  .panel-head .close svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
+
+  .search{
+    margin:2px 12px 10px;height:34px;border-radius:999px;border:1px solid var(--hair);background:#fafafb;
+    display:flex;align-items:center;gap:7px;padding:0 11px;color:var(--muted);font-size:12px;
+  }
+  .search svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+
+  .panel-body{padding:0 12px 14px;display:flex;flex-direction:column;gap:12px;overflow:hidden;max-height:486px}
+
+  .block-head{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:650;color:var(--ink-soft);padding:0 1px 6px}
+  .block-head .n{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto}
+  .next-pill{background:var(--green);color:#fff;border-radius:999px;font-size:10.5px;font-weight:600;padding:1px 7px;line-height:16px}
+
+  /* 普通条目行（分区/出入口），只作背景参照 */
+  .row{
+    display:flex;align-items:center;gap:9px;height:34px;padding:0 6px;border-radius:8px;border:0;
+    background:transparent;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer;width:100%;text-align:left;
+  }
+  .row:hover{background:var(--plane)}
+  .row .chip{width:20px;height:20px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+  .row .dims{margin-left:auto;font-size:10.5px;color:var(--muted)}
+
+  /* ============ A：轮廓卡 ============ */
+  .scope-card{
+    border:1px solid var(--hair);border-radius:12px;background:#fff;padding:9px;display:flex;flex-direction:column;gap:9px;
+    transition:border-color 140ms var(--ease),box-shadow 140ms var(--ease);
+  }
+  .scope-card:hover{border-color:var(--hair-strong)}
+  .scope-card.is-armed{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+  .scope-main{display:flex;gap:10px;align-items:center}
+  .scope-thumb{
+    width:60px;height:44px;flex:none;border-radius:8px;background:#fbf7f6;border:1px solid #f0dedb;
+    display:grid;place-items:center;overflow:hidden;
+  }
+  .scope-thumb svg{width:100%;height:100%;display:block}
+  .scope-text{min-width:0;display:flex;flex-direction:column;gap:3px}
+  .scope-text strong{font-size:13px;font-weight:650;letter-spacing:.1px}
+  .scope-text small{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:15px}
+  .scope-text small b{color:var(--red);font-weight:600}
+  .scope-acts{display:flex;gap:6px}
+  .btn{
+    height:28px;border-radius:8px;font:inherit;font-size:11.5px;padding:0 10px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:4px;border:1px solid var(--hair);background:#fff;color:var(--ink-soft);
+  }
+  .btn:hover{border-color:var(--hair-strong);background:var(--plane)}
+  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.primary:hover{background:#000}
+  .btn.primary.armed{background:var(--red);border-color:var(--red)}
+  .btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ============ B：数字卡 ============ */
+  .metric-card{border:1px solid var(--hair);border-radius:12px;padding:10px 11px 9px;display:flex;flex-direction:column;gap:8px;background:#fff}
+  .metric-top{display:flex;align-items:baseline;gap:6px}
+  .metric-top .label{font-size:12.5px;font-weight:650}
+  .metric-top .state{margin-left:auto;font-size:10.5px;color:var(--green-ink);display:inline-flex;align-items:center;gap:4px}
+  .metric-top .state::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--green)}
+  .metric-top .state.unset{color:var(--muted)}
+  .metric-top .state.unset::before{background:var(--hair-strong)}
+  .metric-num{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums}
+  .metric-num b{font-size:26px;font-weight:650;letter-spacing:-.5px;line-height:1}
+  .metric-num span{font-size:11px;color:var(--muted)}
+  .metric-sub{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-2px}
+  .metric-acts{display:flex;gap:6px;border-top:1px solid var(--hair);padding-top:8px}
+  .link-btn{border:0;background:transparent;font:inherit;font-size:11.5px;color:var(--ink-soft);padding:0 0;height:20px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+  .link-btn:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+  .link-btn:disabled{color:#b9bcc1;cursor:default;text-decoration:none}
+  .link-btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .dotline{color:var(--hair-strong);font-size:10px}
+
+  /* ============ C：底图小窗 ============ */
+  .map-card{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--hair);background:#eef1ee;cursor:pointer}
+  .map-card svg.map{display:block;width:100%;aspect-ratio:16/9}
+  .map-card .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,18,15,0) 45%,rgba(12,18,15,.55) 100%)}
+  .map-card .top-badges{position:absolute;top:7px;left:7px;right:7px;display:flex;gap:5px;align-items:flex-start}
+  .tag{height:19px;border-radius:999px;background:rgba(255,255,255,.92);color:var(--ink-soft);font-size:10.5px;font-weight:600;padding:0 8px;display:inline-flex;align-items:center;gap:4px;backdrop-filter:blur(4px);font-variant-numeric:tabular-nums}
+  .tag.red{background:var(--red);color:#fff}
+  .tag.fresh{background:var(--green);color:#fff}
+  .map-card .foot{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:flex-end;gap:8px;color:#fff}
+  .map-card .foot .name{font-size:13px;font-weight:650;letter-spacing:.2px;text-shadow:0 1px 6px rgba(0,0,0,.35)}
+  .map-card .foot small{display:block;font-size:10.5px;opacity:.82;font-weight:400;font-variant-numeric:tabular-nums;margin-top:2px}
+  .map-card .foot .acts{margin-left:auto;display:flex;gap:5px}
+  .map-card .foot .acts button{
+    height:24px;border-radius:7px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.16);
+    color:#fff;font:inherit;font-size:11px;padding:0 8px;cursor:pointer;backdrop-filter:blur(6px);
+  }
+  .map-card .foot .acts button:hover{background:rgba(255,255,255,.26)}
+
+  /* C 的步骤条 */
+  .steps{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:5px}
+  .step{border:1px solid var(--hair);border-radius:9px;padding:6px 7px;background:#fff;cursor:pointer;text-align:left;font:inherit}
+  .step:hover{border-color:var(--hair-strong)}
+  .step.is-on{border-color:var(--ink);background:#fbfbfc}
+  .step .s-name{font-size:11px;font-weight:600;color:var(--ink-soft);display:flex;align-items:center;gap:4px}
+  .step .s-val{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:2px;display:flex;align-items:center;gap:3px}
+  .step .s-val i{width:4px;height:4px;border-radius:50%;background:var(--hair-strong);font-style:normal}
+  .step .s-val i.ok{background:var(--green)}
+  .step .s-val i.todo{background:#d9a13b}
+  .step .badge{font-size:9.5px;padding:0 5px;border-radius:999px;background:var(--green);color:#fff;font-weight:600;line-height:14px}
+
+  .under{opacity:.9}
+  .note{margin:24px auto 0;max-width:1180px;background:#fff;border:1px solid var(--hair);border-radius:14px;padding:16px 18px;font-size:12.5px;line-height:21px;color:#4b5057}
+  .note b{color:var(--ink)}
+  .note ol{margin:8px 0 0;padding-left:19px}
+  .note li{margin:3px 0}
+  .empty-hint{margin:0;font-size:10.5px;line-height:16px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>规划 · 场地范围 · 三个视觉方向</h1>
+  <p>现状只有一行：一枚 22px 红框 + <code>用地红线</code> 五个字，和下面「舞台区」「观众区」完全同权重。画没画、几个点、多大面积、闭没闭合，卡面上一个字都没有；「下一步」只是一颗和按钮不挨着的绿药丸。</p>
+  <p>下面三版都按面板实测宽度 320px 画，下面留了分区/出入口做参照，条目可点。</p>
+</header>
+
+<main class="board">
+
+  <!-- ================= A ================= -->
+  <section class="option">
+    <div class="option-head">
+      <span class="idx">A</span>
+      <div>
+        <h2>轮廓卡 · 看见这块地</h2>
+        <p>把「用地红线」提成一张卡：左边是这张场地真实轮廓的缩略（红描边淡红底），右边写状态与面积，动作在卡内。</p>
+      </div>
+    </div>
+    <div class="verdict">最像物料卡，改动最小；扫描一眼就知道「圈没圈、圈成什么样」。</div>
+
+    <div class="panel" aria-label="规划面板 · 方案 A">
+      <div class="panel-head"><strong>规划</strong><span class="spacer"></span><button class="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜索规划物料（区域 / 入口 / 路线）</div>
+
+      <div class="panel-body">
+        <div>
+          <div class="block-head"><span>场地范围</span><span class="next-pill">下一步</span><span class="n">2</span></div>
+
+          <div class="scope-card" data-armed="false">
+            <div class="scope-main">
+              <span class="scope-thumb">
+                <svg viewBox="0 0 60 44" aria-hidden="true">
+                  <rect width="60" height="44" fill="#fbf7f6"/>
+                  <polygon points="10,9 46,6 52,26 34,38 12,33" fill="#f7e2de" stroke="#c0392b" stroke-width="1.4" stroke-linejoin="round"/>
+                  <circle cx="10" cy="9" r="1.8" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+                  <circle cx="46" cy="6" r="1.8" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+                  <circle cx="52" cy="26" r="1.8" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+                  <circle cx="34" cy="38" r="1.8" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+                  <circle cx="12" cy="33" r="1.8" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+                </svg>
+              </span>
+              <span class="scope-text">
+                <strong>用地红线</strong>
+                <small><b>已闭合</b> · 12 个点 · 1,840 m²</small>
+                <small>设计范围自动外扩 20 m</small>
+              </span>
+            </div>
+            <div class="scope-acts">
+              <button type="button" class="btn primary" data-arm>重画红线</button>
+              <button type="button" class="btn">重置范围</button>
+            </div>
+          </div>
+
+          <p class="empty-hint" style="margin:7px 2px 0">未圈地时：虚线轮廓 + 「还没圈地」+ 唯一主按钮「画红线」。</p>
+        </div>
+
+        <div class="under">
+          <div class="block-head"><span>分区</span><span class="n">10</span></div>
+          <button class="row"><span class="chip" style="background:#c8963e"></span>舞台区<span class="dims">0</span></button>
+          <button class="row"><span class="chip" style="background:#8fb59a"></span>观众区<span class="dims">0</span></button>
+          <button class="row"><span class="chip" style="background:#7d93b8"></span>停车区<span class="dims">0</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= B ================= -->
+  <section class="option">
+    <div class="option-head">
+      <span class="idx">B</span>
+      <div>
+        <h2>数字卡 · 面积当主角</h2>
+        <p>不出图：把 1,840 m² 放到最大，状态与点数退成一行小字。动作做成卡底两条文字链，最省纵向空间。</p>
+      </div>
+    </div>
+    <div class="verdict">面板窄、条目多时最实用；但「这块地长什么样」仍然要回画布看。</div>
+
+    <div class="panel" aria-label="规划面板 · 方案 B">
+      <div class="panel-head"><strong>规划</strong><span class="spacer"></span><button class="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜索规划物料（区域 / 入口 / 路线）</div>
+
+      <div class="panel-body">
+        <div>
+          <div class="block-head"><span>场地范围</span><span class="next-pill">下一步</span><span class="n">2</span></div>
+
+          <div class="metric-card">
+            <div class="metric-top"><span class="label">用地红线</span><span class="state">已闭合</span></div>
+            <div class="metric-num"><b>1,840</b><span>m²</span></div>
+            <div class="metric-sub">12 个点 · 设计范围外扩 20 m</div>
+            <div class="metric-acts">
+              <button type="button" class="link-btn"><svg viewBox="0 0 24 24"><path d="M4 20l5-1 10-10-4-4L5 15z"/></svg>重画红线</button>
+              <span class="dotline">·</span>
+              <button type="button" class="link-btn"><svg viewBox="0 0 24 24"><path d="M4 9V5h4M20 15v4h-4M4 5l6 6M20 19l-6-6"/></svg>重置范围</button>
+            </div>
+          </div>
+
+          <p class="empty-hint" style="margin:7px 2px 0">未圈地时：数字位换成「—」，副行写「还没圈地」，只留「画红线」。</p>
+        </div>
+
+        <div class="under">
+          <div class="block-head"><span>分区</span><span class="n">10</span></div>
+          <button class="row"><span class="chip" style="background:#c8963e"></span>舞台区<span class="dims">0</span></button>
+          <button class="row"><span class="chip" style="background:#8fb59a"></span>观众区<span class="dims">0</span></button>
+          <button class="row"><span class="chip" style="background:#7d93b8"></span>停车区<span class="dims">0</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= C ================= -->
+  <section class="option">
+    <div class="option-head">
+      <span class="idx">C</span>
+      <div>
+        <h2>底图小窗 · 场地本身当封面</h2>
+        <p>用真实底图缩略（16:9）画着红线，点数与面积压角上，两个动作做成图上浮层；上面一条三步进度，直接指下一步。</p>
+      </div>
+    </div>
+    <div class="verdict">最像「场地」；代价是要取一张底图缩略，且占的高度比 A/B 多。</div>
+
+    <div class="panel" aria-label="规划面板 · 方案 C">
+      <div class="panel-head"><strong>规划</strong><span class="spacer"></span><button class="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜索规划物料（区域 / 入口 / 路线）</div>
+
+      <div class="panel-body">
+        <div class="steps">
+          <button type="button" class="step is-on">
+            <span class="s-name">场地范围 <span class="badge">下一步</span></span>
+            <span class="s-val"><i class="ok"></i>已闭合</span>
+          </button>
+          <button type="button" class="step">
+            <span class="s-name">分区</span>
+            <span class="s-val"><i class="todo"></i>0 / 10</span>
+          </button>
+          <button type="button" class="step">
+            <span class="s-name">出入口</span>
+            <span class="s-val"><i></i>0 / 14</span>
+          </button>
+        </div>
+
+        <div class="map-card">
+          <svg class="map" viewBox="0 0 300 169" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="300" height="169" fill="#eef1ee"/>
+            <!-- 绿地 -->
+            <ellipse cx="52" cy="34" rx="46" ry="26" fill="#dbe7d9"/>
+            <ellipse cx="250" cy="132" rx="54" ry="30" fill="#dbe7d9"/>
+            <!-- 水 -->
+            <path d="M196 -8 C214 34 168 52 186 92 C202 128 168 148 178 180" stroke="#cfe0ea" stroke-width="16" fill="none" stroke-linecap="round"/>
+            <!-- 路 -->
+            <g stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none">
+              <path d="M-10 118 H310"/>
+              <path d="M86 -10 V180"/>
+              <path d="M-10 60 C70 52 120 74 200 60 S280 44 310 48"/>
+            </g>
+            <g stroke="#f0cfa6" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".9">
+              <path d="M-10 118 H310"/>
+              <path d="M86 -10 V180"/>
+            </g>
+            <!-- 建筑块 -->
+            <g fill="#e2e2dc">
+              <rect x="108" y="24" width="34" height="22" rx="1.5"/>
+              <rect x="150" y="26" width="22" height="18" rx="1.5"/>
+              <rect x="214" y="96" width="30" height="16" rx="1.5"/>
+              <rect x="24" y="132" width="40" height="20" rx="1.5"/>
+            </g>
+            <!-- 用地红线 -->
+            <polygon points="70,44 196,34 232,96 176,146 62,124" fill="rgba(192,57,43,.08)" stroke="#c0392b" stroke-width="2" stroke-linejoin="round"/>
+            <g fill="#fff" stroke="#c0392b" stroke-width="1.6">
+              <circle cx="70" cy="44" r="2.6"/><circle cx="196" cy="34" r="2.6"/><circle cx="232" cy="96" r="2.6"/>
+              <circle cx="176" cy="146" r="2.6"/><circle cx="62" cy="124" r="2.6"/>
+            </g>
+          </svg>
+          <span class="shade"></span>
+          <span class="top-badges"><span class="tag red">已闭合 · 12 点</span><span class="tag">1,840 m²</span></span>
+          <span class="foot">
+            <span>
+              <span class="name">平湖秋月 · 茶亭</span>
+              <small>设计范围四边外扩 20 m</small>
+            </span>
+            <span class="acts">
+              <button type="button">重画</button>
+              <button type="button" aria-label="重置设计范围">重置</button>
+            </span>
+          </span>
+        </div>
+
+        <p class="empty-hint" style="margin:0 2px">未圈地时：小窗只显示底图 + 中央虚线框与「画一圈场地的边界」，点窗即进入画线。</p>
+
+        <div class="under">
+          <div class="block-head"><span>分区</span><span class="n">10</span></div>
+          <button class="row"><span class="chip" style="background:#c8963e"></span>舞台区<span class="dims">0</span></button>
+          <button class="row"><span class="chip" style="background:#8fb59a"></span>观众区<span class="dims">0</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="note">
+  <b>我的建议：A 的做法 + C 的三步条。</b>「场地范围」是整块场地的第一步，却和「舞台区」同一张脸，是这一段的根问题。
+  <ol>
+    <li><b>把轮廓画出来，而不是用色块代表它。</b>红线的形状就是这块地本身的信息；A 的 60×44 缩略一眼能看出是窄长还是方正，成本只是一段 SVG polyline。</li>
+    <li><b>状态必须上卡面。</b>「已闭合 / 未画 / 几点 / 多少 m²」现在全靠记；B 把面积做成主视觉也行，但那是在不画图的前提下。</li>
+    <li><b>「下一步」要挨着动作。</b>现在它是标题栏里一颗绿药丸，离按钮隔着一整段；C 的三步条把「下一步」落在对应那一格上，还顺手把分区、出入口的进度一起交代了。</li>
+    <li><b>未圈地是最该设计的状态。</b>此时整块只有一件事可做：画红线。卡面只留一个主按钮，不再并排两个。</li>
+  </ol>
+</div>
+
+<script>
+  document.querySelectorAll('[data-armed]').forEach(card => {
+    const btn = card.querySelector('[data-arm]');
+    btn?.addEventListener('click', () => {
+      const armed = card.getAttribute('data-armed') === 'true';
+      card.setAttribute('data-armed', String(!armed));
+      card.classList.toggle('is-armed', !armed);
+      btn.classList.toggle('armed', !armed);
+      btn.textContent = !armed ? '正在画…（Esc 取消）' : '重画红线';
+    });
+  });
+  document.querySelectorAll('.step').forEach(step => {
+    step.addEventListener('click', () => {
+      document.querySelectorAll('.step').forEach(s => s.classList.remove('is-on'));
+      step.classList.add('is-on');
+    });
+  });
+  document.querySelectorAll('.row').forEach(row => row.addEventListener('click', () => row.classList.toggle('is-on')));
+</script>
+</body>
+</html>

@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo 视觉升级 · 对照稿</title>
+<style>
+:root{
+  --paper:#FFFFFF; --bg:#F5F5F3;
+  --plane:#F4F5F7; --plane-deep:#ECEDEF;
+  --hair:#E4E4E7; --hair-soft:#EFEFF1;
+  --ink:#141416; --ink-soft:#55585F; --muted:#71767E; --faint:#A6AAB2;
+  --green:#4A7C59; --green-deep:#35624A; --green-pale:#EEF3EF;
+  --warn:#96651F; --err:#B4443C;
+  --r-sm:10px; --r-md:14px; --r-lg:18px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:Inter,"Segoe UI","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+::selection{background:var(--green-pale)}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wrap{max-width:1400px;margin:0 auto;padding:52px 48px 72px}
+
+/* ── 稿面 ───────────────────────────── */
+.eyebrow{margin:0 0 10px;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font-size:24px;line-height:34px;font-weight:600;letter-spacing:-.01em}
+.lede{margin:10px 0 0;max-width:760px;font-size:14px;line-height:1.75;color:var(--ink-soft)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.tag{font-size:11px;line-height:18px;color:var(--muted);background:var(--paper);border:1px solid var(--hair);border-radius:999px;padding:3px 10px}
+.section{margin-top:52px;padding-top:22px;border-top:1px solid var(--hair)}
+.sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:22px}
+.sec-no{font-size:11px;letter-spacing:.08em;color:var(--faint)}
+.sec-head h2{margin:0;font-size:20px;line-height:28px;font-weight:600}
+.sec-head p{margin:0;font-size:12px;color:var(--muted)}
+.row{display:grid;grid-template-columns:348px 348px minmax(300px,1fr);gap:34px;align-items:start}
+.col-head{display:flex;align-items:center;gap:8px;height:28px;margin-bottom:10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.col-head .sq{width:7px;height:7px;border-radius:1px;background:var(--faint)}
+.col-head.proposal .sq{background:var(--green)}
+.panel{width:348px;height:600px;background:var(--paper);border:1px solid var(--hair);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.panel-note{margin:10px 0 0;font-size:11px;line-height:1.7;color:var(--muted)}
+
+/* ── 现状面板 ───────────────────────── */
+.p-head{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 12px 12px;border-bottom:1px solid var(--hair);flex:none}
+.p-title{flex:1 1 auto;min-width:0;font-size:16px;line-height:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head-tools{display:flex;align-items:center;gap:2px;margin-left:auto}
+.icon-btn{width:28px;height:28px;display:grid;place-items:center;color:var(--ink-soft);border-radius:8px}
+.icon-btn .i{width:18px;height:18px}
+.door{flex:none;width:36px;height:36px;display:block}
+.p-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px 12px}
+.spacer{flex:1 1 auto;min-height:8px}
+.act-pill{display:flex;align-items:center;gap:8px;border:1px solid var(--hair);border-radius:12px;padding:10px 12px;background:var(--paper)}
+.act-pill .name{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count-chip{margin-left:auto;font-size:11px;color:var(--muted);background:var(--plane);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.chev{color:var(--faint);width:14px;height:14px}
+.supervision{align-self:flex-end;display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);padding:0 2px}
+.composer{margin-top:0;border:1px solid var(--hair);border-radius:var(--r-md);padding:12px 12px 8px;background:var(--paper);display:flex;flex-direction:column;gap:10px}
+.composer .ph{min-height:44px;font-size:14px;line-height:1.55;color:var(--muted)}
+.composer-row{display:flex;align-items:center;gap:8px}
+.round-btn{width:28px;height:28px;border-radius:50%;background:var(--plane);color:var(--ink-soft);display:grid;place-items:center;flex:none}
+.round-btn .i{width:16px;height:16px}
+.provider{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.provider i{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+.mic{color:var(--ink-soft);display:grid;place-items:center}
+.mic .i{width:18px;height:18px}
+
+.review-status{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:14px;line-height:22px;color:var(--ink)}
+.review-status .mark{margin-top:4px}
+.review-tools{display:flex;flex-wrap:wrap;gap:8px}
+.chip-ghost{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px;border:1px solid var(--hair);border-radius:9px;background:var(--paper);font-size:14px;font-weight:500;color:var(--ink)}
+.chip-send{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--green-deep);background:var(--green-deep);font-size:14px;font-weight:500;color:#fff}
+.chip-ghost .i,.chip-send .i{width:14px;height:14px}
+.kicker{margin:4px 0 0;font-size:12px;font-weight:500;color:var(--muted)}
+.group-list{margin:0 -12px}
+.grow{display:flex;align-items:center;height:36px;padding:0 12px 0 0;font-size:14px;background:var(--hair-soft)}
+.chev-slot{flex:0 0 40px;display:flex;align-items:center;padding-left:12px;color:var(--ink-soft)}
+.chev-slot .i{width:14px;height:14px}
+.grow .mark{flex:0 0 14px}
+.grow .t{flex:1 1 auto;min-width:0;margin-left:8px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grow .n{margin-left:8px;font-size:12px;color:var(--muted)}
+.empty-row{display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px 8px 40px;font-size:12px;color:var(--muted)}
+
+/* ── 提案面板 ───────────────────────── */
+.q-head{display:flex;align-items:flex-start;gap:10px;padding:12px 12px 10px;border-bottom:1px solid var(--hair-soft);flex:none}
+.q-head .mark{margin-top:1px}
+.q-title-wrap{flex:1 1 auto;min-width:0}
+.q-title{display:flex;align-items:center;gap:4px;font-size:16px;line-height:24px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-title .i{width:14px;height:14px;color:var(--faint)}
+.q-status{margin-top:2px;font-size:12px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board{border:1px solid var(--hair);border-radius:var(--r-md);padding:16px}
+.board-title{margin:0;font-size:14px;line-height:22px;font-weight:500;color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.stat .v{font-size:24px;line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .u{margin-left:3px;font-size:12px;font-weight:400;color:var(--muted);letter-spacing:0}
+.stat .k{margin-top:6px;font-size:11px;line-height:16px;color:var(--muted)}
+.board-line{margin:16px 0 0;font-size:14px;line-height:22px;color:var(--ink)}
+.board-chip{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:5px 10px;border:1px solid var(--hair);border-radius:999px;font-size:12px;line-height:18px;color:var(--ink-soft);background:var(--paper)}
+.board-chip .i{width:12px;height:12px;color:var(--faint)}
+.q-sup{align-self:flex-end;display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:16px;color:var(--muted);padding:0 2px}
+.q-sup .i{width:12px;height:12px;color:var(--faint)}
+.q-composer{border:1px solid var(--hair);border-radius:var(--r-md);padding:10px 12px 8px;background:var(--paper)}
+.q-field{display:flex;align-items:center;gap:10px}
+.q-field .ph{flex:1 1 auto;min-width:0;font-size:14px;line-height:22px;color:var(--muted);min-height:44px;display:flex;align-items:center}
+.send{width:32px;height:32px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;flex:none}
+.send .i{width:17px;height:17px}
+.q-field .round-btn{width:28px;height:28px}
+
+/* Bingo 审校台 */
+.audit-scroll{flex:1 1 auto;min-height:0;padding:14px 14px 0;overflow:hidden}
+.meta-line{margin:0 0 14px;font-size:12px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ledger{position:relative;padding-top:2px}
+.ledger::before{content:"";position:absolute;left:7px;top:34px;bottom:16px;width:1px;background:var(--hair)}
+.lg{margin-bottom:16px}
+.lg:last-child{margin-bottom:0}
+.lg-head{display:flex;align-items:center;gap:8px;padding-left:24px;margin-bottom:4px;font-size:12px;line-height:18px;font-weight:500;color:var(--muted)}
+.lg-head .n{margin-left:auto;font-weight:400;font-variant-numeric:tabular-nums}
+.lrow{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:10px;align-items:center;min-height:34px;position:relative}
+.ldot{width:7px;height:7px;border-radius:50%;background:var(--ink);justify-self:center;flex:none}
+.lrow.is-open .ldot{background:var(--warn)}
+.lrow.is-empty .ldot{background:var(--paper);border:1px solid var(--faint);box-sizing:border-box}
+.lrow .t{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;line-height:22px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow.is-empty .t{color:var(--muted)}
+.lrow .t .i{width:14px;height:14px;color:var(--faint)}
+.lrow .s{font-size:11px;line-height:16px;color:var(--muted);white-space:nowrap}
+.empty-note{margin:2px 0 0 24px;font-size:11px;line-height:17px;color:var(--faint)}
+.score{margin:8px 0 12px 24px;padding:10px 12px;border:1px solid var(--hair-soft);border-radius:var(--r-sm)}
+.score-top{display:flex;align-items:baseline;gap:6px}
+.score-num{font-size:24px;line-height:1;font-weight:600;letter-spacing:-.02em}
+.score-unit{font-size:12px;color:var(--muted)}
+.score-k{margin-left:auto;font-size:11px;color:var(--muted)}
+.bars{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px}
+.bar .bk{display:flex;justify-content:space-between;gap:4px;font-size:11px;line-height:16px;color:var(--muted)}
+.track{height:3px;border-radius:2px;background:var(--plane);margin-top:5px;overflow:hidden}
+.fill{display:block;height:100%;border-radius:2px;background:var(--ink);opacity:.72}
+.actions{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--hair)}
+.btn-ghost{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--hair);border-radius:var(--r-sm);background:var(--paper);font-size:12px;font-weight:500;color:var(--ink)}
+.btn-ghost .i{width:14px;height:14px;color:var(--ink-soft)}
+.btn-send{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:1px solid var(--green);border-radius:var(--r-sm);background:var(--green);font-size:12px;font-weight:500;color:#fff}
+.btn-ink{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:1px solid var(--ink);border-radius:var(--r-sm);background:var(--ink);font-size:12px;font-weight:500;color:#fff}
+.btn-send .i,.btn-ink .i{width:14px;height:14px}
+.actions .quiet{margin-left:auto;font-size:11px;color:var(--muted)}
+.stamp{position:absolute;right:18px;bottom:66px;transform:rotate(-4deg);border:1.5px solid var(--ink);border-radius:4px;padding:3px 8px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.06em;color:var(--ink);background:rgba(255,255,255,.72);opacity:.9}
+.stamp::after{content:"";position:absolute;inset:2px;border:1px solid currentColor;border-radius:2px;opacity:.3}
+
+/* D4 环 */
+.mark{display:inline-grid;place-items:center;flex:none;width:28px;height:28px}
+.mark svg{display:block;width:100%;height:100%;overflow:visible}
+.mark .m-arc,.mark .m-circle,.mark .m-check{fill:none;stroke:var(--ink-soft);stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.mark .m-check{stroke:var(--ink)}
+.mark .m-bead{fill:var(--warn);stroke:none}
+.mark .m-count{fill:var(--ink);font-size:8px;font-weight:600;text-anchor:middle;font-family:inherit}
+.mark .m-circle,.mark .m-bead,.mark .m-check,.mark .m-count{display:none}
+.mark[data-visual="returned"] .m-arc{display:none}
+.mark[data-visual="returned"] .m-circle{display:block}
+.mark[data-visual="returned"] .m-check{display:block}
+.mark[data-visual="awaiting"] .m-bead{display:block}
+.mark[data-visual="awaiting"] .m-count{display:block}
+.mark.sm{width:14px;height:14px}
+@keyframes bingoSpin{to{transform:rotate(360deg)}}
+.mark[data-visual="sending"] .m-spin{animation:bingoSpin 1.2s linear infinite;transform-origin:12px 12px}
+
+/* 状态切换 */
+.seg{display:flex;gap:4px;margin-left:auto}
+.seg button{border:1px solid transparent;background:none;font-family:inherit;font-size:11px;line-height:18px;color:var(--muted);padding:2px 8px;border-radius:999px;cursor:pointer}
+.seg button:hover{background:var(--plane)}
+.seg button.is-on{background:var(--ink);color:#fff}
+#bingo-proposal[data-state="to-send"] .when-sending,
+#bingo-proposal[data-state="to-send"] .when-awaiting,
+#bingo-proposal[data-state="to-send"] .when-returned,
+#bingo-proposal[data-state="sending"] .when-to-send,
+#bingo-proposal[data-state="sending"] .when-awaiting,
+#bingo-proposal[data-state="sending"] .when-returned,
+#bingo-proposal[data-state="awaiting"] .when-to-send,
+#bingo-proposal[data-state="awaiting"] .when-sending,
+#bingo-proposal[data-state="awaiting"] .when-returned,
+#bingo-proposal[data-state="returned"] .when-to-send,
+#bingo-proposal[data-state="returned"] .when-sending,
+#bingo-proposal[data-state="returned"] .when-awaiting{display:none}
+#bingo-proposal[data-state="to-send"] .when-feedback,
+#bingo-proposal[data-state="sending"] .when-feedback,
+#bingo-proposal[data-state="awaiting"] .when-no-feedback,
+#bingo-proposal[data-state="returned"] .when-no-feedback{display:none}
+
+/* ── 说明列 ─────────────────────────── */
+.notes{display:flex;flex-direction:column;gap:18px;padding-top:38px}
+.note{display:grid;grid-template-columns:20px 1fr;gap:10px}
+.note-n{width:18px;height:18px;border:1px solid var(--hair);border-radius:50%;display:grid;place-items:center;font-size:10px;line-height:1;color:var(--muted);margin-top:2px;background:var(--paper)}
+.note h3{margin:0 0 4px;font-size:13px;line-height:20px;font-weight:600}
+.note p{margin:0;font-size:12px;line-height:1.8;color:var(--ink-soft)}
+.note p + p{margin-top:6px}
+.states{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}
+.state{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.state .mark{width:20px;height:20px}
+
+/* ── 规范账 ─────────────────────────── */
+.ledger-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.85fr);gap:32px;align-items:start}
+.table-wrap{border:1px solid var(--hair);border-radius:var(--r-md);overflow:hidden;background:var(--paper)}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;line-height:16px;font-weight:500;letter-spacing:.05em;text-align:left;color:var(--muted);padding:12px 14px;border-bottom:1px solid var(--hair);background:var(--paper);white-space:nowrap}
+td{font-size:13px;line-height:1.65;padding:12px 14px;border-bottom:1px solid var(--hair-soft);color:var(--ink-soft);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td:first-child{width:76px;color:var(--ink);font-weight:500}
+td:nth-child(2){width:32%}
+.keep{background:var(--paper);border:1px solid var(--hair);border-radius:var(--r-md);padding:18px 20px}
+.keep h3{margin:0 0 10px;font-size:13px;font-weight:600}
+.keep ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+.keep li{position:relative;padding-left:14px;font-size:12px;line-height:1.75;color:var(--ink-soft)}
+.keep li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:1px;background:var(--faint)}
+.foot{margin-top:48px;padding-top:18px;border-top:1px solid var(--hair);display:flex;gap:24px;justify-content:space-between;font-size:11px;line-height:1.8;color:var(--muted)}
+.foot p{margin:0}
+
+@media (max-width:1120px){
+  .row{grid-template-columns:348px 348px;gap:26px}
+  .notes{grid-column:1 / -1;padding-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:16px 28px}
+  .ledger-grid{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  .wrap{padding:34px 18px 48px}
+  .row{grid-template-columns:minmax(0,1fr);gap:30px}
+  .notes{display:flex}
+  .panel{width:100%;max-width:420px}
+  .table-wrap{overflow-x:auto}
+  th,td{padding:10px 12px}
+  .foot{flex-direction:column;gap:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .mark .m-spin{animation:none!important}
+}
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M10 7l5 5-5 5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6-5.3 6-10a6 6 0 1 0-12 0c0 4.7 6 10 6 10Z"/><circle cx="12" cy="11" r="2.2"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M20 11.5a7 7 0 0 1-7 7H9l-4 3v-3.6A7 7 0 0 1 9 4.5h4a7 7 0 0 1 7 7Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-7 7"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3h-7A2.5 2.5 0 0 0 3 5.5v7A2.5 2.5 0 0 0 5.5 15"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Scendance · Bingo</p>
+    <h1>Bingo 视觉升级 · 对照稿</h1>
+    <p class="lede">左栏是现状（按 1440 / 1024 实拍与现有 CSS 还原），右栏是提案。面板按 348px 真实宽度 1:1 摆放；审校台的提案可以直接点上面四个状态，看环怎么变。</p>
+    <div class="meta">
+      <span class="tag">2026-12-01</span>
+      <span class="tag">静态稿 · 未改代码</span>
+      <span class="tag">依据 docs/05-设计规范.md v2.5.20</span>
+    </div>
+  </header>
+  <section class="section">
+    <div class="sec-head"><span class="sec-no">01</span><h2>会话与空态</h2><p>活动脸 · 有输入框</p></div>
+    <div class="row">
+      <div>
+        <div class="col-head"><span class="sq"></span>现状</div>
+        <div class="panel">
+          <div class="p-head">
+            <svg class="door" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#35624A"/><ellipse cx="12.6" cy="14.2" rx="2.1" ry="3.2" fill="#fff"/><ellipse cx="23.2" cy="13.4" rx="2.1" ry="3.4" fill="#fff"/><path d="M14.6 35V27.2a3.4 3.4 0 0 1 6.8 0V35Z" fill="#fff"/></svg>
+            <span class="p-title">新会话</span>
+            <span class="head-tools">
+              <span class="icon-btn"><svg class="i"><use href="#i-clock"/></svg></span>
+              <span class="icon-btn"><svg class="i"><use href="#i-new"/></svg></span>
+              <span class="icon-btn"><svg class="i"><use href="#i-close"/></svg></span>
+            </span>
+          </div>
+          <div class="p-body">
+            <div class="act-pill"><span class="name">周末共创工作坊</span><span class="count-chip">1 个</span><svg class="i chev"><use href="#i-chev-d"/></svg></div>
+            <div class="spacer"></div>
+            <div class="supervision">执行权限 · 自动 <svg class="i" style="width:12px;height:12px"><use href="#i-chev-d"/></svg></div>
+            <div class="composer">
+              <div class="ph">例如：先找某个场馆或景区，核对可用范围</div>
+              <div class="composer-row">
+                <span class="round-btn"><svg class="i"><use href="#i-plus"/></svg></span>
+                <span class="provider"><i></i>默认（按服务端配置）</span>
+                <span class="mic"><svg class="i"><use href="#i-mic"/></svg></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="panel-note">空态几乎是一整块白：活动卡在上，中间没有内容，底部才是输入框。</p>
+      </div>
+      <div>
+        <div class="col-head proposal"><span class="sq"></span>提案</div>
+        <div class="panel">
+          <div class="q-head">
+            <span class="mark" data-visual="to-send" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span>
+            <div class="q-title-wrap">
+              <div class="q-title">周末共创工作坊 <svg class="i"><use href="#i-chev-d"/></svg></div>
+              <div class="q-status">待发 · 我会先核对场地</div>
+            </div>
+            <span class="head-tools">
+              <span class="icon-btn"><svg class="i"><use href="#i-clock"/></svg></span>
+              <span class="icon-btn"><svg class="i"><use href="#i-new"/></svg></span>
+              <span class="icon-btn"><svg class="i"><use href="#i-close"/></svg></span>
+            </span>
+          </div>
+          <div class="p-body">
+            <div class="board">
+              <p class="board-title">这一版还没有布置</p>
+              <div class="stats">
+                <div class="stat"><div class="v">383.2<span class="u">㎡</span></div><div class="k">场地</div></div>
+                <div class="stat"><div class="v">0<span class="u">件</span></div><div class="k">物料</div></div>
+                <div class="stat"><div class="v">—<span class="u">分</span></div><div class="k">体检</div></div>
+              </div>
+              <p class="board-line">说一句人数、活动和场地，我出第一版。</p>
+              <span class="board-chip">试着说：30 人圆桌晚宴 · 15×10 米</span>
+            </div>
+            <div class="spacer"></div>
+            <div class="q-sup">执行权限 · 自动 <svg class="i"><use href="#i-chev-d"/></svg></div>
+            <div class="q-composer">
+              <div class="q-field">
+                <span class="round-btn"><svg class="i"><use href="#i-plus"/></svg></span>
+                <span class="ph">说人数、活动和场地。</span>
+                <span class="send"><svg class="i"><use href="#i-arrow-up"/></svg></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="panel-note">标题用活动名；活动切换收成标题右侧一个下拉箭头，不再占一张卡。</p>
+      </div>
+      <div class="notes">
+        <div class="note"><span class="note-n">1</span><div><h3>环上位</h3><p>28px D4 环取代头像和纯文字标题。环的四种姿态就是面板的四种状态，头部不再铺 5 种状态底色（ask / think / run / paused / stopped），只留一条发丝线。</p></div></div>
+        <div class="note"><span class="note-n">2</span><div><h3>场记板空态</h3><p>空白是最弱的一眼。三列读数说「现在知道什么」，两行说「下一步」，仍守空态不超过两行。</p></div></div>
+        <div class="note"><span class="note-n">3</span><div><h3>读数排版</h3><p>数字 24/600、等宽数字，单位 12px 灰、贴着数字。不新增字号档——CSS 里那档 28px 从未被任何组件使用。</p></div></div>
+        <div class="note"><span class="note-n">4</span><div><h3>输入条</h3><p>执行权限从输入区上方一行收成右对齐的设置戳；占位句改成一句可执行的话；绿色只留给发送。</p></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="section">
+    <div class="sec-head"><span class="sec-no">02</span><h2>审校台</h2><p>Bingo 脸 · 无输入框</p></div>
+    <div class="row">
+      <div>
+        <div class="col-head"><span class="sq"></span>现状</div>
+        <div class="panel">
+          <div class="p-head">
+            <span class="p-title">Bingo</span>
+            <span class="head-tools"><span class="icon-btn"><svg class="i"><use href="#i-close"/></svg></span></span>
+          </div>
+          <div class="p-body">
+            <p class="review-status"><span class="mark sm" data-visual="to-send" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span>待发 · 我要收尾的已处理完</p>
+            <div class="review-tools">
+              <span class="chip-ghost"><svg class="i"><use href="#i-refresh"/></svg>重新检查</span>
+              <span class="chip-send"><svg class="i"><use href="#i-arrow-up"/></svg>发给客户评审</span>
+            </div>
+            <p class="kicker">我的完成</p>
+            <div class="group-list">
+              <div class="grow"><span class="chev-slot"><svg class="i"><use href="#i-chev-r"/></svg></span><span class="mark sm" data-visual="returned" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span><span class="t">已落实</span><span class="n">0</span></div>
+              <div class="grow"><span class="chev-slot"><svg class="i"><use href="#i-chev-d"/></svg></span><svg class="i" style="width:14px;height:14px"><use href="#i-msg"/></svg><span class="t">对方的修改</span><span class="n">0</span></div>
+            </div>
+            <p class="empty-row"><svg class="i" style="width:14px;height:14px"><use href="#i-msg"/></svg>还没有对方的修改</p>
+          </div>
+        </div>
+        <p class="panel-note">状态只活在一行小字里；下面五张卡彼此等权，读到第三张才知道先后。</p>
+      </div>
+      <div>
+        <div class="col-head proposal"><span class="sq"></span>提案
+          <div class="seg" id="bingo-seg" role="group" aria-label="Bingo 状态">
+            <button type="button" data-state="to-send">待发</button>
+            <button type="button" data-state="sending">送出中</button>
+            <button type="button" data-state="awaiting" class="is-on">待评</button>
+            <button type="button" data-state="returned">已回执</button>
+          </div>
+        </div>
+        <div class="panel" id="bingo-proposal" data-state="awaiting">
+          <div class="q-head">
+            <span class="mark" id="bingo-ring" data-visual="awaiting" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/><text class="m-count" x="12" y="12.6">2</text></svg></span>
+            <div class="q-title-wrap">
+              <div class="q-title">Bingo</div>
+              <div class="q-status">
+                <span class="when-to-send">待发 · 还没送出</span>
+                <span class="when-sending">送出中 · 正在发给客户</span>
+                <span class="when-awaiting">待评 · 客户给回 2 条</span>
+                <span class="when-returned">已回执 · 12-01 收口</span>
+              </div>
+            </div>
+            <span class="head-tools"><span class="icon-btn"><svg class="i"><use href="#i-close"/></svg></span></span>
+          </div>
+          <div class="audit-scroll">
+            <p class="meta-line">
+              <span class="when-to-send">评审链接还没生成</span>
+              <span class="when-sending">正在发给客户…</span>
+              <span class="when-awaiting">送出 12-01 14:20 · 评审链接已发</span>
+              <span class="when-returned">2 条修改 · 16:05</span>
+            </p>
+            <div class="stamp when-returned">已回执</div>
+            <div class="ledger">
+              <div class="lg">
+                <div class="lg-head">我的完成 <span class="n">3</span></div>
+                <div class="lrow"><span class="ldot"></span><span class="t">已落实</span><span class="s">3 项</span></div>
+                <div class="score">
+                  <div class="score-top"><span class="score-num">96</span><span class="score-unit">分</span><span class="score-k">体检 · 4 项</span></div>
+                  <div class="bars">
+                    <div class="bar"><div class="bk"><span>间距</span><span>98</span></div><div class="track"><i class="fill" style="width:98%"></i></div></div>
+                    <div class="bar"><div class="bk"><span>通道</span><span>92</span></div><div class="track"><i class="fill" style="width:92%"></i></div></div>
+                    <div class="bar"><div class="bk"><span>出界</span><span>100</span></div><div class="track"><i class="fill" style="width:100%"></i></div></div>
+                    <div class="bar"><div class="bk"><span>压墙</span><span>94</span></div><div class="track"><i class="fill" style="width:94%"></i></div></div>
+                  </div>
+                </div>
+                <div class="lrow"><span class="ldot"></span><span class="t">红线闭合</span><span class="s">已核对</span></div>
+                <div class="lrow"><span class="ldot"></span><span class="t">分区 2 · 动线 1</span><span class="s">已核对</span></div>
+              </div>
+              <div class="lg">
+                <div class="lg-head">对方的修改 <span class="n when-feedback">2</span><span class="n when-no-feedback">0</span></div>
+                <div class="lrow is-open when-feedback"><span class="ldot"></span><span class="t"><svg class="i"><use href="#i-pin"/></svg>主桌再往左 0.5 米</span><span class="s">14:32</span></div>
+                <div class="lrow is-open when-feedback"><span class="ldot"></span><span class="t"><svg class="i"><use href="#i-pin"/></svg>签到台换到入口右侧</span><span class="s">14:35</span></div>
+                <div class="when-no-feedback">
+                  <div class="lrow is-empty when-to-send"><span class="ldot"></span><span class="t">还没有送出</span></div>
+                  <div class="lrow is-empty when-sending"><span class="ldot"></span><span class="t">正在送达</span></div>
+                  <p class="empty-note">客户打开评审链接后，修改会出现在这里。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="actions when-to-send"><button type="button" class="btn-ghost"><svg class="i"><use href="#i-refresh"/></svg>重新检查</button><button type="button" class="btn-send"><svg class="i"><use href="#i-arrow-up"/></svg>发给客户评审</button></div>
+          <div class="actions when-sending"><button type="button" class="btn-ghost"><svg class="i"><use href="#i-stop"/></svg>中止发送</button></div>
+          <div class="actions when-awaiting"><button type="button" class="btn-ghost"><svg class="i"><use href="#i-copy"/></svg>复制链接</button><button type="button" class="btn-ink"><svg class="i"><use href="#i-external"/></svg>查看评审页</button></div>
+          <div class="actions when-returned"><button type="button" class="btn-ghost"><svg class="i"><use href="#i-refresh"/></svg>重新检查</button><button type="button" class="btn-ink"><svg class="i"><use href="#i-external"/></svg>查看回执</button></div>
+        </div>
+        <p class="panel-note">点上面的状态切换：环的嘴、珠、勾就是状态本身，不靠颜色单独表意。</p>
+      </div>
+      <div class="notes">
+        <div class="note"><span class="note-n">5</span><div><h3>环的四种姿态</h3><p>待发：空开口环。送出中：同一只环匀速转一圈 1.2s。待评：停回东北开口，赭石珠 + 环内数字。已回执：收口 0.2s，出墨色勾。</p>
+          <div class="states">
+            <span class="state"><span class="mark" data-visual="to-send" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span>待发</span>
+            <span class="state"><span class="mark" data-visual="sending" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span>送出中</span>
+            <span class="state"><span class="mark" data-visual="awaiting" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span>待评</span>
+            <span class="state"><span class="mark" data-visual="returned" aria-hidden="true"><svg viewBox="0 0 24 24"><g class="m-spin"><path class="m-arc" d="M20.70 9.51A9.05 9.05 0 1 1 14.49 3.30"/><circle class="m-circle" cx="12" cy="12" r="9.05"/><circle class="m-bead" cx="18.40" cy="5.60" r="2.55"/></g><path class="m-check" d="M9.2 12.35 11.25 14.5 15.05 9.9"/></svg></span>已回执</span>
+          </div>
+        </div></div>
+        <div class="note"><span class="note-n">6</span><div><h3>台账</h3><p>一条 1px 竖脊串起「我的完成 / 对方的修改」，条目挂点：已落实墨点、待评赭点、未处理空心。替代五张等权白卡，分组可展开。</p></div></div>
+        <div class="note"><span class="note-n">7</span><div><h3>落款</h3><p>动作收到底部一条发丝线，形成落款。发送仍是唯一绿色；查看、重检、复制回墨底或描边。</p></div></div>
+        <div class="note"><span class="note-n">8</span><div><h3>回执章</h3><p>已回执在落款上方落一枚 -4° 墨线章，与合环勾同源。全案唯一装饰，因为它承载状态回执。</p></div></div>
+        <div class="note"><span class="note-n">9</span><div><h3>动效预算</h3><p>只保留三处：转环、收口、出勾。reduced-motion 下全部静止，状态仍写在文案里。</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="sec-head"><span class="sec-no">03</span><h2>规范账</h2><p>改什么、依据、不改什么</p></div>
+    <div class="ledger-grid">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>改动</th><th>现状</th><th>提案</th><th>依据</th></tr></thead>
+          <tbody>
+            <tr><td>头部</td><td>纯文字标题；5 种状态底色（ask / think / run / paused / stopped）</td><td>28px D4 环 + 标题 + 一句状态；无底色</td><td>§一.1 语义色只做小面积；v2.5.18</td></tr>
+            <tr><td>信息结构</td><td>待核对 / 待处理 / 体检 / 钉评 / 记录，五张白卡等权堆叠</td><td>一条竖脊台账，分组可展开，先读结论</td><td>层级只靠字号、字重、灰度</td></tr>
+            <tr><td>空态</td><td>整块空白 + 灰色占位句</td><td>场记板三读数 + 一句现状 + 一句下一步</td><td>§三.1 缺省三态；文案 §九.4</td></tr>
+            <tr><td>数字</td><td>与正文同档；CSS 里 28px 从未被使用</td><td>24/600 等宽数字，单位 12px 降级</td><td>§一.2 七档，禁私建字号</td></tr>
+            <tr><td>回执</td><td>只有一行 12px 文案</td><td>合环 + 墨线章（日期）</td><td>状态回执必须保留（§九）</td></tr>
+            <tr><td>动作</td><td>顶部两枚按钮</td><td>底部一条落款；绿只给发送</td><td>品牌绿仅发送与选中</td></tr>
+            <tr><td>动效</td><td>多处过渡</td><td>转环 / 收口 / 出勾三处</td><td>reduced-motion 全覆盖</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="keep">
+        <h3>不改</h3>
+        <ul>
+          <li>品牌绿仍只用于发送与选中；查看、重检、复制都回墨底或描边。</li>
+          <li>D4 几何不动：r 9.05、线宽 1.65、缺口 58°、东北 315°。</li>
+          <li>不把 Bingo 形体脸加回面板头部（2026-11-17 用户已否两次）。</li>
+          <li>不加彩色投影、玻璃、渐变；面板仍是白纸 + 发丝线。</li>
+          <li>不新增字号档；读数用 H1 24。</li>
+          <li>状态回执文案不删：待发 / 送出中 / 待评 / 已回执 仍写在文案里，不靠颜色单独表意。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>本稿是静态对照，没有改动任何代码。面板按 348px 宽、1:1 还原；提案审校台的状态切换只在本页生效。</p>
+    <p>落码顺序：先做环上位、场记板与输入条（只碰 agent-panel.tsx 与 agent-panel.css）；台账要动 bingo-audit-card.tsx；改字号同步 bingo-audit-card.react.test.tsx。</p>
+  </footer>
+</div>
+<script>
+(function(){
+  var panel=document.getElementById('bingo-proposal');
+  var seg=document.getElementById('bingo-seg');
+  var ring=document.getElementById('bingo-ring');
+  if(!panel||!seg||!ring) return;
+  seg.addEventListener('click',function(e){
+    var b=e.target.closest('button[data-state]');
+    if(!b) return;
+    var s=b.getAttribute('data-state');
+    panel.setAttribute('data-state',s);
+    ring.setAttribute('data-visual',s);
+    Array.prototype.forEach.call(seg.querySelectorAll('button'),function(x){
+      var on=(x===b);
+      x.classList.toggle('is-on',on);
+      x.setAttribute('aria-pressed',on?'true':'false');
+    });
+  });
+})();
+</script>
+</body>
+</html>
