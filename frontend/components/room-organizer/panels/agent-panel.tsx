@@ -2828,7 +2828,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     try { onApply(automaticConfirmation.current&&risk.kind==='destructive'?addDesign(currentLayout,final,buildVariantSaveMeta(final,outdoorPlan)):final, { expectedBase, preserveProvenance: true, expectedFloor:floor }); }
     catch (error) {
       const raw = error instanceof Error ? error.message : '这版放不下，先挪一下场地或物料再重出一版。';
-      pushLocalLayoutStep('confirm', 'error', /包围盒重叠|件物料存在冲突/.test(raw) ? '椅子和圆桌叠在一起' : '这版没写上');
+      pushLocalLayoutStep('confirm', 'error', /包围盒重叠|件物料存在冲突/.test(raw) ? '物料有冲突，这版没应用' : '这版没写上', raw);
       finishLocalLayoutRun();
       say({ role: 'agent', amber: true, text: raw });
       return;

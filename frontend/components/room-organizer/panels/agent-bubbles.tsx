@@ -92,6 +92,7 @@ export function ToolCallTrace({ line, draft, rows, understanding, onStop }: {
               <span className="ap-tool-row-stat">{toolStatusWord(row.status)}</span>
             </div>
             <div className="ap-tool-row-detail">{row.result}</div>
+            {row.detail && <div className="ap-tool-row-detail">{row.detail}</div>}
           </div>
         </li>)}
       </ol>

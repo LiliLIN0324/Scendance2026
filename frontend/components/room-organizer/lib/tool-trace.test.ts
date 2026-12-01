@@ -44,12 +44,14 @@ describe('tool trace', () => {
     expect(rows.every(row => row.status === 'done')).toBe(true);
     resetAgentRun();
     pushLocalLayoutStep('preview', 'done');
-    pushLocalLayoutStep('confirm', 'error', '椅子和圆桌叠在一起');
+    pushLocalLayoutStep('confirm', 'error', '物料有冲突，这版没应用', '「圆桌」与「餐椅」包围盒重叠');
     const failed = toolTraceRows({ isRunning: getAgentRun().isRunning, events: [], steps: getAgentRun().stepLog });
     expect(failed.map(row => [row.name, row.status, row.result])).toEqual([
       ['出预览', 'done', '出预览'],
-      ['确认布置', 'error', '椅子和圆桌叠在一起'],
+      ['确认布置', 'error', '物料有冲突，这版没应用'],
     ]);
+    // 真实原因跟同一行一起进执行过程（R1），不是另开一张卡。
+    expect(failed[1]?.detail).toBe('「圆桌」与「餐椅」包围盒重叠');
     resetAgentRun();
   });
 

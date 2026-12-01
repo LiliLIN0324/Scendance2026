@@ -14,6 +14,8 @@ export interface ToolTraceStep {
   itemCount?: number;
   outcome?: 'running' | 'done' | 'error';
   thought?: string;
+  /** 失败时留给用户的真实原因（放在执行过程里，不做成第二套卡片）。 */
+  detail?: string;
 }
 
 export interface ToolTraceRow {
@@ -21,6 +23,8 @@ export interface ToolTraceRow {
   name: string;
   status: ToolChipStatus;
   result: string;
+  /** 与 `result` 同一行的补充事实：默认不渲染，有才渲染。 */
+  detail?: string;
 }
 
 const TOOL_NAMES: Readonly<Record<string, string>> = {
@@ -100,6 +104,9 @@ export function toolTraceRows(input: {
     const count = typeof step.itemCount === 'number' ? ` · ${step.itemCount} 件` : '';
     const result = step.thought
       ?? (status === 'running' ? '正在调用工具' : status === 'error' ? '没有完成' : `已观察到${count}`);
-    return { id: `s-${index}-${step.toolName}`, name: toolName(step.toolName), status, result };
+    return {
+      id: `s-${index}-${step.toolName}`, name: toolName(step.toolName), status, result,
+      ...(step.detail ? { detail: step.detail } : {}),
+    };
   });
 }

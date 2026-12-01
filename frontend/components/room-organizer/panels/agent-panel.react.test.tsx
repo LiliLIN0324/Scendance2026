@@ -540,14 +540,17 @@ describe('chat column', () => {
     fireEvent.click(confirm);
     expect(onApply).toHaveBeenCalled();
     expect(screen.getAllByText(/40 件没写上/)).toHaveLength(1);
-    expect(screen.queryByText(message)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '椅子和圆桌叠在一起' }));
+    // R1：原始原因改为只出现在「执行过程」那一行里（不再有第二处复述）。
+    fireEvent.click(screen.getByRole('button', { name: '物料有冲突，这版没应用' }));
     const trace = document.querySelector('.ap-tool-rows');
     expect(trace?.textContent).toContain('出预览');
     expect(trace?.textContent).toContain('确认布置');
     expect(trace?.textContent).toContain('核对重叠');
     expect(trace?.textContent).not.toContain('已落画布');
-    expect(trace?.textContent).not.toContain(message);
+    // R1：冲突详情挂在「执行过程」里（同一行补充事实），不再是那句笼统的「椅子和圆桌叠在一起」。
+    expect(trace?.textContent).toContain('包围盒重叠');
+    expect(trace?.textContent).not.toContain('椅子和圆桌叠在一起');
+    expect(trace?.textContent).toContain('40 件物料存在冲突');
   }, 20000);
 
   it('名单在场时，「把张三换到第4席」直接落到座位上并回一句，不叫模型', async () => {

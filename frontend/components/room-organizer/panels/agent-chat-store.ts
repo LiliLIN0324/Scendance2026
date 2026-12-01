@@ -150,6 +150,8 @@ export interface AgentStepLogEntry {
   isReadonly: boolean;
   itemCount?: number;
   thought?: string;
+  /** 失败时的真实原因（进「执行过程」同一行）；与 `thought` 分工：一句短事实 + 一句原因。 */
+  detail?: string;
   startedAt: number;
   /** Local layout steps. Cloud steps leave this unset. */
   outcome?: 'running' | 'done' | 'error';
@@ -288,7 +290,7 @@ export function notePriorLayoutTool(toolName: string, thought: string): void {
   });
 }
 
-export function pushLocalLayoutStep(kind: LocalLayoutKind, outcome: 'running' | 'done' | 'error', note?: string): void {
+export function pushLocalLayoutStep(kind: LocalLayoutKind, outcome: 'running' | 'done' | 'error', note?: string, detail?: string): void {
   const spec = LOCAL_LAYOUT_STEP[kind];
   const now = Date.now();
   if ((kind === 'preview' && outcome === 'running') || run.scope !== 'layout') startAgentRun('layout');
@@ -309,6 +311,7 @@ export function pushLocalLayoutStep(kind: LocalLayoutKind, outcome: 'running' | 
       startedAt: now,
       outcome,
       thought,
+      ...(detail ? { detail } : {}),
     }],
   });
 }
