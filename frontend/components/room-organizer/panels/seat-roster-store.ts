@@ -1,6 +1,6 @@
-import { applySeatMoveCommand } from './roster-seat-command';
+import { applySeatMoveCommand, applySeatSwapCommand } from './roster-seat-command';
 import type { Roster } from '../../../lib/event-roster';
-import type { RosterSeatAssignment } from '../../../lib/roster-seating';
+import type { RosterSeatAssignment, SeatChange } from '../../../lib/roster-seating';
 
 /**
  * 名单来源（当前在场的那份名单 + 现场座位数）。
@@ -20,7 +20,7 @@ export interface SeatRosterSnapshot {
 }
 
 let current: SeatRosterSnapshot | null = null;
-let assignments: RosterSeatAssignment[] = [];
+let changes: SeatChange[] = [];
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -30,13 +30,13 @@ function emit(): void {
 /** 名单到位/换了一份：座位重新自动排，旧的人工改座不作数。 */
 export function setSeatRoster(next: SeatRosterSnapshot): void {
   current = { roster: next.roster, seatsSupplied: Math.max(0, Math.floor(next.seatsSupplied)) };
-  assignments = [];
+  changes = [];
   emit();
 }
 
 export function clearSeatRoster(): void {
   current = null;
-  assignments = [];
+  changes = [];
   emit();
 }
 
@@ -44,8 +44,14 @@ export function getSeatRoster(): SeatRosterSnapshot | null {
   return current;
 }
 
+/** 单人改座列表（名单卡目前只认这一种）。 */
 export function getSeatAssignments(): readonly RosterSeatAssignment[] {
-  return assignments;
+  return changes.filter((change): change is RosterSeatAssignment => 'seatStart' in change);
+}
+
+/** 全部座位改动词（含两人对调），按发生顺序——对调不能拆成两条单人改座重放。 */
+export function getSeatChanges(): readonly SeatChange[] {
+  return changes;
 }
 
 export function subscribeSeatRoster(listener: () => void): () => void {
@@ -56,23 +62,30 @@ export function subscribeSeatRoster(listener: () => void): () => void {
 }
 
 /**
- * 发送口用：这句话若是改座，就返回给用户看的回执并吞掉这次模型调用；
+ * 发送口用：这句话若是改座（单人改座或两人对调），就返回给用户看的回执并吞掉这次模型调用；
  * 不是改座（或当前没有名单）就返回 null，交给原来的流程。
  *
- * 只有真正换成时才推进改座列表；没换成也回一句话——用户得知道为什么没动。
+ * 先判单人改座再判对调：「第 N 席」这类有明确落点的句子只可能走前一条。
+ * 只有真正换成时才推进改动词列表；没换成也回一句话——用户得知道为什么没动。
  */
 export function takeSeatMoveReply(text: string): string | null {
   if (!current) return null;
-  const outcome = applySeatMoveCommand({
-    message: text,
-    roster: current.roster,
-    seatsSupplied: current.seatsSupplied,
-    assignments,
-  });
-  if (outcome.status === 'ignored') return null;
-  if (outcome.status === 'applied') {
-    assignments = [...outcome.assignments];
-    emit();
+  const base = { message: text, roster: current.roster, seatsSupplied: current.seatsSupplied };
+  const moved = applySeatMoveCommand({ ...base, assignments: changes });
+  if (moved.status !== 'ignored') {
+    if (moved.status === 'applied') {
+      changes = [...moved.assignments];
+      emit();
+    }
+    return moved.reply;
   }
-  return outcome.reply;
+  const swapped = applySeatSwapCommand({ ...base, assignments: changes });
+  if (swapped.status !== 'ignored') {
+    if (swapped.status === 'applied') {
+      changes = [...swapped.assignments];
+      emit();
+    }
+    return swapped.reply;
+  }
+  return null;
 }

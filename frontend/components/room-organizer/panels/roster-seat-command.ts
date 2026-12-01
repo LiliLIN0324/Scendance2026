@@ -1,6 +1,6 @@
 import {
-  applySeatAssignments, planRosterSeats,
-  type RosterSeatAssignment, type RosterSeatInput, type RosterSeatPlan,
+  planRosterSeats, replaySeatChanges,
+  type RosterSeatInput, type RosterSeatPlan, type RosterSeatSummary, type SeatChange,
 } from '../../../lib/roster-seating';
 import { recordAgentDecision } from './agent-decision-log';
 import type { Roster } from '../../../lib/event-roster';
@@ -11,7 +11,10 @@ import type { Roster } from '../../../lib/event-roster';
  * 三层，各自可测：
  * 1. `parseSeatMove` 只认「人 + 第几席」的句子，认不出就返回 null——普通聊天不被吞；
  * 2. `resolveSeatGuest` 把名字对到名单里的人，对不上/对出多个都如实报；
- * 3. `applySeatMoveCommand` 复用 `applySeatAssignments` 执行，**成功的才写决策留痕**。
+ * 3. `applySeatMoveCommand` 复用 `applySeatChanges` 执行，**成功的才写决策留痕**。
+ *
+ * 另有两人对调（`parseSeatSwap` / `applySeatSwapCommand`）：两个人都点了名，
+ * 对调是对称的，不需要先定「谁让谁」；它同样是一条原子指令，一侧不成两侧都不动。
  *
  * 为什么失败不记留痕：留痕记的是「用户要过 / 不要过」。座位没换成是客观冲突
  * （有人占着、座位不够），不是用户改主意；记成 rejected 会伪造一条用户否决。
@@ -117,13 +120,20 @@ export function resolveSeatGuest(rows: readonly { id: string; name: string }[], 
   return { problem: 'not-in-roster', candidates: [] };
 }
 
+/** 自动排座 + 一串座位改动词 → 当前座次（改座冲突照实留着）。 */
+function seatPlanFor(base: RosterSeatSummary, changes: readonly SeatChange[]): RosterSeatPlan {
+  if (changes.length === 0) return { ...base, conflicts: [] };
+  const replay = replaySeatChanges(base, changes);
+  return { ...replay.summary, conflicts: replay.conflicts };
+}
+
 export type SeatMoveStatus = 'ignored' | 'not-in-roster' | 'ambiguous' | 'conflict' | 'applied';
 
 export interface SeatMoveOutcome {
   status: SeatMoveStatus;
   parsed: SeatMoveParse | null;
-  /** 成功时追加后的改座列表；其他情况原样返回。 */
-  assignments: readonly RosterSeatAssignment[];
+  /** 成功时追加后的座位改动词；其他情况原样返回。 */
+  assignments: readonly SeatChange[];
   plan: RosterSeatPlan;
   /** 给人看的一句回执；`ignored` 时为 null（这不是改座句）。 */
   reply: string | null;
@@ -139,12 +149,11 @@ export function applySeatMoveCommand(input: {
   message: string;
   roster: Roster | RosterSeatInput | null;
   seatsSupplied: number;
-  assignments?: readonly RosterSeatAssignment[];
+  assignments?: readonly SeatChange[];
 }): SeatMoveOutcome {
   const current = input.assignments ?? [];
   const base = planRosterSeats(input.roster, input.seatsSupplied);
-  const planFor = (assignments: readonly RosterSeatAssignment[]): RosterSeatPlan =>
-    assignments.length > 0 ? applySeatAssignments(base, assignments) : { ...base, conflicts: [] };
+  const planFor = (changes: readonly SeatChange[]): RosterSeatPlan => seatPlanFor(base, changes);
   const parsed = parseSeatMove(input.message);
 
   if (!parsed) {
@@ -184,5 +193,129 @@ export function applySeatMoveCommand(input: {
     assignments: next,
     plan,
     reply: `${lookup.name} 换到第 ${parsed.seatStart} 席。`,
+  };
+}
+
+export interface SeatSwapParse {
+  first: string;
+  second: string;
+}
+
+const SEAT_TARGET = new RegExp(`第\\s*${NUM}\\s*${SEAT_UNIT}`, 'u');
+/** 「张三和李四换个座」：两人名并列 + 对调动词。中间允许夹「的/座位」。 */
+const SWAP_PAIR = new RegExp(
+  `${NAME}\\s*(?:和|与|跟|同|、)\\s*${NAME}\\s*(?:的)?\\s*(?:座位|位子|座)?\\s*(?:互换|对调|调换|换一下|换)`,
+  'u',
+);
+
+/**
+ * 解析「两人换座」。
+ *
+ * 只认**两个都点了名**的句子：谁是主动的一方不重要——对调是对称的，
+ * 不需要先定「谁让谁」。句子里有「第 N 席」就交给单人改座（那是有明确落点的句子），
+ * 不在这里猜两人怎么排。
+ */
+export function parseSeatSwap(message: string): SeatSwapParse | null {
+  const text = stripPoliteness(message.replace(/\s+/gu, ' ').trim());
+  if (!text) return null;
+  if (SEAT_TARGET.test(text)) return null;
+  const pair = SWAP_PAIR.exec(text);
+  if (!pair) return null;
+  const first = cleanName(pair[1]!);
+  const second = cleanName(pair[2]!);
+  if (!first || !second || first === second) return null;
+  return { first, second };
+}
+
+export type SeatSwapStatus = 'ignored' | 'not-in-roster' | 'ambiguous' | 'conflict' | 'applied';
+
+export interface SeatSwapOutcome {
+  status: SeatSwapStatus;
+  parsed: SeatSwapParse | null;
+  /** 成功时追加后的座位改动词；其他情况原样返回。 */
+  assignments: readonly SeatChange[];
+  plan: RosterSeatPlan;
+  reply: string | null;
+}
+
+function seatProblemReply(problem: 'not-in-roster' | 'ambiguous', candidates: readonly string[], raw: string): string {
+  return problem === 'ambiguous'
+    ? `有 ${candidates.length} 位对得上「${raw}」：${candidates.join('、')}。说全名再换。`
+    : `名单里没有「${raw}」。`;
+}
+
+/**
+ * 执行一次「两人换座」。
+ *
+ * 与单人改座同口径：**换成了才写决策留痕**（标签「座位：张三 ↔ 李四」），
+ * 没换成是客观冲突（有人占着、越界、没座），不是用户改主意，不伪造否决。
+ * 对调是一条原子指令：一侧不成，两侧都不动。
+ */
+export function applySeatSwapCommand(input: {
+  message: string;
+  roster: Roster | RosterSeatInput | null;
+  seatsSupplied: number;
+  assignments?: readonly SeatChange[];
+}): SeatSwapOutcome {
+  const current = input.assignments ?? [];
+  const base = planRosterSeats(input.roster, input.seatsSupplied);
+  const planFor = (changes: readonly SeatChange[]): RosterSeatPlan => seatPlanFor(base, changes);
+  const parsed = parseSeatSwap(input.message);
+
+  if (!parsed) {
+    return { status: 'ignored', parsed: null, assignments: current, plan: planFor(current), reply: null };
+  }
+
+  const firstLookup = resolveSeatGuest(base.rows, parsed.first);
+  if ('problem' in firstLookup) {
+    return {
+      status: firstLookup.problem, parsed, assignments: current, plan: planFor(current),
+      reply: seatProblemReply(firstLookup.problem, firstLookup.candidates, parsed.first),
+    };
+  }
+  const secondLookup = resolveSeatGuest(base.rows, parsed.second);
+  if ('problem' in secondLookup) {
+    return {
+      status: secondLookup.problem, parsed, assignments: current, plan: planFor(current),
+      reply: seatProblemReply(secondLookup.problem, secondLookup.candidates, parsed.second),
+    };
+  }
+  if (firstLookup.id === secondLookup.id) {
+    return {
+      status: 'conflict', parsed, assignments: current, plan: planFor(current),
+      reply: `「${parsed.first}」和「${parsed.second}」是同一个人。`,
+    };
+  }
+
+  const next: readonly SeatChange[] = [...current, { guestId: firstLookup.id, swapWith: secondLookup.id }];
+  const replay = replaySeatChanges(base, next);
+  const plan: RosterSeatPlan = { ...replay.summary, conflicts: replay.conflicts };
+  const refusal = replay.refusals.at(-1) ?? null;
+  if (refusal) {
+    const name = refusal.name || (refusal.guestId === firstLookup.id ? firstLookup.name : secondLookup.name);
+    const reply = refusal.reason === 'not-seated'
+      ? `${name} 没有座位，换不了。`
+      : refusal.reason === 'not-attending'
+        ? `${name} 不来，不能换座。`
+        : refusal.reason === 'occupied'
+          ? `没换：第 ${refusal.seatStart} 席是${refusal.occupiedBy ?? '别人'}。`
+          : refusal.reason === 'out-of-range'
+            ? `没换：只有 ${plan.seatsPlanned} 席。`
+            : `没换：${name} 不在名单里。`;
+    return { status: 'conflict', parsed, assignments: current, plan: planFor(current), reply };
+  }
+
+  const seatOf = (guestId: string) => plan.rows.find(row => row.id === guestId)?.seatStart ?? null;
+  recordAgentDecision({
+    kind: 'approved',
+    label: `座位：${firstLookup.name} ↔ ${secondLookup.name}`,
+    reason: input.message.trim(),
+  });
+  return {
+    status: 'applied',
+    parsed,
+    assignments: next,
+    plan,
+    reply: `${firstLookup.name}和${secondLookup.name}互换座位：${firstLookup.name}第 ${seatOf(firstLookup.id)} 席，${secondLookup.name}第 ${seatOf(secondLookup.id)} 席。`,
   };
 }

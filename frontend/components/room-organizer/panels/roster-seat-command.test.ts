@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearAgentDecisions, getAgentDecisions } from './agent-decision-log';
 import {
-  applySeatMoveCommand, chineseSeatNumber, parseSeatMove, resolveSeatGuest,
+  applySeatMoveCommand, applySeatSwapCommand, chineseSeatNumber, parseSeatMove, parseSeatSwap, resolveSeatGuest,
 } from './roster-seat-command';
 import type { Roster } from '../../../lib/event-roster';
 import type { RosterSeatGuest } from '../../../lib/roster-seating';
@@ -156,6 +156,82 @@ describe('applySeatMoveCommand', () => {
     });
     expect(out.status).toBe('conflict');
     expect(out.reply).toBe('甲 不来，不能改座。');
+    expect(getAgentDecisions()).toHaveLength(0);
+  });
+});
+
+describe('parseSeatSwap', () => {
+  it('认两人对调的几种说法', () => {
+    expect(parseSeatSwap('把张三和李四换个座')).toEqual({ first: '张三', second: '李四' });
+    expect(parseSeatSwap('让张三跟李四互换座位')).toEqual({ first: '张三', second: '李四' });
+    expect(parseSeatSwap('张三、李四对调一下座位')).toEqual({ first: '张三', second: '李四' });
+    expect(parseSeatSwap('麻烦帮我让王五与赵六换一下座位')).toEqual({ first: '王五', second: '赵六' });
+  });
+
+  it('带「第 N 席」的归单人改座，不在两名上猜', () => {
+    expect(parseSeatSwap('把张三和李四换到第5席')).toBeNull();
+  });
+
+  it('普通聊天不吞：没有两个并列的名字就返回 null', () => {
+    expect(parseSeatSwap('把张三换到第5席')).toBeNull();
+    expect(parseSeatSwap('再加两把椅子')).toBeNull();
+    expect(parseSeatSwap('换个说法')).toBeNull();
+    expect(parseSeatSwap('')).toBeNull();
+  });
+});
+
+describe('applySeatSwapCommand', () => {
+  it('换成：两人互换，回执点名各自的新席，留痕记一条', () => {
+    const out = applySeatSwapCommand({ message: '把张三和李四换个座', roster: two(), seatsSupplied: 4 });
+    expect(out.status).toBe('applied');
+    expect(out.reply).toBe('张三和李四互换座位：张三第 2 席，李四第 1 席。');
+    expect(out.assignments).toEqual([{ guestId: 'a', swapWith: 'b' }]);
+    expect(out.plan.rows.map(row => [row.seatStart, row.manual])).toEqual([[2, true], [1, true]]);
+    expect(getAgentDecisions()).toHaveLength(1);
+    expect(getAgentDecisions()[0]?.label).toBe('座位：张三 ↔ 李四');
+  });
+
+  it('没座的人换不了：说清是谁，两人都不动', () => {
+    const out = applySeatSwapCommand({ message: '把张三和李四换个座', roster: two(), seatsSupplied: 1 });
+    expect(out.status).toBe('conflict');
+    expect(out.reply).toBe('李四 没有座位，换不了。');
+    expect(out.plan.rows.map(row => row.seatStart)).toEqual([1, null]);
+    expect(out.assignments).toEqual([]);
+    expect(getAgentDecisions()).toHaveLength(0);
+  });
+
+  it('名单里没有的人：说名字，不猜一个人顶替', () => {
+    const out = applySeatSwapCommand({ message: '把张三和王五换个座', roster: two(), seatsSupplied: 4 });
+    expect(out.status).toBe('not-in-roster');
+    expect(out.reply).toBe('名单里没有「王五」。');
+    expect(out.assignments).toEqual([]);
+  });
+
+  it('两个说法落到同一个人：说清是同一个人，不去换', () => {
+    const out = applySeatSwapCommand({
+      message: '把张三和张三丰换个座',
+      roster: roster(guest({ id: 'c', name: '张三丰' }), guest({ id: 'b', name: '李四' })),
+      seatsSupplied: 4,
+    });
+    expect(out.status).toBe('conflict');
+    expect(out.reply).toBe('「张三」和「张三丰」是同一个人。');
+    expect(getAgentDecisions()).toHaveLength(0);
+  });
+
+  it('在已有改座之上对调：对调指令接在后面，按顺序生效', () => {
+    const first = applySeatMoveCommand({ message: '把张三换到第4席', roster: two(), seatsSupplied: 4 });
+    const second = applySeatSwapCommand({
+      message: '把张三和李四换个座', roster: two(), seatsSupplied: 4, assignments: first.assignments,
+    });
+    expect(second.status).toBe('applied');
+    expect(second.assignments).toEqual([{ guestId: 'a', seatStart: 4 }, { guestId: 'a', swapWith: 'b' }]);
+    expect(second.plan.rows.map(row => row.seatStart)).toEqual([2, 4]);
+    expect(getAgentDecisions()).toHaveLength(2);
+  });
+
+  it('不是对调句：原样放行，不给回执也不留痕', () => {
+    const out = applySeatSwapCommand({ message: '再加两把椅子', roster: two(), seatsSupplied: 4 });
+    expect(out).toMatchObject({ status: 'ignored', reply: null, assignments: [] });
     expect(getAgentDecisions()).toHaveLength(0);
   });
 });

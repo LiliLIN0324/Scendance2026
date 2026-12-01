@@ -165,8 +165,140 @@ export interface RosterSeatPlan extends RosterSeatSummary {
   conflicts: readonly RosterSeatConflict[];
 }
 
+/** 两人对调：`guestId` 与 `swapWith` 的起始席互换（座位不动，人换过去）。 */
+export interface RosterSeatSwap {
+  guestId: string;
+  swapWith: string;
+}
+
+/** 一条座位改动词：带 `swapWith` 的是两人对调，带 `seatStart` 的是单人改座。 */
+export type SeatChange = RosterSeatAssignment | RosterSeatSwap;
+
 /**
- * 在自动排座结果上应用用户（对话里）指定的座位。
+ * 对调没成功的原因。
+ *
+ * 比单人改座的 4 类多两种：`not-seated`（这人本来就没排到座，没什么可换）、
+ * `same-guest`（两个说法落到同一个人）。单独一套类型，不往 `RosterSeatConflict`
+ * 里塞：名单卡只认改座的 4 类，多出来的值会让它误判。
+ */
+export type RosterSeatSwapRefusalReason =
+  | 'unknown-guest' | 'not-attending' | 'not-seated' | 'same-guest' | 'out-of-range' | 'occupied';
+
+export interface RosterSeatSwapRefusal {
+  guestId: string;
+  name: string;
+  /** 想去的起始席（越界/被占时用）。 */
+  seatStart: number;
+  reason: RosterSeatSwapRefusalReason;
+  occupiedBy: string | null;
+}
+
+export interface RosterSeatSwapPlan extends RosterSeatSummary {
+  /** 没换成时的确切原因；换成时为 null（此时 `rows` 是互换后的座次）。 */
+  refusal: RosterSeatSwapRefusal | null;
+}
+
+/**
+ * 两人对调（原子）：一侧放不下、或会被第三方占着，两侧都不动。
+ *
+ * 为什么必须是一条指令：拆成两次单人改座会互相撞成 `occupied`——
+ * 各自的目标席正被对方当场占着。
+ */
+export function applySeatSwap(summary: RosterSeatSummary, swap: RosterSeatSwap): RosterSeatSwapPlan {
+  const first = summary.rows.find(row => row.id === swap.guestId);
+  const second = summary.rows.find(row => row.id === swap.swapWith);
+  if (!first || !second) {
+    const missing = first ? swap.swapWith : swap.guestId;
+    return { ...summary, refusal: { guestId: missing, name: '', seatStart: 0, reason: 'unknown-guest', occupiedBy: null } };
+  }
+  if (first.id === second.id) {
+    return { ...summary, refusal: { guestId: first.id, name: first.name, seatStart: 0, reason: 'same-guest', occupiedBy: null } };
+  }
+  const away = [first, second].find(row => row.heads === 0);
+  if (away) {
+    return { ...summary, refusal: { guestId: away.id, name: away.name, seatStart: 0, reason: 'not-attending', occupiedBy: null } };
+  }
+  if (first.seatStart === null || second.seatStart === null) {
+    const unseated = first.seatStart === null ? first : second;
+    return { ...summary, refusal: { guestId: unseated.id, name: unseated.name, seatStart: 0, reason: 'not-seated', occupiedBy: null } };
+  }
+  const firstSeat = first.seatStart;
+  const secondSeat = second.seatStart;
+  // 对调后两组占位都不得越界；先判再动，一侧不成两侧都不动。
+  if (firstSeat + second.heads - 1 > summary.seatsPlanned || secondSeat + first.heads - 1 > summary.seatsPlanned) {
+    return { ...summary, refusal: { guestId: first.id, name: first.name, seatStart: secondSeat, reason: 'out-of-range', occupiedBy: null } };
+  }
+  // 只算第三方的占位：两人自己的旧席不算挡路，否则「互相占着」会被误判。
+  const owners = new Map<number, string>();
+  for (const row of summary.rows) {
+    if (row.seatStart === null || row.heads === 0) continue;
+    if (row.id === first.id || row.id === second.id) continue;
+    for (let seat = row.seatStart; seat < row.seatStart + row.heads; seat += 1) owners.set(seat, row.id);
+  }
+  const blockerAt = (start: number, heads: number): RosterSeatRow | undefined => {
+    for (let seat = start; seat < start + heads; seat += 1) {
+      const ownerId = owners.get(seat);
+      if (ownerId) return summary.rows.find(row => row.id === ownerId);
+    }
+    return undefined;
+  };
+  const blockedFirst = blockerAt(secondSeat, first.heads);
+  if (blockedFirst) {
+    return { ...summary, refusal: { guestId: first.id, name: first.name, seatStart: secondSeat, reason: 'occupied', occupiedBy: blockedFirst.name } };
+  }
+  const blockedSecond = blockerAt(firstSeat, second.heads);
+  if (blockedSecond) {
+    return { ...summary, refusal: { guestId: second.id, name: second.name, seatStart: firstSeat, reason: 'occupied', occupiedBy: blockedSecond.name } };
+  }
+  const rows = summary.rows.map(row => {
+    if (row.id === first.id) return { ...row, seatStart: secondSeat, seated: true, reason: null, manual: true };
+    if (row.id === second.id) return { ...row, seatStart: firstSeat, seated: true, reason: null, manual: true };
+    return { ...row };
+  });
+  const headsSeated = rows.reduce((total, row) => total + (row.seated ? row.heads : 0), 0);
+  return {
+    ...summary,
+    rows,
+    headsSeated,
+    headsUnseated: rows.reduce((total, row) => total + (row.seated || row.heads === 0 ? 0 : row.heads), 0),
+    seatsIdle: Math.max(0, summary.seatsPlanned - headsSeated),
+    refusal: null,
+  };
+}
+
+/** 重放一串座位改动词的结果。 */
+export interface SeatChangeReplay {
+  summary: RosterSeatSummary;
+  /** 单人改座的冲突，按发生顺序。 */
+  conflicts: readonly RosterSeatConflict[];
+  /** 对调被拒的原因，按发生顺序。 */
+  refusals: readonly RosterSeatSwapRefusal[];
+}
+
+/**
+ * 按顺序重放座位改动词（单人改座与两人对调可以穿插）：
+ * 自动排座是底稿，重放得出的才是当前座次。
+ */
+export function replaySeatChanges(summary: RosterSeatSummary, changes: readonly SeatChange[]): SeatChangeReplay {
+  let current: RosterSeatSummary = summary;
+  const conflicts: RosterSeatConflict[] = [];
+  const refusals: RosterSeatSwapRefusal[] = [];
+  for (const change of changes) {
+    if ('swapWith' in change) {
+      const out = applySeatSwap(current, change);
+      if (out.refusal) refusals.push(out.refusal);
+      current = out;
+      continue;
+    }
+    const out = applySeatAssignments(current, [change]);
+    conflicts.push(...out.conflicts);
+    current = out;
+  }
+  return { summary: current, conflicts, refusals };
+}
+
+/**
+ * 在自动排座结果上应用用户（对话里）指定的单人改座。
  *
  * 规则（用户口径：自动排为主，对话里能改某人的座位）：
  * - 改座只挪被点名的人，不自动给别人让位；目标席被占就报冲突，不踢人。

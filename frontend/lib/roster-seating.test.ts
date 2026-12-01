@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySeatAssignments, checkSeatSupply, planRosterSeats, type RosterSeatGuest } from './roster-seating';
+import { applySeatAssignments, applySeatSwap, checkSeatSupply, planRosterSeats, replaySeatChanges, type RosterSeatGuest } from './roster-seating';
 import type { Roster } from './event-roster';
 
 /**
@@ -160,5 +160,64 @@ describe('applySeatAssignments（对话里改座）', () => {
     const plan = applySeatAssignments(two(), [{ guestId: 'a', seatStart: 4 }, { guestId: 'a', seatStart: 3 }]);
     expect(plan.rows[0]).toMatchObject({ seatStart: 3, manual: true });
     expect(plan.conflicts).toEqual([]);
+  });
+});
+
+describe('applySeatSwap（两人对调）', () => {
+  const three = () => planRosterSeats(roster([
+    guest({ id: 'a', name: '张三' }), guest({ id: 'b', name: '李四' }), guest({ id: 'c', name: '赵六' }),
+  ]), 4);
+
+  it('两人对调：座位互换、两人都记成用户改的，不惊动第三人', () => {
+    const plan = applySeatSwap(three(), { guestId: 'a', swapWith: 'b' });
+    expect(plan.rows.map(row => row.seatStart)).toEqual([2, 1, 3]);
+    expect(plan.rows.map(row => row.manual)).toEqual([true, true, false]);
+    expect(plan.refusal).toBeNull();
+    expect(plan).toMatchObject({ headsSeated: 3, headsUnseated: 0, seatsIdle: 1 });
+  });
+
+  it('对调后越界：报 out-of-range，两人都不动', () => {
+    const base = planRosterSeats(roster([
+      guest({ id: 'a', name: '王五', plusOnes: 1 }), guest({ id: 'b', name: '李四' }),
+    ]), 3);
+    const plan = applySeatSwap(base, { guestId: 'a', swapWith: 'b' });
+    expect(plan.refusal).toEqual({ guestId: 'a', name: '王五', seatStart: 3, reason: 'out-of-range', occupiedBy: null });
+    expect(plan.rows.map(row => row.seatStart)).toEqual([1, 3]);
+  });
+
+  it('对调会压到第三人：报 occupied 并点名，不踢人', () => {
+    const base = planRosterSeats(roster([
+      guest({ id: 'a', name: '张三' }), guest({ id: 'c', name: '赵六' }), guest({ id: 'b', name: '李四', plusOnes: 1 }),
+    ]), 4);
+    expect(base.rows.map(row => row.seatStart)).toEqual([1, 2, 3]);
+    const plan = applySeatSwap(base, { guestId: 'a', swapWith: 'b' });
+    expect(plan.refusal).toEqual({ guestId: 'b', name: '李四', seatStart: 1, reason: 'occupied', occupiedBy: '赵六' });
+    expect(plan.rows.map(row => row.seatStart)).toEqual([1, 2, 3]);
+  });
+
+  it('没排到座的人换不了：报 not-seated', () => {
+    const base = planRosterSeats(roster([guest({ id: 'a', name: '张三' }), guest({ id: 'b', name: '李四' })]), 1);
+    const plan = applySeatSwap(base, { guestId: 'a', swapWith: 'b' });
+    expect(plan.refusal).toEqual({ guestId: 'b', name: '李四', seatStart: 0, reason: 'not-seated', occupiedBy: null });
+    expect(plan.rows.map(row => row.seatStart)).toEqual([1, null]);
+  });
+
+  it('不来的人不能对调', () => {
+    const base = planRosterSeats(roster([guest({ id: 'a', name: '甲', status: 'declined' }), guest({ id: 'b', name: '乙' })]), 2);
+    const plan = applySeatSwap(base, { guestId: 'a', swapWith: 'b' });
+    expect(plan.refusal).toMatchObject({ reason: 'not-attending', name: '甲' });
+  });
+
+  it('自己跟自己换：报 same-guest，不造出两个席', () => {
+    const plan = applySeatSwap(three(), { guestId: 'a', swapWith: 'a' });
+    expect(plan.refusal).toMatchObject({ reason: 'same-guest', guestId: 'a' });
+    expect(plan.rows.map(row => row.seatStart)).toEqual([1, 2, 3]);
+  });
+
+  it('重放：单人改座与对调按顺序生效', () => {
+    const replay = replaySeatChanges(three(), [{ guestId: 'a', seatStart: 4 }, { guestId: 'a', swapWith: 'b' }]);
+    expect(replay.conflicts).toEqual([]);
+    expect(replay.refusals).toEqual([]);
+    expect(replay.summary.rows.map(row => row.seatStart)).toEqual([2, 4, 3]);
   });
 });

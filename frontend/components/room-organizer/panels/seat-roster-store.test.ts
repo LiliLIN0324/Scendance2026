@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearAgentDecisions, getAgentDecisions } from './agent-decision-log';
-import { clearSeatRoster, getSeatAssignments, getSeatRoster, setSeatRoster, takeSeatMoveReply } from './seat-roster-store';
+import { clearSeatRoster, getSeatAssignments, getSeatChanges, getSeatRoster, setSeatRoster, takeSeatMoveReply } from './seat-roster-store';
 import type { Roster } from '../../../lib/event-roster';
 
 /**
@@ -61,5 +61,22 @@ describe('takeSeatMoveReply', () => {
     setSeatRoster({ roster: two, seatsSupplied: -5 });
     expect(getSeatRoster()?.seatsSupplied).toBe(0);
     expect(takeSeatMoveReply('把张三换到第1席')).toBe('没换：只有 0 席。');
+  });
+
+  it('两人对调走同一个发送口：回执进对话流，对调记成一条指令', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    expect(takeSeatMoveReply('把张三和李四换个座')).toBe('张三和李四互换座位：张三第 2 席，李四第 1 席。');
+    expect(getSeatChanges()).toEqual([{ guestId: 'a', swapWith: 'b' }]);
+    // 对调不是单人改座，不入改座列表（免得被当成两条互撞的改名重放）。
+    expect(getSeatAssignments()).toEqual([]);
+    expect(getAgentDecisions()).toHaveLength(1);
+  });
+
+  it('对调之后再改单人座：按发生顺序重放', () => {
+    setSeatRoster({ roster: two, seatsSupplied: 4 });
+    takeSeatMoveReply('把张三和李四换个座');
+    expect(takeSeatMoveReply('把李四换到第4席')).toBe('李四 换到第 4 席。');
+    expect(getSeatChanges()).toEqual([{ guestId: 'a', swapWith: 'b' }, { guestId: 'b', seatStart: 4 }]);
+    expect(getAgentDecisions()).toHaveLength(2);
   });
 });
