@@ -54,6 +54,16 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(railHead).toContain('grid-template-columns: repeat(auto-fit, minmax(0, 1fr))');
   });
 
+  it('六格同一节奏：账户格拿走 1/6，裸头头像，不再自成胶囊', () => {
+    // 2026-12-01：实测前五格 60.4×48、账户 44×44，第六格与第五格之间空一道。
+    // 现在 foot 定成 1/6，head 五格自动各 1/6；桌面那圈 999px 头像环在手机上去掉。
+    expect(css).toContain('flex: 0 0 calc(100% / 6)');
+    expect(css).toContain('border: 0 !important; /* 桌面那圈 999px 细环');
+    // 光学对齐只针对量出来偏小/偏低的两个（素材箱、消息气泡），其余不动。
+    expect(css).toContain("button[aria-controls='asset-browser'] span[data-rail-active] > svg");
+    expect(css).toContain('.sc-rail-messages span[data-rail-active] > svg');
+  });
+
   it('「?」收进账户：一级条不再单独一格，帮助与上手在账户框脚注', () => {
     // 2026-12-01 用户指令：把「?」收到「我的」里面。窄屏只隐藏这一枚入口，
     // 桌面左轨不变；入口改挂 cloud-panel 的 .sc-account-sheet-foot。
