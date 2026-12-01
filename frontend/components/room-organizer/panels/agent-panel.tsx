@@ -116,7 +116,7 @@ import { VenuePicker } from './venue-picker';
 import { cloudBriefMessage, cloudSeatingAllocation, cloudSeatingSpecs, initialBriefMemory, memoryExtraction, splitConfirmationLead, type BriefMemory, type LayoutMode } from '../lib/brief-agent';
 import { type PlanDiagnostic } from '../lib/diagnostics';
 import { checkEntranceBlocks } from '../lib/entrance-block-check';
-import { readImageAsDataUrl, readVisionImageAsDataUrl } from '../lib/file-io';
+import { readBubbleThumbnail, readImageAsDataUrl, readVisionImageAsDataUrl } from '../lib/file-io';
 import { proposeReviewFix, reviewLayout, type ReviewIssue, type ReviewSkip } from '../lib/layout-review';
 import { localPlan } from '../lib/local-plan';
 import { readBriefMemory, writeBriefMemory } from '../lib/assistant-brief-memory';
@@ -208,7 +208,7 @@ export type { Bubble };
 /** 落盘时丢掉 action（函数不可序列化）；翻回话只回放文字与附图。 */
 function toStoredBubbles(bubbles: readonly Bubble[]): StoredAssistantBubble[] {
   // zoneApply 是闭包，落盘时丢掉；翻回话文字还在，按钮不重现。
-  return bubbles.map(({ id, role, text, meta, warn, amber, long, image, modelConversation, outdoorQuestion, materialQueries, alert }) => {
+  return bubbles.map(({ id, role, text, meta, warn, amber, long, image, images, modelConversation, outdoorQuestion, materialQueries, alert }) => {
     return {
       id, role, text,
       ...(meta !== undefined ? { meta } : {}),
@@ -216,6 +216,7 @@ function toStoredBubbles(bubbles: readonly Bubble[]): StoredAssistantBubble[] {
       ...(amber ? { amber: true } : {}),
       ...(long ? { long: true } : {}),
       ...(image !== undefined ? { image } : {}),
+      ...(images?.length ? { images } : {}),
       ...(role === 'agent' && modelConversation === true ? { modelConversation: true } : {}),
       ...(role === 'agent' && outdoorQuestion ? { outdoorQuestion: true as const } : {}),
       ...(role === 'agent' && materialQueries?.length ? { materialQueries } : {}),
@@ -651,6 +652,8 @@ interface AgentValue {
   /** S2-2：一键生成钉评链接，气泡回链。离线导出降级为分享菜单次选项。 */
   issueReviewLink(): void;
   acceptFile(file: File): void; retryFile(): void; pickFile(accept?: string): void;
+  /** 剪贴板里粘进来的图片/文件：与加号、拖拽共用一条入口，同样只是挂到输入框，不进正文。 */
+  stageFiles(files: readonly File[]): void;
   /** 选进来、还没发出去的图纸/照片：挂在输入框上，点发送才读进场地。 */
   /** 2026-11-19 试点：支持最多 10 张现场截图（压缩后随理解请求发给 deepseek-flash 多模态）。 */
   pendingFiles: Array<{ name: string; url: string }>;
@@ -742,7 +745,16 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
       };
       const currentBodies = getAssistantSessionBodies(sessionScope);
       const nextBodies = { ...currentBodies, byId: { ...currentBodies.byId } };
-      for (const item of remote.sessions) nextBodies.byId[item.id] = item.bubbles.map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) }));
+      for (const item of remote.sessions) {
+        // 云端会话契约是 strictObject、并且整场会话限 1MB，没有多图字段：截图缩略图只存本机。
+        // 云端回灌时按气泡 id 把本机已有的缩略图接回去，免得一刷新截图就从对话里消失。
+        const localImages = new Map(readSessionBubbles(currentBodies, item.id).map(bubble => [bubble.id, bubble.images] as const));
+        const rows = item.bubbles.map(bubble => ({ id: bubble.id, role: bubble.role, text: bubble.text, ...(bubble.meta !== undefined ? { meta: bubble.meta } : {}), ...(bubble.warn !== undefined ? { warn: bubble.warn } : {}), ...(bubble.amber !== undefined ? { amber: bubble.amber } : {}), ...(bubble.long !== undefined ? { long: bubble.long } : {}), ...(bubble.image !== undefined ? { image: bubble.image } : {}), ...(bubble.modelConversation !== undefined ? { modelConversation: bubble.modelConversation } : {}), ...(bubble.outdoorQuestion !== undefined ? { outdoorQuestion: bubble.outdoorQuestion } : {}), ...(bubble.materialQueries !== undefined ? { materialQueries: [...bubble.materialQueries] } : {}), ...(bubble.alertStamp !== undefined ? { alertStamp: bubble.alertStamp } : {}), ...(bubble.alertTone !== undefined ? { alertTone: bubble.alertTone } : {}) }));
+        nextBodies.byId[item.id] = rows.map(row => {
+          const images = localImages.get(row.id);
+          return images?.length ? { ...row, images } : row;
+        });
+      }
       if (remote.sessions.length) replaceAssistantSessionHistory(remoteIndex, nextBodies, requireSessionWrite, sessionScope);
       cloudSessionsReady.current = true;
       void controller.setActiveConversationSession(sessionScope, remote.activeId ?? remote.sessions[0]?.id ?? null).catch(() => setSessionSaveFailed(true));
@@ -944,7 +956,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const generationFollowups = useRef<Promise<void>>(Promise.resolve());
   const [generationQueued,setGenerationQueued] = useState(0);
   const generationQueuedRef = useRef(0);
-  const sendLatest = useRef<(text:string,allowUncertainRetry?:boolean,queued?:boolean,attachment?:{file:File;url:string}|null,history?:Array<{role:'user'|'assistant';text:string}>)=>Promise<void>>(async()=>{});
+  const sendLatest = useRef<(text:string,allowUncertainRetry?:boolean,queued?:boolean,attachment?:{file:File;url:string;thumb?:string}|null,history?:Array<{role:'user'|'assistant';text:string}>)=>Promise<void>>(async()=>{});
   const briefRequest = useRef<{controller:AbortController;text:string;stopped?:boolean}|null>(null);
   const researchRequest = useRef<AbortController | null>(null);
   const uncertainInputs = useRef(new Set<string>());
@@ -1105,7 +1117,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   const lastFile = useRef<File | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   /** 选进来、还没发出去的图纸/照片：先摆在输入框里，等一句需求再一起发。 */
-  const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; url: string }>>([]);
+  const [pendingFiles, setPendingFiles] = useState<Array<{ file: File; url: string; thumb?: string }>>([]);
   const runToken = useRef(0);
   const seed = useRef(1);
   const colliding = useRef(collidingIds); colliding.current = collidingIds;
@@ -2356,12 +2368,27 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     if (verdict !== 'image') { await acceptFile(file); return; }
     try {
       // 现场截图要随理解请求上云：长边压到 1024、JPEG，10 张仍落在请求体预算内。
-      const url = await readVisionImageAsDataUrl(file);
+      // 另存一张 320 缩略图给聊天区回显，会话存储与云端会话上限都不至于被撑满。
+      const [url, thumb] = await Promise.all([
+        readVisionImageAsDataUrl(file),
+        readBubbleThumbnail(file).catch(() => ''),
+      ]);
       setIssue(null);
-      setPendingFiles(list => list.length >= MAX_PENDING_IMAGES ? list : [...list, { file, url }]);
+      setPendingFiles(list => list.length >= MAX_PENDING_IMAGES ? list : [...list, { file, url, thumb }]);
     } catch {
       await acceptFile(file);
     }
+  }
+
+  /** 加号选文件、拖拽、粘贴共用这一条入口：图片占「现场截图」名额，其余走图纸/文件入口。 */
+  function stagePickedFiles(picks: readonly File[]): void {
+    if (!picks.length) return;
+    const images = picks.filter(file => classifyFile(file) === 'image');
+    const room = Math.max(0, MAX_PENDING_IMAGES - pendingFiles.length);
+    if (images.length > room) say({ role: 'agent', amber: true, text: `现场截图最多 ${MAX_PENDING_IMAGES} 张，这次多选的 ${images.length - room} 个没有加进来。` });
+    // 非图片仍走原来的图纸/文件入口，不吃图片的名额。
+    for (const file of picks.filter(file => classifyFile(file) !== 'image')) { if (phaseRef.current !== 'generating') void stageFile(file); }
+    for (const file of images.slice(0, room)) { if (phaseRef.current !== 'generating') void stageFile(file); }
   }
 
   // 拖文件到画布或右栏：只认 Files，不干扰物料拖放。
@@ -3271,7 +3298,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     void sendCore(pending.text);
   }, [outdoorWorkflow.state.confirmedBoundary, outdoorWorkflow.state.scope]);
 
-  async function sendCore(text: string, allowUncertainRetry=false, queued=false, queuedAttachment?:{file:File;url:string}|null, queuedHistory?:Array<{role:'user'|'assistant';text:string}>): Promise<void> {
+  async function sendCore(text: string, allowUncertainRetry=false, queued=false, queuedAttachment?:{file:File;url:string;thumb?:string}|null, queuedHistory?:Array<{role:'user'|'assistant';text:string}>): Promise<void> {
     if (pendingModelInputs.current.has(text.trim())) return;
     if (!allowUncertainRetry && uncertainInputs.current.has(text.trim())) {setRetryUncertain(text.trim());return;}
     if (!sessionScopeIsCurrent()) { say({role:'agent',amber:true,text:'活动已切换，请在当前活动重新发送。'}); return; }
@@ -3361,7 +3388,11 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
           }
         }
         const { images, skipped } = visionImagesWithinBudget(batch.filter(item => !isAgentDocument(item.file)).map(item=>item.url));
-        say({role:'user',text:trimmed||`📎 ${batch.map(item => item.file.name).join('、')}`});
+        // 发出去的截图要留在对话里（缩略图）；云端会话契约没有多图字段，所以只带本机缩略图进气泡。
+        const attached = batch.filter(item => !isAgentDocument(item.file)).map(item => item.thumb || item.url).filter(url => url.startsWith('data:image/'));
+        // 已经有缩略图时不再挂 📎 前缀（图已经是回显本身）；纯文档/没有缩略图才退回纸夹 + 文件名。
+        const attachLabel = batch.map(item => item.file.name).join('、');
+        say({role:'user',text:trimmed||(attached.length?attachLabel:`📎 ${attachLabel}`),...(attached.length?{images:attached}:{})});
         if (skipped>0) say({role:'agent',amber:true,text:`有 ${skipped} 张图超出本次请求的体积上限，只带了 ${images.length} 张。其余没有上传，可减少张数后重发。`});
         // 纯发图也给一句默认理解指令（边缘 schema 要求 message 非空）；图片随 outdoor_v1 请求发给 deepseek-flash。
         await outdoorWorkflow.handle(trimmed||'请阅读我上传的资料，概括其中的场地、分区或宾客要求并引用来源。先指出需要澄清的地方', clarification, images, documents);
@@ -3999,7 +4030,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     runGeneration(null, variant, command === 'again' ? '换一版不同的布局' : '', scale);
   }
   /** The fence starts synchronously on submit, including turns waiting in the queue. */
-  async function send(text:string,allowUncertainRetry=false,queued=false,queuedAttachment?:{file:File;url:string}|null,queuedHistory?:Array<{role:'user'|'assistant';text:string}>):Promise<void>{
+  async function send(text:string,allowUncertainRetry=false,queued=false,queuedAttachment?:{file:File;url:string;thumb?:string}|null,queuedHistory?:Array<{role:'user'|'assistant';text:string}>):Promise<void>{
     // 改座先判：名单在场时，「把张三换到第 5 席」这类句子直接落到座位上并回一句回执，
     // 不发给模型（座位是确定性事实，不需要模型猜）。没有名单或不是改座句则原路走。
     if (rosterProjectId !== undefined) activateSeatRoster(rosterProjectId);
@@ -4163,6 +4194,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     pickFile: (accept?: string) => { const input = fileInput.current; if (!input) return; input.accept = accept ?? DEFAULT_FILE_ACCEPT; input.click(); },
     venueResearch: readVenueResearch(`${sessionScope}:${boundSessionId.current ?? 'local'}`),
     documents: readAgentDocuments(`${sessionScope}:${boundSessionId.current ?? 'local'}`),
+    stageFiles: files => stagePickedFiles(files),
     pendingFiles: pendingFiles.map(({ file, url }) => ({ name: file.name, url })),
     removePendingImage: index => setPendingFiles(list => list.filter((_, i) => i !== index)),
     send, say, rainOn: view.weather === 'rain', streamPreview,
@@ -4171,13 +4203,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   return <AgentContext.Provider value={value}>
     {children}
     <input ref={fileInput} type="file" hidden aria-hidden="true" tabIndex={-1} accept={DEFAULT_FILE_ACCEPT} multiple onChange={event => {
-      const picks=Array.from(event.target.files??[]); event.target.value = '';
-      const images=picks.filter(file=>classifyFile(file)==='image');
-      const room=Math.max(0, MAX_PENDING_IMAGES-pendingFiles.length);
-      if(images.length>room) say({role:'agent',amber:true,text:`现场截图最多 ${MAX_PENDING_IMAGES} 张，这次多选的 ${images.length-room} 个没有加进来。`});
-      // 非图片仍走原来的图纸/文件入口，不吃图片的名额。
-      for(const file of picks.filter(file=>classifyFile(file)!=='image')){ if (phaseRef.current !== 'generating') void stageFile(file); }
-      for(const file of images.slice(0, room)){ if (phaseRef.current !== 'generating') void stageFile(file); }
+      stagePickedFiles(Array.from(event.target.files??[])); event.target.value = '';
     }}/>
   </AgentContext.Provider>;
 }
@@ -4426,6 +4452,21 @@ const DEFAULT_FILE_ACCEPT = `image/png,image/jpeg,image/webp,${AGENT_DOCUMENT_AC
 const MAX_PENDING_IMAGES = 10;
 /** 10 张图按 data URL 长度合计的预算（边缘总闸 4M 字符，这里留 100K 余量）。 */
 const VISION_PAYLOAD_BUDGET = 3_900_000;
+
+/**
+ * 剪贴板里的文件：Chrome/Edge 的截图在 clipboardData.files，个别浏览器只挂在 items 上，
+ * 两处都取一遍并按引用去重。纯文字粘贴拿不到文件，交给浏览器默认行为。
+ */
+function clipboardFiles(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  const files: File[] = Array.from(data.files ?? []);
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind !== 'file') continue;
+    const file = item.getAsFile();
+    if (file && !files.includes(file)) files.push(file);
+  }
+  return files;
+}
 
 /** 只送预算内的图：超出部分按顺序留在输入框，不静默丢弃（调用方负责如实说明张数）。 */
 function visionImagesWithinBudget(urls: string[]): { images: string[]; skipped: number } {
@@ -5227,7 +5268,13 @@ useEffect(() => {
         </div>}
         {/* 引导句是绝对定位的整句打字机：有附件时收掉，免得和上方的附件条叠在一起。 */}
         {ghostVisible && suggestion.full && !agent.pendingFiles.length && <SuggestionGhost className="ap-ghost" full={suggestion.full} shown={suggestion.shown} onPick={text => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()); }}/>}
-        <textarea id="ap-input" data-tour="chat-input" ref={inputRef} rows={2} value={draft} maxLength={600} disabled={!composerEnabled} placeholder={ghostVisible ? '' : composerPlaceholder} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+        <textarea id="ap-input" data-tour="chat-input" ref={inputRef} rows={2} value={draft} maxLength={600} disabled={!composerEnabled} placeholder={ghostVisible ? '' : composerPlaceholder} onChange={event => setDraft(event.target.value)} onPaste={event => {
+          // 2026-12-01 用户指令：截图直接粘进对话框就能发——和加号选图同一条待发附件链路，不把文件名写进正文。
+          const files = clipboardFiles(event.clipboardData);
+          if (!files.length) return;
+          event.preventDefault();
+          agent.stageFiles(files);
+        }} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Tab' && suggestion.full && !agent.outdoorBridgeReady && mode === 'layout' && !draft.trim()) { event.preventDefault(); setDraft(suggestion.full); return; }
           if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submitComposer(); }

@@ -4041,6 +4041,61 @@ describe('T-ATTACH 图纸照片先进输入框', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }, 25000);
+
+  it('截图粘进输入框：挂成待发附件，不把文件名写进正文', async () => {
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      naturalWidth = 1024;
+      naturalHeight = 768;
+      set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    });
+    render(<LocalHarness initial={makeLayout({ width: 12, height: 8 })} onApply={vi.fn()}/>);
+    const composer = screen.getByLabelText('告诉 Agent 要改的') as HTMLTextAreaElement;
+    const handled = fireEvent.paste(composer, { clipboardData: { files: [new File(['x'], '现场截图.png', { type: 'image/png' })], items: [] } });
+    expect(handled).toBe(false);
+    expect(composer.value).toBe('');
+    expect(await screen.findByText('现场截图.png')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /移除附件/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '发送' })).toBeTruthy();
+    vi.unstubAllGlobals();
+  }, 25000);
+
+  it('纯文字粘贴不被截下，仍走浏览器默认行为', async () => {
+    render(<LocalHarness initial={makeLayout({ width: 12, height: 8 })} onApply={vi.fn()}/>);
+    const composer = screen.getByLabelText('告诉 Agent 要改的') as HTMLTextAreaElement;
+    const handled = fireEvent.paste(composer, { clipboardData: { files: [], items: [] } });
+    expect(handled).toBe(true);
+    expect(screen.queryByRole('button', { name: /移除附件/ })).toBeNull();
+  });
+});
+
+describe('T-ATTACH 发出去的截图留在对话里', () => {
+  it('气泡里回显缩略图，不是只剩一行字', async () => {
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      naturalWidth = 1024;
+      naturalHeight = 768;
+      set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+    });
+    studioMock.controller.assistantChat.mockResolvedValueOnce({ status: 'ok', answer: JSON.stringify({ action: 'ask', reply: '收到，我先核对。', references: [], facts: {} }) });
+    const plan = createStarterOutdoorPlan();
+    plan.boundary = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 70 }, { x: 0, y: 70 }];
+    function Probe() {
+      const agent = useAgent()!;
+      useEffect(() => { agent.registerRouteBridge({ getPlan: () => plan, applyPlan: () => true, applyVenue: () => true, beginVenueBoundary: () => true, applyRoutes: () => true, applyZoneProposal: () => true }); return () => agent.registerRouteBridge(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      return null;
+    }
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><Probe/><AgentPanel/></LayoutAgentProvider>);
+    const composer = screen.getByLabelText('告诉 Agent 要改的');
+    fireEvent.paste(composer, { clipboardData: { files: [new File(['x'], '现场截图.png', { type: 'image/png' })], items: [] } });
+    expect(await screen.findByText('现场截图.png')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(document.querySelectorAll('.ap-feed .ap-user img.ap-msg-image')).toHaveLength(1));
+    expect(document.querySelector('.ap-feed .ap-user')?.textContent ?? '').not.toContain('📎');
+    vi.unstubAllGlobals();
+  }, 25000);
 });
 
 describe('活动在左侧工作台（S1 后默认脸）', () => {

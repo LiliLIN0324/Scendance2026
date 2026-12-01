@@ -77,6 +77,17 @@ describe('assistant session bodies', () => {
     expect(rows[2]?.alertTone).toBeUndefined();
   });
 
+  it('round trips the sent screenshots of one bubble and drops non-image rows', () => {
+    const bodies = writeSessionBubbles(emptyAssistantSessionBodies(), 'ses-shots', [
+      { id: 'u1', role: 'user', text: '看看这两张', images: ['data:image/jpeg;base64,AAA', 'data:image/jpeg;base64,BBB'] },
+      { id: 'u2', role: 'user', text: '坏数据', images: ['https://example.com/a.png' as string] },
+    ]);
+    const rows = readSessionBubbles(bodies, 'ses-shots');
+    expect(rows[0]?.images).toEqual(['data:image/jpeg;base64,AAA', 'data:image/jpeg;base64,BBB']);
+    expect(rows[1]?.images).toBeUndefined();
+    expect(readSessionBubbles(parseAssistantSessionBodies(JSON.stringify(bodies))!, 'ses-shots')[0]?.images).toHaveLength(2);
+  });
+
   it('clips long threads and drops corrupt rows on parse', () => {
     const many = Array.from({ length: ASSISTANT_SESSION_BODY_BUBBLE_MAX + 5 }, (_, order) => ({
       id: `b-${order}`,

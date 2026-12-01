@@ -22,6 +22,8 @@ export type Bubble = {
   long?: boolean;
   /** 选进来的图纸/照片：跟这条消息一起留在聊天区，不是只把文件名当一行字。 */
   image?: string;
+  /** 一条消息带多张现场截图（最多 10 张）：聊天区按缩略图并排回显。 */
+  images?: readonly string[];
   /** 气泡里的一句话动作：只给「拖了图纸、还差一步就能出方案」这种当场要点的下一步，不当第二套入口。 */
   action?: { label: string; run(): void };
   /**
@@ -42,6 +44,12 @@ export type Bubble = {
    */
   decision?: 'approved' | 'rejected' | 'cancelled';
 };
+
+/** 一条用户消息要回显的图：多图优先，旧的单图字段照旧兼容。 */
+function bubbleImages(bubble: Bubble): readonly string[] {
+  if (bubble.images?.length) return bubble.images;
+  return bubble.image ? [bubble.image] : [];
+}
 
 export function ToolCallTrace({ line, draft, rows, understanding, onStop }: {
   line: string | null;
@@ -167,7 +175,7 @@ export function Bubbles({ bubbles, sessionKey, reviewOnly = false, beforeLatestQ
           </div>
         </form>
       ) : (<>
-        <div className={`ap-user${bubble.meta || bubble.warn ? ' is-file' : ''}`}>{(bubble.meta || bubble.warn) && <FileImage size={16} aria-hidden="true"/>}<div><strong>{bubble.text}</strong>{bubble.image && <img className="ap-msg-image" src={bubble.image} alt={bubble.text}/>}{bubble.meta && <small>{bubble.meta}</small>}{bubble.warn && <small className="ap-warn"><span aria-hidden="true">!</span>{bubble.warn}</small>}</div></div>
+        <div className={`ap-user${bubble.meta || bubble.warn ? ' is-file' : ''}`}>{(bubble.meta || bubble.warn) && <FileImage size={16} aria-hidden="true"/>}<div><strong>{bubble.text}</strong>{bubbleImages(bubble).length === 1 ? <img className="ap-msg-image" src={bubbleImages(bubble)[0]} alt={bubble.text}/> : bubbleImages(bubble).length > 1 && <div className="ap-msg-images" role="group" aria-label="附件图">{bubbleImages(bubble).map((src, index) => <img key={`${index}-${src.slice(-12)}`} className="ap-msg-image" src={src} alt={`附件图 ${index + 1}`}/>)}</div>}{bubble.meta && <small>{bubble.meta}</small>}{bubble.warn && <small className="ap-warn"><span aria-hidden="true">!</span>{bubble.warn}</small>}</div></div>
         <div className="ap-msg-actions">
           {copyButton(bubble)}
           {onResendMessage && bubble.id === lastUserBubbleId && <button type="button" aria-label="编辑这条消息" data-tip="编辑后重新发送" onClick={() => { setEditingId(bubble.id); setEditDraft(bubble.text); }}><Pencil size={14} aria-hidden="true"/></button>}

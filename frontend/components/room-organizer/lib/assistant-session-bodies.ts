@@ -20,6 +20,8 @@ export type StoredAssistantBubble = {
   readonly amber?: boolean;
   readonly long?: boolean;
   readonly image?: string;
+  /** 一条消息带的现场截图缩略图（Chat 区回显用，不参与上传）。 */
+  readonly images?: readonly string[];
   /** Only a model-authored reply, never a tool/system status. */
   readonly modelConversation?: boolean;
   readonly outdoorQuestion?: true;
@@ -123,12 +125,26 @@ export function writeAssistantSessionBodies(bodies: AssistantSessionBodies, stor
     : safeSetItem(ASSISTANT_SESSION_BODIES_STORAGE_KEY, payload, storage);
 }
 
+/** 一条气泡最多回显这么多张截图，与现场截图上限一致。 */
+const MAX_BUBBLE_IMAGES = 10;
+/** 单张缩略图的数据上限：云端会话对 image 也是 200000，缩略图不该超它。 */
+const MAX_BUBBLE_IMAGE_CHARS = 200_000;
+
+function storedImages(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const images = value
+    .filter((item): item is string => typeof item === 'string' && item.startsWith('data:image/') && item.length <= MAX_BUBBLE_IMAGE_CHARS)
+    .slice(0, MAX_BUBBLE_IMAGES);
+  return images.length ? images : null;
+}
+
 function normalizeStoredBubble(row: unknown): StoredAssistantBubble | null {
   if (!row || typeof row !== 'object') return null;
   const record = row as Record<string, unknown>;
   if (typeof record.id !== 'string' || !record.id.trim()) return null;
   if (record.role !== 'user' && record.role !== 'agent') return null;
   if (typeof record.text !== 'string') return null;
+  const images = storedImages(record.images);
   const bubble = {
     id: record.id,
     role: record.role,
@@ -138,6 +154,7 @@ function normalizeStoredBubble(row: unknown): StoredAssistantBubble | null {
     ...(record.amber === true ? { amber: true } : {}),
     ...(record.long === true ? { long: true } : {}),
     ...(typeof record.image === 'string' ? { image: record.image } : {}),
+    ...(images ? { images } : {}),
     ...(record.role === 'agent' && record.modelConversation === true ? { modelConversation: true } : {}),
     ...(record.role === 'agent' && record.outdoorQuestion === true ? { outdoorQuestion: true as const } : {}),
     ...(record.role === 'agent' && Array.isArray(record.materialQueries) && record.materialQueries.length<=3 && record.materialQueries.every(value=>typeof value==='string'&&value.trim()===value&&value.length>0&&value.length<=40&&!/[\u0000-\u001f\u007f]/.test(value)) ? {materialQueries:record.materialQueries as string[]} : {}),

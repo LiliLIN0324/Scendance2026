@@ -45,6 +45,10 @@ const MAX_IMAGE_EDGE = 1500;
 const VISION_IMAGE_EDGE = 1024;
 const VISION_IMAGE_QUALITY = 0.7;
 
+/** 聊天区回显用的缩略图：够看清是哪张截图，又不会把会话存储写满。 */
+const BUBBLE_THUMB_EDGE = 320;
+const BUBBLE_THUMB_QUALITY = 0.6;
+
 export async function readImageAsDataUrl(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('请选择图片文件（PNG、JPG等）。');
@@ -79,6 +83,20 @@ export async function readVisionImageAsDataUrl(file: File): Promise<string> {
   const stored = await readImageAsDataUrl(file);
   try {
     return await downscaleDataUrl(stored, VISION_IMAGE_EDGE, VISION_IMAGE_QUALITY, true);
+  } catch {
+    return stored;
+  }
+}
+
+/**
+ * 对话气泡里的缩略图：320 长边、JPEG q0.6，只给聊天区回显用，不参与上传。
+ * 上传走 readVisionImageAsDataUrl 的大图；聊天区只存缩略图，避免一场 10 张截图把会话存储和
+ * 云端 1MB 会话上限打满。重编码失败（受限画布等）就退回原图。
+ */
+export async function readBubbleThumbnail(file: File): Promise<string> {
+  const stored = await readImageAsDataUrl(file);
+  try {
+    return await downscaleDataUrl(stored, BUBBLE_THUMB_EDGE, BUBBLE_THUMB_QUALITY, true);
   } catch {
     return stored;
   }

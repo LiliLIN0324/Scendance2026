@@ -587,6 +587,9 @@ button.mascot-slot { position: relative; display: inline-flex; width: 48px; heig
 .sc-chat-file-remove:hover { color: var(--wk-ink); background: var(--wk-hair); }
 /* 聊天区里的图纸/照片：跟这条消息一起留着，刷新后还能再打开。 */
 .ap-msg-image { display: block; max-width: 100%; max-height: 168px; margin-top: 4px; border-radius: 8px; border: 1px solid var(--wk-hair); object-fit: cover; }
+/* 一条消息带多张截图：并排缩略图，放不下就换行。 */
+.ap-msg-images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-width: 100%; }
+.ap-msg-images .ap-msg-image { max-height: 104px; width: auto; margin-top: 0; }
 /* 发送键：全产品唯一的绿色圆形（32px，v2.2 §按钮）。 */
 .ap-send { border: 1px solid transparent; width: 30px; height: 30px; border-radius: 50%; background: var(--ink, #141416); color: #fff; display: grid; place-items: center; transition: background var(--dur-1) var(--ease-spec), transform var(--dur-1) var(--ease-spec); }
 .ap-send:hover:not(:disabled) { border-color: transparent; background: #2A2C31; transform: translateY(-1px); }
