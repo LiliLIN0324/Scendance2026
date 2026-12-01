@@ -2,7 +2,7 @@
 
 > 状态：**仅设计档，未落迁移脚本、未应用线上库**。按 AGENTS.md §八，DB 迁移属硬闸门，表名/列名/索引/迁移时机待 DB review 拍板后再写 `supabase/migrations/`。
 > 口径来源：契约评审档 `docs/contracts/2026-11-30-plan-contract-review-and-cloud-table.md` R3 / R5 / 6.1 / 6.7；闸门工单 `docs/contracts/2026-11-30-gate-landing-ticket.md` G1–G4；回环测试要求见该档各条目「回归测试要点」。
-> 边界：DB 侧不复制一份 zod 字段约束；结构合法性以 Edge `sitePlanDataSchema` 窄校验为准（fail-closed 422 拒收），DB 只做轻量兜底。
+> 边界：DB 侧不复制一份 zod 字段约束；结构合法性以 Edge `sitePlanDataSchema` 窄校验为准（ZodError 走既有 400 `VALIDATION_ERROR` 链，fail-closed 拒收），DB 只做轻量兜底。
 
 ## 一、6.1 AI_BUSY 锁范围收紧到 `(owner_id, project_id)` 二元
 
@@ -20,10 +20,11 @@
   - L138 忙检同样只按 owner_id、不带 project_id。
 - dispatcher `public.agent_rpc`（hygiene L69）与转发层 `public.agent_rpc_before_activity_tasks`（hygiene L262）只做路由，不持有锁/忙检，本切片不改。
 
-### 目标口径（已拍板）
+### 目标口径（已签批 S1 / S2，2026-12-01 owner）
 
 - 锁条件与 advisory 键改 `(owner_id, project_id)` 二元：同 owner 跨两个项目各开一条 run 互不阻塞；同一项目内重复/并发提交仍 `AI_BUSY`（429）。两条链同口径。
 - requestId 幂等唯一键维持 `(owner_id, project_id, request_key)` 不变。
+- **键空间不合并（S2）**：advisory 事务锁与请求级幂等键保持两套独立命名空间。事务锁是瞬时互斥、生命周期止于事务结束；幂等键是持久去重、镜像表 unique 约束、跨会话。锁键独立前缀 `agent-project-lock:`，取 `(actor, project_id)`；幂等键维持 `agent:` + actor + project + requestId。合并会让锁等待与去重冲突挤进同一键空间，排查无法分流。
 
 ### 迁移草案（待 review，不执行）
 
@@ -32,8 +33,8 @@
 ```sql
 -- 1) advisory 键由全局 owner 改为 owner + project 二元（Scene 链 L106 / Activity 链 L129 同款）
 -- 原：pg_advisory_xact_lock(hashtextextended('agent-owner:'||p_actor::text,0));
--- 草案：
-perform pg_advisory_xact_lock(hashtextextended('agent-owner-project:'||p_actor::text||':'||p.id::text,0));
+-- 草案（S2 独立前缀 agent-project-lock:，不与 agent: 幂等键合并）：
+perform pg_advisory_xact_lock(hashtextextended('agent-project-lock:'||p_actor::text||':'||p.id::text,0));
 
 -- 2) 忙检补 project_id 条件（Scene 链 L115 / Activity 链 L138 同款）
 -- 原：
@@ -69,9 +70,11 @@ then raise exception 'AI_BUSY'; end if;
 - hygiene 回退版 `20261116120001_agent_run_state_hygiene.sql` L325（最后执行，覆盖前一版）：L338 白名单仅 `tool/stage/outcome/errorCode/argsSummary/durationMs`，缺 `thought/round`；L343 insert 不写 `kind`（落默认 `'tool'`），无 thought 分支；L351 list 组装不带 `kind/round/thought`。表列与约束未被 drop，结构仍在位，仅函数体回退。
 - **hygiene 有意改动（须保留，不可一并回退）**：L308 `check_lease_current` 只读 lease/revision 校验（不锁项目行，telemetry 不阻塞工作 run）；L335 `lock_timeout 75ms`；L340 advisory 事件锁 `'agent-events:'||r.id`。
 
-### 目标口径（已拍板；待 DB review 复核 hygiene 是否有意回退）
+### 目标口径（已签批 S3，2026-12-01 owner：采信疏漏判定，回并双 frame）
 
 双 frame 是既定产品口径：`kind='tool'` 工具回执、`kind='thought'` 每轮可见自报，互不混装。修法是在 hygiene 函数体上**并回 thoughts 帧分支**，而非回退整个函数；lease guard 保留 hygiene 只读版，不换回 thoughts 的 `require_lease` 项目行锁。
+
+> 签批留痕：静态证据（hygiene 头注 4 个待修问题无一提及退役 thought 帧、列与约束未 drop）支持「重写漏接」而非「有意退役」；S3 已据此拍板回并。若后续发现当初有口头/产品决策保留旧函数体，双 frame 再退回产品拍板，不在本草案默认口径内。
 
 ### 迁移草案（待 review，不执行）
 
@@ -122,9 +125,9 @@ jsonb_build_object('seq',seq,'kind',kind,'tool',tool,'stage',stage,'outcome',out
 - 越界：thought 超长/空、round 越界、thought 带工具列、未知键 → `INVALID_AGENT_EVENT`。
 - lease 丢失 / revision 冲突仍被只读 guard 拒；advisory 事件锁与 seq 上限 128 不变。
 
-### 前置依赖
+### 签批状态（S3 已决）
 
-DB review 先确认 hygiene 当时 replace 是否为有意回退双 frame；若为有意保留旧函数体，双 frame 口径需产品再拍板，不在本草案默认回并。
+hygiene replace 是否为有意回退双 frame：S3（2026-12-01 owner）已采信「重写漏接」判定，按 §二并回双 frame。仅当后续翻出当初口头/产品保留旧函数体的决策记录时，才把双 frame 退回产品再拍板。
 
 ## 三、R5 独立 plan 子表 + `projectId` 外键，revision 独立单调
 
@@ -188,17 +191,17 @@ grant select, insert, update, delete on scene_private.project_plans to service_r
 - put 路径最终体在叠加迁移 `20261117190000_outdoor_plans_force.sql` L45（`scene_rpc` 被 force 再包一层，校验走这一层）；入参字段名是 **`plan`**（不是 `data`；`data` 仅 G3 新子表的列名）。后续 card-history / trash / settings / visibility 等迁移只在更外层转发，不改 put 校验。
 - Edge 侧已本地收窄：`api.ts` L454 `plan: sitePlanDataSchema`，ZodError 走既有 400 `VALIDATION_ERROR` 链，不落库。
 
-### 目标口径（已拍板）
+### 目标口径（已签批 S5，2026-12-01 owner：不加 DB schemaVersion 检查）
 
-- 结构窄校验在 Edge 入库前跑 `sitePlanDataSchema`，非法 plan 返回 422 拒收、不落库（R3 Edge 方案见契约档；本轮备档未改 shared zod 真源）。
-- DB 层不复制 zod 字段/形状约束，避免两套真源漂移；只保留轻量类型兜底。
+- 结构窄校验在 Edge 入库前跑 `sitePlanDataSchema`，非法 plan 由 ZodError 走既有 400 `VALIDATION_ERROR` 链拒收、不落库（R3 Edge 方案见契约档；本轮备档未改 shared zod 真源）。
+- DB 层不复制 zod 字段/形状约束，避免两套真源漂移；只保留轻量类型兜底。**DB 不补 `schemaVersion` 存在性检查**；旧包无 schemaVersion 只在读取路径只读回落，不进写入窄校验。版本合法性由 Edge 把关，DB 只挡「非 object 直连写入」这道底线。
 
 ### DB 草案（待 review，不执行）
 
 ```sql
 -- 落在 force 最终体 put 路径（force 迁移 L45）；入参字段名 plan。
--- 保留既有 jsonb_typeof object 兜底；可选补 schemaVersion 存在性轻量检查（不校验字段形状）。
--- 结构非法以 Edge 422 为准；DB 不引入 sitePlanDataSchema 的副本约束。
+-- 仅保留既有 jsonb_typeof object 兜底；不补 schemaVersion 存在性检查，不引入 sitePlanDataSchema 副本约束。
+-- 结构非法以 Edge 400 VALIDATION_ERROR 为准。
 if jsonb_typeof(p_data->'plan') is distinct from 'object' then raise exception 'INVALID_PLAN'; end if;
 ```
 
@@ -207,10 +210,17 @@ if jsonb_typeof(p_data->'plan') is distinct from 'object' then raise exception '
 - Edge 拒收的残缺 plan 不会到达 DB 写入路径；直连 DB 兜底仅挡非 object。
 - 旧包读取路径不要求 `schemaVersion`，不强行升级。
 
-## 五、未决 / 待 review 项
+## 五、签批状态与剩余未决项
 
-- 6.1（G1）：advisory 键哈希命名空间与既有 `agent:` 幂等键是否合并为同一套，由 DB review 定；两条最终体是否都要改、还是仅 Scene 链，按回归口径复核。
-- 6.7（G2）：hygiene 当时 replace 双 frame 是否为有意回退；若确认保留双 frame，按 §二合并出新迁移，否则双 frame 口径需产品再拍板。
-- R5（G3）：新表名 `project_plans` 与旧 `outdoor_plans` 的并存周期、退役顺序；`local_activity_id` 是否随子表一并迁移。
-- R3（G4）：是否在 DB 加 `plan->>'schemaVersion'` 轻量检查，还是完全依赖 Edge 校验。
-- 四条迁移的上线顺序与灰度：先 Edge 窄校验上线，再上 DB 子表/索引；旧包只读兼容期长度待发布节奏排期。
+### 已由 S1–S6 签批（2026-12-01 owner，详见签字板 `2026-12-01-gate-signoff-board.md`）
+
+- **G1（S1/S2）**：两条链最终体锁条件与 advisory 键都改 `(owner_id, project_id)` 二元；锁键独立前缀 `agent-project-lock:`，**不与** `agent:` 幂等键合并；幂等唯一键 `unique(owner_id, project_id, request_key)` 不动。
+- **G2（S3）**：采信「hygiene 漏接 thought 帧」判定，回并双 frame；lease guard 保留 hygiene 只读版，不换回 `require_lease` 行锁。
+- **G3（S4）**：表 `scene_private.project_plans`，`local_activity_id` 随子表保留；旧 `projects.scene` / `outdoor_plans` 只读兼容、显式另存才迁入，**并存不设固定退役日**，退役以旧读取路径 0 消费为准、与三链退役同批评估。
+- **G4（S5）**：DB **不加** `schemaVersion` 检查，只保 object 兜底；结构非法走 Edge 400 `VALIDATION_ERROR`。
+
+### 仍待 review / 发布排期（非口径决策）
+
+- G3 表名、列名、索引名在进 `migrations/` 前由 DB review 定稿（本档为草案）；列结构以 §三 为准。
+- 四条迁移的上线顺序与灰度：先 Edge 窄校验上线复核旧数据兼容，再上 DB 子表/索引（G3/G4 同批）；旧包只读兼容期长度随发布节奏排期。
+- 线上库应用与 Edge Pages 发布仍属发布边界，须另行授权；本档与签字板不构成部署授权。

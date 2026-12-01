@@ -50,7 +50,7 @@
 
 **review 结论（2026-11-30）**：✅ 放行——写侧统一产出 polygon，旧矩形只读兼容，不把 polygon 反解成矩形；空环 / 缺角不兜底反解。旧矩形读侧兼容保留到哪个版本，留待发布节奏排期再定。
 
-**第一性原理推荐（2026-12-01）**：旧矩形读侧不设独立下线版本；其退役随 plan polygon 写侧全量、旧 Scene 读取路径（提案 / 快照对比 / 归档旧包）在三链退役同批撤读。在此之前读侧保留矩形只读解析，不反解、不回填 plan 业务槽。
+**第一性原理推荐（2026-12-01，S6a 已签批 owner）**：旧矩形读侧不设独立下线版本；其退役随 plan polygon 写侧全量、旧 Scene 读取路径（提案 / 快照对比 / 归档旧包）在三链退役同批撤读。在此之前读侧保留矩形只读解析，不反解、不回填 plan 业务槽。
 
 ### R3 `/outdoor-plans` 入参 plan 未跑窄校验
 
@@ -65,15 +65,15 @@
 **待 review 决定项**
 
 - 入库前 Edge 是否跑 `sitePlanDataSchema` 窄校验；入参收窄到 `data` 还是完整 `sitePlanSnapshotSchema` 信封。
-- 校验失败返回 422 还是落库后标记待核；旧包无 schemaVersion 的兼容口径。
+- 校验失败返回 400 还是落库后标记待核；旧包无 schemaVersion 的兼容口径。（已决：400 `VALIDATION_ERROR` 拒收，不落库；旧包只读回落。）
 
-**review 结论（2026-11-30）**：✅ 放行，取向 A——入库前 Edge 跑 `sitePlanDataSchema` 窄校验，非法 plan 返回 422 拒收、不落库；入参收 plan 本体 `data`，快照信封由 Edge 侧组装；旧包无 `schemaVersion` 走只读兼容回落，不强行升级。
+**review 结论（2026-11-30）**：✅ 放行，取向 A——入库前 Edge 跑 `sitePlanDataSchema` 窄校验，非法 plan 由 ZodError 走既有 400 `VALIDATION_ERROR` 链拒收、不落库；入参收 plan 本体 `data`，快照信封由 Edge 侧组装；旧包无 `schemaVersion` 走只读兼容回落，不强行升级。
 
 **落码方案（待 Edge 契约 review 放行；本轮未改 shared zod 真源，#186 备档）**：
 - 改点：`api.ts` outdoor-plan.put 入参 schema，`plan: z.unknown()` → `plan: sitePlanDataSchema`（导入自 `site-plan.ts`）；入参只收 `data` 本体，`planId / projectId / revision / updatedAt` 快照信封由 Edge 侧组装后再交 `outdoor-plan.put`。
-- 错误映射：`z.ZodError` 走既有 422 拒收链，不落库；不把残缺 plan 写进 `outdoor_plans.plan`。
+- 错误映射：`z.ZodError` 走既有 400 `VALIDATION_ERROR` 顶层 catch 链，不落库；不把残缺 plan 写进 `outdoor_plans.plan`。
 - 兼容：旧包无 `schemaVersion` 只在**读取**路径只读回落，不进入写入窄校验，不就地升级。
-- 回环测试要点：合法 `data` 200 落库；缺字段 / 越界 / 非 object / 多余 strict 字段 → 422 且库内无新行；旧 `schemaVersion` 包读取照常；`baseRevision / force / name` 既有乐观锁与校验不变。
+- 回环测试要点：合法 `data` 200 落库；缺字段 / 越界 / 非 object / 多余 strict 字段 → 400 且库内无新行；旧 `schemaVersion` 包读取照常；`baseRevision / force / name` 既有乐观锁与校验不变。
 - 边界：DB 层仅保留 `jsonb_typeof` object 检查；DB 侧窄校验归 #190 设计档，本轮不写迁移。
 
 **本地落码复核（2026-11-30，发布仍标 review）**
@@ -114,7 +114,7 @@
 - 回环：`tests/cloud-storage.test.ts` 合法 data 与 `null` 写入通过；残缺 outdoor（缺必填数组）→ 抛；非对象 → 抛；public 槽旧 record 形状 / 宽松对象 `safeParse` 成功不崩；合法 data 在 public 槽同样通过。前端 `cloud-case-seed.integration.test.ts` 去掉旧 record 双层 cast，`outdoor: payload.plan`（本就经 `sitePlanDataSchema.parse` 校验）。
 - 未验证：线上旧归档包读取回落真机表现；分享长链剥离变体 ref 的归档侧同份护栏（C2 / D6-4）另行落位。
 
-**第一性原理推荐（2026-12-01）**：归档写入槽与分享长链复用同一份「剥 ref 视图」派生（几何 + 摘要数字标签），私有 `operationsRef / planRef` 等记录引用不出网；归档 schema 只校验几何与标签，不嵌私有 ref。派生函数归纯层，分享与归档两侧共用，避免两套剥离口径漂移。该项属 Edge shared 契约，发布前随 R4 复核落位。
+**第一性原理推荐（2026-12-01，S6b 已签批 owner）**：归档写入槽与分享长链复用同一份「剥 ref 视图」派生（几何 + 摘要数字标签），私有 `operationsRef / planRef` 等记录引用不出网；归档 schema 只校验几何与标签，不嵌私有 ref。派生函数归纯层，分享与归档两侧共用，避免两套剥离口径漂移。该项属 Edge shared 契约，发布前随 R4 复核落位（plan 打包接线时一并落，孤立不先建）。
 
 ### R5 旧 projects.scene 与 outdoor_plans.plan 分表，无同事务一致性
 
