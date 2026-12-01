@@ -488,10 +488,14 @@ it("地图详情是「上排四格 + 下方分组清单」：下方图源能置�
   fireEvent.click(screen.getByTestId("outdoor-source-cycle"));
   fireEvent.click(screen.getByTestId("map-strip-expand"));
 
-  // 上排四格：卫星 / 街道 / 单色 / 无，缺省按用户点名的顺序填好。
+  // 上排四格：卫星 / 街道 / 单色 / 无。单色格缺省已跟第四档改深色（carto-dark），
+  // 所以这里按位置断言：比「这一格的自述」与「清单行里那个源的名字」，
+  // 不钉死「Carto 浅色 / Carto 深色」这类句子；缺省改错时状态那一句先红。
   expect(screen.getByTestId("map-slot-satellite").textContent).toContain("高德卫星");
   expect(screen.getByTestId("map-slot-streets").textContent).toContain("高德街道");
-  expect(screen.getByTestId("map-slot-tone").textContent).toContain("Carto 浅色");
+  expect(readMapSlots().tone).toBe("carto-dark");
+  const toneName = (screen.getByTestId("map-source-carto-dark").textContent ?? "").trim();
+  expect(screen.getByTestId("map-slot-tone").getAttribute("aria-label")).toBe(`底图：单色（${toneName}）`);
   expect(screen.getByTestId("map-picker-toggle-geo").textContent).toContain("无");
 
   // 下排按类型分组，三组都在。
@@ -499,18 +503,19 @@ it("地图详情是「上排四格 + 下方分组清单」：下方图源能置�
   expect(screen.getByRole("radiogroup", { name: "卫星类" })).toBeTruthy();
   expect(screen.getByRole("radiogroup", { name: "视觉类" })).toBeTruthy();
 
-  // 置顶 Carto 深色 → 单色格换成它；当前底图不变（置顶只改上面那格）。
+  // 置顶 Carto 浅色（现在不再是缺省）→ 单色格换成它；当前底图不变（置顶只改上面那格）。
   const before = state.canvas?.source;
-  fireEvent.click(screen.getByTestId("map-pin-carto-dark"));
-  expect(readMapSlots().tone).toBe("carto-dark");
-  expect(screen.getByTestId("map-slot-tone").textContent).toContain("Carto 深色");
-  expect((screen.getByTestId("map-pin-carto-dark") as HTMLButtonElement).disabled).toBe(true);
+  const lightName = (screen.getByTestId("map-source-carto-light").textContent ?? "").trim();
+  fireEvent.click(screen.getByTestId("map-pin-carto-light"));
+  expect(readMapSlots().tone).toBe("carto-light");
+  expect(screen.getByTestId("map-slot-tone").getAttribute("aria-label")).toBe(`底图：单色（${lightName}）`);
+  expect((screen.getByTestId("map-pin-carto-light") as HTMLButtonElement).disabled).toBe(true);
   expect(state.canvas?.source).toBe(before);
 
   // 点格子才真正换底图，并同步给三维地面。
   fireEvent.click(screen.getByTestId("map-slot-tone"));
-  expect(state.canvas?.source).toBe("carto-dark");
-  expect(readPlanGroundSource()).toBe("carto-dark");
+  expect(state.canvas?.source).toBe("carto-light");
+  expect(readPlanGroundSource()).toBe("carto-light");
 });
 
 it("云端副本传不上去时不出任何提示（本机照常保存）", async () => {

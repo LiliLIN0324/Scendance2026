@@ -6,9 +6,12 @@
  * 的槽位：街道源只能进街道格、卫星源只能进卫星格、视觉源只能进单色格。这样上排四格
  * 的语义永远成立，不会出现「卫星」格里摆着一张街道图。
  *
- * 缺省：卫星 = 高德卫星、街道 = 高德街道、单色 = Carto 白底（Carto 走直连、最稳，
- * 境外也有瓦片）。槽位记的是**用户选了什么**；境外场地真正铺哪套瓦片仍由
- * `basemap-alignment` 的 `sourceForLocation` 按类别换源（街道类→OSM、卫星类→全球卫星）。
+ * 缺省：卫星 = 高德卫星、街道 = 高德街道、单色 = Carto 深色。
+ * 单色格缺省 2026-12-01 跟第四档对齐：评审页与左下快捷条的第四格已经是「深色」
+ * （`carto-dark`，见 `aac622e7` / #210），缺省还停在浅色就会出现「当前底图是深色、
+ * 单色格写着浅色」两处各说一套。浅色仍是视觉类里可置顶的源，只是不再做缺省。
+ * 槽位记的是**用户选了什么**；境外场地真正铺哪套瓦片仍由
+ * `basemap-style` 的 `tileSourceForBasemapStyle` 按选择换源。
  */
 
 import type { PlanGroundSource } from './plan-ground-capture';
@@ -39,14 +42,14 @@ export const MAP_SLOT_GROUP_LABELS: Record<MapSlotRole, string> = {
 export type MapSlotPicks = Record<MapSlotRole, MapSourceId>;
 
 /**
- * 用户点名的缺省顺序：先高德卫星、再高德街道、第三格白底 Carto。
+ * 用户点名的缺省顺序：先高德卫星、再高德街道、第三格 Carto 深色。
  * 三个缺省值都必须是三维地面能直接铺的源（PlanGroundSource）——三维菜单拿不到有效源时
  * 就回落到这里。
  */
 export const DEFAULT_MAP_SLOTS: Record<MapSlotRole, PlanGroundSource> = {
   satellite: 'amap-satellite',
   streets: 'amap-streets',
-  tone: 'carto-light',
+  tone: 'carto-dark',
 };
 
 /**

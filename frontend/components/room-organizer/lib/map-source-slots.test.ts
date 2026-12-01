@@ -3,7 +3,8 @@
  * 2026-11-17 用户指令：地图详情面板「上排四格 + 下方按类型分组、可置顶」。
  *
  * 这里测槽位 store 的语义，不测像素：
- * - 缺省必须是用户点名的顺序：高德卫星 / 高德街道 / Carto 白底；
+ * - 缺省必须是用户点名的顺序：高德卫星 / 高德街道 / Carto 深色（2026-12-01 跟第四档对齐，
+ *   浅色降为可置顶的非缺省源）；
  * - 「置顶」只能进同类槽位（街道→街道格、卫星→卫星格、视觉→单色格），
  *   否则上排「卫星」格里会被塞进街道图，语义就废了；
  * - 脏 localStorage / 跨用途残值一律回落缺省，不污染上排。
@@ -36,11 +37,11 @@ afterEach(() => {
 });
 
 describe('地图槽位缺省', () => {
-  it('上排缺省 = 高德卫星 / 高德街道 / Carto 白底', () => {
+  it('上排缺省 = 高德卫星 / 高德街道 / Carto 深色', () => {
     expect(readMapSlots()).toEqual({
       satellite: 'amap-satellite',
       streets: 'amap-streets',
-      tone: 'carto-light',
+      tone: 'carto-dark',
     });
     expect(DEFAULT_MAP_SLOTS).toEqual(readMapSlots());
   });
@@ -56,7 +57,7 @@ describe('置顶：只能进同类槽位', () => {
     expect(readMapSlots().streets).toBe('vec');
     // 另外两格不动。
     expect(readMapSlots().satellite).toBe('amap-satellite');
-    expect(readMapSlots().tone).toBe('carto-light');
+    expect(readMapSlots().tone).toBe('carto-dark');
   });
 
   it('卫星源进卫星格：全球卫星 / 天地图影像都能替换高德卫星', () => {
@@ -66,9 +67,9 @@ describe('置顶：只能进同类槽位', () => {
     expect(readMapSlots().satellite).toBe('img');
   });
 
-  it('视觉源进单色格：Carto 深色替换白底缺省', () => {
-    expect(pinMapSource('carto-dark')).toBe('tone');
-    expect(readMapSlots().tone).toBe('carto-dark');
+  it('视觉源进单色格：Carto 浅色替换深色缺省', () => {
+    expect(pinMapSource('carto-light')).toBe('tone');
+    expect(readMapSlots().tone).toBe('carto-light');
   });
 
   it('跨用途写入被拒绝，不改任何一格', () => {
@@ -88,10 +89,10 @@ describe('置顶：只能进同类槽位', () => {
 
 describe('持久化与脏数据', () => {
   it('置顶写进 localStorage，重新读（清缓存）仍生效', () => {
-    pinMapSource('carto-dark');
-    expect(JSON.parse(localStorage.getItem(MAP_SLOT_STORAGE_KEY)!).tone).toBe('carto-dark');
+    pinMapSource('carto-light');
+    expect(JSON.parse(localStorage.getItem(MAP_SLOT_STORAGE_KEY)!).tone).toBe('carto-light');
     resetMapSlotsCacheForTest();
-    expect(readMapSlots().tone).toBe('carto-dark');
+    expect(readMapSlots().tone).toBe('carto-light');
   });
 
   it('跨用途残值（街道源被手改进卫星格）回落缺省，不污染上排语义', () => {
