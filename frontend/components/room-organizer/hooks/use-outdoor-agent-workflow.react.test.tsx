@@ -233,6 +233,23 @@ it("户外问答跟随面板所选 provider 与 model 透传到对话请求", as
   expect(chatMeta.model).toBe("tk-another");
 });
 
+it('确认范围时自动抓场地信息：建筑随红线一起写入，过程里点名道路与建筑',async()=>{
+  // 2026-12-01 用户指令「红线一旦确定，就自动去抓场地的信息」。
+  const building=[{x:10,y:10},{x:20,y:10},{x:20,y:20},{x:10,y:20}];
+  bridge.mapContext=vi.fn(async()=>({
+    version:'map:1',status:'ready' as const,text:'{}',unknowns:[],featureIds:[],
+    buildingAreas:()=>[building],
+    roadLines:()=>[{id:'r1',name:'主路',points:[{x:0,y:30},{x:80,y:30}]}],
+    water:()=>[],
+  }));
+  await action('scope');
+  await action('confirm');
+  expect(apply).toHaveBeenCalledOnce();
+  expect(plan.buildings?.length).toBe(1);
+  expect(host.textContent).toContain('场地：建筑 1 处');
+  expect(host.textContent).toContain('场内道路 1 条');
+});
+
 it('婚礼自主重排不因缺参数请求云端追问，生成地图候选并在应用前保存完整恢复版本',async()=>{
   plan.zones=[{id:crypto.randomUUID(),name:'仪式区',purpose:'audience',semantic:'audience',environment:'outdoor',polygon:[{x:1,y:1},{x:3,y:1},{x:3,y:3},{x:1,y:3}],notes:''}];
   bridge.readLibrary=vi.fn(async()=>[]);

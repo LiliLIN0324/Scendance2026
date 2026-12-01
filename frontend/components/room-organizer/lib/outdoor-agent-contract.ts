@@ -444,7 +444,11 @@ export interface OutdoorAgentBridge {
     queries: string[],
     signal: AbortSignal,
   ): Promise<OutdoorLibraryItem[]>;
-  mapContext?(signal: AbortSignal): Promise<OutdoorMapContext>;
+  /**
+   * 2026-12-01 用户指令「红线一旦确定，就自动去抓场地的信息」：可选传入待核对的
+   * plan（新锚点/新边界）。不传时用画布当前 plan。地图证据按传入的边界与锚点取。
+   */
+  mapContext?(signal: AbortSignal, plan?: SitePlanData): Promise<OutdoorMapContext>;
   proposeZones?(plan: SitePlanData, brief: OutdoorBrief): SitePlanData;
   roadNetwork?(): import("./road-network").RoadNetwork;
   proposeSpatialEdit?(turn: OutdoorTurn, plan: SitePlanData): SitePlanData;

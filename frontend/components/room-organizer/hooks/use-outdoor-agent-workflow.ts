@@ -1172,10 +1172,10 @@ export function useOutdoorAgentWorkflow(input: {
     };
   }, []);
 
-  async function mapContext(signal: AbortSignal) {
+  async function mapContext(signal: AbortSignal, planOverride?: SitePlanData) {
     const bridge = callbacks.current.bridge();
     const map = bridge?.mapContext
-      ? await bridge.mapContext(signal)
+      ? await bridge.mapContext(signal, planOverride)
       : unknownMap;
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
     mapRef.current = map;
@@ -1465,6 +1465,28 @@ export function useOutdoorAgentWorkflow(input: {
         status(latestGate.why,'confirm');
         setBusy(false);
         return;
+      }
+    }
+    // 2026-12-01 用户指令「红线一旦确定，就自动去抓场地的信息」：确认范围时把建筑与道路读进这一版，
+    // 建筑随红线一起落盘（同一笔撤销），后续分区/设计直接用这份场地，不再等出图才发现压路。
+    // 取不到也不拦确认——按现有数据落盘，并在过程里点名未核对项。
+    if (p.kind === "scope" && p.next.anchor) {
+      const target = p.next;
+      designStep("正在读取场地建筑与道路…");
+      try {
+        const map = await withDeadline(check!.signal, mapContext(check!.signal, target), 6000);
+        const facts = readSiteFacts({ plan: target, map });
+        const movedVenue = Boolean(applyBase.anchor && anchorMovedMeters(applyBase.anchor, target.anchor!) >= 0.01);
+        p = { ...p, next: { ...target,
+          ...(facts.buildings.length
+            ? { buildings: facts.buildings.map((points, index) => ({ id: `building:${index}`, points })) }
+            : movedVenue ? { buildings: [] } : {}) } };
+        proposalRef.current = p;
+        setProposal(p);
+        designStep(describeSiteFacts(facts));
+      } catch (error) {
+        if (check?.signal.aborted) throw error;
+        designStep("场地建筑与道路未读取成功：分区与物件按现有数据排，压路/压建筑未核对。");
       }
     }
     let recoveryProjectId: string | undefined;
