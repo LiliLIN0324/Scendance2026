@@ -60,14 +60,22 @@ describe('左栏素材卡 · 文件页筛选行不逐字断行', () => {
 describe('户外清单统计行 · 标签不再一字一行', () => {
   const css = read('../../../app/globals.css');
 
+  it('清单统计用带 inventory 前缀的类名，不再占着通用的 .sc-plan-stats', () => {
+    // 2026-12-01 线上实测：方案概览板也用 .sc-plan-stats 做三列网格，
+    // 同名规则把清单的 dl 压到 232px，标签就被拆成一字一行。
+    expect(css).toContain('.sc-plan-inventory-stats dl > div {');
+    expect(css).not.toContain('.sc-plan-stats dl > div {');
+    expect(css).not.toContain('.sc-plan-stats dt {');
+  });
+
   it('标签整词不换行、不参与收缩', () => {
-    const term = ruleBody(css, '.sc-plan-stats dt {');
+    const term = ruleBody(css, '.sc-plan-inventory-stats dt {');
     expect(term).toContain('white-space: nowrap');
     expect(term).toContain('flex: 0 0 auto');
   });
 
   it('数值列吃剩余宽度并靠右，超宽时只在数值列自己换行', () => {
-    const value = ruleBody(css, '.sc-plan-stats dd {');
+    const value = ruleBody(css, '.sc-plan-inventory-stats dd {');
     expect(value).toContain('min-width: 0');
     expect(value).toContain('text-align: right');
   });

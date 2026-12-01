@@ -4469,10 +4469,13 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   color: var(--sc-muted, #71767e);
 }
 
-/* 左栏户外卡「清单」页：一行一项。地图左下图例胶囊默认收起，让开左下图层钮和右下比例尺。 */
-.sc-plan-stats { margin: 0 0 4px; }
-.sc-plan-stats dl { margin: 0; }
-.sc-plan-stats dl > div {
+/* 左栏户外卡「清单」页：一行一项。地图左下图例胶囊默认收起，让开左下图层钮和右下比例尺。
+   2026-12-01 用户截图：标签被拆成一字一行。根因是类名撞车——方案概览板也用 `.sc-plan-stats`
+   做三列大数字磁贴（display:grid; repeat(3,minmax(0,1fr))），清单的 dl 因此只分到 232px。
+   这里改成带 inventory 的专属前缀，短类名留给对方。 */
+.sc-plan-inventory-stats { margin: 0 0 4px; }
+.sc-plan-inventory-stats dl { margin: 0; }
+.sc-plan-inventory-stats dl > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -4480,17 +4483,16 @@ body.is-theme-dark .sc-plan-place-search-option-forget:hover { background: var(-
   min-height: 30px;
   border-bottom: 1px solid rgba(20, 20, 22, 0.08);
 }
-/* 标签不参与收缩、也不按字断行：面板一窄，「场地面积」曾被挤成一字一行。
-   数值列吃剩下的宽度并靠右，放不下就在数值列自己换行。 */
-.sc-plan-stats dt { margin: 0; flex: 0 0 auto; white-space: nowrap; color: var(--sc-muted, #71767e); font-size: 12.5px; font-weight: 500; }
-.sc-plan-stats dd { margin: 0; flex: 0 1 auto; min-width: 0; text-align: right; color: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.sc-plan-stats button {
+/* 标签不参与收缩、也不按字断行；数值列吃剩下的宽度并靠右，放不下就在数值列自己换行。 */
+.sc-plan-inventory-stats dt { margin: 0; flex: 0 0 auto; white-space: nowrap; color: var(--sc-muted, #71767e); font-size: 12.5px; font-weight: 500; }
+.sc-plan-inventory-stats dd { margin: 0; flex: 0 1 auto; min-width: 0; text-align: right; color: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sc-plan-inventory-stats button {
   border: 0; padding: 0; background: none; font: inherit; font-weight: 600;
   font-variant-numeric: tabular-nums; color: inherit; cursor: pointer;
 }
-.sc-plan-stats button.is-alert { color: #c23b2e; }
-.sc-plan-stats button[aria-pressed='true'] { text-decoration: underline; }
-.sc-plan-stats-hint { margin: 6px 0 8px; color: #8a8f96; font-size: 11px; line-height: 1.45; }
+.sc-plan-inventory-stats button.is-alert { color: #c23b2e; }
+.sc-plan-inventory-stats button[aria-pressed='true'] { text-decoration: underline; }
+.sc-plan-inventory-hint { margin: 6px 0 8px; color: #8a8f96; font-size: 11px; line-height: 1.45; }
 .sc-plan-empty { margin: 12px 0; color: var(--sc-muted, #71767e); font-size: 13px; }
 .sc-plan-advisory {
   display: flex; align-items: center; gap: 6px; margin: 0 0 8px;
@@ -4633,7 +4635,7 @@ body.is-theme-dark .sc-amap-error .sc-satellite-info > summary { color: var(--wa
 body.is-theme-dark .sc-workbench .sc-canvas-stage .sc-agent-reopen.is-orb img { background: var(--tint-ok); }
 /* 品牌蓝没有 L1 token：暗色档按同色相提亮，避免深蓝压深底读不出（与既有 #ff8a80 等暗色字面量同一做法）。 */
 body.is-theme-dark .sc-workbench .sc-map-type-copy strong { color: #7FA8F5; }
-body.is-theme-dark .sc-plan-stats button.is-alert { color: var(--err); }
+body.is-theme-dark .sc-plan-inventory-stats button.is-alert { color: var(--err); }
 body.is-theme-dark .sc-multi-row__act--danger:hover { color: var(--err); }
 body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster.oc-gmaps button.oc-gm-mode { color: var(--wk-muted); }
 body.is-theme-dark .sc-align-tool__btn { color: var(--ink-soft); }

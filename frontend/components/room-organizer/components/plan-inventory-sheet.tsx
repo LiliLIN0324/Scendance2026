@@ -54,7 +54,7 @@ export function PlanStatRows({
   onShowIssues,
 }: PlanStatRowsProps): JSX.Element {
   return (
-    <div className="sc-plan-stats">
+    <div className="sc-plan-inventory-stats">
       <dl data-testid="info-overview-stats">
         <div>
           <dt>场地面积</dt>
