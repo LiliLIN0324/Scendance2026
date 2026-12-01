@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { backendSceneToLayout, layoutToBackendScene } from '../components/room-organizer/lib/backend-adapter';
-import { assertGeometryActionSource, geometryProjectId, hasRequestedCloudProject, isEditorLocalProjectLink, isLocalActivityWorkspace } from './geometry-workbench';
+import { assertGeometryActionSource, blocksLocalRestore, geometryProjectId, hasRequestedCloudProject, isEditorLocalProjectLink, isLocalActivityWorkspace } from './geometry-workbench';
 import { listSourceRecords, readSourceRecord } from './source-storage';
 import type { BackendSession, BackendSnapshot } from './backend-session';
 
@@ -51,6 +51,29 @@ describe('local activity and remote scene boundaries', () => {
       expect(isLocalActivityWorkspace(session())).toBe(true);
       // 一旦 controller 真挂上了云项目，就是云通道，不因本机副本降级。
       expect(isLocalActivityWorkspace(session('cloud'))).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('本机活动链接不再被「正在打开云项目」挡掉切换：只有真挂云项目或云号未落地才拦', () => {
+    const location = { href: 'http://localhost/editor/?project=house-abc12345&mode=outdoor' };
+    vi.stubGlobal('window', { location, localStorage: { getItem: () => null } });
+    try {
+      // 2026-12-01 回归：以前 `searchParams.has('project')` 把本机链接也当云项目，活动卡点了只回红字。
+      expect(blocksLocalRestore(session())).toBe(false);
+      expect(blocksLocalRestore(session('cloud'))).toBe(true);
+      location.href = `http://localhost/editor/?project=${remoteId}`;
+      // 没绑定、本机也没这个 scope 的信封：云号还在路上，先别拿本机活动盖掉。
+      expect(blocksLocalRestore(session())).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('经典案例链接与本机信封裸编号可以切换，真云项目仍然拒绝', () => {
+    const caseId = 'replica-banbury';
+    const record = JSON.stringify({ v: 1, projectId: caseId, name: '经典案例',
+      createdAt: '2026-11-19T00:00:00Z', updatedAt: '2026-11-19T00:00:00Z', plan: null });
+    const location = { href: `http://localhost/editor/?project=${caseId}` };
+    vi.stubGlobal('window', { location, localStorage: { getItem: () => record } });
+    try {
+      expect(blocksLocalRestore(session())).toBe(false);
+      expect(blocksLocalRestore(session('cloud'))).toBe(true);
     } finally { vi.unstubAllGlobals(); }
   });
   it('裸 uuid + 本机信封：走本机资料核对，不被「已是团队项目」守卫拦下', async () => {

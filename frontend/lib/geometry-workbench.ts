@@ -57,6 +57,15 @@ export function isLocalActivityWorkspace(controller: BackendSession,
   return !!readOutdoorProjectRecord(id);
 }
 
+/**
+ * 本机活动恢复/切换的闸门：只有真挂着云项目、或地址栏点的云号还没落地（既没绑定、本机也没有
+ * 这个 scope 的信封）时才拒绝。URL 上的本机 project 参数（house-* / replica-* / 有信封的裸编号）
+ * 不再一律当云项目拦——那会把「在经典案例或本机链接里点另一张活动卡」整条打死。
+ */
+export function blocksLocalRestore(controller: BackendSession): boolean {
+  return !!controller.getSnapshot().project || !isLocalActivityWorkspace(controller);
+}
+
 /** Wire requests use the remote ID; local records always keep the layout's original ID. */
 export function geometryProjectId(controller: BackendSession, localId: string | undefined): string | null {
   const current = controller.getSnapshot();
