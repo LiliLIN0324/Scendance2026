@@ -1823,3 +1823,24 @@ body.is-theme-dark .sc-agent-panel .ap-card-history-detail { background: rgba(25
 body.is-theme-dark .ap-task { background: rgba(255, 255, 255, .05); }
 body.is-theme-dark .ap-task-spin { border-color: rgba(255, 255, 255, .18); border-top-color: var(--wk-green); }
 @media (prefers-reduced-motion: reduce) { .ap-task-spin { animation: none; } .ap-task-bar i { transition: none; } }
+
+/* 工具目录与本次用量。
+   和「执行过程」分工：过程按时间排，这里按工具聚合，并把本次没用过的也列出来——
+   用户看的是「有哪些工具」，不是又一遍执行流水。只数真实事件，不出现金额或积分。 */
+.ap-usage { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--wk-hair-soft); }
+.ap-usage-toggle { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ap-usage-toggle:focus-visible { outline: 2px solid var(--wk-green); outline-offset: 3px; border-radius: 6px; }
+.ap-usage-title { flex: none; font-size: 12.5px; font-weight: 600; color: var(--wk-ink); }
+.ap-usage-count { flex: none; margin-left: auto; font-size: 11.5px; color: var(--wk-muted); font-variant-numeric: tabular-nums; }
+.ap-usage-chevron { flex: none; font-size: 9px; line-height: 1; color: var(--wk-muted); }
+.ap-usage-body { display: flex; flex-direction: column; gap: 7px; }
+.ap-usage-group { display: flex; flex-direction: column; gap: 2px; }
+.ap-usage-group-title { font-size: 10.5px; color: var(--wk-muted); }
+.ap-usage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.ap-usage-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; min-height: 21px; font-size: 12px; color: var(--wk-ink-soft); }
+.ap-usage-row[data-used="false"] { color: var(--wk-muted); }
+.ap-usage-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-usage-fail { flex: none; font-size: 10.5px; color: var(--warn); }
+.ap-usage-live { flex: none; font-size: 10.5px; color: var(--wk-green); }
+.ap-usage-times { flex: none; margin-left: auto; font-size: 11px; color: var(--wk-muted); font-variant-numeric: tabular-nums; }
+body.is-theme-dark .ap-usage { border-top-color: rgba(255, 255, 255, .08); }

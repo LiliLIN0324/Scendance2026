@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {Box, ClipboardCheck, Map, MapPin, ShieldCheck, Sparkles} from '@/components/solid-icons';
 import { detectStall, type StallResult, type StallSnapshot } from '@/lib/stall-detect';
 import { buildRunChecklist, runningTool, type RunChecklistStatus } from '@/lib/agent-run-plan';
+import { TOOL_GROUPS, summarizeToolUsage, toolLabel } from '@/lib/agent-tool-usage';
 import { phaseLabel } from '../../../../supabase/functions/_shared/agent-progress';
 import type { AgentPlan } from '../../../../supabase/functions/_shared/agent-events';
 import {
@@ -71,12 +72,7 @@ function visibleProgress(value:string,scope:AgentRunScope):string {
   if(LAYOUT_PROGRESS.has(value)||/^第 [1-4]\/4 阶段 · (看现状|定落点|出方案|交付) · 第 [1-6]\/6 轮$/.test(value)||/^兼容模式生成方案（[12]\/2）$/.test(value))return value;
   return '正在处理任务';
 }
-const TOOL_LABELS:Record<string,string>={
-  get_scene:'读取场景',search_resources:'查找物料',search_places:'查询地点',search_web:'检索网页',fetch_page:'读取网页来源',inspect_zone:'查看局部区域',
-  find_free_areas:'寻找可用位置',prepare_seating_candidate:'试排课桌椅',prepare_shared_seating_candidate:'试排双人桌椅',
-  create_parametric_model:'创建参数化模型',inspect_materials:'查看材质',customize_material:'调整材质',
-  validate_candidate:'检查候选',submit_candidates:'提交候选',get_bom:'统计物料',start_lux3d_model:'提交模型生成任务',
-};
+// 工具中文名收在 @/lib/agent-tool-usage 的目录里（含户外工具），这里只保留分类与图标。
 function toolCategory(tool:string):'venue'|'material'|'position'|'check'|'candidate'|'generation' {
   if(['get_scene','inspect_zone','search_places','search_web','fetch_page'].includes(tool))return 'venue';
   if(['search_resources','inspect_materials','customize_material','get_bom'].includes(tool))return 'material';
@@ -141,6 +137,44 @@ function stepRowResult(outcome: 'running'|'done'|'error'|undefined): RowResult {
 }
 
 const RESULT_MARK: Record<RowResult, string> = { running: '…', success: '✓', failed: '×', neutral: '·' };
+
+function RunToolUsage({ events }: { events: AgentRunState['eventLog'] }): JSX.Element | null {
+  const summary = useMemo(() => summarizeToolUsage(events), [events]);
+  const [open, setOpen] = useState(false);
+  if (!events.length) return null;
+  return (
+    <div className="ap-usage">
+      <button type="button" aria-expanded={open} className="ap-usage-toggle" onClick={() => setOpen(value => !value)}>
+        <span className="ap-usage-title">工具调用</span>
+        <span className="ap-usage-count">{summary.calls} 次 · {summary.kinds} 种</span>
+        <span aria-hidden="true" className="ap-usage-chevron">{open ? '⌃' : '⌄'}</span>
+      </button>
+      {open && (
+        <div className="ap-usage-body">
+          {TOOL_GROUPS.map(group => {
+            const rows = summary.rows.filter(row => row.group === group.id);
+            if (!rows.length) return null;
+            return (
+              <div key={group.id} className="ap-usage-group">
+                <span className="ap-usage-group-title">{group.label}</span>
+                <ul className="ap-usage-list">
+                  {rows.map(row => (
+                    <li key={row.tool} className="ap-usage-row" data-used={row.calls > 0 ? 'true' : 'false'} title={row.hint}>
+                      <span className="ap-usage-name">{row.label}</span>
+                      {row.failed > 0 && <span className="ap-usage-fail">{row.failed} 次失败</span>}
+                      {row.running > 0 && <span className="ap-usage-live">进行中</span>}
+                      <span className="ap-usage-times">×{row.calls}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const TASK_MARK: Record<RunChecklistStatus, string> = { pending: '○', doing: '', done: '✓', failed: '×', skipped: '—' };
 
@@ -331,7 +365,7 @@ function RunProcessList({ entry, scope }: { entry: Pick<AgentRunState,'stepLog'|
           const result=eventRowResult(event);
           return <li key={event.seq} data-tool-category={category} className="ap-run-row" data-pending={result==='running'?'true':undefined}>
             <Icon size={15} aria-hidden="true" style={{color:'var(--wk-green)'}}/>
-            <span>{TOOL_LABELS[event.tool]??'处理任务'}</span>
+            <span>{toolLabel(event.tool)}</span>
             <span className="ap-run-status"> · {eventStatus(event.stage,event.outcome)}</span>
             <span className="ap-run-tick" data-result={result} aria-hidden="true">{RESULT_MARK[result]}</span>
           </li>;
@@ -446,7 +480,7 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
   // 清单不自己编：模型给了清单就用它的，否则用固定流水线点亮的真实事件。
   // 当前在跑的工具名决定「当前动作」那一句，拿不到标签就不渲染那一行。
   const runningNow = runningTool(run.eventLog);
-  const runningLabel = runningNow ? TOOL_LABELS[runningNow] ?? chineseToolLabel(runningNow) : null;
+  const runningLabel = runningNow ? toolLabel(runningNow) : null;
 
   // 账本是四张脸共用的：只认自己那张脸的账，别把别的功能域的运行过程搬过来。
   if (run.scope !== scope) return null;
@@ -500,6 +534,8 @@ export function AgentRunPanel({ scope = 'layout', controls = true, steerInputId,
           {/* 任务清单（截图同款结构）：先给「此刻在做什么」，再给 N/M 与逐项状态。
               有清单时它就是这一趟的骨架；没有清单时整块不出现，不画空的 0/0。 */}
           <RunTaskProgress plan={run.plan} events={run.eventLog} running={run.isRunning} runningLabel={runningLabel} />
+          {/* 工具目录与用量：答「有哪些工具、各用了几次」，只数真实事件，不含金额。 */}
+          <RunToolUsage events={run.eventLog} />
 
           {/* 思考记录（折叠区）：跑着的时候边收到边上屏；跑完收起但仍可回看。 */}
           <RunThoughtList thoughts={run.thoughts} running={run.isRunning} />

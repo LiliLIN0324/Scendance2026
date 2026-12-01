@@ -432,6 +432,27 @@ describe('思考记录（逐轮可见自述）', () => {
     expect(screen.getByText('读场地')).toBeTruthy();
   });
 
+  it('工具目录：收起只给次数与种数，展开才列工具，没用过记 ×0 且无金额', () => {
+    const { container } = render(<AgentRunPanel scope="layout" controls={false}/>);
+    act(() => {
+      appendAgentRunEvents([
+        {seq:1,tool:'get_scene',stage:'started',outcome:null,errorCode:null},
+        {seq:2,tool:'get_scene',stage:'finished',outcome:'success',errorCode:null},
+        {seq:3,tool:'search_web',stage:'started',outcome:null,errorCode:null},
+      ]);
+    });
+    expect(screen.getByText('2 次 · 2 种')).toBeTruthy();
+    const toggle = screen.getByRole('button',{name:/工具调用/});
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.ap-usage-body')).toBeNull();
+    fireEvent.click(toggle);
+    const body = document.querySelector('.ap-usage-body') as HTMLElement;
+    expect(within(body).getByText('读取场景').closest('li')!.textContent).toContain('×1');
+    expect(within(body).getByText('统计物料').closest('li')!.textContent).toContain('×0');
+    expect(within(body).getAllByText('进行中')).toHaveLength(1);
+    expect(container.textContent).not.toMatch(/积分|费用|价格/);
+  });
+
   it('每项都做完时收起行不写「还差 0 项」', () => {
     render(<AgentRunPanel scope="layout" controls={false}/>);
     act(() => {
