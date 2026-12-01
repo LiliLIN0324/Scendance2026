@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useSyncExternalStore } from 'react';
-import { buildRoster, parseRosterNames, rosterGuestLimit, rosterIsEmpty } from '../../lib/seat-roster-input';
+import { buildRoster, parseRosterFile, parseRosterNames, rosterEntriesToText, rosterGuestLimit, rosterIsEmpty } from '../../lib/seat-roster-input';
 import { dropSeatRosterDraft, loadSeatRosterDraft } from '../../lib/seat-roster-persist';
 import {
   activateSeatRoster, clearSeatRoster, getSeatChanges, getSeatRoster, getSeatRosterSaveFailed, setSeatRoster, subscribeSeatRoster,
@@ -10,11 +10,12 @@ import {
 import { RosterCard } from './roster-card';
 
 /**
- * P4：名单入口（贴名单 + 现场座位数）→ 排座卡 + `setSeatRoster`。
+ * P4：名单入口（贴名单 / 读文件 + 现场座位数）→ 排座卡 + `setSeatRoster`。
  *
- * 为什么是「贴」而不是「上传」：上传要走文件解析与格式约定，一次定不全；
- * 先把「每行一人」的文本接进来，改座这条链就能在线上真正走通。座位是确定性
- * 事实，所以入口把名单落到模块快照，发送口据此拦改座句，不交给模型猜。
+ * 为什么先「贴」后补文件：贴文本先把改座这条链在线上走通；文件入口只做一件
+ * 事——把 CSV/TSV/TXT 读成同一份 entries 回填到输入框，格式与列约定全归
+ * `parseRosterFile`，组件不自己切行。座位是确定性事实，所以入口把名单落到
+ * 模块快照，发送口据此拦改座句，不交给模型猜。
  *
  * 文案纪律（§九）：格式与条数上限保留一句；成功不报喜（卡上已经排出来了）；
  * 只在「存不下 / 没排成」时说话。
@@ -23,6 +24,17 @@ export interface RosterIntakeProps {
   /** 项目 scope：本地草稿按项目分开存，不跨项目串用。 */
   projectId: string | null | undefined;
   disabled?: boolean;
+}
+
+/** 读文件文本：先走 `File.text()`，旧环境没有就用 `FileReader`。 */
+async function readFileText(file: File): Promise<string> {
+  if (typeof file.text === 'function') return file.text();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
 }
 
 export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps): JSX.Element {
@@ -46,8 +58,7 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
     setError(''); setNotice('');
   }, [projectId]);
 
-  function apply(event: FormEvent): void {
-    event.preventDefault();
+  function apply(event: FormEvent): void {    event.preventDefault();
     if (disabled) return;
     const parsed = parseRosterNames(text);
     if (parsed.errors.length) {
@@ -74,8 +85,31 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
     }
   }
 
-  function clear(): void {
-    if (disabled) return;
+  async function readRosterFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || disabled) return;
+    let content = '';
+    try {
+      content = await readFileText(file);
+    } catch {
+      setError('这个文件读不出来，换成 CSV / TSV / TXT 再试。');
+      setNotice('');
+      return;
+    }
+    const parsed = parseRosterFile({ name: file.name, text: content });
+    if (parsed.errors.length) {
+      setError(parsed.errors[0] ?? '文件里有错行，请检查。');
+      setNotice('');
+      return;
+    }
+    // 回填到输入框而不是直接落座：用户可以逐行核一遍再点排座，错行不追着排。
+    setText(rosterEntriesToText(parsed.entries));
+    setError('');
+    setNotice(`已读入 ${parsed.entries.length} 位，核对后点「排座」。`);
+  }
+
+  function clear(): void {    if (disabled) return;
     clearSeatRoster(projectId ?? '');
     dropSeatRosterDraft(projectId);
     setText(''); setSeatsText(''); setError('');
@@ -97,6 +131,14 @@ export function RosterIntake({ projectId, disabled = false }: RosterIntakeProps)
             disabled={disabled}
             placeholder="每行一位，例如：张三"
             onChange={event => setText(event.target.value)}
+          />
+        </label>
+        <label className="sc-field">名单文件
+          <input
+            type="file"
+            accept=".csv,.tsv,.tab,.txt,text/csv,text/tab-separated-values,text/plain"
+            disabled={disabled}
+            onChange={readRosterFile}
           />
         </label>
         <div className="sc-handoff-pair">

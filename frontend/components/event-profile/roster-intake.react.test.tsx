@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSeatRosterDraft } from '../../lib/seat-roster-persist';
 import { MemoryStorage } from '../../lib/test-support-memory-storage';
@@ -34,6 +34,29 @@ describe('RosterIntake', () => {
     cleanup();
     clearSeatRoster();
     vi.unstubAllGlobals();
+  });
+
+  it('选一个 CSV 文件：姓名回填进输入框，排座后卡上真排出来', async () => {
+    render(<RosterIntake projectId="p1" />);
+    const file = new File(['姓名,角色\n张三,主宾\n李四,摄像\n'], '嘉宾.csv', { type: 'text/csv' });
+    fireEvent.change(screen.getByLabelText('名单文件'), { target: { files: [file] } });
+    await waitFor(() => {
+      expect((screen.getByLabelText('名单') as HTMLTextAreaElement).value).toBe('张三\t主宾\n李四\t摄像');
+    });
+    expect(screen.getByRole('status').textContent).toContain('已读入 2 位');
+    fireEvent.change(screen.getByLabelText('现场座位数'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: /排座/ }));
+    expect(card().textContent).toContain('已排 2 人');
+  });
+
+  it('文件读不到人时只报错，不把输入框清空', async () => {
+    render(<RosterIntake projectId="p1" />);
+    const file = new File(['\n'], 'empty.csv', { type: 'text/csv' });
+    fireEvent.change(screen.getByLabelText('名单文件'), { target: { files: [file] } });
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('文件里没有名单');
+    });
+    expect((screen.getByLabelText('名单') as HTMLTextAreaElement).value).toBe('');
   });
 
   it('贴 3 人 + 3 座：卡上排出席次，快照进 store', () => {
