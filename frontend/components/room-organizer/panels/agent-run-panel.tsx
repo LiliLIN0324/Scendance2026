@@ -145,12 +145,14 @@ function RunToolUsage({ events }: { events: AgentRunState['eventLog'] }): JSX.El
   return (
     <div className="ap-usage">
       <button type="button" aria-expanded={open} className="ap-usage-toggle" onClick={() => setOpen(value => !value)}>
-        <span className="ap-usage-title">工具调用</span>
+        <span className="ap-usage-title">场景工具</span>
         <span className="ap-usage-count">{summary.calls} 次 · {summary.kinds} 种</span>
         <span aria-hidden="true" className="ap-usage-chevron">{open ? '⌃' : '⌄'}</span>
       </button>
       {open && (
         <div className="ap-usage-body">
+          {/* 口径说明只放在展开区：收起时不留常驻小字，标题里的「场景工具」已经限定范围。 */}
+          <p className="ap-usage-note">只统计读写场景的工具；更新任务清单那一步不计入。</p>
           {TOOL_GROUPS.map(group => {
             const rows = summary.rows.filter(row => row.group === group.id);
             if (!rows.length) return null;

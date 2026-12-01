@@ -1834,6 +1834,7 @@ body.is-theme-dark .ap-task-spin { border-color: rgba(255, 255, 255, .18); borde
 .ap-usage-count { flex: none; margin-left: auto; font-size: 11.5px; color: var(--wk-muted); font-variant-numeric: tabular-nums; }
 .ap-usage-chevron { flex: none; font-size: 9px; line-height: 1; color: var(--wk-muted); }
 .ap-usage-body { display: flex; flex-direction: column; gap: 7px; }
+.ap-usage-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--wk-muted); }
 .ap-usage-group { display: flex; flex-direction: column; gap: 2px; }
 .ap-usage-group-title { font-size: 10.5px; color: var(--wk-muted); }
 .ap-usage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }

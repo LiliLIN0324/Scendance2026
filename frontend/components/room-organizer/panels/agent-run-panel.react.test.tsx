@@ -441,11 +441,15 @@ describe('思考记录（逐轮可见自述）', () => {
         {seq:3,tool:'search_web',stage:'started',outcome:null,errorCode:null},
       ]);
     });
+    expect(screen.getByText('场景工具')).toBeTruthy();
     expect(screen.getByText('2 次 · 2 种')).toBeTruthy();
-    const toggle = screen.getByRole('button',{name:/工具调用/});
+    const toggle = screen.getByRole('button',{name:/场景工具/});
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(document.querySelector('.ap-usage-body')).toBeNull();
+    // 口径说明只在展开区：收起时不留常驻小字。
+    expect(document.querySelector('.ap-usage-note')).toBeNull();
     fireEvent.click(toggle);
+    expect(document.querySelector('.ap-usage-note')?.textContent).toContain('不计入');
     const body = document.querySelector('.ap-usage-body') as HTMLElement;
     expect(within(body).getByText('读取场景').closest('li')!.textContent).toContain('×1');
     expect(within(body).getByText('统计物料').closest('li')!.textContent).toContain('×0');
