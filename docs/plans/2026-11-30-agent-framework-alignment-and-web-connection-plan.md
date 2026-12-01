@@ -224,6 +224,8 @@ if (options?.purpose === 'brief' && !options?.legacySlot) throw new ApiError('MO
 
 **R1/R2 评估结论（2026-12-01 第四轮，接手者请先读）**：两条都不是「最小切片」量级——R2 要拆掉 `agent-panel.tsx` 的 `setLocalProposal`/`proposal` 本地副本（约 862–880、2235、5121 一带）改读共享提案状态，会动确认主链；R1 剩的是本地 ToolCallTrace 与 AgentRunPanel 的并排渲染（`:5045`/`:5046`），要先证「本地跑时 AgentRunPanel 是否也为空」才能判定是并排还是已让位。无人值守的半小时轮次不适合推这两条，建议给人带完整一轮时间做。
 
+**R1 本地一半的查证（2026-12-01 第十七轮，接手者请先读）**：试过把「让位」条件从「只看回执」扩到「回执或步骤」（`layout` 层一记账就让聊天清单让位给 AgentRunPanel），`agent-panel.react.test.tsx` 立刻红 1 例——「shows one short conflict card when confirm is refused twice」点的是 `.ap-tool-rows` 里的「椅子和圆桌叠在一起」（418 passed / 1 failed，`:544`）。即本地冲突链的**可点细节入口只长在 ToolCallTrace 上**，不能按「一个面板」直接合；合之前得先定「冲突详情挂谁」，属人工一整轮的量。该试验已整体回退（`lib/tool-trace.ts`、`agent-panel.tsx` 与 HEAD 逐字一致，未留死代码）。R2 仍是九处写点（`:891` `setLocalProposal` 定义 + `:1477/:1516/:1550/:1615/:2246/:2252/:2429/:2679/:2747`），会动确认主链。
+
 见 §6 的逐条清单。要点：重复态渲染合并、两套停止语义合一、队列去轮询、死代码清理。**仅 R10 触及独占文件，须先登记 `HANDOFF.md`。**
 
 ### P4 · 个人级名册与座次（框架 §5-T5，5–8 天，最大缺口）
