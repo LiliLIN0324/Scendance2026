@@ -70,13 +70,13 @@ function visibleProgress(value:string,scope:AgentRunScope):string {
   return '正在处理任务';
 }
 const TOOL_LABELS:Record<string,string>={
-  get_scene:'读取场景',search_resources:'查找物料',search_places:'查询地点',inspect_zone:'查看局部区域',
+  get_scene:'读取场景',search_resources:'查找物料',search_places:'查询地点',search_web:'检索网页',fetch_page:'读取网页来源',inspect_zone:'查看局部区域',
   find_free_areas:'寻找可用位置',prepare_seating_candidate:'试排课桌椅',prepare_shared_seating_candidate:'试排双人桌椅',
   create_parametric_model:'创建参数化模型',inspect_materials:'查看材质',customize_material:'调整材质',
   validate_candidate:'检查候选',submit_candidates:'提交候选',get_bom:'统计物料',start_lux3d_model:'提交模型生成任务',
 };
 function toolCategory(tool:string):'venue'|'material'|'position'|'check'|'candidate'|'generation' {
-  if(['get_scene','inspect_zone','search_places'].includes(tool))return 'venue';
+  if(['get_scene','inspect_zone','search_places','search_web','fetch_page'].includes(tool))return 'venue';
   if(['search_resources','inspect_materials','customize_material','get_bom'].includes(tool))return 'material';
   if(['find_free_areas','prepare_seating_candidate','prepare_shared_seating_candidate'].includes(tool))return 'position';
   if(tool==='validate_candidate')return 'check';

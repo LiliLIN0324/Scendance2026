@@ -60,10 +60,10 @@ function makeFlow(stage = 'place') {
 }
 
 describe('OutdoorWorkflowCard 上幅（T1-d）', () => {
-  it('place 阶段只给一句状态，不再渲染示意地图', () => {
+  it('空白会话不挂常驻任务卡和手画关卡', () => {
     const { container } = render(<OutdoorWorkflowCard flow={makeFlow() as never} />);
 
-    expect(container.textContent).toContain('请核对活动实际范围');
+    expect(container.querySelector('[data-testid="outdoor-workflow-card"]')).toBeNull();
     expect(container.querySelector('.ap-task-map')).toBeNull();
     expect(container.querySelector('[aria-label="地图缩略示意"]')).toBeNull();
   });
@@ -144,5 +144,22 @@ describe('范围确认卡的流线入口', () => {
     getByRole('button', { name: '确认范围并排流线' }).click();
 
     expect(confirmScopeAndRoutes).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Agent 文案按位置收口', () => {
+  it('缺范围只给两行空状态，手画是可展开的工具，没有示意图', () => {
+    const { container } = render(<OutdoorWorkflowCard flow={makeFlow('scope') as never} />);
+    expect(container.querySelector('.ap-scope-guide-art')).toBeNull();
+    expect(container.querySelector('.ap-scope-guide details')?.hasAttribute('open')).toBe(false);
+    expect(container.querySelector('.ap-scope-guide-text')?.textContent).toContain('尚无活动范围');
+  });
+  it('正常阶段没有强制推进按钮；过程记录只显示一份', () => {
+    const flow = makeFlow('objects');
+    flow.designSteps = ['读取当前方案', '按已知用途布置'];
+    const { container } = render(<OutdoorWorkflowCard flow={flow as never} />);
+    expect(container.querySelector('.ap-card-actions .btn-primary')).toBeNull();
+    expect(container.querySelector('.ap-design-process')).toBeNull();
+    expect(container.textContent?.match(/按已知用途布置/g)).toHaveLength(1);
   });
 });

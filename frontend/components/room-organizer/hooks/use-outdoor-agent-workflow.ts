@@ -38,6 +38,9 @@ import { headcountOnlyAdjustment } from "../lib/outdoor-headcount-adjustment";
 import { resolveChoiceReply, resumeActionForRequest } from "../lib/outdoor-choice-reply";
 import { restoreOutdoorFlow } from "../lib/outdoor-flow-restore";
 import { agentDecisionKindForCard, recordAgentDecision } from "../panels/agent-decision-log";
+import { appendDesignStep } from "../lib/agent-design-trace";
+import { requestsProposalOnly, requestsZonesOnly } from "../lib/agent-deliverable";
+import { draftZoneCirculation } from "../lib/draft-zone-circulation";
 import { deferredNote } from "../lib/outdoor-layered-task";
 import { DEFAULT_SCOPE_MARGIN_M, expandRect } from "../lib/outdoor-design-scope";
 import {
@@ -174,6 +177,7 @@ export interface OutdoorWorkflowProposal {
   actorId?: string | null;
   /** 发起这条提案的用户原话：应用阶段失败留痕时作 userText，没有就留空（不拿卡片标签冒充）。 */
   requestText?: string;
+  previewOnly?: boolean;
   afterConfirm?: "main-routes" | "objects" | "design-event";
   afterConfirmRequest?: { turn: OutdoorTurn; message: string; documents: AgentDocument[]; imageCount: number };
 }
@@ -261,6 +265,8 @@ const outdoorPlanSteps: Partial<Record<OutdoorTurn["action"], readonly string[]>
  * 不是用户自己要看计划——把这条也删了，会将「我先看看计划」变成「它直接动手」。
  * 抽成纯函数是为了能单测口径（图图流程层的跑法会被夹具的自动批准吃掉）。
  */
+type DesignDraft = { base: SitePlanData; plan: SitePlanData; warnings: string[] };
+
 export function wantsPlanFirst(message: string): boolean {
   return /先(?:给|列|拟|出|看).{0,8}计划|先.{0,6}计划.{0,8}(?:确认|批准)/u.test(message);
 }
@@ -292,7 +298,7 @@ export function explicitProposalApproval(message: string): boolean {
     )
   )
     return false;
-  return /^(?:这个安排没问题[,，]?)?(?:就按(?:它|这个|这版|当前方案)(?:来|执行|应用|落下去)(?:吧)?|(?:我|我们)?(?:同意|确认|批准|确定)(?:应用|执行)?(?:(?:当前|这|这一)?(?:版|方案|提案))?(?:吧)?|(?:请)?(?:应用|执行)(?:(?:这|这一|当前)?(?:版|方案|提案))?(?:吧)?|好|好的|可以|就这版|没问题|没有问题|同意这版方案|确认这版方案|就这样)[。!！]?$/u.test(
+  return /^(?:这个安排没问题[,，]?)?(?:按这个方案开工|就按(?:它|这个|这版|当前方案)(?:来|执行|应用|落下去)(?:吧)?|(?:我|我们)?(?:同意|确认|批准|确定)(?:应用|执行)?(?:(?:当前|这|这一)?(?:版|方案|提案))?(?:吧)?|(?:请)?(?:应用|执行)(?:(?:这|这一|当前)?(?:版|方案|提案))?(?:吧)?|好|好的|可以|就这版|没问题|没有问题|同意这版方案|确认这版方案|就这样)[。!！]?$/u.test(
     text,
   );
 }
@@ -503,7 +509,7 @@ export function useOutdoorAgentWorkflow(input: {
       kind: target.kind,
       title: target.label,
       decision,
-      notes: [...target.warnings],
+      notes: [...new Set([...target.warnings, ...designStepsRef.current.map(step => `过程：${step}`)])],
       actions: cardActionsFor(target.kind),
     };
     const next = [...cardRecordsRef.current, entry].slice(-OUTDOOR_CARD_RECORDS_LIMIT);
@@ -628,7 +634,13 @@ export function useOutdoorAgentWorkflow(input: {
   // 轮询把「还没确认的范围」重新出示时置位：offer 不能把它当成「画布已经就是这一版」而直接落地。
   const reshowPendingRef = useRef(false);
   const [notice, setNotice] = useState("");
-  const [designSteps, setDesignSteps] = useState<string[]>([]);
+  const [designSteps, setDesignStepsState] = useState<string[]>([]);
+  const designStepsRef = useRef<string[]>([]);
+  function setDesignSteps(next: string[] | ((steps: string[]) => string[])): void {
+    const value = typeof next === 'function' ? next(designStepsRef.current) : next;
+    designStepsRef.current = value;
+    setDesignStepsState(value);
+  }
   /** 2026-11-17：画布规模并进思考卡摘要（一行），不再作为一条步骤占一行。 */
   const [canvasNote, setCanvasNote] = useState<string | null>(null);
   const [thought, setThought] = useState<string | null>(null);
@@ -731,14 +743,14 @@ export function useOutdoorAgentWorkflow(input: {
     });
   }
   function designStep(text: string) {
-    setDesignSteps(steps => steps.at(-1) === text ? steps : [...steps.slice(-9), text]);
+    setDesignSteps(steps => appendDesignStep(steps, text));
   }
   /** 「正在把…写入画布」只是进行态。成功、失败、取消都换成终态，避免这句一直挂着。 */
   function replaceWritingStep(label: string, next: string) {
     const writing = `正在把「${label}」写入画布…`;
     setDesignSteps(steps => {
       const index = steps.lastIndexOf(writing);
-      if (index < 0) return steps.at(-1) === next ? steps : [...steps.slice(-9), next];
+      if (index < 0) return appendDesignStep(steps, next);
       const copy = steps.slice();
       copy[index] = next;
       return copy;
@@ -1172,7 +1184,7 @@ export function useOutdoorAgentWorkflow(input: {
     next: SitePlanData,
     kind: OutdoorWorkflowProposal["kind"],
     label: string,
-    job: { epoch: number; controller: AbortController; scope: string; actorId?: string | null },
+    job: { epoch: number; controller: AbortController; scope: string; actorId?: string | null; previewOnly?: boolean },
     warnings: string[] = [],
     afterConfirm?: OutdoorWorkflowProposal["afterConfirm"],
     afterConfirmRequest?: OutdoorWorkflowProposal["afterConfirmRequest"],
@@ -1225,7 +1237,7 @@ export function useOutdoorAgentWorkflow(input: {
       && anchorMovedMeters(base.anchor, next.anchor) >= 0.01;
     const venueSwitchWithContent = venueSwitch && PLAN_ENTITY_KEYS.some(key => (base[key]?.length ?? 0) > 0);
     const pickedScope = kind === "scope" && directApply && !afterConfirmRequest && !venueSwitch && !reshowPending;
-    const checkpoint = venueSwitch || (((kind === 'scope' && !afterConfirmRequest) || kind === 'verify-access' || !!objectsLayoutRef.current?.packed) && !unchangedScope && !pickedScope);
+    const checkpoint = job.previewOnly || venueSwitch || (((kind === 'scope' && !afterConfirmRequest) || kind === 'verify-access' || !!objectsLayoutRef.current?.packed) && !unchangedScope && !pickedScope);
     const approvalReason = gate.required ? gate.why : checkpoint
       ? kind === 'verify-access' ? '真实出入口的通行状态需要你核对。' : kind === 'scope' ? '请核对本次活动要使用的场地范围。' : '这版采用了压缩通道的摆放方式，需要核对。'
       : '';
@@ -1243,6 +1255,7 @@ export function useOutdoorAgentWorkflow(input: {
     venueSwitchWithContent,
     approvalReason,
     actorId: job.actorId??null,
+    previewOnly: job.previewOnly === true,
     ...(requestText?.trim() ? { requestText: requestText.trim() } : {}),
     ...(afterConfirm ? { afterConfirm } : {}),
     ...(afterConfirmRequest ? { afterConfirmRequest } : {}),
@@ -1687,6 +1700,7 @@ export function useOutdoorAgentWorkflow(input: {
     buildings?: PlanPoint[][] | undefined;
     hardBlocks?: PlanPoint[][] | undefined;
     softAreas?: PlanPoint[][] | undefined;
+    wholeEventBase?: SitePlanData;
   } | null>(null);
   /**
    * 2026-11-17 追问预算：连续追问且画布毫无改动的次数。
@@ -1703,7 +1717,11 @@ export function useOutdoorAgentWorkflow(input: {
       status("还没有可切换排法的物件预览；说一句想摆什么，或者说「随便摆」，我先出一版默认方案。", "blocked");
       return;
     }
-    const job = start();
+    if(JSON.stringify(callbacks.current.bridge()?.getPlan()) !== p.base){
+      status('画布已变化，旧排法未重放；请基于当前方案重新生成。','blocked');
+      return;
+    }
+    const job = {...start(),previewOnly:p.previewOnly === true};
     const order = OBJECTS_LAYOUT_STRATEGIES;
     const next = order[(order.indexOf(stored.strategy) + 1) % order.length]!;
     try {
@@ -1726,9 +1744,19 @@ export function useOutdoorAgentWorkflow(input: {
           signal: job.controller.signal,
         },
       );
+      if(stored.wholeEventBase){
+        const circulation=await draftZoneCirculation({plan:result.plan,hardBlocks:stored.hardBlocks??[],signal:job.controller.signal,
+          fixedFacilityIds:new Set(stored.wholeEventBase.facilities.map(f=>f.id))});
+        result.plan=circulation.plan;
+      }
+      if(!live(job))return;
+      if(JSON.stringify(callbacks.current.bridge()?.getPlan())!==p.base){
+        status('生成期间画布已变化，本版排法未写入；请基于当前方案重试。','blocked');
+        return;
+      }
       // 排成功才推进策略指针，失败时下一击仍从同一种排法重试。
       objectsLayoutRef.current = { ...stored, strategy: next };
-      offer(
+      await offer(
         result.plan,
         "objects",
         `逐区复用库内真实设施（排法：${OBJECTS_LAYOUT_LABELS[next]}）`,
@@ -1801,7 +1829,7 @@ export function useOutdoorAgentWorkflow(input: {
       "ready",
     );
   }
-  async function act(turn: OutdoorTurn, message: string, continueDesign = false, documents?: AgentDocument[], imageCount = 0) {
+  async function act(turn: OutdoorTurn, message: string, continueDesign = false, documents?: AgentDocument[], imageCount = 0, designDraft?: DesignDraft) {
     // 新回合开始即视为离开「纯手画」状态：卡上旧内容恢复，或按新意图重排。
     if (turn.action !== "draw-zone" && turn.action !== "draw-route" && turn.action !== "draw-entrance")
       setDrawingMode(null);
@@ -1871,7 +1899,7 @@ export function useOutdoorAgentWorkflow(input: {
       return;
     }
     const bridge = callbacks.current.bridge(),
-      plan = bridge?.getPlan();
+      plan = designDraft?.plan ?? bridge?.getPlan();
     if (!bridge || !plan) throw new Error("当前活动画布未准备好；原需求保留。");
     const normalized = {
       ...turn,
@@ -2000,11 +2028,11 @@ export function useOutdoorAgentWorkflow(input: {
       askForDetails(turn.reply || "请补充当前活动需求；没有修改规划。");
       return;
     }
-    const job = start(continueDesign);
+    const job = { ...start(continueDesign), previewOnly: requestsProposalOnly(message) };
     refsRef.current = turn.references.filter(
       (r) => r.id.startsWith("plan:") || r.id.startsWith("osm:"),
     );
-    const original = JSON.stringify(plan);
+    const original = JSON.stringify(designDraft?.base ?? plan);
     try {
       if (turn.action === "scope") {
         const candidate = stateRef.current.pendingBoundary;
@@ -2126,6 +2154,11 @@ export function useOutdoorAgentWorkflow(input: {
           ...(suppliedZones.length?{zones:suppliedZones}:{}),
           ...(suppliedItems.length?{items:suppliedItems}:{}),
         };
+        if(requestsZonesOnly(message)){
+          persist({...stateRef.current,brief:designBrief});
+          await act({...turn,action:'zones'},message,continueDesign,documents,imageCount);
+          return;
+        }
         if(!isWeddingEvent(designBrief.event, message)){
           // 2026-11-22 用户实测（幕景Agent Test S4/S5）：瑜伽活动被判成 design-event，
           // 分区用途卡刚出现就被一张「这条联合布置工具当前用于婚礼」的反问卡顶掉。
@@ -2137,7 +2170,7 @@ export function useOutdoorAgentWorkflow(input: {
           persist({ ...stateRef.current, brief: designBrief });
           const target = plan.zones.length ? 'objects' as const : 'zones' as const;
           designStep(`「${designBrief.event ?? '这类活动'}」按分区与物料排，不用婚礼联合布置。`);
-          await act({ ...turn, action: target, reply: '', references: [], facts: turn.facts }, message, continueDesign, documents, imageCount);
+          await act({ ...turn, action: target, reply: '', references: [], facts: turn.facts }, message, true, documents, imageCount, { base: plan, plan, warnings: [] });
           return;
         }
         persist({...stateRef.current,brief:designBrief,stage:'objects'});
@@ -2263,7 +2296,7 @@ export function useOutdoorAgentWorkflow(input: {
         // 不再先停到「核对主通道」；只有用户自己点名要主通道时才接主通道。
         // 2026-11-21 用户拍板：这条链此前断着（普通分区 afterConfirm 传空，确认后停在主通道阶段），
         // 现在补上——确认分区即出物件预览。
-        const afterConfirm = designingRoutes ? "main-routes" : "objects";
+        const afterConfirm = requestsZonesOnly(message) ? undefined : designingRoutes ? "main-routes" : "objects";
         designStep(needsZones
           ? `先按已知用途划分区域，让${designingRoutes ? "主通道" : "物料"}有明确的服务范围。`
           : "根据已知用途和室内外条件，在活动边界内安排分区。");
@@ -2289,6 +2322,12 @@ export function useOutdoorAgentWorkflow(input: {
           mapRef.current.water?.() ?? [],
           mapRef.current.status === "ready",
         );
+        if (designDraft) {
+          validateWorkflowPlan(designDraft.base, next);
+          await act({ ...turn, action: "objects" }, message, true, documents, imageCount,
+            { ...designDraft, plan: next, warnings: [...designDraft.warnings, ...waterLines] });
+          return;
+        }
         await offer(
           next,
           "zones",
@@ -2664,6 +2703,7 @@ export function useOutdoorAgentWorkflow(input: {
           buildings: buildingsEnu.length ? buildingsEnu : undefined,
           hardBlocks,
           softAreas,
+          ...(designDraft ? {wholeEventBase:designDraft.base} : {}),
         };
         if (packedWarning) {
           designStep("用户要的数量放不下：按「硬挤」出预览塞到物理极限，差额写在提案卡上，没有改用户记下的数量。");
@@ -2689,7 +2729,22 @@ export function useOutdoorAgentWorkflow(input: {
           });
           mismatchNotice.push(describeZoneMismatch(result.mismatched, plan, { removed: true }));
         }
-        await offer(result.plan, "objects", draft ? "物料布置" : "物料排布", job, [
+        const circulationNotes: string[] = [];
+        if (designDraft) {
+          designStep("连接分区通路，核对物料与通道占用。");
+          const circulation = await draftZoneCirculation({ plan: result.plan, hardBlocks,
+            signal: job.controller.signal, fixedFacilityIds: new Set(designDraft.base.facilities.map(f => f.id)) });
+          if (!live(job)) return;
+          if (JSON.stringify(bridge.getPlan()) !== original) {
+            status("生成期间画布已变化，本版未写入；请基于当前规划重试。", "blocked");
+            return;
+          }
+          result.plan = circulation.plan;
+          circulationNotes.push(...designDraft.warnings, ...circulation.notes);
+          circulation.notes.forEach(designStep);
+        }
+        await offer(result.plan, "objects", designDraft ? "活动整版：分区、物料与流线" : draft ? "物料布置" : "物料排布", job, [
+          ...circulationNotes,
           // 默认值必须自证是默认值：用户看到的每一版都说清「这不是你说的数量」。
           ...(draft ? ["这版是默认方案：数量按分区用途和面积反算；说个数或哪件要改，我按你的改。", ...draft.notes] : []),
           ...(packedWarning ? [packedWarning] : []),

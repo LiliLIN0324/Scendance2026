@@ -156,7 +156,6 @@ export function ProposalCard({ plan, cloudBusy, recovering, inventoryBlocked, in
           <FollowupChips plan={plan} ctx={followupCtx} onPrefill={onPrefill}/>
         </>}
     {!banquet && <div className="ap-notes">
-      {plan.source === 'local' && plan.added > 0 && <p className="ap-note">新增物料由系统规则生成。</p>}
       {plan.planNotes?.map(line => <p className="ap-note" key={line}>{line}</p>)}
       {plan.recolorPreview?.map(line => <p className="ap-note" key={line}>{line}</p>)}
       {plan.rotationPreview?.map(line => <p className="ap-note" key={line}>{line}</p>)}

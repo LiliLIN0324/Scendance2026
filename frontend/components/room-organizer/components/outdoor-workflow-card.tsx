@@ -89,7 +89,7 @@ export function OutdoorThoughtRecord({ thought, request, awaiting = false, draft
   const autoOpen = awaiting && attention;
   const [open, setOpen] = useState(autoOpen);
   useEffect(() => { setOpen(autoOpen); }, [autoOpen]);
-  if (!thought && !awaiting) return null;
+  if (!thought && !awaiting && !steps.length) return null;
   const modelNote = (thought || draft) && (
     <details className="ap-outdoor-model-note" open>
       <summary>{awaiting ? "目前的思考" : elapsedMs === null ? "模型摘要" : `思考了 ${formatDurationClock(elapsedMs)}`}</summary>
@@ -111,7 +111,7 @@ export function OutdoorThoughtRecord({ thought, request, awaiting = false, draft
     {awaiting && <div className="ap-task-progress" aria-hidden="true" />}
     <details className="ap-run-thoughts" open={open} aria-busy={awaiting || undefined} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="ap-run-thoughts-summary">
-        {awaiting ? "思考中" : "思考记录 · 1 条"}
+        {awaiting ? "思考中" : thought ? `思考记录 · 1 条${steps.length ? ` · ${steps.length} 步` : ""}` : `过程记录 · ${steps.length} 步`}
         {canvasNote && <span className="ap-outdoor-thought-canvas">{canvasNote}</span>}
         {compact && !awaiting && elapsedMs !== null && <span className="ap-run-thoughts-hint">思考了 {formatDurationClock(elapsedMs)}</span>}
       </summary>
@@ -262,7 +262,11 @@ export function OutdoorWorkflowCard({
   // 真实红线缩略不受 showCaption 影响；图注本体在 ToolCallTrace 已显示状态时（showCaption=false）不再重复，
   // 但真异常（notice / 未登录 / 地图缺失）仍要露出，不能被一起去掉。
   const showStageCaption =
-    showCaption || !!flow.notice || flow.loginRequired || (flow.state.stage === "place" && flow.mapGap);
+    (showCaption && flow.busy) || !!flow.notice || flow.loginRequired || (flow.state.stage === "place" && flow.mapGap);
+  // 空白会话只保留聊天输入；有实际请求、失败或成果时才出现任务卡。
+  if (flow.state.stage === "place" && !pendingPlan && !flow.proposal && !flow.busy && !flow.notice
+    && !flow.loginRequired && !flow.drawingMode && !flow.boundaryRing && !flow.mapGap
+    && !flow.thought && !flow.awaitingThought && !flow.designSteps.length && !flow.cardRecords.length) return null;
   if (pendingPlan) return (
     <>
       {thoughtRecord}
@@ -437,14 +441,6 @@ export function OutdoorWorkflowCard({
       )}
       {/* 2026-11-18 用户指令：卡上不再显示「{活动名} · 同时N人」——brief 仍参与流程判断，
           只是这行信息不关键，撤掉展示。 */}
-      {!flow.awaitingThought && !flow.thought && flow.designSteps.length > 0 && (
-        <details className="ap-design-process" open>
-          <summary>设计过程 <span>{flow.designSteps.length} 步</span></summary>
-          <ol>
-            {flow.designSteps.map((step, index) => <li key={`${index}:${step}`}>{step}</li>)}
-          </ol>
-        </details>
-      )}
       {flow.proposal ? (
         <div className="ap-proposal">
           <strong className="ap-proposal-title">{flow.proposal.label}</strong>
@@ -543,36 +539,15 @@ export function OutdoorWorkflowCard({
         // 2026-11-18 用户拍板：场地没有用地红线时，卡片先教怎么画，
         // 不再挂一颗点了也只会撞红卡的「确认活动范围」。
         <div className="ap-scope-guide">
-          <div className="ap-scope-guide-art" aria-hidden="true">
-            <svg viewBox="0 0 220 108" role="presentation" focusable="false">
-              <rect width="220" height="108" rx="10" fill="#e8f0df" />
-              <path d="M0 92c26-6 44 6 68 2s36-10 62-6 52 8 90 2v18H0z" fill="#cfe3f3" />
-              <rect x="12" y="16" width="44" height="10" rx="2" fill="#efe6d2" />
-              <rect x="122" y="14" width="58" height="9" rx="2" fill="#efe6d2" />
-              <rect x="30" y="74" width="64" height="8" rx="2" fill="#efe6d2" />
-              <rect x="56" y="27" width="96" height="52" fill="#f7f9f5" stroke="#2f7d4f" strokeWidth="2" />
-              <g fill="#fff" stroke="#2f7d4f" strokeWidth="2">
-                <rect x="51" y="22" width="10" height="10" rx="1" />
-                <rect x="147" y="22" width="10" height="10" rx="1" />
-                <rect x="51" y="74" width="10" height="10" rx="1" />
-                <rect x="147" y="74" width="10" height="10" rx="1" />
-              </g>
-            </svg>
-          </div>
-          <p className="ap-scope-guide-title">先在图上圈出这次活动用的地</p>
-          <p className="ap-scope-guide-text">
-            沿场地边逐点点，回到起点闭合。
-          </p>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={flow.busy}
-            onClick={() => flow.manualBoundary()}
-          >
-            在地图上手画活动范围
-          </button>
+          <p className="ap-scope-guide-text">尚无活动范围。<br />说出场地名或长宽，Agent 会先起稿。</p>
+          <details>
+            <summary>手动圈画</summary>
+            <button type="button" className="btn-outline" disabled={flow.busy} onClick={() => flow.manualBoundary()}>
+              在地图上手画活动范围
+            </button>
+          </details>
         </div>
-      ) : flow.state.stage !== "place" && !flow.drawingMode ? (
+      ) : flow.state.stage !== "place" && !flow.drawingMode && flow.noticeKind === "error" ? (
         flow.state.stage === "zones" &&
         !planZonesReady &&
         (!flow.state.brief.zones.length ||
@@ -726,7 +701,7 @@ export function OutdoorWorkflowCard({
           不用让人自己到工具栏里翻。实现在 manualBoundary 的既有守卫里（无锚点/不可换场原位报错，不乱改）。
           2026-11-18 用户指令：place 两颗入口与 scope 阶段视觉一致——并入 ap-card-actions
           的 btn-primary/btn-outline 一排，不再用独立的紧凑胶囊样式。 */}
-      {!flow.proposal && flow.state.stage === "place" && (
+      {!flow.proposal && flow.state.stage === "place" && (flow.mapGap || flow.noticeKind === "error") && (
         <div className="ap-card-actions">
           {onSearchPlace && (
             <button

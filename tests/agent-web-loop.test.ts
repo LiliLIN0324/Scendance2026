@@ -31,6 +31,8 @@ describe('web search inside the agent tool loop',()=>{
   });
   const result=await run(fetcher);
   expect(result.state).toBe('complete');expect(modelCalls).toBe(2);expect(searchCalls).toBe(1);
+  expect(result.message).toContain('[W1 湖畔草坪](https://venue.example.com/lawn)');
+  expect(result.message).toContain('待核对');
   expect(observation).toMatchObject({source:'产品网页检索',providerId:'tavily',status:'ok'});
   expect((observation as unknown as {results:{id:string}[]}).results[0]!.id).toBe('W1');
   const encoded=JSON.stringify(observation);

@@ -89,21 +89,11 @@ export interface FollowupChip {
  */
 export function buildFollowupChips(plan: FollowupPlan, ctx: BoundaryContext): FollowupChip[] {
   const chips: FollowupChip[] = [];
-  const canRegenerate = !ctx.review; // 改法预览不鼓励再换一版（那是体检的结果）
   if (ctx.short) {
-    if (!/加不进更多/.test(plan.blocked ?? '')) {
-      chips.push({ label: '加座，再排一版', draft: '加座，再排一版' });
-    }
     chips.push({ label: '座位还差多少', draft: '座位还差多少？' });
   }
   if (plan.overlapCount > 0) {
     chips.push({ label: '先把重叠的挪开', draft: '把叠在一起的物料挪开' });
-  }
-  if (canRegenerate) {
-    chips.push({ label: '换一版看看', draft: '换一版看看' });
-  }
-  if (ctx.guests > 0 && !ctx.short && !plan.overlapCount) {
-    chips.push({ label: '把休息区挪到靠窗那侧', draft: '把休息区挪到靠窗那侧' });
   }
   // 最多 4 个。
   return chips.slice(0, 4);

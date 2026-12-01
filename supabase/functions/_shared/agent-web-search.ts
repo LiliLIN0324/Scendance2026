@@ -316,3 +316,16 @@ export async function fetchAgentPage(
     return { sourceId, url: normalized, status: 'unavailable', reason: 'fetch-failed', excerpt: null, notice: '页面抓取失败或超时；只能按搜索摘要使用。' };
   }
 }
+
+/** 来源编号只在模型侧出现；交付回执带回真实链接供用户核对，不扩展 wire schema。 */
+export function webSourceReceipt(state: WebRunState, budget = 1000): string {
+  const lines: string[] = [];
+  for (const [id, source] of state.sources) {
+    const title = source.title.replace(/[\[\]\(\)\r\n]/g, ' ').trim().slice(0, 80) || id;
+    const url = source.url.replace(/\(/g, '%28').replace(/\)/g, '%29');
+    const line = `[${id} ${title}](${url})`;
+    if (lines.join('\n').length + line.length + 20 > budget) break;
+    lines.push(line);
+  }
+  return lines.length ? `检索来源（待核对）：\n${lines.join('\n')}` : '';
+}

@@ -5294,19 +5294,12 @@ describe('registered capabilities through the atomic outdoor Agent',()=>{
   render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><Probe/><AgentPanel/></LayoutAgentProvider>);
   return {current:()=>current,plan:()=>plan,switchProject:()=>{projectId='other-project';},change:()=>{plan={...plan,boundary:[{x:0,y:0},{x:81,y:0},{x:81,y:70},{x:0,y:70}]};},apply,download};
  }
- it.skip('户外提示卡只填入指令，输入或等待追问时让位', async () => {
+ it('输入区不挂固定下一句建议，空白和输入时都不渲染', () => {
   mountCommon();
-  const input = screen.getByRole('textbox', { name: '告诉 Agent 要改的' }) as HTMLTextAreaElement;
-  const suggestion = screen.getByRole('group', { name: '下一句建议' });
-  fireEvent.click(within(suggestion).getByRole('button', { name: '先找场地，再核对可用范围。' }));
-  expect(input.value).toBe('先找杭州 IN77，核对可用的活动范围');
+  expect(screen.queryByRole('group', { name: '下一句建议' })).toBeNull();
+  fireEvent.change(screen.getByRole('textbox', { name: '告诉 Agent 要改的' }),{target:{value:'把展位挪开'}});
+  expect(screen.queryByRole('group', { name: '下一句建议' })).toBeNull();
   expect(studioMock.controller.assistantChat).not.toHaveBeenCalled();
-  expect(screen.queryByRole('group', { name: '下一句建议' })).toBeNull();
-  fireEvent.change(input, { target: { value: '' } });
-  expect(screen.getByRole('group', { name: '下一句建议' })).toBeTruthy();
-  send('把它往那边挪一点');
-  expect(document.querySelector('.ap-head-status')?.textContent).toContain('待你回复');
-  expect(screen.queryByRole('group', { name: '下一句建议' })).toBeNull();
  });
  it('户外追问先于自动规划，并把上一轮问题带给下一句', async () => {
   const app = mountCommon(true);

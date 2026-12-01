@@ -57,12 +57,13 @@ describe('提案确认卡的撤销事实只留一句（§九）', () => {
 describe('VenueConfirmCard 失败态（T1-a）', () => {
   const emptyState = { query: '西湖草坪婚礼', candidates: [], loading: false, picking: null };
 
-  it('没候选时说清已保留内容与三条下一步，不只要求换说法', () => {
+  it('没候选时只保留现状与下一步', () => {
     render(<VenueConfirmCard state={emptyState} onPick={vi.fn()} onDismiss={vi.fn()} />);
 
     expect(screen.getByText(/没搜到匹配「西湖草坪婚礼」的场地/)).toBeTruthy();
     expect(screen.getByText(/当前方案没有改动/)).toBeTruthy();
-    expect(screen.getByText(/下一步可以/)).toBeTruthy();
+    expect(screen.getByText('补充城市、地址重试，也可手动圈画。')).toBeTruthy();
+    expect(document.querySelector('.ap-lead-body')).toBeNull();
     // 旧的「换个说法再说一句」式甩锅文案不再出现
     expect(screen.queryByText(/换个说法再说一句/)).toBeNull();
   });
@@ -100,22 +101,22 @@ describe('VenueConfirmCard 无候选时按实际状态说话', () => {
     render(<VenueConfirmCard state={emptyState} onPick={vi.fn()} onDismiss={vi.fn()} />);
 
     expect(screen.queryByText(/已确认的场地、边界和分区/)).toBeNull();
-    expect(screen.queryByText(/先按当前场地往下做/)).toBeNull();
+    expect(screen.queryByText(/可继续当前方案/)).toBeNull();
     expect(screen.getByText('没搜到匹配「临安青山湖水上森林」的场地。当前方案没有改动。')).toBeTruthy();
   });
 
-  it('确实确认过：保留「已确认…原样保留」与第三条出路', () => {
+  it('确实确认过：保留已确认内容未改动与继续当前方案的事实', () => {
     render(<VenueConfirmCard state={emptyState} scopeConfirmed onPick={vi.fn()} onDismiss={vi.fn()} />);
 
-    expect(screen.getByText(/已确认的场地、边界和分区都原样保留/)).toBeTruthy();
-    expect(screen.getByText(/先按当前场地往下做/)).toBeTruthy();
+    expect(screen.getByText(/已确认的场地、边界和分区未改动/)).toBeTruthy();
+    expect(screen.getByText(/可继续当前方案/)).toBeTruthy();
   });
 
   it('检索失败与没搜到分开说：失败时不承认「没这个场地」', () => {
     render(<VenueConfirmCard state={{ ...emptyState, failed: true }} onPick={vi.fn()} onDismiss={vi.fn()} />);
 
-    expect(screen.getByText('检索「临安青山湖水上森林」暂时失败，不代表没这个场地。当前方案没有改动。')).toBeTruthy();
-    expect(screen.getByText('下一步可以：① 再说一次重试；② 在地图上手动圈画。')).toBeTruthy();
+    expect(screen.getByText('检索「临安青山湖水上森林」暂时失败。当前方案没有改动。')).toBeTruthy();
+    expect(screen.getByText('补充城市、地址重试，也可手动圈画。')).toBeTruthy();
     // 失败状态下不得说成「没搜到」
     expect(screen.queryByText(/没搜到匹配/)).toBeNull();
   });

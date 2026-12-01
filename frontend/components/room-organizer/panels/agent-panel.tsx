@@ -169,7 +169,6 @@ import { PlanHome, isPlanHome } from './plan-flow';
 import { SiteCaptureCard } from './site-capture-card';
 import { StyleBundlePanel } from './style-bundle-panel';
 import { BANQUET_INPUT_SUGGESTIONS, PLACE_INPUT_SUGGESTIONS, SuggestionGhost, agentInputSuggestions, useSuggestion } from './typed-suggestion';
-import { OutdoorStageSuggestion } from './outdoor-stage-suggestion';
 import { buildStyleBundleItems, matchStyleBundleCommand, saveStyleRun, STYLE_RUNS_KEY, type StyleBundle } from '../lib/style-bundles';
 import { EDITOR_ITEM_LIMIT } from '../lib/item-limits';
 import {
@@ -861,12 +860,22 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   }
   useEffect(() => () => { outdoorEpochRef.current += 1; outdoorRequestRef.current?.abort(); venuePickSeq.current += 1; }, []);
   useEffect(() => { stopOutdoorTask(); setOutdoorTask(null); }, [sessionScope]);
-  const [routeProposal, setRouteProposal] = useState<RouteProposal | null>(null);
+  // 旧桥仍有调用者，但只保留一个兼容预览槽；新工作流开始时由 beginOutdoorTask 清掉。
+  const [compatibilityProposal, setCompatibilityProposal] = useState<
+    {kind:'route';value:RouteProposal}|{kind:'zone';value:ZoneEventProposal}|null
+  >(null);
+  const routeProposal = compatibilityProposal?.kind === 'route' ? compatibilityProposal.value : null;
+  const zoneProposal = compatibilityProposal?.kind === 'zone' ? compatibilityProposal.value : null;
+  const setRouteProposal = useCallback((next:RouteProposal|null) => {
+    setCompatibilityProposal(previous => next ? {kind:'route',value:next} : previous?.kind === 'route' ? null : previous);
+  }, []);
+  const setZoneProposal = useCallback((next:ZoneEventProposal|null) => {
+    setCompatibilityProposal(previous => next ? {kind:'zone',value:next} : previous?.kind === 'zone' ? null : previous);
+  }, []);
   const [routeBusy, setRouteBusy] = useState(false);
   const routeBridgeRef = useRef<OutdoorAgentBridge | null>(null);
   const [outdoorBridgeReady,setOutdoorBridgeReady]=useState(false);
   // V-3：区域提案（预览态）——虚线分区+物料幽灵，确认才写入（可撤销）。
-  const [zoneProposal, setZoneProposal] = useState<ZoneEventProposal | null>(null);
   const [zoneBusy, setZoneBusy] = useState(false);
   // V-4b：流动模拟开关（动画在 canvas 内 ticker，这里只管开/关与回话）。
   const [flowSimActive, setFlowSimActive] = useState(false);
@@ -2470,7 +2479,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     }
     if (plan.receipt === 'banquet') return;
     const planView = viewOfLocalPlan(plan, proposalBase.current ?? undefined);
-    const tail = automatic ? '将按当前执行权限核对并应用，可撤销。' : planView.review ? '还没落盘。点「确认布置」才挪。' : '还没落盘，点确认才写进画布。';
+    const tail = automatic ? '将按当前执行权限核对并应用，可撤销。' : '尚未应用。';
     const hint = layoutChatHint(plan);
     say({ role: 'agent', amber: !!planView.blocked || !!hint, text: planView.blocked
       ? `这版先改着，还不能确认。${hint ? hint : ''}`
@@ -4844,11 +4853,7 @@ useEffect(() => {
   const bingo = activeAgent === 'bingo';
   // 内部 id 仍是 'door'：这里用语义别名，S4 再做标识符级重命名。
   const activity = activeAgent === 'door';
-  const showOutdoorSuggestion = activity && mode === 'layout' && agent.outdoorBridgeReady && !showHistory
-    && !placePending
-    && !draft.trim() && !agent.pendingFiles.length && !agent.venuePick && !agent.mapPickerOpen
-    && !agent.outdoorWorkflow.busy && !agent.outdoorWorkflow.proposal && !agent.outdoorWorkflow.pendingPlan && !agent.outdoorWorkflow.loginRequired
-    && !['working', 'confirm', 'ask', 'blocked'].includes(agent.outdoorTask?.state ?? '');
+
   /** 活动与 Bingo 共用同一场对话的气泡与底部；布置生成 chrome 只在活动脸出现。 */
   const conversation = bingo || activity;
   const waitingOutdoorReply = !bingo && agent.outdoorTask?.state === 'ask' && agent.bubbles.at(-1)?.outdoorQuestion === true;
@@ -4865,10 +4870,7 @@ useEffect(() => {
     && isPlanHome(agent.state, layout, agent.proposal !== null);
   // 冷启动卡的场地候选只吃真实扫描（本地带米制尺寸的那些）：没有就不摆，不编场地。
   const planVenues = useMemo(() => (showPlanHome ? listPlanVenueOptions() : []), [showPlanHome]);
-  const pickTaskExample = (sentence: string): void => {
-    setDraft(sentence);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  };
+
 
   // 状态头三件套：色调 + 图标 + 短文案；拿不到明确阶段就回退现有头部样式，不硬造状态。
   const headStatus: { tone: 'ask' | 'think' | 'run' | 'paused' | 'stopped'; label: string; icon: ReactNode } | null = (() => {
@@ -5195,7 +5197,6 @@ useEffect(() => {
           </summary>
           <AgentSupervisionPicker />
         </details>}
-        {showOutdoorSuggestion && <OutdoorStageSuggestion key={agent.outdoorWorkflow.state.stage} stage={agent.outdoorWorkflow.state.stage} onPick={pickTaskExample} />}
         <label className="sr-only" htmlFor="ap-input">告诉 Agent 要改的</label>
         <div className="ap-composer-field ap-panel-field">
         {/* 2026-11-19 用户指令：有图时附件条向上展开——它占正常流，贴在打字区上方，

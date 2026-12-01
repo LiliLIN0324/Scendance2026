@@ -25,7 +25,7 @@ import { readUserAttendance, type UserAttendance } from './user-attendance.ts';
 import {readPreserveExisting,type UserPreserve} from './user-preserve.ts';
 import { mergeLocalSeatingSpecs } from './local-seating-specs.ts';
 import {agentPlaceSearchEnabled,agentPlaceSearchSchema,searchAgentPlaces} from './agent-place-search.ts';
-import {agentFetchPageSchema,agentWebSearchEnabled,agentWebSearchSchema,createWebRunState,fetchAgentPage,modelSafeWebResult,searchAgentWeb,type WebPageResult,type WebSearchResult} from './agent-web-search.ts';
+import {agentFetchPageSchema,agentWebSearchEnabled,agentWebSearchSchema,createWebRunState,webSourceReceipt,fetchAgentPage,modelSafeWebResult,searchAgentWeb,type WebPageResult,type WebSearchResult} from './agent-web-search.ts';
 import { generationCapabilities } from './generation-contract.ts';
 import { AGENT_PHASES, advancePhase, phaseIndex, phaseLabel, progressLine, type AgentPhase } from './agent-progress.ts';
 import { matchRecipes, renderRecipes } from './agent-recipes.ts';
@@ -36,7 +36,7 @@ import {trialModelRoundDiagnostic,trialSubmissionDiagnostic,trialValidationDiagn
 import {agentEventOutcome,agentEventTool,agentRoundThought,type AgentEvent} from './agent-events.ts';
 import type { Backend } from './backend.ts';
 import {
-  addPlanFacilities,addPlanRoutes,addPlanWorkers,addPlanZones,buildPlanCandidate,createStarterOutdoorPlan,
+  addPlanFacilities,addPlanRoutes,addPlanWorkers,addPlanZones,buildPlanCandidate,createStarterOutdoorPlan,emptyAdded,
   isAllowedFacilityTemplate,planCandidateUncovered,planFacilityInputSchema,planNodeInputSchema,planRouteInputSchema,
   planWorkerInputSchema,planZoneInputSchema,type AgentPlanCandidate,type PlanDraftAdded,type SitePlanData,
 } from './plan-candidate.ts';
@@ -479,10 +479,27 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
   // Outdoor 2D plan working copy (run-scoped memory, never persisted to the site).
   const outdoorObservation=input.context.planObservation;
   let outdoorDraft:SitePlanData|null=outdoorObservation?structuredClone(outdoorObservation.plan):null;
+  let outdoorAdded = emptyAdded();
+  let outdoorWarnings: {code:string;ids:string[]}[] = [];
+  function collectOutdoorStep(added:PlanDraftAdded,warnings:{code:string;ids:string[]}[]):void {
+    outdoorAdded = {
+      zoneIds:[...outdoorAdded.zoneIds,...added.zoneIds], facilityIds:[...outdoorAdded.facilityIds,...added.facilityIds],
+      routeIds:[...outdoorAdded.routeIds,...added.routeIds], nodeIds:[...outdoorAdded.nodeIds,...added.nodeIds],
+      workerIds:[...outdoorAdded.workerIds,...added.workerIds],
+    };
+    outdoorWarnings=[...outdoorWarnings,...warnings];
+  }
   const outdoorAnchor=outdoorObservation?.anchor??null;
   const preparedPlans=new Map<string,{draft:SitePlanData;added:PlanDraftAdded;warnings:{code:string;ids:string[]}[]}>();
   const validatedPlans=new Map<string,{draft:SitePlanData;added:PlanDraftAdded;warnings:{code:string;ids:string[]}[]}>();
   const outdoorCandidates:{label:'A'|'B'|'C';title:string;planCandidate:AgentPlanCandidate}[]=[];
+  function retainPreparedOutdoor(explanation:string):boolean {
+    if(outdoorCandidates.length)return false;
+    const saved=[...preparedPlans.values()].at(-1);
+    if(!saved)return false;
+    outdoorCandidates.push({label:'A',title:'尚未完成的活动草稿',planCandidate:buildPlanCandidate(saved.draft,saved.added,explanation,saved.warnings,outdoorAnchor)});
+    return true;
+  }
   const outdoorToolNames=new Set(['get_outdoor_plan','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers','validate_plan_candidate','submit_plan_candidates']);
   // 6.4：forceSubmit 收口轮保留提交工具与本地组团试算 prepare_*（内存草稿试算，不调外部模型、不读场景、不校验），
   // 其 preparedId 供同批 submit 引用；读取/查找/建模/校验类工具仍剔出开放清单。
@@ -661,6 +678,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
         // Each earlier preview and handle belongs to the previous user request.
         // The guarded note RPC atomically invalidates stored checkpoints.
         candidates=[];preparedSeating.clear();validatedCandidates.clear();validated.clear();validatedScores.clear();repair=0;seatingAttempts=0;lastEmptySeating=null;preparedPlans.clear();validatedPlans.clear();outdoorCandidates.splice(0,outdoorCandidates.length);
+        outdoorDraft=outdoorObservation?structuredClone(outdoorObservation.plan):null;outdoorAdded=emptyAdded();outdoorWarnings=[];
       }
       for(const note of steering.notes??[]){
         userAttendance=readUserAttendance(note)??userAttendance;
@@ -702,7 +720,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
         : null;
       if(!options?.skipCheck)await check();
       await Promise.race([eventChain,new Promise(resolve=>setTimeout(resolve,250))]);
-      const partial=list.length<expectedCandidates;
+      const partial=Math.max(list.length,outdoorCandidates.length)<expectedCandidates;
       const fromStash=!candidates.length;
       // 直接执行档下，候选若删除/替换了既有物件，就把「先确认」写进这一趟的回话：
       // 结构化审批字段要新增持久化列（迁移），本批不做；用户已对本步给出 approve/skip 时不再重复问。
@@ -711,14 +729,15 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       const approvalNote=!approved&&agentExecutionMode(input)==='direct'&&approvals.length
         ?`这版会删除或替换已有 ${Math.max(...approvals.map(item=>item.affectedCount))} 件，先确认再写入。`
         :undefined;
-      const message=[note??(partial?'仅部分方案通过检查，可查看有效结果。':undefined),approvalNote].filter(Boolean).join(' ')||undefined;
-      await call('finish',{steerTotal:consumedSteerTotal,evaluation,message,...(fromStash?{candidates:list}:{}),...(outdoorCandidates.length?{planCandidates:outdoorCandidates}:{})});
+      const message=[note??(partial?'仅部分方案通过检查，可查看有效结果。':undefined),approvalNote,webSourceReceipt(webState)].filter(Boolean).join(' ')||undefined;
+      await call('finish',{steerTotal:consumedSteerTotal,evaluation,message,...(fromStash?{candidates:list}:{}),...(outdoorCandidates.length?{planCandidates:outdoorCandidates.map(candidate=>candidate.planCandidate)}:{})});
     }
     /** Deadline-aware handoff: keep any validated candidate rather than hard-failing the whole run. */
     async function gracefulHandoff(turn:number, reason:string):Promise<void>{
       const stash=fallbackStash();
-      if(candidates.length||stash.length){
-        const kept=Math.max(candidates.length,stash.length);
+      retainPreparedOutdoor(`${reason}；保留已通过工具校验的部分草稿，其余需求尚未完成。`);
+      if(candidates.length||outdoorCandidates.length||stash.length){
+        const kept=Math.max(candidates.length,outdoorCandidates.length,stash.length);
         await finishCandidates(candidates.length?candidates:stash,`${reason}；已提交 ${kept} 个通过检查的候选，其余步骤未完成。`,{skipCheck:true});
         finished=true;
         return;
@@ -732,7 +751,8 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
      * 不编造空候选、也不把「没提交」当成失败。空答复返回 false，调用方保留原来的失败路径。
      */
     async function finishReply(text:string|null|undefined):Promise<boolean>{
-      const message=(text??'').trim().slice(0,2000);
+      const sourceReceipt=webSourceReceipt(webState,800);
+      const message=[(text??'').trim().slice(0,sourceReceipt?1100:2000),sourceReceipt].filter(Boolean).join('\n');
       if(candidates.length||outdoorCandidates.length){await finishCandidates(candidates,message||undefined);return true;}
       if(!message)return false;
       await check();
@@ -899,8 +919,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               const a=args as z.infer<typeof schemas.prepare_plan_zones>;
               const res=addPlanZones(outdoorDraft,a.zones,()=>crypto.randomUUID());
               outdoorDraft=res.draft;
+              collectOutdoorStep(res.added,res.warnings);
               const preparedId=crypto.randomUUID();
-              preparedPlans.set(preparedId,{draft:res.draft,added:res.added,warnings:res.warnings});
+              preparedPlans.set(preparedId,{draft:res.draft,added:outdoorAdded,warnings:outdoorWarnings});
               result={preparedId,counts:planCounts(res.draft),added:res.added,warnings:res.warnings,notice:AGENT_PLAN_OBSERVATION_NOTICE};
             }
             else if(name==='prepare_plan_facilities'){
@@ -910,8 +931,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               if(unknown)throw new ApiError('PLAN_UNKNOWN_TEMPLATE',422,{templateId:unknown.templateId});
               const res=addPlanFacilities(outdoorDraft,a.facilities,()=>crypto.randomUUID());
               outdoorDraft=res.draft;
+              collectOutdoorStep(res.added,res.warnings);
               const preparedId=crypto.randomUUID();
-              preparedPlans.set(preparedId,{draft:res.draft,added:res.added,warnings:res.warnings});
+              preparedPlans.set(preparedId,{draft:res.draft,added:outdoorAdded,warnings:outdoorWarnings});
               result={preparedId,counts:planCounts(res.draft),added:res.added,warnings:res.warnings,notice:AGENT_PLAN_OBSERVATION_NOTICE};
             }
             else if(name==='prepare_plan_routes'){
@@ -919,8 +941,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               const a=args as z.infer<typeof schemas.prepare_plan_routes>;
               const res=addPlanRoutes(outdoorDraft,a.nodes??[],a.routes,()=>crypto.randomUUID());
               outdoorDraft=res.draft;
+              collectOutdoorStep(res.added,res.warnings);
               const preparedId=crypto.randomUUID();
-              preparedPlans.set(preparedId,{draft:res.draft,added:res.added,warnings:res.warnings});
+              preparedPlans.set(preparedId,{draft:res.draft,added:outdoorAdded,warnings:outdoorWarnings});
               result={preparedId,counts:planCounts(res.draft),added:res.added,warnings:res.warnings,notice:AGENT_PLAN_OBSERVATION_NOTICE};
             }
             else if(name==='prepare_plan_workers'){
@@ -928,8 +951,9 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               const a=args as z.infer<typeof schemas.prepare_plan_workers>;
               const res=addPlanWorkers(outdoorDraft,a.workers,()=>crypto.randomUUID());
               outdoorDraft=res.draft;
+              collectOutdoorStep(res.added,res.warnings);
               const preparedId=crypto.randomUUID();
-              preparedPlans.set(preparedId,{draft:res.draft,added:res.added,warnings:res.warnings});
+              preparedPlans.set(preparedId,{draft:res.draft,added:outdoorAdded,warnings:outdoorWarnings});
               result={preparedId,counts:planCounts(res.draft),added:res.added,warnings:res.warnings,notice:AGENT_PLAN_OBSERVATION_NOTICE};
             }
             else if(name==='validate_plan_candidate'){
@@ -953,6 +977,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               if(!accepted.length)throw new ApiError('INVALID_TOOL_INPUT',422,{errors});
               accepted.slice(0,3).forEach((candidate,index)=>outdoorCandidates.push({label:(['A','B','C'] as const)[index],title:candidate.title,planCandidate:candidate.planCandidate}));
               result={accepted:accepted.length,...(errors.length?{errors}:{}),notice:AGENT_PLAN_OBSERVATION_NOTICE};
+              if(outdoorCandidates.length>=expectedCandidates)finished=true;
             }
             else if(name==='search_places')result=await searchAgentPlaces(env,args,fetcher);
             else if(name==='search_web')result=await searchAgentWeb(env,args,webState,fetcher);
@@ -1232,16 +1257,21 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       }
     }
     if(!candidates.length&&input.context.annotationObservation!==undefined&&annotationReadTurn===null)throw new ApiError('ANNOTATION_READ_REQUIRED',422);
-    await finishCandidates(candidates);
+    const retained=retainPreparedOutdoor('已达到本次执行上限，保留当前部分草稿；其余需求尚未完成。');
+    const stash=candidates.length?candidates:fallbackStash();
+    await finishCandidates(stash,retained||(!candidates.length&&stash.length)?'已达到本次执行上限，保留已通过检查的部分草稿；其余需求尚未完成。':undefined);
   } catch(error) {
     // Preserve already-observed failures when storage responds promptly; never hold the run on telemetry.
     await Promise.race([eventChain,new Promise(resolve=>setTimeout(resolve,250))]);
     const deadlineLike=(error instanceof ApiError&&error.code==='AGENT_DEADLINE')||(error instanceof Error&&(error.name==='AbortError'||error.name==='TimeoutError'));
-    if(deadlineLike&&(candidates.length||preparedSeating.size||validatedCandidates.size)){
+    const incompleteModelReply=error instanceof ApiError&&['MINIMAX_INVALID_TOOL_RESPONSE','AGENT_OUTPUT_TRUNCATED'].includes(error.code);
+    const partialReason=deadlineLike?'运行时间预算不足':'模型未完成后续提交';
+    if((deadlineLike||incompleteModelReply)&&(candidates.length||outdoorCandidates.length||preparedPlans.size||preparedSeating.size||validatedCandidates.size)){
+      retainPreparedOutdoor(`${partialReason}，保留当前部分草稿；其余需求尚未完成。`);
       try{
         const list=candidates.length?candidates:fallbackStash();
-        if(list.length){
-          await call('finish',{steerTotal:consumedSteerTotal,evaluation:null,message:'运行时间预算不足，保留已通过检查的候选',candidates:list,...(outdoorCandidates.length?{planCandidates:outdoorCandidates}:{})});
+        if(list.length||outdoorCandidates.length){
+          await call('finish',{steerTotal:consumedSteerTotal,evaluation:null,message:`${partialReason}，保留已通过检查的部分草稿；其余需求尚未完成。`,candidates:list,...(outdoorCandidates.length?{planCandidates:outdoorCandidates.map(candidate=>candidate.planCandidate)}:{})});
           finished=true;
           return;
         }

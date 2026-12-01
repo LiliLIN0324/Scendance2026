@@ -42,12 +42,11 @@ export function VenueConfirmCard({ state, onPick, onPreview, onDismiss, onManual
   const browsed = topThree.find((place) => place.name === browsing) ?? null;
   return <section className="ap-card ap-venue-card" aria-label="场地确认">
     <p className="ap-lead-title">我理解为「{state.query}」，设为场地？</p>
-    <p className="ap-lead-body">点标题先在地图预览，看好再确认。</p>
     {state.loading && <p className="ap-agent-line" role="status">正在找「{state.query}」的候选场地…</p>}
     {state.loading && slow && <p className="ap-agent-line" role="status">还没回，可以先在地图上手动圈画。</p>}
     {!state.loading && state.candidates.length === 0 && <>
-      <p className="ap-agent-line">{state.failed ? `检索「${state.query}」暂时失败，不代表没这个场地。` : `没搜到匹配「${state.query}」的场地。`}{scopeConfirmed ? '当前方案没有改动：已确认的场地、边界和分区都原样保留。' : '当前方案没有改动。'}</p>
-      <p className="ap-agent-line">{state.failed ? '下一步可以：① 再说一次重试；② 在地图上手动圈画。' : `下一步可以：① 换关键词或加上城市名再说一次；② 在地图上手动圈画。${scopeConfirmed ? '③ 先按当前场地往下做，之后再来换。' : ''}`}</p>
+      <p className="ap-agent-line">{state.failed ? `检索「${state.query}」暂时失败。` : `没搜到匹配「${state.query}」的场地。`}{scopeConfirmed ? '已确认的场地、边界和分区未改动。' : '当前方案没有改动。'}</p>
+      <p className="ap-agent-line">{scopeConfirmed ? '可继续当前方案，或补充城市、地址重试。' : '补充城市、地址重试，也可手动圈画。'}</p>
       {onManual && <button type="button" className="btn-outline" onClick={onManual}>
         在地图上手动圈画
       </button>}

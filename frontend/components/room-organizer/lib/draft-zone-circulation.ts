@@ -10,7 +10,7 @@ const movable=(facility:PlanFacility)=>Boolean(facility.allocationKey||facility.
   && !/固定|锁定|不可移动|保留原位|所属桌号/.test(facility.notes)
   && !facility.allocationKey?.includes('banquet-');
 
-export async function draftZoneCirculation(input:{plan:SitePlanData;hardBlocks:PlanPoint[][];signal:AbortSignal}):Promise<{plan:SitePlanData;notes:string[]}>{
+export async function draftZoneCirculation(input:{plan:SitePlanData;hardBlocks:PlanPoint[][];signal:AbortSignal;fixedFacilityIds?:ReadonlySet<string>}):Promise<{plan:SitePlanData;notes:string[]}>{
   let plan:SitePlanData={...input.plan,facilities:[...input.plan.facilities],routes:[...input.plan.routes],annotations:[...(input.plan.annotations??[])]};
   const notes:string[]=[],pairs:Array<{from:PlanZone;to:PlanZone;service:boolean}>=[];
   const zones=plan.zones.filter(zone=>zone.environment!=='indoor');
@@ -42,11 +42,11 @@ export async function draftZoneCirculation(input:{plan:SitePlanData;hardBlocks:P
     const start=pointFor(pair.from),end=pointFor(pair.to);
     const hard=[...input.hardBlocks,...(plan.buildings??[]).map(building=>building.points),
       ...plan.zones.filter(zone=>zone.id!==pair.from.id&&zone.id!==pair.to.id&&(zone.environment==='indoor'||['performance','exhibition'].includes(zone.purpose??''))).map(zone=>zone.polygon)];
-    const path=(source:SitePlanData,widthM:number)=>eventLayoutPath({boundary:source.boundary,blocked:[...hard,...source.facilities.map(facilityFootprintRing)],start,end,widthM});
+    const path=(source:SitePlanData,widthM:number)=>eventLayoutPath({boundary:source.boundary,blocked:[...hard,...source.facilities.map(facilityFootprintRing)],start,end,widthM:widthM+1});
     let widthM=2,points=path(plan,widthM);
     if(!points){
-      const corridor=outdoorCorridorStrips([start,end],2);
-cial:      for(const facility of plan.facilities.filter(item=>movable(item)&&corridor.some(strip=>outdoorRingsOverlap(strip,facilityFootprintRing(item))))){
+      const corridor=outdoorCorridorStrips([start,end],3);
+cial:      for(const facility of plan.facilities.filter(item=>!input.fixedFacilityIds?.has(item.id)&&movable(item)&&corridor.some(strip=>outdoorRingsOverlap(strip,facilityFootprintRing(item))))){
         const zone=plan.zones.find(item=>item.id===facility.zoneId);if(!zone)continue;
         const old=plan;
         const without={...plan,facilities:plan.facilities.filter(item=>item.id!==facility.id),routes:[...plan.routes,{id:crypto.randomUUID(),name:'预留接驳',kind:'pedestrian' as const,points:[start,end],widthM:2,oneWay:false,notes:'调整时临时预留，不写入方案'}]};

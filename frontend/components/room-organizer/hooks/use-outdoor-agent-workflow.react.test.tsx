@@ -746,11 +746,7 @@ it("判据13·状态机不变量：确认链上 stage 单调前进、completed �
 // A3（2026-12-01 用户方向：地图一步成版）。整场辨识被放宽到婚礼之外：一句需求已经带
 // 活动类型 + 人数 + 关键分区时，非婚礼活动也走「分区→物料」联合出稿，自动档下中途不停，
 // 用户只在首次范围处核一次。
-it("A3 一步成版：自动档下一句整场需求直接出分区与物料，中途不停", async () => {
-  supervision = "auto";
-  await confirmScope();
-  apply.mockClear();
-  bridge.readLibrary = vi.fn(async () => [
+const wholeEventLibrary = async () => [
     { id: "stage-8x4", name: "舞台", source: "personal" as const, width: 8, depth: 4, height: 1, modelSlug: "generated:library-stage", available: true },
     { id: "table-1.8", name: "桌子", source: "personal" as const, width: 1.8, depth: 0.8, height: 0.75, modelSlug: "generated:library-table", available: true },
     { id: "chair", name: "椅子", source: "personal" as const, width: 0.45, depth: 0.5, height: 0.9, modelSlug: "generated:library-chair", available: true },
@@ -759,7 +755,12 @@ it("A3 一步成版：自动档下一句整场需求直接出分区与物料，�
     { id: "flower", name: "花", source: "personal" as const, width: 0.5, depth: 0.5, height: 0.8, modelSlug: "generated:library-flower", available: true },
     { id: "arch", name: "拱门", source: "personal" as const, width: 3, depth: 0.4, height: 2.6, modelSlug: "generated:library-arch", available: true },
     { id: "backdrop", name: "背景", source: "personal" as const, width: 6, depth: 0.2, height: 2.8, modelSlug: "generated:library-backdrop", available: true },
-  ]);
+  ];
+it("A3 一步成版：自动档下一句整场需求直接出分区与物料，中途不停", async () => {
+  supervision = "auto";
+  await confirmScope();
+  apply.mockClear();
+  bridge.readLibrary = vi.fn(wholeEventLibrary);
   understand
     .mockResolvedValueOnce(response("design-event", {
       event: { value: "产品发布会", evidence: "发布会" },
@@ -775,11 +776,86 @@ it("A3 一步成版：自动档下一句整场需求直接出分区与物料，�
     await flow.handle("做一场80人发布会，要舞台、观众区和签到台");
   });
   expect(flow.notice ?? "").not.toContain("婚礼");
-  // 分区一次落盘、物料再一次：中途没有人工确认，最后也没有停在确认卡上。
-  expect(apply.mock.calls.length, flow.notice).toBeGreaterThanOrEqual(2);
+  // 分区、物料和内部通路组装完成后只写一次，撤销也只需要一次。
+  expect(apply.mock.calls.length, flow.notice).toBe(1);
+  expect(plan.routes.length, flow.notice).toBeGreaterThan(0);
   expect(plan.zones.length, flow.notice).toBeGreaterThanOrEqual(3);
   expect(plan.facilities.length).toBeGreaterThanOrEqual(1);
   expect(flow.proposal, flow.notice).toBeNull();
+});
+const wholeEventResponse = () => response("design-event", {
+  event: { value: "产品发布会", evidence: "发布会" },
+  guests: { value: 80, evidence: "80人" },
+  zones: [
+    { name: "舞台区", purpose: "performance", environment: "outdoor", evidence: "舞台" },
+    { name: "观众区", purpose: "audience", environment: "outdoor", evidence: "观众区" },
+    { name: "签到区", purpose: "service", environment: "outdoor", evidence: "签到台" },
+  ],
+});
+const wholeEventRequest = "做一场80人发布会，要舞台、观众区和签到台";
+it.each(["strict", "preview"])("A3 整版 %s：预览前零写入，一次确认整版应用", async mode => {
+  supervision = mode === "strict" ? "strict" : "auto";
+  await confirmScope();
+  const before = structuredClone(plan);
+  apply.mockClear();
+  bridge.readLibrary = vi.fn(wholeEventLibrary);
+  await turn((mode === "preview" ? "先设计一版，" : "") + wholeEventRequest, wholeEventResponse());
+  expect(plan).toEqual(before);
+  expect(apply).not.toHaveBeenCalled();
+  expect(flow.proposal?.next.zones.length, flow.notice).toBeGreaterThanOrEqual(3);
+  expect(flow.proposal?.next.facilities.length).toBeGreaterThan(0);
+  expect(flow.proposal?.next.routes.length).toBeGreaterThan(0);
+  await act(async () => { await flow.cycleObjectsLayout(); });
+  expect(apply).not.toHaveBeenCalled();
+  expect(plan).toEqual(before);
+  expect(flow.proposal?.next.zones.length, flow.notice).toBeGreaterThanOrEqual(3);
+  expect(flow.proposal?.next.routes.length, flow.notice).toBeGreaterThan(0);
+  await act(async () => { await flow.handle("按这个方案开工"); });
+  expect(apply, flow.notice).toHaveBeenCalledOnce();
+  expect(flow.proposal).toBeNull();
+});
+it("A3 物料阶段失败：不留下半版分区", async () => {
+  supervision = "auto";
+  await confirmScope();
+  const before = structuredClone(plan);
+  apply.mockClear();
+  bridge.readLibrary = vi.fn(async () => { throw new Error("library unavailable"); });
+  await turn(wholeEventRequest, wholeEventResponse());
+  expect(plan).toEqual(before);
+  expect(apply).not.toHaveBeenCalled();
+  expect(flow.notice).toBeTruthy();
+});
+it("A3 生成物料期间停止：晚到结果不能写入草稿或正式方案", async () => {
+  supervision = "auto";
+  await confirmScope();
+  const before = structuredClone(plan);
+  apply.mockClear();
+  let complete!: (items: Awaited<ReturnType<typeof wholeEventLibrary>>) => void;
+  bridge.readLibrary = vi.fn(() => new Promise<Awaited<ReturnType<typeof wholeEventLibrary>>>(resolve => { complete = resolve; }));
+  understand.mockResolvedValueOnce(wholeEventResponse());
+  let pending!: Promise<boolean>;
+  await act(async () => { pending = flow.handle(wholeEventRequest); });
+  await action("cancel");
+  await act(async () => { complete(await wholeEventLibrary()); await pending; });
+  expect(plan).toEqual(before);
+  expect(apply).not.toHaveBeenCalled();
+  expect(flow.proposal).toBeNull();
+});
+it.each(["zones", "design-event"] as const)("只做分区（模型归类 %s）：自动档保留预览且不擅自续做", async modelAction => {
+  supervision = "auto";
+  await confirmScope();
+  apply.mockClear();
+  bridge.readLibrary = vi.fn(wholeEventLibrary);
+  await turn("先只做分区：舞台区和观众区", response(modelAction, { zones: [
+    { name: "舞台区", purpose: "performance", environment: "outdoor", evidence: "舞台区" },
+    { name: "观众区", purpose: "audience", environment: "outdoor", evidence: "观众区" },
+  ] }));
+  expect(apply).not.toHaveBeenCalled();
+  expect(flow.proposal?.kind, flow.notice).toBe("zones");
+  await action("confirm");
+  expect(apply).toHaveBeenCalledOnce();
+  expect(bridge.readLibrary).not.toHaveBeenCalled();
+  expect(plan.facilities).toHaveLength(0);
 });
 it("范围依据不再贴到画布：提案不生成说明注记，旧注记随手清掉", () => {
   const anchor = { ...plan.anchor!, lng: 120.44 };
@@ -987,7 +1063,8 @@ it("可从候选范围直接重画地图边界，重画前不写入提案", () =
   expect(bridge.beginVenueBoundary).toHaveBeenCalledWith(anchor);
   expect(apply).not.toHaveBeenCalled();
   expect(flow.proposal).toBeNull();
-  expect(host.textContent).toContain("先在图上圈出这次活动用的地");
+  expect(host.querySelector(".ap-scope-guide-art")).toBeNull();
+  expect(host.textContent).toContain("尚无活动范围");
 });
 it("刷新后重新预览未确认候选，仍需显式确认才写入", async () => {
   plan = { ...plan, boundary: [] };
@@ -1108,7 +1185,7 @@ it("只有默认西湖锚点、没有任何场地内容时，不把锚点当场�
   mountAtFlowState({ stage: "place" });
   act(() => flow.reconcileCanvasStage());
   expect(flow.state.stage).toBe("place");
-  expect(host.textContent).toContain("搜索目标地点");
+  expect(host.querySelector("[data-testid=outdoor-workflow-card]")).toBeNull();
   expect(plan.anchor?.source).toBe("preset");
   expect(plan.boundary).toEqual([]);
 });
@@ -2344,15 +2421,13 @@ it("已登录时照常走地图上下文与理解模型", async () => {
   expect(flow.loginRequired).toBe(false);
 });
 
-it("place 阶段卡上直接能点「在地图上手画活动范围」", async () => {
+it("空白 place 不挂手画关卡，高级入口仍能启动手画", async () => {
   expect(flow.state.stage).toBe("place");
   const button = [...host.querySelectorAll("button")].find(
     (item) => item.textContent?.includes("在地图上手画活动范围"),
   );
-  expect(button).toBeTruthy();
-  await act(async () => {
-    button!.click();
-  });
+  expect(button).toBeUndefined();
+  await act(async () => { flow.manualBoundary(); });
   expect(bridge.beginVenueBoundary).toHaveBeenCalledOnce();
   expect(flow.state.stage).toBe("scope");
 });
