@@ -14,7 +14,7 @@ import { subscribeNotices, type Notice } from '../lib/editor-notices';
 import { LOCAL_CHECKIN_CLOUD_MESSAGE, LOCAL_HANDOFF_CLOUD_MESSAGE, LOCAL_RECORDS_READ_MESSAGE } from '../lib/handoff-cloud-guard';
 import { addDesign } from '../lib/scene-layers';
 import { ensureGlbAsset } from '../three/glb-assets';
-import { CloudPanel } from './cloud-panel';
+import { CloudPanel, reviewRequiredNotice } from './cloud-panel';
 import { OnboardingHost, closeHelpCenter, resetHelpCenterForTests } from '../onboarding/onboarding-host';
 import {createActivitySessionTracker} from '../lib/activity-session-epoch';
 import {createLayoutStore} from '../hooks/use-layout-store';
@@ -711,7 +711,7 @@ describe('CloudPanel delayed project replacement', () => {
 
   it('reauthorizes restored private models without replacing unsaved placements', async () => {
     const assetId = '30000000-0000-4000-8000-000000000001';
-    const draft: Scene = { ...scene, lighting: 'warm', objects: [{ id: '40000000-0000-4000-8000-000000000001', materialId: 'asset', assetId, position: { x: 2, z: 3 }, size: { width: 1, depth: 1, height: 1 }, rotation: 0, color: '#ffffff', locked: false, notes: '本地备注' }] };
+    const draft: Scene = { ...scene, lighting: 'warm', objects: [{ id: '40000000-0000-4000-8000-000000000001', materialId: 'asset', assetId, position: { x: 2, z: 3 }, size: { width: 1, depth: 1, height: 1 }, rotation: 0, color: '#ffffff', locked: false, notes: '本地备注', noteSource: 'user' as const }] };
     window.history.replaceState(null, '', `/editor/?project=${projectId}`);
     queue([original]); queue([{ id: studioId, name: '工作室', role: 'owner', displayName: 'A' }]);
     queue(original); queue({ id: assetId, format: 'glb', name: '道具', url: 'https://storage.example/fresh.glb', expiresIn: 300 });
@@ -1558,5 +1558,15 @@ describe('窄屏 · 账户中心与底部栏其余每一格走同一枚上拉框
     fireEvent.click(entry);
     // 升级弹窗走全局事件（挂载点在 AccountMenu），这里断言它真的弹出来了。
     expect(await screen.findByRole('dialog', { name: '升级幕景会员' })).toBeTruthy();
+  });
+
+  it('409 按原因码分流：原始备注 / 模型待核验 / 缺省回退通用句', () => {
+    expect(reviewRequiredNotice('original_note')).toBe('此项目含未核验原始备注，目前仅可只读核对；本机草稿未替换。');
+    expect(reviewRequiredNotice('unverified_model_text')).toBe('模型识别的尺寸或说明待人工核验，暂不能保存；请先核对。');
+    // 旧 Edge 未带 reason 或未知码时回退通用只读核对句，不套用另两条文案。
+    const fallback = '此项目含未核验原始记录，目前仅可只读核对；本机草稿未替换。';
+    expect(reviewRequiredNotice(null)).toBe(fallback);
+    expect(reviewRequiredNotice(undefined)).toBe(fallback);
+    expect(reviewRequiredNotice('unexpected')).toBe(fallback);
   });
 });

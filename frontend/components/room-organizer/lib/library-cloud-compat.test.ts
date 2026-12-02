@@ -29,7 +29,7 @@ describe('merged catalogue cloud compatibility',()=>{
       expect(reopened!.floors[0].items[0].name).toBe((assetLabels as Record<string,string>)[model.assetId!]);
       const saved=layoutToBackendScene(reopened!);
       expect(saved.objects[0].rotation).toBeCloseTo(doc.objects[0].rotation, 10);
-      expect(saved).toEqual({ ...doc, objects: [{ ...doc.objects[0], rotation: saved.objects[0].rotation }] });
+      expect(saved).toEqual({ ...doc, objects: [{ ...doc.objects[0], rotation: saved.objects[0].rotation, noteSource: 'user' as const }] });
       expect(JSON.stringify(saved)).not.toContain('token=');
       expect(onlineModelThumb('https://storage.example/model.glb?token=short',model.assetId)).toBe(`/showcase/assets/library/thumb/${model.slug}.webp`);
     }

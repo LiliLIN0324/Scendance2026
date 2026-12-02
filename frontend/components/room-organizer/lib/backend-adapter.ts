@@ -221,6 +221,7 @@ export function layoutToBackendScene(layout: RoomLayout, options: Pick<BackendAd
       rotation: stableMeasurement(editorRadiansToBackendDegrees(item.rotation ?? 0), original?.rotation),
       size: { width: item.width, depth: item.depth, height: item.height }, color: item.color,
       locked: item.locked ?? false, notes: item.notes ?? '',
+      ...(item.notes ? { noteSource: 'user' as const } : {}),
       ...(item.elevation !== undefined ? { elevation: item.elevation } : {}),
       ...(item.wallId ? { wallId: item.wallId } : {}),
     };

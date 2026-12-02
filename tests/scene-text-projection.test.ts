@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {sceneHash,sceneSchema,type Scene} from '../supabase/functions/_shared/domain.ts';
-import {projectUnverifiedScene} from '../supabase/functions/_shared/scene-text-projection.ts';
+import {projectUnverifiedScene, classifySceneWritable} from '../supabase/functions/_shared/scene-text-projection.ts';
 import {scene,chair} from './fixtures.ts';
 
 const unsafe=():Scene=>sceneSchema.parse({...scene(),schemaVersion:2,objects:[chair('用户原有备注')],structure:{walls:[],openings:[],columns:[]},sources:[],dimensions:[],
@@ -77,5 +77,27 @@ describe('read-only old-scene text projection',()=>{
  it('returns an unchanged clone for a scene without model design',()=>{
   const input=scene(),out=projectUnverifiedScene(input);expect(out.scene).toEqual(input);expect(out.scene).not.toBe(input);
   expect(out.projection.changed).toBe(false);expect(out.projection.requiresOriginalSceneForWrite).toBe(false);
+ });
+});
+
+describe('scene writable classification by note source',()=>{
+ it('allows a session-typed user note on an otherwise clean scene',()=>{
+  const input={...scene(),objects:[{...chair('预留电源'),noteSource:'user' as const}]};
+  expect(classifySceneWritable(input)).toEqual({blocked:false,reason:null});
+ });
+ it('blocks an original-source note (a legacy row omits noteSource)',()=>{
+  const input={...scene(),objects:[chair('原始私密备注')]};
+  expect(classifySceneWritable(input)).toEqual({blocked:true,reason:'original_note'});
+ });
+ it('still blocks unverified model-derived v2 text',()=>{
+  const v2=structuredClone(unsafe());for(const o of v2.objects)o.notes='';
+  expect(classifySceneWritable(v2)).toMatchObject({blocked:true,reason:'unverified_model_text'});
+ });
+ it('still blocks a legacy non-normalized color even without notes',()=>{
+  const input={...scene(),objects:[{...chair(),color:'#AABBCC'}]};
+  expect(classifySceneWritable(input).blocked).toBe(true);
+ });
+ it('allows a clean scene',()=>{
+  expect(classifySceneWritable(scene())).toEqual({blocked:false,reason:null});
  });
 });

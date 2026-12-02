@@ -87,6 +87,13 @@ type AccountSection = 'projects' | 'assets' | 'team' | 'archive' | 'settings';
 const PREVIEW_LIMIT = 12;
 const ORIGINAL_SCENE_SUBMISSION_ENABLED:boolean=false;
 
+/** 409 守卫按原因码分流；缺省（旧 Edge 未带 reason）回退通用只读核对提示。 */
+export function reviewRequiredNotice(reason: unknown): string {
+  if (reason === 'original_note') return '此项目含未核验原始备注，目前仅可只读核对；本机草稿未替换。';
+  if (reason === 'unverified_model_text') return '模型识别的尺寸或说明待人工核验，暂不能保存；请先核对。';
+  return '此项目含未核验原始记录，目前仅可只读核对；本机草稿未替换。';
+}
+
 function studioRoleLabel(role: string | undefined): string {
   if (role === 'owner') return '负责人';
   if (role === 'editor') return '编辑';
@@ -519,7 +526,12 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
     try { await action(); }
     catch (error) {
       const code=error instanceof Error&&'code' in error?error.code:undefined;
-      showNotice(code==='ORIGINAL_SCENE_REVIEW_REQUIRED'?'此项目含未核验原始记录，目前仅可只读核对；本机草稿未替换。':code?backendFailureText(error):error instanceof Error ? error.message : controller.getSnapshot().error?.message ?? '操作失败，请重试。', true);
+      const details=error&&typeof error==='object'?(error as {details?:unknown}).details:null;
+      const reason=details&&typeof details==='object'?(details as {reason?:unknown}).reason:null;
+      const reviewText=code==='ORIGINAL_SCENE_REVIEW_REQUIRED'
+        ? reviewRequiredNotice(reason)
+        : code?backendFailureText(error):error instanceof Error ? error.message : controller.getSnapshot().error?.message ?? '操作失败，请重试。';
+      showNotice(reviewText, true);
     } finally { actionPending.current = false; setBusy(false); }
   }
   // 一次性：/auth 跳过来时把浮窗打开，后续交给账户中心自己管开关。

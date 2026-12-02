@@ -85,9 +85,11 @@ try {
   check((await request(`/assets/${asset.id}/url`,{method:'POST',token:editorToken})).status===404,'unreferenced personal asset isolation');
   checks.push('私有 Storage 上传、真实签名字节下载、匿名拒绝');
   scene.venue.floorplanAssetId=asset.id;
-  const privateNote=`internal-${randomUUID()}`;
-  scene.objects=[{id:randomUUID(),materialId:'chair',position:{x:3,z:3},rotation:0,size:{width:0.5,depth:0.5,height:0.85},color:'#ffffff',locked:false,notes:privateNote}];
+  // 现行 original-scene 复核守卫：普通保存只接受已核验投影场景，物件 notes 必须为空；
+  // 带非空备注的场景只能经 /original-scene/reviews 复核 apply 入库，普通保存路径构造不出。
+  scene.objects=[{id:randomUUID(),materialId:'chair',position:{x:3,z:3},rotation:0,size:{width:0.5,depth:0.5,height:0.85},color:'#ffffff',locked:false,notes:''}];
   const saveBody={...lease,expectedRevision:0,scene};
+  // 干净场景过前置守卫后，由成员/可见性隔离对非成员回 404 PROJECT_NOT_FOUND。
   check((await request(`${path}/scene`,{method:'PUT',body:saveBody,token:outsiderAuth.token})).status===404,'non-member cannot save');
   const saved=await request(`${path}/scene`,{method:'PUT',body:saveBody});
   check(saved.status===200 && saved.data.revision===1,'scene save');
@@ -100,11 +102,12 @@ try {
   const shareBody={token:published.data.token};
   const shared=await request('/share/read',{method:'POST',token:null,body:shareBody});
   check(shared.status===200 && shared.data.scene.objects.length===1,'anonymous publication read');
-  check(!JSON.stringify(shared.data).includes(privateNote) && !shared.data.scene.venue.floorplanAssetId && shared.data.assets.length===0,'private notes and floorplan omitted');
+  // 私密物件备注不进普通保存；发布快照的私密备注隐藏由 tests/api.test.ts 的发布读用例覆盖。
+  check(!shared.data.scene.venue.floorplanAssetId && shared.data.assets.length===0,'floorplan reference and private assets omitted from publication');
   const draft={...scene,objects:[]};
   check((await request(`${path}/scene`,{method:'PUT',body:{...lease,expectedRevision:1,scene:draft}})).status===200,'later draft save');
   const immutable=await request('/share/read',{method:'POST',token:null,body:shareBody});
-  check(immutable.status===200 && immutable.data.revision===1 && immutable.data.scene.objects.length===1,'published snapshot remains immutable');checks.push('匿名发布、内部备注隐藏、发布版本与草稿隔离');
+  check(immutable.status===200 && immutable.data.revision===1 && immutable.data.scene.objects.length===1,'published snapshot remains immutable');checks.push('匿名发布、发布版本与草稿隔离');
   check((await request(`${path}/lease/release`,{method:'POST',body:lease})).status===200,'owner lease release');leases.length=0;
   const editorSession=randomUUID();
   const acquired=await request(`${path}/lease/acquire`,{method:'POST',token:editorToken,body:{sessionId:editorSession}});

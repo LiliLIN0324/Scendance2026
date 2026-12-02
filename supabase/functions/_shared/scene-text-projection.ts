@@ -1,4 +1,4 @@
-import { canonical, sceneSchema } from './domain.ts';
+import { canonical, sceneSchema, type Scene } from './domain.ts';
 
 /**
  * Read-only view of a scene with no claim that stored design prose was verified.
@@ -35,4 +35,36 @@ export function projectUnverifiedScene(input: unknown) {
     note:'原方案文字、物件备注及尺寸标签的来源未逐项验证，不代表消防、疏散、无障碍或容量验收。'},
     projection:{status:'read_only' as const,changed,requiresOriginalSceneForWrite:changed,hiddenObjectNotes,hiddenDimensionLabels,
       note:'来源不明的原备注和尺寸标签未在此投影展示，需授权查看；版本号和写入校验必须使用服务器内部未修改的原始场景。'}};
+}
+
+/** An original-source (legacy or model) non-empty note is a hidden record; a note
+ *  flagged `user` was typed in this session and may be re-saved by the editor. */
+export function hasBlockedOriginalNote(scene: Scene): boolean {
+  return scene.objects.some(object => object.notes.length > 0 && object.noteSource !== 'user');
+}
+
+export interface SceneWritableVerdict {
+  blocked: boolean;
+  reason: 'original_note' | 'unverified_model_text' | null;
+}
+
+/**
+ * Whether an ordinary save may write this scene. Blocked by an original-source
+ * note or unverified model-derived v2 text / legacy non-normalised fields; a
+ * session-typed `user` note is allowed. Takes the raw body so legacy normalization
+ * differences are still detected by the projection.
+ */
+export function classifySceneWritable(raw: unknown): SceneWritableVerdict {
+  const scene = sceneSchema.parse(raw);
+  if (hasBlockedOriginalNote(scene)) return { blocked: true, reason: 'original_note' };
+  // Clear notes on a raw clone, then project: if it still reads unverified, the
+  // difference is model text, a legacy normalization drift, or another non-note field.
+  const rawCleared: unknown = structuredClone(raw);
+  if (rawCleared && typeof rawCleared === 'object' && Array.isArray((rawCleared as {objects?:unknown[]}).objects)) {
+    for (const object of (rawCleared as {objects:Array<Record<string,unknown>>}).objects) if (object) object.notes = '';
+  }
+  if (projectUnverifiedScene(rawCleared).projection.requiresOriginalSceneForWrite) {
+    return { blocked: true, reason: 'unverified_model_text' };
+  }
+  return { blocked: false, reason: null };
 }

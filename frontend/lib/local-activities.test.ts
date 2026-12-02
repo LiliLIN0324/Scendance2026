@@ -290,7 +290,7 @@ describe('independent local activity creation', () => {
     expect(layout.id).not.toBe(source.id); expect(layout.width).toBe(source.width); expect(layout.height).toBe(source.height);
     expect(wire.venue).toEqual(Object.fromEntries(Object.entries(oldWire.venue).filter(([key]) => key !== 'floorplanAssetId')));
     expect(wire.structure).toEqual({ ...oldWire.structure, walls: oldWire.structure.walls.map(({ evidence, ...wall }) => { expect(evidence === undefined || evidence.length > 0).toBe(true); return wall; }) });
-    expect(wire.objects).toEqual(oldWire.objects.map(object => ({ ...object, notes: '' })));
+    expect(wire.objects).toEqual(oldWire.objects.map(object => ({ ...object, notes: '', noteSource: undefined })));
     expect(wire.finishes).toEqual(oldWire.finishes); expect(wire.camera).toBe(oldWire.camera); expect(wire.lighting).toBe(oldWire.lighting);
     expect(wire.sources).toEqual([]); expect(wire.dimensions).toEqual([oldWire.dimensions[1]]); expect(wire.design).toBeUndefined();
     for (const key of ['productionPlan', 'eventOperations', 'designBook', 'itemLayers', 'floorPlanImage'] as const) expect(layout[key]).toBeUndefined();

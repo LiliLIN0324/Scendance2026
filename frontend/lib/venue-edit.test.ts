@@ -69,7 +69,7 @@ describe('manual venue editing with a fixed metre origin', () => {
     asset.source = 'generated'; asset.category = 'decor'; asset.price = 99; asset.groupId = 'fixture-model';
     const next = previewVenueEdit(base, { width: 12, depth: 9, openings: scene.structure.openings });
     const wire = layoutToBackendScene(next) as SceneV2;
-    expect(wire.objects).toEqual(scene.objects);
+    expect(wire.objects).toEqual(scene.objects.map(object => ({ ...object, noteSource: 'user' as const })));
     expect(wire.structure.columns).toEqual(scene.structure.columns);
     expect(wire.structure.walls.find(wall => wall.id === id(5))).toEqual(scene.structure.walls[4]);
     expect(wire.structure.walls.slice(0, 4)).toMatchObject([
@@ -95,7 +95,7 @@ describe('manual venue editing with a fixed metre origin', () => {
     const facts=extractPlanSizeFacts(preview(scene),0);expect(facts.width.status).toBe('unknown');expect(facts.depth.status).toBe('unknown');
     expect(wire.dimensions.slice(2)).toEqual(scene.dimensions.slice(2));
     const noOp = layoutToBackendScene(preview(scene, 10, 8));
-    expect(noOp).toEqual(scene);
+    expect(noOp).toEqual({ ...scene, objects: scene.objects.map(object => ({ ...object, noteSource: 'user' as const })) });
   });
 
   it('updates a door at unchanged frame dimensions and replaces its direct width/height measurements', () => {

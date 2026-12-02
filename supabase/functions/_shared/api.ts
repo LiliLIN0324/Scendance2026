@@ -11,7 +11,7 @@ import { reconstructionRequestSchema, sameReviewedGeometry } from './reconstruct
 import {markUnverifiedRequirements} from './reconstruction.ts';
 import {reconstructionSafetyChecklist} from './reconstruction-safety.ts';
 import {redactPrivateModelReview} from './unverified-claims.ts';
-import {projectUnverifiedScene} from './scene-text-projection.ts';
+import {projectUnverifiedScene, classifySceneWritable} from './scene-text-projection.ts';
 import {prepareOriginalSceneReview} from './original-scene-review.ts';
 import { ImageUtils } from '@gltf-transform/core';
 import { ApiError, canonical, catalog, leaseSchema, proposalRequestSchema, randomToken, sceneHash, sceneSchema, sceneWarnings, sha256, uuid } from './domain.ts';
@@ -102,7 +102,8 @@ function projectSceneResponse(value:Record<string,unknown>):Record<string,unknow
   return {...value,...(value.materials!==undefined?{materials:publicMaterials(value.materials)}:{}),...projection};
 }
 function requireOriginalSceneWritable(value:unknown):void {
-  if(projectUnverifiedScene(value as z.infer<typeof sceneSchema>).projection.requiresOriginalSceneForWrite)throw new ApiError('ORIGINAL_SCENE_REVIEW_REQUIRED',409);
+  const verdict=classifySceneWritable(value);
+  if(verdict.blocked)throw new ApiError('ORIGINAL_SCENE_REVIEW_REQUIRED',409,{reason:verdict.reason});
 }
 function checkedOriginalReview(base:unknown,candidate:unknown){
   try{return prepareOriginalSceneReview(base,candidate);}

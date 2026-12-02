@@ -112,6 +112,7 @@ describe('the shared backend scene adapter', () => {
     expect(output.objects[0].position).toEqual(input.objects[0].position);
     expect(output.objects[0].size).toEqual(input.objects[0].size);
     expect(output.objects[0].notes).toBe('场内已有桌子');
+    expect(output.objects[0].noteSource).toBe('user');
     expect(output.camera).toBe('top');
     expect(output.lighting).toBe('warm');
     expect(output.objects).toHaveLength(1); // structural entrance is not a material

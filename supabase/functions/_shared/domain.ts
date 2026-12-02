@@ -48,6 +48,10 @@ export const objectSchema = z.strictObject({
   color: colorSchema,
   locked: z.boolean(),
   notes: z.string().max(500).default(''),
+  /** Where the object note came from. Absent / `original` is an unverified source
+   *  record that stays read-only until original-scene review; `user` is a note this
+   *  session's editor typed themselves and may re-save. Legacy rows omit the field. */
+  noteSource: z.enum(['user', 'original']).optional(),
   elevation: z.number().min(-100).max(30).optional(),
   wallId: uuid.optional(),
 }).superRefine((o, ctx) => {

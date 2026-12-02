@@ -76,6 +76,7 @@ describe('HTTP request -> validation -> PostgreSQL -> response',()=>{
     const denied=await req(`/projects/${p.id}/scene`,'PUT',{sessionId:session,generation:lease.generation,expectedRevision:1,scene:ordinary.scene});
     expect(denied.status).toBe(409);expect((await denied.json()).error.code).toBe('ORIGINAL_SCENE_REVIEW_REQUIRED');
     const deniedRaw=await req(`/projects/${p.id}/scene`,'PUT',{sessionId:session,generation:lease.generation,expectedRevision:1,scene:raw});expect(deniedRaw.status).toBe(409);
+    expect((await deniedRaw.json()).error.details.reason).toBe('original_note');
     expect((await f.rpc(owner,'projects.get',{projectId:p.id})).scene).toEqual(raw);
     await f.rpc(owner,'lease.release',{projectId:p.id,sessionId:session,generation:lease.generation});
     const deniedLease=await req(`/projects/${p.id}/lease/acquire`,'POST',{sessionId:session});expect(deniedLease.status).toBe(409);
@@ -113,6 +114,7 @@ describe('HTTP request -> validation -> PostgreSQL -> response',()=>{
     const original=await (await req(`/projects/${p.id}/original-scene`)).json();expect(original.scene).toEqual(legacy);
     expect(original.originalSceneHash).toBe(await sha256(canonical(legacy)));
     const denied=await req(`/projects/${p.id}/lease/acquire`,'POST',{sessionId:session});expect(denied.status).toBe(409);
+    expect((await denied.json()).error.details.reason).toBe('unverified_model_text');
     expect((await f.rpc(owner,'projects.get',{projectId:p.id})).scene).toEqual(legacy);
   });
   it('allows an authorized, explicitly reviewed legacy position change without normalizing or losing raw fields',async()=>{
@@ -162,7 +164,9 @@ describe('HTTP request -> validation -> PostgreSQL -> response',()=>{
     const input=scene();input.objects=[chair('未经核验的原始备注')];
     const before=(await f.db.query('select id from scene_private.projects')).rows.length;
     const response=await req('/projects','POST',{studioId:studio,name:'保留本机草稿',scene:input});
-    expect(response.status).toBe(409);expect((await response.json()).error.code).toBe('ORIGINAL_SCENE_REVIEW_REQUIRED');
+    const responseBody=await response.json();
+    expect(response.status).toBe(409);expect(responseBody.error.code).toBe('ORIGINAL_SCENE_REVIEW_REQUIRED');
+    expect(responseBody.error.details.reason).toBe('original_note');
     expect((await f.db.query('select id from scene_private.projects')).rows.length).toBe(before);
   });
   it('allows read-only recovery when the authorized save commits but its HTTP response is lost',async()=>{
@@ -200,6 +204,22 @@ describe('HTTP request -> validation -> PostgreSQL -> response',()=>{
     expect((await req(`/projects/${p.id}/shares/${pub.shareId}`,'DELETE',undefined,editor)).status).toBe(403);
     expect((await req(`/projects/${p.id}/shares/${pub.shareId}`,'DELETE')).status).toBe(200);
     expect((await req('/share/read','POST',{token:pub.token},null)).status).toBe(404);
+  });
+  it('saves a session-typed user note and keeps the scene editable afterwards',async()=>{
+    const p=await (await req('/projects','POST',{studioId:studio,name:'用户备注',scene:scene()})).json();
+    const l=await (await req(`/projects/${p.id}/lease/acquire`,'POST',{sessionId:session})).json();
+    const note={...chair('预留电源'),noteSource:'user' as const};
+    const first={sessionId:session,generation:l.generation,expectedRevision:0,scene:{...scene(),objects:[note]}};
+    const saved=await req(`/projects/${p.id}/scene`,'PUT',first);
+    expect(saved.status).toBe(200);
+    const stored=await f.rpc(owner,'projects.get',{projectId:p.id});
+    expect(stored.scene.objects[0]?.notes).toBe('预留电源');
+    expect(stored.scene.objects[0]?.noteSource).toBe('user');
+    // user 备注不构成只读锁定：再次拿租约、改备注保存都不应被守卫 409 拦。
+    const secondLease=await (await req(`/projects/${p.id}/lease/acquire`,'POST',{sessionId:session})).json();
+    const edited={...stored.scene,objects:[{...stored.scene.objects[0]!,notes:'预留电源（已确认）',noteSource:'user' as const}]};
+    const second=await req(`/projects/${p.id}/scene`,'PUT',{sessionId:session,generation:secondLease.generation,expectedRevision:1,scene:edited});
+    expect(second.status).toBe(200);
   });
   it('disables paid generation when pricing or keys are missing',async()=>{
     expect((await req('/jobs','POST',{requestId:crypto.randomUUID(),prompt:'A lamp'})).status).toBe(503);
