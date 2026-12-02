@@ -1254,6 +1254,15 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   // 3D 接管态（dormant）下本覆盖层只是「保活的编辑桥」：2D 画面、浮层、切换钮全部不出镜；
   // 例外是左下「图层」dock（2026-11-16 用户指令 3D 也要可换底图，dock 自行翻回 visible）。
   const canvasHidden = dormant;
+  // 2026-12-02 用户截图：范围胶囊与「底图加载中…」都钉在 top 14，叠成一层。
+  // 现在它作为 topCenterSlot 交给画布的顶中竖列排（与底图/越界/重叠胶囊同列），不再自己绝对定位。
+  const shapePill = shapeLoading || shapeUnavailable || placeArea?.source === 'online'
+    ? (
+      <div data-testid="outdoor-shape-loading" className="sc-shape-loading-pill">
+        {shapeLoading ? '正在圈范围…' : shapeUnavailable ? '暂未取得真实范围，可在地图上手画' : '范围来自联网现查'}
+      </div>
+    )
+    : null;
 
   return (
     <div
@@ -1333,6 +1342,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
             {...(agent?.routeProposal ? { routeProposal: agent.routeProposal } : {})}
             workflowPreview={agent?.outdoorWorkflow?.proposal?.next??null}
             workflowScopePreview={agent?.outdoorWorkflow?.proposal?.kind === 'scope'}
+            topCenterSlot={shapePill}
             // 2026-11-28 用户「调整后要 ✓/回车确认」：白框顶候选胶囊的两枚图标钮
             // 与任务卡「确认活动范围 / 撤回预览」走完全同一条路，不另起确认逻辑。
             {...(agent?.outdoorWorkflow ? {
@@ -1386,16 +1396,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
         </div>
       )}
       {/* 查询真实轮廓有总预算；未命中如实提示手画，不自动重复请求。
-          与画布白底名称胶囊同范式；只压 2D 画面，3D/接管态不出镜。 */}
-      {(shapeLoading || shapeUnavailable || placeArea?.source === 'online') && !canvasHidden && (
-        <div
-          data-testid="outdoor-shape-loading"
-          className="sc-shape-loading-pill"
-          style={{ position: 'absolute', top: 14, left: '50%', transform: 'translateX(-50%)', zIndex: 4 }}
-        >
-          {shapeLoading ? '正在圈范围…' : shapeUnavailable ? '暂未取得真实范围，可在地图上手画' : '范围来自联网现查'}
-        </div>
-      )}
+          胶囊本体已作为 canvas 的 topCenterSlot 进顶中竖列（见上方 shapePill），
+          不再在本层单独绝对定位——否则和「底图加载中…」同钉一位置、字压字。 */}
       {/* 2026-11-15 旧独立分享/导出钮退役：分享、导出、发布统一收进右上工具簇的 ShareMenu 面板，
           本覆盖层不再自摆快捷钮。2026-11-18：旧 OutdoorDeliveryPanel 与其导出宿主接线一并删除，
           评审/导出只保留 ShareMenu 一条路径。 */}

@@ -648,6 +648,12 @@ export interface OutdoorPlanCanvasProps {
   workflowPreview?:SitePlanData|null;
   workflowScopePreview?: boolean;
   /**
+   * 2026-12-02 用户截图实拍：顶中「暂未取得真实范围，可在地图上手画」压在「底图加载中…」上面，
+   * 两行字互相盖住。顶中状态胶囊改由画布排成一条竖列（见 render 里的 outdoor-top-chips），
+   * 覆盖层把自己的范围胶囊作为这个槽位交进来，与底图/越界/重叠胶囊同列，不再各自 absolute 定位。
+   */
+  topCenterSlot?: React.ReactNode;
+  /**
    * 2026-11-28 用户「调整之后要 ✓/回车确认」：候选活动范围（待核对）浮条上的两枚图标钮
    * 走的回调——与任务卡「确认活动范围 / 撤回预览」完全同一条路，画布不另起一套确认逻辑。
    */
@@ -1712,7 +1718,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   searchArea,
   routeProposal,
   zoneProposal,
-  workflowPreview, workflowScopePreview, mapEditHighlight, evidenceHighlights,
+  workflowPreview, workflowScopePreview, topCenterSlot, mapEditHighlight, evidenceHighlights,
   onWorkflowScopeConfirm, onWorkflowScopeCancel,
   flowSimRoutes,
   sceneObjects,
@@ -14850,97 +14856,110 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         </div>
       )}
       {measureRulerCard}
-      {/* 2026-11-12 用户「地图加载时页面灰扑扑」：底图补瓦片期间顶部居中一枚轻提示，
-          全部结算（含失败）即收；pointer-events 无、不挡任何画布交互。 */}
-      {basemapLoading && (
-        <div className="pc-top-chip absolute left-1/2" style={{ top: 14, transform: 'translateX(-50%)', zIndex: 26, pointerEvents: 'none' }}>
-          <div className="pc-glass pc-glass--dark" role="status" aria-live="polite"
-            style={{ padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontWeight: 600, fontSize: PLANNING_TYPOGRAPHY.row, letterSpacing: '0.02em', color: 'var(--pc-cyan-glow, #35624A)' }}>
-            <span className="pc-basemap-loading__spinner" aria-hidden="true" />
-            底图加载中…
-          </div>
-        </div>
-      )}
-      {/* 2026-11-15 用户指令：边界/范围改小后，把越界分区摆到明面上，并给「一键收进 + 撤销」。
-          挂舞台层而不是面板里：用户此刻在画布上，提示就在画布上；mousedown 拦截避免误触平移。 */}
-      {zoneOverflow.length > 0 || zoneUndoAvailable ? (
+      {/* 2026-12-02 用户截图实拍：顶中「暂未取得真实范围，可在地图上手画」压在「底图加载中…」上，
+          两行字互相盖住。根因是每枚胶囊各自 absolute + top 硬偏移：底图胶囊钉在 14，范围胶囊住在
+          覆盖层里也钉在 14，两者互不知道（越界胶囊先前靠 `basemapLoading ? 54 : 14` 让位，范围胶囊
+          不在这一套里）。现在顶中状态统一排成一条竖列，先后由列决定；覆盖层的范围胶囊作为
+          topCenterSlot 进这一列。窄屏 `.pc-top-chip` 的 `top: 132px !important` 留在列容器上，整列一起下移。 */}
+      {(basemapLoading || topCenterSlot || zoneOverflow.length > 0 || zoneUndoAvailable || overlapNotices.length > 0) && (
         <div
-          className="pc-top-chip absolute left-1/2"
-          data-testid="zone-out-of-bounds-chip"
-          style={{ top: basemapLoading ? 54 : 14, transform: 'translateX(-50%)', zIndex: 27 }}
-          onMouseDown={event => event.stopPropagation()}
-          onPointerDown={event => event.stopPropagation()}
-          onDoubleClick={event => event.stopPropagation()}
-        >
-          <div
-            className="pc-glass pc-glass--dark"
-            role="status"
-            aria-live="polite"
-            style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontSize: PLANNING_TYPOGRAPHY.row, color: PLANNING_SURFACE.warnText, maxWidth: 620 }}
-          >
-            <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor', flex: '0 0 auto' }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {zoneOverflow.length > 0 ? (
-                <>
-                  {zoneOverflow.length} 个分区越界：{zoneOverflow.slice(0, 2).map(item => `${item.zoneName}（${zoneOverflowReason(item)}）`).join('、')}
-                  {zoneOverflow.length > 2 ? ' 等' : ''}
-                </>
-              ) : (
-                '分区已收进红线，原坐标已保留'
-              )}
-            </span>
-            {zoneOverflow.length > 0 && (
-              <button
-                type="button"
-                data-testid="zone-pull-into-bounds"
-                title="把能自动摆回的分区收进红线（先平移，放不下再保形收缩）"
-                style={chipButtonStyle}
-                onClick={pullOverflowZonesIntoBounds}
-              >
-                一键收进红线
-              </button>
-            )}
-            {zoneUndoAvailable && (
-              <button
-                type="button"
-                data-testid="zone-pull-undo"
-                title="恢复收进前的原坐标"
-                style={chipButtonStyle}
-                onClick={undoZonePull}
-              >
-                撤销
-              </button>
-            )}
-          </div>
-        </div>
-      ) : null}
-      {/* 2026-11-15 用户指令：分区重叠不影响继续编辑，只在画布上挂一条常驻报错；
-          挪开就自动消失（不弹模态、不拦鼠标、不挡拖拽）。 */}
-      {overlapNotices.length > 0 && (
-        <div
-          className="pc-top-chip absolute left-1/2"
-          data-testid="zone-overlap-chip"
+          className="pc-top-chip"
+          data-testid="outdoor-top-chips"
           style={{
-            top: (basemapLoading ? 54 : 14) + (zoneOverflow.length > 0 || zoneUndoAvailable ? 44 : 0),
+            position: 'absolute',
+            top: 14,
+            left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 28,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 8,
+            maxWidth: 'min(640px, calc(100% - 32px))',
             pointerEvents: 'none',
           }}
         >
-          <div
-            className="pc-glass pc-glass--dark"
-            role="alert"
-            aria-live="assertive"
-            style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontSize: PLANNING_TYPOGRAPHY.row, color: PLANNING_SURFACE.warnText, maxWidth: 640 }}
-          >
-            <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: '#E5484D', flex: '0 0 auto' }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {overlapNotices.length} 处分区重叠：
-              {overlapNotices.slice(0, 2).map(item => `${item.a} × ${item.b}`).join('、')}
-              {overlapNotices.length > 2 ? ' 等' : ''}
-              （可以继续编辑，挪开就消失）
-            </span>
-          </div>
+          {/* 2026-11-12 用户「地图加载时页面灰扑扑」：底图补瓦片期间顶部居中一枚轻提示，
+              全部结算（含失败）即收；pointer-events 无、不挡任何画布交互。 */}
+          {basemapLoading && (
+            <div className="pc-glass pc-glass--dark" role="status" aria-live="polite"
+              style={{ padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontWeight: 600, fontSize: PLANNING_TYPOGRAPHY.row, letterSpacing: '0.02em', color: 'var(--pc-cyan-glow, #35624A)' }}>
+              <span className="pc-basemap-loading__spinner" aria-hidden="true" />
+              底图加载中…
+            </div>
+          )}
+          {topCenterSlot}
+          {/* 2026-11-15 用户指令：边界/范围改小后，把越界分区摆到明面上，并给「一键收进 + 撤销」。
+              挂舞台层而不是面板里：用户此刻在画布上，提示就在画布上；mousedown 拦截避免误触平移。 */}
+          {(zoneOverflow.length > 0 || zoneUndoAvailable) && (
+            <div
+              data-testid="zone-out-of-bounds-chip"
+              style={{ pointerEvents: 'auto', maxWidth: '100%' }}
+              onMouseDown={event => event.stopPropagation()}
+              onPointerDown={event => event.stopPropagation()}
+              onDoubleClick={event => event.stopPropagation()}
+            >
+              <div
+                className="pc-glass pc-glass--dark"
+                role="status"
+                aria-live="polite"
+                style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontSize: PLANNING_TYPOGRAPHY.row, color: PLANNING_SURFACE.warnText, maxWidth: 620 }}
+              >
+                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor', flex: '0 0 auto' }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {zoneOverflow.length > 0 ? (
+                    <>
+                      {zoneOverflow.length} 个分区越界：{zoneOverflow.slice(0, 2).map(item => `${item.zoneName}（${zoneOverflowReason(item)}）`).join('、')}
+                      {zoneOverflow.length > 2 ? ' 等' : ''}
+                    </>
+                  ) : (
+                    '分区已收进红线，原坐标已保留'
+                  )}
+                </span>
+                {zoneOverflow.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="zone-pull-into-bounds"
+                    title="把能自动摆回的分区收进红线（先平移，放不下再保形收缩）"
+                    style={chipButtonStyle}
+                    onClick={pullOverflowZonesIntoBounds}
+                  >
+                    一键收进红线
+                  </button>
+                )}
+                {zoneUndoAvailable && (
+                  <button
+                    type="button"
+                    data-testid="zone-pull-undo"
+                    title="恢复收进前的原坐标"
+                    style={chipButtonStyle}
+                    onClick={undoZonePull}
+                  >
+                    撤销
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {/* 2026-11-15 用户指令：分区重叠不影响继续编辑，只在画布上挂一条常驻报错；
+              挪开就自动消失（不弹模态、不拦鼠标、不挡拖拽）。 */}
+          {overlapNotices.length > 0 && (
+            <div
+              className="pc-glass pc-glass--dark"
+              data-testid="zone-overlap-chip"
+              role="alert"
+              aria-live="assertive"
+              style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontSize: PLANNING_TYPOGRAPHY.row, color: PLANNING_SURFACE.warnText, maxWidth: 640 }}
+            >
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: '#E5484D', flex: '0 0 auto' }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {overlapNotices.length} 处分区重叠：
+                {overlapNotices.slice(0, 2).map(item => `${item.a} × ${item.b}`).join('、')}
+                {overlapNotices.length > 2 ? ' 等' : ''}
+                （可以继续编辑，挪开就消失）
+              </span>
+            </div>
+          )}
         </div>
       )}
       {/* 2026-11-15 用户：「浮胶囊的功能并进右侧属性卡」——件数/复制删除与八向对齐已移到
