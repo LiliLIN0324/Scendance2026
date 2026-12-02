@@ -13,6 +13,13 @@
 .sc-file-create-menu button:hover { background:var(--plane-deep); color:var(--ink); }
 /* 搜索与排序：文件多了以后纯靠滑动找不动。 */
 .sc-file-tools { display:flex; flex:0 0 auto; gap:8px; padding:8px 12px 0; }
+/* 多选后的批量栏：与其一张张删，不如选中一起处理。 */
+.sc-file-batch { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 12px 0; padding:6px 8px; border:1px solid var(--hair); border-radius:10px; background:var(--plane); color:var(--ink); font-size:12px; }
+.sc-file-batch span { margin-right:auto; color:var(--muted); }
+.sc-file-batch button { min-height:26px; padding:0 8px; border:1px solid var(--hair); border-radius:8px; background:var(--paper); color:var(--ink-soft); font:inherit; font-size:12px; white-space:nowrap; cursor:pointer; }
+.sc-file-batch button:hover { color:var(--ink); }
+.sc-file-batch-delete.is-confirming { border-color:var(--err); color:var(--err); font-weight:600; }
+.sc-file-pick { flex:0 0 auto; margin:0; accent-color:var(--ink); }
 .sc-file-search { flex:1 1 auto; min-width:0; height:30px; padding:0 10px; border:1px solid var(--hair); border-radius:8px; background:var(--plane); color:var(--ink); font:inherit; font-size:12px; }
 .sc-file-sort { flex:0 0 auto; height:30px; padding:0 6px; border:1px solid var(--hair); border-radius:8px; background:var(--plane); color:var(--ink-soft); font:inherit; font-size:12px; }
 .sc-file-status { margin:8px 12px 0; color:var(--muted); font-size:12px; }
@@ -47,6 +54,13 @@
 .sc-file-viewer header strong { overflow:hidden; color:var(--ink); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
 .sc-file-viewer-close { flex:0 0 auto; border:0; background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
 .sc-file-viewer-close:hover { color:var(--ink); }
+/* 预览工具：图片缩放 + 多张翻页。 */
+.sc-file-viewer-tools { display:flex; flex:0 0 auto; align-items:center; gap:6px; }
+.sc-file-viewer-tools button { min-width:26px; min-height:26px; padding:0 6px; border:1px solid var(--hair); border-radius:8px; background:var(--plane); color:var(--ink-soft); font:inherit; font-size:12px; cursor:pointer; }
+.sc-file-viewer-tools button:hover { color:var(--ink); }
+.sc-file-viewer-tools span { min-width:40px; text-align:center; color:var(--muted); font-size:11px; }
+.sc-file-viewer-tools .sc-file-viewer-close { border:0; background:none; }
+.sc-file-viewer-body img { transform-origin:center; transition:transform .12s ease; }
 .sc-file-viewer-body { display:grid; place-items:center; min-height:120px; overflow:auto; }
 .sc-file-viewer-body img, .sc-file-viewer-body video { display:block; max-width:min(920px,92vw); max-height:74vh; }
 .sc-file-viewer-body iframe { width:min(920px,92vw); height:74vh; border:0; }

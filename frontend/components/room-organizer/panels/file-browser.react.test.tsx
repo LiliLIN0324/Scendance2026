@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileBrowser } from './file-browser';
 
@@ -42,7 +42,7 @@ describe('文件页', () => {
     const input = screen.getByLabelText('上传文件');
     const file = new File(['brief'], 'brief.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     fireEvent.change(input, { target: { files: [file] } });
-    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
+    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file], expect.any(Function)));
   });
 
   it('keeps the Gaussian upload entry in Files', () => {
@@ -192,7 +192,7 @@ describe('文件页', () => {
     fireEvent.dragEnter(section, { dataTransfer: { types: ['Files'], files: [file] } });
     expect(screen.getByText('松开即可上传')).toBeTruthy();
     fireEvent.drop(section, { dataTransfer: { types: ['Files'], files: [file] } });
-    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
+    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file], expect.any(Function)));
     expect(request).toHaveBeenCalledOnce();
     expect(screen.queryByText('松开即可上传')).toBeNull();
     window.removeEventListener('scendance:open-files-panel', request);
@@ -202,7 +202,7 @@ describe('文件页', () => {
     render(<FileBrowser scope="project-a"/>);
     const file = new File(['y'], 'anywhere.png', { type: 'image/png' });
     fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file] } });
-    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
+    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file], expect.any(Function)));
   });
 
   it('遮罩贴素材面板的框，不铺满视口', () => {
@@ -259,5 +259,95 @@ describe('文件页', () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '现场.mp4' })).toBeNull());
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('多文件保存按张报进度', async () => {
+    let finish: (() => void) | undefined;
+    mocks.storeFiles.mockImplementationOnce((_scope: string, files: File[], onProgress?: (done: number, total: number) => void) => new Promise<void>(resolve => {
+      onProgress?.(1, files.length);
+      finish = resolve;
+    }));
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    const a = new File(['a'], 'a.png', { type: 'image/png' });
+    const b = new File(['b'], 'b.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('上传文件'), { target: { files: [a, b] } });
+    expect(await screen.findByText('正在保存 1/2 个文件…')).toBeTruthy();
+    finish?.();
+    await waitFor(() => expect(screen.queryByText('正在保存 1/2 个文件…')).toBeNull());
+  });
+
+  it('同名同大小的文件不再堆一份', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    const duplicate = new File([new Uint8Array(2048)], '现场.mp4', { type: 'video/mp4' });
+    fireEvent.change(screen.getByLabelText('上传文件'), { target: { files: [duplicate] } });
+    expect(await screen.findByText('已跳过 1 个同名文件。')).toBeTruthy();
+    expect(mocks.storeFiles).not.toHaveBeenCalled();
+  });
+
+  it('多选后可以一次删掉（两下确认）', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    fireEvent.click(screen.getByLabelText('选择 现场.mp4'));
+    fireEvent.click(screen.getByLabelText('选择 需求.pdf'));
+    const group = screen.getByRole('group', { name: '已选文件' });
+    expect(group.textContent).toContain('已选 2 个');
+    fireEvent.click(within(group).getByRole('button', { name: '删除' }));
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+    fireEvent.click(within(group).getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(mocks.deleteFile).toHaveBeenCalledTimes(2));
+    expect(mocks.deleteFile).toHaveBeenCalledWith('project-a', 'video');
+    expect(mocks.deleteFile).toHaveBeenCalledWith('project-a', 'doc');
+  });
+
+  it('多选后可以逐个下载', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    fireEvent.click(screen.getByLabelText('选择 现场.mp4'));
+    fireEvent.click(within(screen.getByRole('group', { name: '已选文件' })).getByRole('button', { name: '下载' }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    click.mockRestore();
+  });
+
+  it('预览可以翻到下一张，图片可以放大', async () => {
+    mocks.listFiles.mockResolvedValue([
+      { id: 'a', scope: 'project-a', name: 'a.png', mimeType: 'image/png', size: 10, createdAt: 2, blob: new Blob(['a']) },
+      { id: 'b', scope: 'project-a', name: 'b.png', mimeType: 'image/png', size: 20, createdAt: 1, blob: new Blob(['b']) },
+    ]);
+    render(<FileBrowser scope="project-a"/>);
+    fireEvent.click(await screen.findByRole('button', { name: '打开 a.png' }));
+    expect(screen.getByRole('dialog', { name: 'a.png' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '下一张' }));
+    expect(screen.getByRole('dialog', { name: 'b.png' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '放大' }));
+    expect((document.querySelector('.sc-file-viewer-body img') as HTMLImageElement).style.transform).toBe('scale(1.25)');
+    expect(screen.getByText('125%')).toBeTruthy();
+  });
+
+  it('从网页拖图片（只有 URL）也能收下', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, blob: async () => new Blob(['png'], { type: 'image/png' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    fireEvent.drop(document.body, {
+      dataTransfer: { types: ['text/uri-list'], files: [], getData: (type: string) => type === 'text/uri-list' ? 'https://example.com/pic.png' : '' },
+    });
+    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalled());
+    const uploaded = mocks.storeFiles.mock.calls[0]![1] as File[];
+    expect(uploaded[0]!.name).toBe('pic.png');
+    vi.unstubAllGlobals();
+  });
+
+  it('网页图片读不到时给一句事实', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('CORS'); }));
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    fireEvent.drop(document.body, {
+      dataTransfer: { types: ['text/uri-list'], files: [], getData: (type: string) => type === 'text/uri-list' ? 'https://blocked.example.com/pic.png' : '' },
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe('1 张图片读不到（站点限制跨域），先另存本地再拖入。');
+    vi.unstubAllGlobals();
   });
 });

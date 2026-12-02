@@ -55,7 +55,7 @@ export async function listAssetFiles(scope: string): Promise<AssetFileRecord[]> 
   }
 }
 
-export async function storeAssetFiles(scope: string, files: readonly File[]): Promise<AssetFileRecord[]> {
+export async function storeAssetFiles(scope: string, files: readonly File[], onProgress?: (done: number, total: number) => void): Promise<AssetFileRecord[]> {
   if (!scope.trim()) throw new Error('当前项目尚未准备好，文件未保存。');
   const oversized = files.find(file => file.size > MAX_FILE_BYTES);
   if (oversized) throw new Error(`${oversized.name} 超过 100 MB，未保存。`);
@@ -74,9 +74,16 @@ export async function storeAssetFiles(scope: string, files: readonly File[]): Pr
     } satisfies AssetFileRecord;
   });
   try {
+    // 一张一张写，写一张报一次进度：100 MB 的文件写进 IndexedDB 不是瞬间完成的，
+    // 只报总数的话用户看不出到底动没动。
     const tx = db.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
-    await Promise.all(records.map(record => requestResult(store.put(record))));
+    let done = 0;
+    for (const record of records) {
+      await requestResult(store.put(record));
+      done += 1;
+      onProgress?.(done, records.length);
+    }
   } catch (error) {
     throw storeError(error);
   } finally {
