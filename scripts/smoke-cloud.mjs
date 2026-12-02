@@ -5,20 +5,20 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 // This writes an evidence project/asset, but never calls an AI or generation endpoint.
 if(!process.argv.includes('--write') || !process.argv.includes('--remote')) {
-  console.error('Usage: node --env-file=.env.local scripts/smoke-cloud.mjs --write --remote');
+  console.error('Usage: node --env-file=.env.smoke.local scripts/smoke-cloud.mjs --write --remote');
   process.exit(1);
 }
 const check=(condition,label)=>{if(!condition)throw new Error(`QA: ${label}`);};
 const edge=existsSync('.env.edge.local')?parseEnv(readFileSync('.env.edge.local','utf8')):{};
 const required=name=>{check(!!process.env[name],`missing ${name}`);return process.env[name];};
-let projectId,temporaryUserId,admin,ownerToken,editorToken;
+let projectId,temporaryUserId,admin,ownerToken,editorToken,studioId;
+const temporaryUsers=[];
 const leases=[],shares=[],checks=[],cleanupIssues=[];
 let request,failure;
 try {
   const url=required('SUPABASE_URL').replace(/\/$/,'');
   check(new URL(url).protocol==='https:','remote Supabase URL must use HTTPS');
   const publishable=required('SUPABASE_PUBLISHABLE_KEY');
-  const studioId=required('DEMO_STUDIO_ID');
   const origin=(edge.ALLOWED_ORIGINS??process.env.ALLOWED_ORIGINS??edge.PUBLIC_APP_URL??process.env.PUBLIC_APP_URL??'').split(',')[0].trim();
   check(!!origin && new URL(origin).origin===origin,'configure a valid allowed origin');
   const options={auth:{persistSession:false,autoRefreshToken:false}};
@@ -29,10 +29,25 @@ try {
     check(!error && !!data.session && !!data.user,'Auth password login');
     return {token:data.session.access_token,userId:data.user.id};
   }
-  const ownerAuth=await login(owner,required('DEMO_OWNER_EMAIL'),required('DEMO_OWNER_PASSWORD'));
-  const editorAuth=await login(editor,required('DEMO_EDITOR_EMAIL'),required('DEMO_EDITOR_PASSWORD'));
+  // 路线①：service_role 自建一对一次性账号与独立临时工作室，不使用既有日常账号密码。
+  // 前置：Confirm email 需临时关闭（开启时 admin 建号首登不发 session），跑完开回。
+  studioId=randomUUID();
+  const ownerEmail=`scene-qa-owner-${randomUUID()}@example.com`;
+  const editorEmail=`scene-qa-editor-${randomUUID()}@example.com`;
+  const ownerPassword=`Aa9!${randomBytes(24).toString('base64url')}`;
+  const editorPassword=`Aa9!${randomBytes(24).toString('base64url')}`;
+  const createdOwner=await admin.auth.admin.createUser({email:ownerEmail,password:ownerPassword,email_confirm:true});
+  check(!createdOwner.error && !!createdOwner.data.user,'temporary owner creation');
+  temporaryUsers.push({id:createdOwner.data.user.id,email:ownerEmail});
+  const createdEditor=await admin.auth.admin.createUser({email:editorEmail,password:editorPassword,email_confirm:true});
+  check(!createdEditor.error && !!createdEditor.data.user,'temporary editor creation');
+  temporaryUsers.push({id:createdEditor.data.user.id,email:editorEmail});
+  const provision=await admin.rpc('provision_demo_studio',{p_studio:studioId,p_name:`云端验收临时工作室 ${new Date().toISOString()}`,p_owner:createdOwner.data.user.id,p_editor:createdEditor.data.user.id});
+  check(!provision.error && !!provision.data,'temporary studio provisioning');
+  const ownerAuth=await login(owner,ownerEmail,ownerPassword);
+  const editorAuth=await login(editor,editorEmail,editorPassword);
   ownerToken=ownerAuth.token;editorToken=editorAuth.token;
-  check(ownerAuth.userId!==editorAuth.userId,'two distinct Auth accounts');checks.push('真实 Auth 双账号登录');
+  check(ownerAuth.userId!==editorAuth.userId,'two distinct Auth accounts');checks.push('一次性临时双账号登录');
   request=async(path,{method='GET',body,token=ownerToken,requestOrigin=origin,contentType='application/json'}={})=>{
     const headers={Origin:requestOrigin};
     if(token)headers.Authorization=`Bearer ${token}`;
@@ -56,10 +71,11 @@ try {
   const created=await request('/projects',{method:'POST',body:{studioId,name:`云端验收 ${new Date().toISOString()}`,scene}});
   check(created.status===201 && !!created.data.id,'project creation');projectId=created.data.id;
   const path=`/projects/${projectId}`;
-  const email=`scene-qa-${randomUUID()}@example.com`,password=`Aa9!${randomBytes(24).toString('base64url')}`;
-  const outsider=await admin.auth.admin.createUser({email,password,email_confirm:true});
+  const outsiderEmail=`scene-qa-outsider-${randomUUID()}@example.com`,outsiderPassword=`Aa9!${randomBytes(24).toString('base64url')}`;
+  const outsider=await admin.auth.admin.createUser({email:outsiderEmail,password:outsiderPassword,email_confirm:true});
   check(!outsider.error && !!outsider.data.user,'temporary non-member creation');temporaryUserId=outsider.data.user.id;
-  const outsiderAuth=await login(createClient(url,publishable,options),email,password);
+  temporaryUsers.push({id:temporaryUserId,email:outsiderEmail});
+  const outsiderAuth=await login(createClient(url,publishable,options),outsiderEmail,outsiderPassword);
   check((await request(path,{token:outsiderAuth.token})).status===404,'non-member project isolation');checks.push('真实非成员账号隔离');
   const sessionIds=[randomUUID(),randomUUID()];
   const raced=await Promise.all(sessionIds.map(sessionId=>request(`${path}/lease/acquire`,{method:'POST',body:{sessionId}})));
@@ -127,9 +143,12 @@ try {
   for(const lease of leases) {
     try {const result=await request(`/projects/${projectId}/lease/release`,{method:'POST',token:lease.token,body:lease.body});check(result.status===200 || result.status===409,'cleanup lease');} catch {cleanupIssues.push('租约释放失败（最长90秒后过期）');}
   }
-  if(temporaryUserId) {
-    try {const result=await admin.auth.admin.deleteUser(temporaryUserId);check(!result.error,'cleanup temporary user');} catch {cleanupIssues.push('临时非成员账号删除失败');}
+  for(const u of temporaryUsers) {
+    try {const result=await admin.auth.admin.deleteUser(u.id);check(!result.error,`cleanup temporary user ${u.email}`);}
+    catch {cleanupIssues.push(`临时账号残留待管理员清库：${u.email} (${u.id})`);}
   }
+  // 临时工作室下的项目/发布行受外键与不可变发布 trigger 约束，脚本层无法物理强删；
+  // 标识随输出回传，由管理员事后在库内统一清理，不在此冒充已清。
 }
-console.log(JSON.stringify({ok:!failure && !cleanupIssues.length,projectId,checks,error:failure,cleanupIssues,evidence:'验收项目与资产保留；未调用付费模型。'},null,2));
+console.log(JSON.stringify({passed:!failure,ok:!failure && !cleanupIssues.length,projectId,temporaryStudioId:studioId,temporaryUsers:temporaryUsers.map(u=>({email:u.email,id:u.id})),checks,error:failure,cleanupIssues,evidence:'passed 表示业务断言链全部通过；ok 仅在断言通过且无残留时为真。验收项目与资产保留；临时工作室/账号/项目若受外键或不可变发布残留，按 temporaryStudioId 与 temporaryUsers 标识由管理员事后清库；未调用付费模型。'},null,2));
 if(failure || cleanupIssues.length)process.exitCode=1;
