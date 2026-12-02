@@ -1,4 +1,4 @@
-.sc-file-browser { display:flex; flex:1; flex-direction:column; min-height:0; overflow:hidden; }
+.sc-file-browser { position:relative; display:flex; flex:1; flex-direction:column; min-height:0; overflow:hidden; }
 /* 五个类型筛在窄面板里放不下一行：允许换行，并且按钮不再被压窄。
    中文每个字都能断行，一压窄就变成「全/部」的竖排（2026-12-01 用户截图）。 */
 .sc-file-filter-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--hair); }
@@ -11,6 +11,11 @@
 .sc-file-create-menu { position:absolute; left:12px; right:12px; top:calc(100% - 3px); z-index:6; display:grid; gap:2px; padding:4px; border:1px solid var(--hair); border-radius:10px; background:var(--paper); box-shadow:0 14px 30px #00000038; }
 .sc-file-create-menu button { display:flex; align-items:center; gap:8px; width:100%; padding:8px 10px; border:0; border-radius:8px; background:none; color:var(--ink-soft); font:inherit; font-size:12px; font-weight:500; text-align:left; white-space:nowrap; cursor:pointer; }
 .sc-file-create-menu button:hover { background:var(--plane-deep); color:var(--ink); }
+/* 搜索与排序：文件多了以后纯靠滑动找不动。 */
+.sc-file-tools { display:flex; flex:0 0 auto; gap:8px; padding:8px 12px 0; }
+.sc-file-search { flex:1 1 auto; min-width:0; height:30px; padding:0 10px; border:1px solid var(--hair); border-radius:8px; background:var(--plane); color:var(--ink); font:inherit; font-size:12px; }
+.sc-file-sort { flex:0 0 auto; height:30px; padding:0 6px; border:1px solid var(--hair); border-radius:8px; background:var(--plane); color:var(--ink-soft); font:inherit; font-size:12px; }
+.sc-file-status { margin:8px 12px 0; color:var(--muted); font-size:12px; }
 /* 整页唯一滚动容器（2026-12-01）：生成区和上传区原来各滚各的，滚轮会卡在上面那半。 */
 .sc-file-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
 .sc-file-group-title { margin:10px 12px 0; color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.02em; }
@@ -32,3 +37,17 @@
 .sc-file-notice { margin:8px 12px 0; color:var(--err); font-size:12px; }
 .sc-file-generated { border-bottom:1px solid var(--hair); }
 .sc-file-generated .sc-library.is-card { min-height:180px; }
+/* 拖拽上传：整个文件页接收，遮罩不吃指针事件。 */
+.sc-file-drop { position:absolute; inset:8px; z-index:8; display:grid; place-items:center; border:1px dashed var(--muted); border-radius:12px; background:var(--plane); color:var(--ink); font-size:12px; pointer-events:none; }
+/* 预览弹层：面板内的固定层，Esc / 点背景关闭。 */
+.sc-file-viewer-backdrop { position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:24px; background:#00000099; }
+.sc-file-viewer { display:flex; flex-direction:column; max-width:min(920px,92vw); max-height:86vh; overflow:hidden; border-radius:12px; background:var(--paper); box-shadow:0 24px 60px #00000055; }
+.sc-file-viewer header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-bottom:1px solid var(--hair); }
+.sc-file-viewer header strong { overflow:hidden; color:var(--ink); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.sc-file-viewer-close { flex:0 0 auto; border:0; background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
+.sc-file-viewer-close:hover { color:var(--ink); }
+.sc-file-viewer-body { display:grid; place-items:center; min-height:120px; overflow:auto; }
+.sc-file-viewer-body img, .sc-file-viewer-body video { display:block; max-width:min(920px,92vw); max-height:74vh; }
+.sc-file-viewer-body iframe { width:min(920px,92vw); height:74vh; border:0; }
+.sc-file-viewer-missing { margin:0; padding:24px; color:var(--muted); font-size:12px; text-align:center; }
+.sc-file-viewer-missing a { color:var(--ink); }

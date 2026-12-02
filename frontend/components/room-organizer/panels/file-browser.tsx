@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { FileDown, FolderOpen, Image as ImageIcon, Plus, Upload, Video } from '@/components/solid-icons';
 import { listStoredSources, type StoredSource } from '@/lib/source-storage';
 import { deleteAssetFile, listAssetFiles, storeAssetFiles, type AssetFileRecord } from '../lib/asset-files';
+import { useDialogFocus } from '../hooks/use-dialog-focus';
 import './file-browser.css';
 
 type FileKind = 'image' | 'video' | 'document';
-type FileRow = { id: string; name: string; mimeType: string; size: number | null; blob?: Blob; kind: FileKind; assetId?: string };
+type FileRow = { id: string; name: string; mimeType: string; size: number | null; createdAt: number; blob?: Blob; kind: FileKind; assetId?: string };
+type SortKey = 'newest' | 'name' | 'size';
 
 function kindOf(mimeType: string): FileKind {
   if (mimeType.startsWith('image/')) return 'image';
@@ -15,13 +18,22 @@ function kindOf(mimeType: string): FileKind {
   return 'document';
 }
 
+/** 大小按量级换单位：2048 KB 这种读法没人能一下判断出是多大。 */
+function formatSize(bytes: number | null): string {
+  if (bytes === null) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10} MB`;
+}
+
 function sourceRow(source: StoredSource): FileRow {
   const mimeType = source.blob?.type || 'image/*';
-  return { id: `source:${source.id}`, name: source.name, mimeType, size: source.blob?.size ?? null, ...(source.blob ? { blob: source.blob } : {}), kind: 'image' };
+  return { id: `source:${source.id}`, name: source.name, mimeType, size: source.blob?.size ?? null, createdAt: 0, ...(source.blob ? { blob: source.blob } : {}), kind: 'image' };
 }
 
 function assetRow(file: AssetFileRecord): FileRow {
-  return { id: `file:${file.id}`, name: file.name, mimeType: file.mimeType, size: file.size, blob: file.blob, kind: kindOf(file.mimeType), assetId: file.id };
+  return { id: `file:${file.id}`, name: file.name, mimeType: file.mimeType, size: file.size, createdAt: file.createdAt, blob: file.blob, kind: kindOf(file.mimeType), assetId: file.id };
 }
 
 function FilePreview({ row }: { row: FileRow }): JSX.Element {
@@ -42,13 +54,22 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
   const [rows, setRows] = useState<FileRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(0);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<SortKey>('newest');
   const [createOpen, setCreateOpen] = useState(false);
   /** 删除要两下：第一下只把按钮换成「确认删除」，避免手滑删掉传错的文件。 */
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [preview, setPreview] = useState<FileRow | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const dragDepth = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   const createRef = useRef<HTMLDivElement>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
   // 新建菜单：点外面收起；Esc 收起并把焦点还给触发器；打开时焦点落在第一项。
@@ -73,6 +94,15 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     return () => window.clearTimeout(timer);
   }, [pendingDelete]);
 
+  // 预览层：打开时才生成 blob 地址，关掉即回收。
+  useEffect(() => {
+    if (!preview?.blob) { setPreviewUrl(null); return undefined; }
+    const url = URL.createObjectURL(preview.blob);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [preview]);
+  useDialogFocus(!!preview, dialogRef, { initialFocusRef: closeRef, onEscape: () => setPreview(null), trap: true });
+
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -93,22 +123,28 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     return () => { alive = false; window.removeEventListener('scendance:asset-files-changed', refresh); window.removeEventListener('focus', refresh); };
   }, [scope]);
 
-  const visible = useMemo(() => filter === 'all' || filter === 'generated' ? rows : rows.filter(row => row.kind === filter), [filter, rows]);
+  const visible = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    const list = filter === 'all' || filter === 'generated' ? rows : rows.filter(row => row.kind === filter);
+    const matched = keyword ? list.filter(row => row.name.toLowerCase().includes(keyword)) : list;
+    // 默认最新在前：刚传的就在第一格，不用往回找。
+    return [...matched].sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, 'zh-Hans-CN');
+      if (sort === 'size') return (b.size ?? -1) - (a.size ?? -1);
+      return b.createdAt - a.createdAt || a.name.localeCompare(b.name, 'zh-Hans-CN');
+    });
+  }, [filter, rows, query, sort]);
   /** 两级内容同时在场（「全部」+ 生成库 + 上传文件）时加分组标头，否则读者分不清哪张来自哪边。 */
   const mixed = filter === 'all' && !!generated && visible.length > 0;
 
-  const upload = async (files: FileList | null): Promise<void> => {
+  const upload = async (files: FileList | File[] | null): Promise<void> => {
     if (!files?.length) return;
+    const list = [...files];
     setNotice(null);
-    try { await storeAssetFiles(scope, [...files]); }
+    setSaving(list.length);
+    try { await storeAssetFiles(scope, list); }
     catch (error) { setNotice(error instanceof Error ? error.message : '文件未保存，请重试。'); }
-  };
-
-  const openRow = (row: FileRow): void => {
-    if (!row.blob) return;
-    const url = URL.createObjectURL(row.blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    finally { setSaving(0); }
   };
 
   const removeRow = async (row: FileRow): Promise<void> => {
@@ -136,7 +172,26 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     items[next]?.focus();
   };
 
-  return <section className="sc-file-browser" aria-label="文件">
+  // 拖拽上传：进一次计一次深度，子元素之间移动不会把遮罩闪没。
+  const onDragEnter = (event: DragEvent<HTMLElement>): void => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragOver(true);
+  };
+  const onDragLeave = (): void => {
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragOver(false);
+  };
+  const onDrop = (event: DragEvent<HTMLElement>): void => {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragOver(false);
+    void upload(event.dataTransfer?.files ?? null);
+  };
+
+  return <section className={dragOver ? 'sc-file-browser is-dragging' : 'sc-file-browser'} aria-label="文件"
+    onDragEnter={onDragEnter} onDragOver={event => event.preventDefault()} onDragLeave={onDragLeave} onDrop={onDrop}>
     <div className="sc-file-filter-row">
       <nav aria-label="文件类型">
         {([['all', '全部'], ['generated', '生成'], ['image', '图片'], ['video', '视频'], ['document', '文档']] as const).map(([id, label]) =>
@@ -158,6 +213,15 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
         <button type="button" role="menuitem" onClick={() => choose(() => window.dispatchEvent(new Event('scendance:upload-gaussian')))}><Upload size={15} aria-hidden="true"/>高斯场景</button>
       </div>}
     </div>
+    {rows.length > 0 && <div className="sc-file-tools">
+      <input className="sc-file-search" type="search" value={query} placeholder="搜索文件" aria-label="搜索文件" onChange={event => setQuery(event.currentTarget.value)}/>
+      <select className="sc-file-sort" value={sort} aria-label="排序" onChange={event => setSort(event.currentTarget.value as SortKey)}>
+        <option value="newest">最新</option>
+        <option value="name">名称</option>
+        <option value="size">大小</option>
+      </select>
+    </div>}
+    {saving > 0 && <p className="sc-file-status" role="status">正在保存 {saving} 个文件…</p>}
     {notice && <p className="sc-file-notice" role="alert">{notice}</p>}
     {/* 全页只留这一个滚动容器：生成区和上传区各滚各的，滚轮会卡在上面那半。 */}
     <div className="sc-file-body">
@@ -174,21 +238,41 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
             {loading ? <p className="sc-file-empty" role="status">正在读取文件…</p>
               : visible.length ? <>
                   <ul className="sc-file-grid">{visible.map(row => <li key={row.id}>
-                    <button type="button" className="sc-file-preview" aria-label={`打开 ${row.name}`} disabled={!row.blob} onClick={() => openRow(row)}>
+                    <button type="button" className="sc-file-preview" aria-label={`打开 ${row.name}`} disabled={!row.blob} onClick={() => setPreview(row)}>
                       <FilePreview row={row}/>
                     </button>
                     <strong title={row.name}>{row.name}</strong>
                     <div className="sc-file-meta">
-                      <span>{row.kind === 'image' ? '图片' : row.kind === 'video' ? '视频' : '文档'}{row.size === null ? '' : ` · ${Math.max(1, Math.round(row.size / 1024))} KB`}</span>
+                      <span>{row.kind === 'image' ? '图片' : row.kind === 'video' ? '视频' : '文档'}{formatSize(row.size) ? ` · ${formatSize(row.size)}` : ''}</span>
                       {row.assetId ? <button type="button" className={pendingDelete === row.id ? 'sc-file-remove is-confirming' : 'sc-file-remove'} aria-label={pendingDelete === row.id ? `确认删除 ${row.name}` : `删除 ${row.name}`} onClick={() => { void removeRow(row); }}>{pendingDelete === row.id ? '确认删除' : '删除'}</button> : null}
                     </div>
                   </li>)}</ul>
                   {/* 数据丢失必须有一句最短事实句：上传只落本机库，换设备/清缓存就没了。 */}
                   <p className="sc-file-hint">上传的文件只存本机，换设备或清缓存会丢。</p>
                 </>
+              : query.trim()
+              ? <div className="sc-file-empty"><strong>没有匹配的文件</strong><span>换个关键词，或清空搜索。</span></div>
               : filter === 'all' && generated ? null
               : <div className="sc-file-empty"><FolderOpen size={28} aria-hidden="true"/><strong>暂无文件</strong><span>上传的图片、视频和文档会出现在这里。</span></div>}
           </>}
     </div>
+    {dragOver && <div className="sc-file-drop" aria-hidden="true">松开即可上传</div>}
+    {/* 预览走面板内弹层：window.open 被拦截时原来什么都不会发生，现在至少看得见文件。 */}
+    {preview && typeof document !== 'undefined' ? createPortal(
+      <div className="sc-file-viewer-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) setPreview(null); }}>
+        <div ref={dialogRef} className="sc-file-viewer" role="dialog" aria-modal="true" aria-label={preview.name} tabIndex={-1}>
+          <header>
+            <strong title={preview.name}>{preview.name}</strong>
+            <button ref={closeRef} type="button" className="sc-file-viewer-close" onClick={() => setPreview(null)}>关闭</button>
+          </header>
+          <div className="sc-file-viewer-body">
+            {previewUrl && preview.kind === 'image' ? <img src={previewUrl} alt=""/>
+              : previewUrl && preview.kind === 'video' ? <video src={previewUrl} controls playsInline/>
+              : previewUrl && preview.mimeType === 'application/pdf' ? <iframe src={previewUrl} title={preview.name}/>
+              : previewUrl ? <p className="sc-file-viewer-missing">这个格式不能直接预览。<a href={previewUrl} download={preview.name}>下载文件</a></p>
+              : <p className="sc-file-viewer-missing">这个文件没有可预览的内容。</p>}
+          </div>
+        </div>
+      </div>, document.body) : null}
   </section>;
 }

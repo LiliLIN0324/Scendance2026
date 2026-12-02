@@ -16,6 +16,8 @@ vi.mock('../lib/asset-files', () => ({ listAssetFiles: mocks.listFiles, storeAss
 describe('文件页', () => {
   afterEach(cleanup);
   beforeEach(() => {
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:preview'), configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
     mocks.listSources.mockResolvedValue([]);
     mocks.listFiles.mockResolvedValue([
       { id: 'video', scope: 'project-a', name: '现场.mp4', mimeType: 'video/mp4', size: 2048, createdAt: 2, blob: new Blob(['v']) },
@@ -145,5 +147,74 @@ describe('文件页', () => {
     fireEvent.keyDown(items[0], { key: 'Escape' });
     expect(screen.queryByRole('menu', { name: '新建文件' })).toBeNull();
     expect(document.activeElement).toBe(command);
+  });
+
+  it('大小按量级换单位，2 MB 不再写成 2048 KB', async () => {
+    mocks.listFiles.mockResolvedValue([
+      { id: 'big', scope: 'project-a', name: '大场景.mov', mimeType: 'video/quicktime', size: 2 * 1024 * 1024, createdAt: 3, blob: new Blob(['v']) },
+    ]);
+    render(<FileBrowser scope="project-a"/>);
+    expect(await screen.findByText('视频 · 2 MB')).toBeTruthy();
+  });
+
+  it('搜索按名字过滤，搜不到时给清空提示', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    const search = screen.getByLabelText('搜索文件');
+    fireEvent.change(search, { target: { value: '需求' } });
+    expect(screen.getByText('需求.pdf')).toBeTruthy();
+    expect(screen.queryByText('现场.mp4')).toBeNull();
+    fireEvent.change(search, { target: { value: '不存在' } });
+    expect(screen.getByText('没有匹配的文件')).toBeTruthy();
+    expect(screen.getByText('换个关键词，或清空搜索。')).toBeTruthy();
+  });
+
+  it('排序切到名称后按名称排，默认按最新在前', async () => {
+    mocks.listFiles.mockResolvedValue([
+      { id: 'a', scope: 'project-a', name: 'a.mp4', mimeType: 'video/mp4', size: 10, createdAt: 1, blob: new Blob(['a']) },
+      { id: 'b', scope: 'project-a', name: 'b.pdf', mimeType: 'application/pdf', size: 20, createdAt: 2, blob: new Blob(['b']) },
+    ]);
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('b.pdf');
+    const names = () => [...document.querySelectorAll('.sc-file-grid li strong')].map(node => node.textContent);
+    expect(names()).toEqual(['b.pdf', 'a.mp4']);
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'name' } });
+    expect(names()).toEqual(['a.mp4', 'b.pdf']);
+  });
+
+  it('把文件拖进页面就能上传', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    const file = new File(['x'], 'drop.pdf', { type: 'application/pdf' });
+    const section = document.querySelector('.sc-file-browser') as HTMLElement;
+    fireEvent.dragEnter(section, { dataTransfer: { types: ['Files'], files: [file] } });
+    expect(screen.getByText('松开即可上传')).toBeTruthy();
+    fireEvent.drop(section, { dataTransfer: { types: ['Files'], files: [file] } });
+    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
+    expect(screen.queryByText('松开即可上传')).toBeNull();
+  });
+
+  it('保存大文件时先报正在保存，完成就收', async () => {
+    let finish: (() => void) | undefined;
+    mocks.storeFiles.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    render(<FileBrowser scope="project-a"/>);
+    await screen.findByText('现场.mp4');
+    const file = new File(['x'], 'big.mov', { type: 'video/quicktime' });
+    fireEvent.change(screen.getByLabelText('上传文件'), { target: { files: [file] } });
+    expect((await screen.findByRole('status')).textContent).toBe('正在保存 1 个文件…');
+    finish?.();
+    await waitFor(() => expect(screen.queryByText('正在保存 1 个文件…')).toBeNull());
+  });
+
+  it('预览在面板内弹层打开，Esc 关闭并还焦点给缩略图', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    const opener = await screen.findByRole('button', { name: '打开 现场.mp4' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: '现场.mp4' });
+    expect(dialog).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '关闭' })));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '现场.mp4' })).toBeNull());
+    expect(document.activeElement).toBe(opener);
   });
 });
