@@ -29,6 +29,7 @@ import {
 import { facilityFootprintRing, facilityPlacementIssues } from './site-plan-facilities';
 import { formatAreaM2, formatLengthM, measureDraftReadout, measureValue, type PlanMeasureKind } from './site-plan-measure';
 import { metersPerDegreeLng } from './tdt-probe-scale';
+import { alignedTileCenter } from './basemap-alignment';
 import type { PlanSceneObject } from './plan-item-bridge';
 import type { PlanAnnotation, PlanFacility, PlanNode, PlanPoint, PlanRoute, PlanZone } from '../../../../supabase/functions/_shared/site-plan';
 import type { PlanningZoneSemantic } from '@/lib/outdoor-plan-tokens';
@@ -137,7 +138,55 @@ export function lngLatToEnu(lng: number, lat: number, anchorLng: number, anchorL
 }
 
 /**
- * 已放置物件面板的红线计数。
+ * 经纬度 → 画布 CSS 像素：直接走 EPSG:3857 墨卡托，与底图瓦片同一把尺子。
+ *
+ * 2026-12-02 用户「点位偏移、红线准」：`lngLatToEnu` 是「按锚点纬度取一个固定米/度」的
+ * 局部线性近似，精度随离锚点的距离衰减。锚点与点位在同一场地（≤2 km）时误差是厘米级，
+ * 所以红线看不出问题；一旦点位在另一个城市，线性尺与真墨卡托的余弦差就按距离放大——
+ * 杭州锚点 + 东方明珠（相距 160 km）实测 1328 m（z15 时 325 px）。
+ * 因此凡是「经纬度 → 屏幕」的落点（搜索候选钉、选区轮廓、选中地点）都走这里，
+ * 不再借道 ENU 原点；ENU 仍只用于场地内的米制几何。
+ *
+ * tileSource 与底图同源：OSM/Carto 等 WGS-84 源要像瓦片那样把视点先挪到 WGS-84 网格，
+ * 否则 GCJ 点位相对 WGS 影像还会再差 400 m 量级（见 basemap-alignment）。
+ */
+export function lngLatToPixel(
+  lng: number,
+  lat: number,
+  viewport: PlanViewport,
+  tileSource?: string,
+): { x: number; y: number } {
+  const world = 2 ** viewport.zoom * 256;
+  const center = tileSource ? alignedTileCenter(viewport.lng, viewport.lat, tileSource) : { lng: viewport.lng, lat: viewport.lat };
+  const toWorldY = (value: number) => {
+    const rad = Math.max(-85.05112878, Math.min(85.05112878, value)) * Math.PI / 180;
+    return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * world;
+  };
+  return rotateScreenAroundCenter(
+    {
+      x: (lng + 180) / 360 * world - (center.lng + 180) / 360 * world + viewport.canvasW / 2,
+      y: toWorldY(lat) - toWorldY(center.lat) + viewport.canvasH / 2,
+    },
+    viewport,
+    -(viewport.bearing ?? 0),
+  );
+}
+
+/**
+ * 经纬度 → 规划 ENU 点，但保证它回到屏幕时正好落在 `lngLatToPixel` 的位置。
+ * 给「下游已经按 ENU 发点、再统一投影」的绘制函数用：钉位/轮廓由真墨卡托定，
+ * 接口不变，画面不再因为离锚点远而漂。
+ */
+export function lngLatToPlanPoint(
+  lng: number,
+  lat: number,
+  viewport: PlanViewport,
+  tileSource?: string,
+): PlanPoint {
+  return planPixelToPoint(lngLatToPixel(lng, lat, viewport, tileSource), viewport);
+}
+
+/**
  * `plan.boundary` 仍是红线正源；它为空时，地图上已经看得见的闭合范围
  *（核对预览，或搜索选区）也算「有范围」，面板不要再写「还没画红线」。
  * 道路折线（kind = line）不是闭合用地，不计入。
@@ -2660,8 +2709,18 @@ export function isCandidateSearchPin(
   return matchCandidatePin(pins, selected) >= 0;
 }
 
-/** 只错开屏幕标记，不改变地点坐标；相邻/同坐标的候选也要能读到各自编号。 */
-export function layoutCandidatePins(points: readonly PlanPoint[]): PlanPoint[] {
+/**
+ * 只错开屏幕标记，不改变地点坐标；相邻/同坐标的候选也要能读到各自编号。
+ *
+ * 2026-12-02 用户「这个红色的点还是偏移的」：原来的环没有上限，34 px 一环，
+ * 在总览缩放下 1 px ≈ 16 m，两环 68 px 就是 1.1 km —— 图上看起来就是「整批钉偏了一公里」
+ * （红线不参与避让，所以只有钉错）。避让是像素行为，不能拿它表达地理：
+ * 加 `maxOffsetPx` 上限，超了就停在原地、宁可叠着（牵引线仍指回真坐标）。
+ */
+export function layoutCandidatePins(
+  points: readonly PlanPoint[],
+  maxOffsetPx = Number.POSITIVE_INFINITY,
+): PlanPoint[] {
   const placed: PlanPoint[] = [];
   for (const point of points) {
     let position = point;
@@ -2669,12 +2728,24 @@ export function layoutCandidatePins(points: readonly PlanPoint[]): PlanPoint[] {
     while (placed.some(other => Math.hypot(position.x - other.x, position.y - other.y) < 32)) {
       const angle = ((attempt % 8) / 8) * Math.PI * 2 - Math.PI / 2;
       const radius = (Math.floor(attempt / 8) + 1) * 34;
-      position = { x: point.x + Math.cos(angle) * radius, y: point.y + Math.sin(angle) * radius };
+      const next = { x: point.x + Math.cos(angle) * radius, y: point.y + Math.sin(angle) * radius };
+      if (Math.hypot(next.x - point.x, next.y - point.y) > maxOffsetPx) break;
+      position = next;
       attempt++;
     }
     placed.push(position);
   }
   return placed;
+}
+
+/** 候选钉避让的位移上限（米）：钉尖就是真实坐标，不能为了不重叠把它搬到另一个地点。 */
+export const CANDIDATE_PIN_MAX_OFFSET_M = 30;
+
+/** 按当前缩放把米制上限换成像素，并守住屏幕上的 68 px。 */
+export function candidatePinOffsetCapPx(viewport: PlanViewport): number {
+  const metersPerPx = planMetersPerPixel(viewport);
+  if (!Number.isFinite(metersPerPx) || metersPerPx <= 0) return CANDIDATE_PIN_MAX_OFFSET_M;
+  return Math.max(2, Math.min(68, CANDIDATE_PIN_MAX_OFFSET_M / metersPerPx));
 }
 
 /** 户外红线色：候选钉、定位钉统一用它，仓库里不再出现白色点位。 */
@@ -2769,7 +2840,7 @@ function paintOutdoorPin(ctx: CanvasRenderingContext2D, x: number, tipY: number,
 export function drawCandidatePins(c: PlanCanvasContext, pins: ReadonlyArray<{ point: PlanPoint; index: number; label?: string }>): void {
   const { ctx, viewport } = c;
   const anchors = pins.map(pin => planPointToPixel(pin.point, viewport));
-  const positions = layoutCandidatePins(anchors);
+  const positions = layoutCandidatePins(anchors, candidatePinOffsetCapPx(viewport));
   for (const [index, pin] of pins.entries()) {
     const anchor = anchors[index]!;
     const pt = positions[index]!;

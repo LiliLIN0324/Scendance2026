@@ -143,6 +143,8 @@ import {
   hexWithAlpha,
   isLayerVisible,
   lngLatToEnu,
+  lngLatToPixel,
+  lngLatToPlanPoint,
   placedItemsNeedsRedlineHint,
   placedRedlineCount,
   planMetersPerPixel,
@@ -4232,11 +4234,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     // 7a) 先画选区面（行政区边界），再画钉——钉压在上面不会被浅填充吞掉。
     const areaShape = searchAreaRef.current;
     if (areaShape && areaShape.polygon.length >= 3) {
-      const points = areaShape.polygon.map(([lng, lat]) => lngLatToEnu(
+      const points = areaShape.polygon.map(([lng, lat]) => lngLatToPlanPoint(
         lng,
         lat,
-        current.anchor?.lng ?? DEFAULT_ANCHOR_LNG,
-        current.anchor?.lat ?? DEFAULT_ANCHOR_LAT,
+        viewport,
+        activeSource,
       ));
       // 出框后中心挂着定位钉时，选区顶部标签让位给钉上胶囊（同一名称不画两枚）。
       drawSearchArea({ ctx: planCtx, viewport }, {
@@ -4254,22 +4256,22 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     if (candidatePins.length) {
       drawCandidatePins({ ctx: planCtx, viewport }, candidatePins.map((candidate, index) => ({
         // 选中的那一条用钉子自己的坐标：选地吸附后的修正点比检索源 POI 点更贴真实占地（2026-11-28）。
-        point: lngLatToEnu(
+        point: lngLatToPlanPoint(
           index === pinMatch && pin ? pin.lng : candidate.lng,
           index === pinMatch && pin ? pin.lat : candidate.lat,
-          current.anchor?.lng ?? DEFAULT_ANCHOR_LNG,
-          current.anchor?.lat ?? DEFAULT_ANCHOR_LAT,
+          viewport,
+          activeSource,
         ),
         index: candidate.index,
         ...(index === pinMatch && pin ? { label: pin.label } : {}),
       })));
     }
     if (pin && pinMatch < 0) {
-      const pinPoint = lngLatToEnu(
+      const pinPoint = lngLatToPlanPoint(
         pin.lng,
         pin.lat,
-        current.anchor?.lng ?? DEFAULT_ANCHOR_LNG,
-        current.anchor?.lat ?? DEFAULT_ANCHOR_LAT,
+        viewport,
+        activeSource,
       );
       // 钉上有序号（来自对话候选或下拉）就画成编号钉；没有序号才退回纯红钉。
       drawSearchPin({ ctx: planCtx, viewport }, {
@@ -14565,10 +14567,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
 
   // 与画笔使用同一套投影和避让坐标，缩放、平移、旋转后热区仍盖在编号上。
   const searchCandidateViewport = currentViewport();
-  const searchCandidatePositions = layoutCandidatePins((searchPins ?? []).map(pin => planPointToPixel(
-    lngLatToEnu(pin.lng, pin.lat, searchCandidateViewport.anchorLng ?? DEFAULT_ANCHOR_LNG, searchCandidateViewport.anchorLat ?? DEFAULT_ANCHOR_LAT),
-    searchCandidateViewport,
-  )));
+  const searchCandidatePositions = layoutCandidatePins((searchPins ?? []).map(pin => lngLatToPixel(
+    pin.lng, pin.lat, searchCandidateViewport, sourceRef.current)));
   const selectedSearchIndex = selectedSearchPlace
     ? (searchPins ?? []).findIndex(pin => pin.place?.id === selectedSearchPlace.id)
     : -1;
@@ -14579,14 +14579,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
    * 选中的地点不需要在候选里：有号就跟编号钉对齐，无号就按它自己的坐标定位。
    */
   const selectedSearchPosition = selectedSearchPlace
-    ? searchCandidatePositions[selectedSearchIndex] ?? planPointToPixel(
-      lngLatToEnu(
-        selectedSearchPlace.lng,
-        selectedSearchPlace.lat,
-        searchCandidateViewport.anchorLng ?? DEFAULT_ANCHOR_LNG,
-        searchCandidateViewport.anchorLat ?? DEFAULT_ANCHOR_LAT,
-      ),
+    ? searchCandidatePositions[selectedSearchIndex] ?? lngLatToPixel(
+      selectedSearchPlace.lng,
+      selectedSearchPlace.lat,
       searchCandidateViewport,
+      sourceRef.current,
     )
     : undefined;
   // 标题前缀的号只属于编号候选；历史/无号地点直接写名字，不编造序号。

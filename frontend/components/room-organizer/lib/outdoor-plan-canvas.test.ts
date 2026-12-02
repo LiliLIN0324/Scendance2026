@@ -35,6 +35,11 @@ import {
   planLabelInk,
   planPixelToPoint,
   planPointToPixel,
+  lngLatToEnu,
+  lngLatToPixel,
+  lngLatToPlanPoint,
+  candidatePinOffsetCapPx,
+  CANDIDATE_PIN_MAX_OFFSET_M,
   visiblePlanLayers,
   isCandidateSearchPin,
   type PlanCanvasContext,
@@ -134,6 +139,69 @@ describe('outdoor plan canvas core (H2-a)', () => {
     expect(top.y).toBeGreaterThan(mid.y);
     expect(mid.x).toBeCloseTo(0, 6);
     expect(mid.y).toBeCloseTo(0, 6);
+  });
+});
+
+/* ---------------- 经纬度落屏：真墨卡托（离锚点远也不漂） ---------------- */
+
+describe('lngLatToPixel（跨城搜地点）', () => {
+  /** 草稿锚点在杭州，搜的是上海东方明珠：相距 160 km。 */
+  const crossCity: PlanViewport = {
+    lng: 121.499718, lat: 31.239703, zoom: 15, canvasW: 899, canvasH: 685,
+    anchorLng: 120.163755, anchorLat: 30.276652,
+  };
+
+  it('视口中心就是目标点时，落回正中心，不因锚点在另一个城市而偏', () => {
+    const px = lngLatToPixel(121.499718, 31.239703, crossCity);
+    expect(px.x).toBeCloseTo(crossCity.canvasW / 2, 6);
+    expect(px.y).toBeCloseTo(crossCity.canvasH / 2, 6);
+  });
+
+  it('同时钉住旧路径的失灵：借 ENU 原点会偏出一公里', () => {
+    const oldPx = planPointToPixel(
+      lngLatToEnu(121.499718, 31.239703, 120.163755, 30.276652),
+      crossCity,
+    );
+    const driftPx = Math.hypot(oldPx.x - crossCity.canvasW / 2, oldPx.y - crossCity.canvasH / 2);
+    // z15 实测 325 px；低于 300 说明这条护栏失效了。
+    expect(driftPx).toBeGreaterThan(300);
+    expect(driftPx * planMetersPerPixel(crossCity)).toBeGreaterThan(1000);
+  });
+
+  it('lngLatToPlanPoint 往返同一像素（下游仍按 ENU 发点）', () => {
+    const point = lngLatToPlanPoint(121.499718, 31.239703, crossCity);
+    const px = planPointToPixel(point, crossCity);
+    expect(px.x).toBeCloseTo(crossCity.canvasW / 2, 6);
+    expect(px.y).toBeCloseTo(crossCity.canvasH / 2, 6);
+  });
+
+  it('WGS-84 图源按瓦片口径再挪一次：GCJ 点位相对 OSM 影像落在东南约 478 m', () => {
+    const gcj = lngLatToPixel(121.499718, 31.239703, crossCity, 'amap-satellite');
+    const osm = lngLatToPixel(121.499718, 31.239703, crossCity, 'osm');
+    const mpp = planMetersPerPixel(crossCity);
+    const dxM = (osm.x - gcj.x) * mpp;
+    const dyM = (osm.y - gcj.y) * mpp;
+    // GCJ−WGS 是西南 423 / 221 m：视点挪到 WGS 后，GCJ 点位相对中心就是东南。
+    expect(dxM).toBeGreaterThan(350);
+    expect(dxM).toBeLessThan(500);
+    expect(dyM).toBeGreaterThan(170);
+    expect(dyM).toBeLessThan(280);
+    expect(Math.hypot(dxM, dyM)).toBeCloseTo(478, -1);
+  });
+});
+
+/* ---------------- 候选钉避让的米制封顶 ---------------- */
+
+describe('候选钉避让封顶', () => {
+  it('低缩放下不把钉推到一公里外：位移按 30 m 封顶', () => {
+    const lowZoom: PlanViewport = { ...view, zoom: 13 };
+    const cap = candidatePinOffsetCapPx(lowZoom);
+    const crowded = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
+    for (const placed of layoutCandidatePins(crowded, cap)) {
+      const offset = Math.hypot(placed.x, placed.y);
+      expect(offset).toBeLessThanOrEqual(cap + 1e-9);
+      expect(offset * planMetersPerPixel(lowZoom)).toBeLessThanOrEqual(CANDIDATE_PIN_MAX_OFFSET_M + 1);
+    }
   });
 });
 
