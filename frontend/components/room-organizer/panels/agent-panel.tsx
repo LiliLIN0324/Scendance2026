@@ -122,6 +122,8 @@ import { localPlan } from '../lib/local-plan';
 import { readBriefMemory, writeBriefMemory } from '../lib/assistant-brief-memory';
 import { isVenueScaleCurrent, venueDimensionsMismatch, venueScaleBasis } from '../lib/venue-scale-basis';
 import { legacyGroundOf } from '../lib/legacy-ground';
+import { resolveGround } from '../lib/plan-ground';
+import { groundVisionDataUrl } from '../lib/agent-ground-vision';
 import { useVenueFactTracker } from '../lib/venue-fact-epoch';
 import {useLocalActivitySwitchGuard} from '../lib/local-activity-switch-guard';
 import {archiveLocalActivity, createLocalActivityBackup} from '@/lib/local-activities';
@@ -3460,7 +3462,10 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
         if(isAffirmativeIntent(trimmed)){if(venuePick.candidates.length===1)await handleVenuePick(venuePick.candidates[0]!);else say({role:'agent',text:'有多个地点，说名称或第几个。'});return;}
       }
       // 契约 trace 是 strictObject：只传 turnKey/sessionId/turnIndex/projectId，多余键会被整包拒收。
-      await outdoorWorkflow.handle(trimmed,clarification,undefined,readAgentDocuments(`${sessionScope}:${boundSessionId.current ?? 'local'}`),turnTrace?{turnKey:turnTrace.turnKey,sessionId:turnTrace.sessionId,turnIndex:turnTrace.turnIndex,...(turnTrace.projectId?{projectId:turnTrace.projectId}:{})}:undefined);return;
+      // 线 A：当前贴地底图压成一张快照随本轮送模型；取不到底图/占位/灰图就不带图，与加图前一致。
+      const groundSnapshot = await groundVisionDataUrl(resolveGround(layout, outdoorPlan));
+      const groundVisionImages = groundSnapshot ? visionImagesWithinBudget([groundSnapshot]).images : [];
+      await outdoorWorkflow.handle(trimmed,clarification,groundVisionImages.length?groundVisionImages:undefined,readAgentDocuments(`${sessionScope}:${boundSessionId.current ?? 'local'}`),turnTrace?{turnKey:turnTrace.turnKey,sessionId:turnTrace.sessionId,turnIndex:turnTrace.turnIndex,...(turnTrace.projectId?{projectId:turnTrace.projectId}:{})}:undefined);return;
     }
     if (!attachment && isExplicitProposalConfirmation(trimmed)) {
       if(!queued)say({role:'user',text:trimmed});
