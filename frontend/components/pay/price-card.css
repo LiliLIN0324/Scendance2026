@@ -11,6 +11,41 @@
   background: var(--paper, #fff);
 }
 
+/* 嵌进升级弹窗的按次 tab：外层卡片壳去掉，标题由 tab 承担，只留 SKU 与支付。 */
+.pay-card--embedded {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* 弹窗里没有卡片标题，用一句计费事实把 ⓘ 和右侧支付方式串起来。 */
+.pay-embed-fact {
+  min-width: 0;
+  font-size: var(--fs-p2, 12px);
+  line-height: var(--lh-p2, 20px);
+  color: var(--wk-muted, #71767E);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 弹窗里的主按钮独占一行，避免缩在第一个次数包下面。 */
+.pay-card--embedded .pay-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pay-card--embedded .pay-btn {
+  height: 40px;
+  justify-content: center;
+}
+
+.pay-card--embedded .pay-remaining {
+  text-align: center;
+}
+
 .pay-head {
   display: flex;
   align-items: center;
@@ -155,7 +190,7 @@
   border: 1px solid var(--ink, #141416);
   border-radius: var(--r-sm, 10px);
   background: var(--ink, #141416);
-  color: #fff;
+  color: var(--paper, #fff);
   font-size: 12px;
   cursor: pointer;
   transition: background var(--dur-1, 120ms) var(--ease-spec, cubic-bezier(.2, 0, 0, 1));
@@ -282,5 +317,17 @@
 @media (max-width: 768px) {
   .pay-skus {
     grid-template-columns: 1fr;
+  }
+
+  /* 窄屏：计费事实独占一行，支付方式徽标不跟着折行。 */
+  .pay-card--embedded .pay-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .pay-card--embedded .pay-embed-fact {
+    order: 3;
+    flex: 1 0 100%;
+    white-space: normal;
   }
 }

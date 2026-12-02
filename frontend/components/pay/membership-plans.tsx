@@ -20,11 +20,11 @@ import {
   planCardAction,
   subscriptionSkuFor,
   formatYuan,
-  PAY_SKUS,
   type BillingCycle,
   type PlanCode,
   type SubscriptionSku,
 } from '@/lib/pay/skus';
+import { PriceCard } from './price-card';
 import './membership-plans.css';
 
 /** 档位卡展示数据：权益与迁移 seed 的 entitlements 一一对应；off 项灰显。 */
@@ -102,11 +102,6 @@ const PLAN_CARDS: PlanCard[] = [
   ENTERPRISE_CARD,
 ];
 
-/** 弹窗底部「按次重建」入口的价位串，直接读 SKU 真值，不另写一套价。 */
-const TIMES_FACT = PAY_SKUS.map(
-  sku => `${sku.times === 1 ? '单次' : `${sku.times} 次`} ${formatYuan(sku.amountCents)}`,
-).join(' · ');
-
 function planLabel(plan: PlanCode): string {
   if (plan === 'pro') return '专业版';
   if (plan === 'team') return '团队版';
@@ -136,6 +131,7 @@ interface CheckoutState {
 
 export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'modal' } = {}) {
   const [cycle, setCycle] = useState<BillingCycle>('yearly');
+  const [pane, setPane] = useState<'plans' | 'times'>('plans');
   const [subscription, setSubscription] = useState<SubscriptionView | null>(null);
   const [checkout, setCheckout] = useState<CheckoutState | null>(null);
   const pollTimer = useRef<number | null>(null);
@@ -265,129 +261,155 @@ export function MembershipPlans({ variant = 'full' }: { variant?: 'full' | 'moda
       .catch(() => setCheckout(state => (state ? { ...state, qr: '' } : state)));
   }, [order, pending, checkout?.payUrl, checkout?.mode]);
 
+  const isModal = variant === 'modal';
+
   return (
-    <section className="mem" aria-label="会员订阅">
-      <div className="mem-toolbar">
-        <div className="mem-cycle" role="group" aria-label="计费周期">
+    <section className={`mem${isModal && pane === 'times' ? ' mem--times' : ''}`} aria-label="会员与重建次数">
+      {isModal && (
+        <div className="mem-tabs" role="group" aria-label="付费类型">
           <button
             type="button"
-            className={`mem-cycle-btn${cycle === 'monthly' ? ' mem-cycle-btn--on' : ''}`}
-            aria-pressed={cycle === 'monthly'}
-            onClick={() => setCycle('monthly')}
+            className={`mem-tab${pane === 'plans' ? ' mem-tab--on' : ''}`}
+            aria-pressed={pane === 'plans'}
+            onClick={() => setPane('plans')}
           >
-            按月
+            会员订阅
           </button>
           <button
             type="button"
-            className={`mem-cycle-btn${cycle === 'yearly' ? ' mem-cycle-btn--on' : ''}`}
-            aria-pressed={cycle === 'yearly'}
-            onClick={() => setCycle('yearly')}
+            className={`mem-tab${pane === 'times' ? ' mem-tab--on' : ''}`}
+            aria-pressed={pane === 'times'}
+            onClick={() => setPane('times')}
           >
-            按年
+            按次重建
           </button>
         </div>
-        <span className="mem-status">
-          当前：{planLabel(currentPlan)}
-          {subscription?.periodEnd ? ` · 有效期至 ${formatExpiry(subscription.periodEnd)}` : ''}
-        </span>
-      </div>
+      )}
 
-      <div className="mem-grid">
-        {PLAN_CARDS.map(card => {
-          const isEnterprise = card.plan === 'free' && card.monthlyCents === null;
-          // 弹窗（OnePlan 式）只放免费锚点 + 两个可购档；企业版留在 /pricing 全页。
-          if (isEnterprise && variant === 'modal') return null;
-          // 团队版年付（¥3,999）超单档 ¥998 上限，本轮已下架（active=false）；
-          // 前端团队卡固定展示月付 ¥399。年付档行保留以兼容历史订单，不下发、不展示、不能下单。
-          const teamMonthlyOnly = card.plan === 'team';
-          const cardCycle = teamMonthlyOnly ? 'monthly' : cycle;
-          const action = isEnterprise ? 'none' : planCardAction(card.plan, currentPlan, isPermanent);
-          const price = cardCycle === 'yearly' ? card.yearlyCents : card.monthlyCents;
-          const sku =
-            action === 'upgrade' && card.plan !== 'free'
-              ? subscriptionSkuFor(card.plan, cardCycle)
-              : null;
-          return (
-            <article key={card.name} className={`mem-card${card.recommended ? ' mem-card--hot' : ''}`}>
-              <header className="mem-card-head">
-                <h3 className="mem-card-name">
-                  {card.name}
-                  {card.recommended && <span className="mem-badge">推荐</span>}
-                </h3>
-                <p className="mem-card-tagline">{card.tagline}</p>
-              </header>
-              <div className="mem-price">
-                {isEnterprise ? (
-                  <b>面议</b>
-                ) : (
-                  <>
-                    <b key={cardCycle} className="mem-swap">{formatYuan(price ?? 0)}</b>
-                    <i>/{cardCycle === 'yearly' ? '年' : '月'}</i>
-                  </>
-                )}
-              </div>
-              {!isEnterprise && price !== null && price > 0 && cardCycle === 'yearly' && (
-                <p key="yearly-note" className="mem-price-note mem-swap">月均 {formatYuan(Math.round(price / 12))}，按年一次付清</p>
-              )}
-              <ul className="mem-features">
-                {card.features.map(([text, on]) => (
-                  <li key={text} className={on ? '' : 'mem-feature--off'}>
-                    {on ? (
-                      <Check size={13} strokeWidth={2} aria-hidden="true" />
+      {/* 订阅栏：周期切换 + 三张档位卡；企业版无线上价，弹窗里收成一条横带。 */}
+      {(!isModal || pane === 'plans') && (
+        <>
+          <div className="mem-toolbar">
+            <div className="mem-cycle" role="group" aria-label="计费周期">
+              <button
+                type="button"
+                className={`mem-cycle-btn${cycle === 'monthly' ? ' mem-cycle-btn--on' : ''}`}
+                aria-pressed={cycle === 'monthly'}
+                onClick={() => setCycle('monthly')}
+              >
+                按月
+              </button>
+              <button
+                type="button"
+                className={`mem-cycle-btn${cycle === 'yearly' ? ' mem-cycle-btn--on' : ''}`}
+                aria-pressed={cycle === 'yearly'}
+                onClick={() => setCycle('yearly')}
+              >
+                按年
+              </button>
+            </div>
+            <span className="mem-status">
+              当前：{planLabel(currentPlan)}
+              {subscription?.periodEnd ? ` · 有效期至 ${formatExpiry(subscription.periodEnd)}` : ''}
+            </span>
+          </div>
+
+          <div className="mem-grid">
+            {PLAN_CARDS.map(card => {
+              const isEnterprise = card.plan === 'free' && card.monthlyCents === null;
+              // 弹窗（OnePlan 式）只放免费锚点 + 两个可购档；企业版留在 /pricing 全页。
+              if (isEnterprise && variant === 'modal') return null;
+              // 团队版年付（¥3,999）超单档 ¥998 上限，本轮已下架（active=false）；
+              // 前端团队卡固定展示月付 ¥399。年付档行保留以兼容历史订单，不下发、不展示、不能下单。
+              const teamMonthlyOnly = card.plan === 'team';
+              const cardCycle = teamMonthlyOnly ? 'monthly' : cycle;
+              const action = isEnterprise ? 'none' : planCardAction(card.plan, currentPlan, isPermanent);
+              const price = cardCycle === 'yearly' ? card.yearlyCents : card.monthlyCents;
+              const sku =
+                action === 'upgrade' && card.plan !== 'free'
+                  ? subscriptionSkuFor(card.plan, cardCycle)
+                  : null;
+              return (
+                <article key={card.name} className={`mem-card${card.recommended ? ' mem-card--hot' : ''}`}>
+                  <header className="mem-card-head">
+                    <h3 className="mem-card-name">
+                      {card.name}
+                      {card.recommended && <span className="mem-badge">推荐</span>}
+                    </h3>
+                    <p className="mem-card-tagline">{card.tagline}</p>
+                  </header>
+                  <div className="mem-price">
+                    {isEnterprise ? (
+                      <b>面议</b>
                     ) : (
-                      <Minus size={13} strokeWidth={2} aria-hidden="true" />
+                      <>
+                        <b key={cardCycle} className="mem-swap">{formatYuan(price ?? 0)}</b>
+                        <i>/{cardCycle === 'yearly' ? '年' : '月'}</i>
+                      </>
                     )}
-                    <span>{text}</span>
-                  </li>
-                ))}
-              </ul>
-              {card.footerFact && <p className="mem-card-fact">{card.footerFact}</p>}
-              {action === 'upgrade' && sku && (
-                <button type="button" className="mem-cta" disabled={checkout?.busy} onClick={() => buy(sku)}>
-                  {checkout?.busy && checkout?.skuCode === sku.code ? (
-                    <Loader2 size={15} strokeWidth={1.75} className="mem-spin" />
-                  ) : (
-                    <QrCode size={15} strokeWidth={1.75} />
+                  </div>
+                  {!isEnterprise && price !== null && price > 0 && cardCycle === 'yearly' && (
+                    <p key="yearly-note" className="mem-price-note mem-swap">月均 {formatYuan(Math.round(price / 12))}，按年一次付清</p>
                   )}
-                  升级{card.name}
-                </button>
-              )}
-              {action === 'current' && (
-                <button type="button" className="mem-cta mem-cta--ghost" disabled>
-                  {isPermanent ? '永久权益' : '当前方案'}
-                </button>
-              )}
-            </article>
-          );
-        })}
-      </div>
+                  <ul className="mem-features">
+                    {card.features.map(([text, on]) => (
+                      <li key={text} className={on ? '' : 'mem-feature--off'}>
+                        {on ? (
+                          <Check size={13} strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          <Minus size={13} strokeWidth={2} aria-hidden="true" />
+                        )}
+                        <span>{text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {card.footerFact && <p className="mem-card-fact">{card.footerFact}</p>}
+                  {action === 'upgrade' && sku && (
+                    <button type="button" className="mem-cta" disabled={checkout?.busy} onClick={() => buy(sku)}>
+                      {checkout?.busy && checkout?.skuCode === sku.code ? (
+                        <Loader2 size={15} strokeWidth={1.75} className="mem-spin" />
+                      ) : (
+                        <QrCode size={15} strokeWidth={1.75} />
+                      )}
+                      升级{card.name}
+                    </button>
+                  )}
+                  {action === 'current' && (
+                    <button type="button" className="mem-cta mem-cta--ghost" disabled>
+                      {isPermanent ? '永久权益' : '当前方案'}
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
 
-      {/* 弹窗只放三张可比价的档位卡；企业版与按次重建在卡阵下方收成两条横条，
-          与 /pricing 内容一致，又不把弹窗撑成四列。 */}
-      {variant === 'modal' && (
-        <div className="mem-more">
-          <div className="mem-ent">
-            <div className="mem-ent-main">
-              <p className="mem-ent-head">
-                <span className="mem-ent-name">{ENTERPRISE_CARD.name}</span>
-                <span className="mem-ent-tagline">{ENTERPRISE_CARD.tagline}</span>
-              </p>
-              <p className="mem-ent-features">
-                {ENTERPRISE_CARD.features.map(([text]) => text).join(' · ')}
-              </p>
+          {isModal && (
+            <div className="mem-more">
+              <div className="mem-ent">
+                <div className="mem-ent-main">
+                  <p className="mem-ent-head">
+                    <span className="mem-ent-name">{ENTERPRISE_CARD.name}</span>
+                    <span className="mem-ent-tagline">{ENTERPRISE_CARD.tagline}</span>
+                  </p>
+                  <p className="mem-ent-features">
+                    {ENTERPRISE_CARD.features.map(([text]) => text).join(' · ')}
+                  </p>
+                </div>
+                <div className="mem-ent-price">
+                  <b>面议</b>
+                  <i>{ENTERPRISE_CARD.footerFact}</i>
+                </div>
+              </div>
             </div>
-            <div className="mem-ent-price">
-              <b>面议</b>
-              <i>{ENTERPRISE_CARD.footerFact}</i>
-            </div>
-          </div>
-          <div className="mem-addon">
-            <span className="mem-addon-name">按次重建</span>
-            <span className="mem-addon-facts">{TIMES_FACT}</span>
-            <a className="mem-addon-link" href="/pricing" target="_blank" rel="noopener noreferrer">
-              去购买 ↗
-            </a>
-          </div>
+          )}
+        </>
+      )}
+
+      {/* 按次栏复用 /pricing 的 PriceCard，去掉卡片标题，避免和 tab 重名。 */}
+      {isModal && pane === 'times' && (
+        <div className="mem-times">
+          <PriceCard embedded />
         </div>
       )}
 

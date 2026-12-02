@@ -86,29 +86,40 @@ describe('membership plans', () => {
     expect(screen.queryByRole('button', { name: '升级团队版' })).toBeNull();
   });
 
-  it('弹窗变体：企业版与按次重建收成横条，企业版不出购买按钮', async () => {
+  it('弹窗变体：默认会员订阅，三档卡 + 企业版，按次包不出现', async () => {
     render(<MembershipPlans variant="modal" />);
     await waitFor(() => expect(screen.getByText(/当前：免费版/)).toBeTruthy());
 
-    // 企业版不占第四张卡，改一条横条：权益一行、面议与线下事实在右
-    expect(screen.getByText(/10 个席位 · 4K 导出（去水印） · 私有素材库 · 对公合同 \+ 专票/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '会员订阅' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '按次重建' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByText('面议')).toBeTruthy();
     expect(screen.getByText('线下合同，不进线上支付。')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '升级企业版' })).toBeNull();
-
-    // 按次重建入口：价位直接读 SKU，链接到购买页
-    expect(screen.getByText('按次重建')).toBeTruthy();
-    expect(screen.getByText('单次 ¥4.90 · 3 次 ¥9.90 · 10 次 ¥29.90')).toBeTruthy();
-    const link = screen.getByRole('link', { name: /去购买/ });
-    expect(link.getAttribute('href')).toBe('/pricing');
+    expect(screen.queryByText('单次重建')).toBeNull();
   });
 
-  it('全页变体不渲染弹窗底部横条', async () => {
+  it('弹窗变体：切到按次重建，订阅卡与企业版让位给次数包', async () => {
+    render(<MembershipPlans variant="modal" />);
+    await waitFor(() => expect(screen.getByText(/当前：免费版/)).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: '按次重建' }));
+    expect(screen.getByText('单次重建')).toBeTruthy();
+    expect(screen.getByText('3 次重建')).toBeTruthy();
+    expect(screen.getByText('10 次重建')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /模拟支付|去支付/ })).toBeTruthy();
+    expect(screen.queryByText('面议')).toBeNull();
+    expect(screen.queryByText(/当前：免费版/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '会员订阅' }));
+    expect(screen.getByText(/当前：免费版/)).toBeTruthy();
+    expect(screen.queryByText('单次重建')).toBeNull();
+  });
+
+  it('全页变体不渲染弹窗 tab', async () => {
     render(<MembershipPlans />);
     await waitFor(() => expect(screen.getByText(/当前：免费版/)).toBeTruthy());
 
-    expect(screen.queryByRole('link', { name: /去购买/ })).toBeNull();
-    expect(screen.queryByText('单次 ¥4.90 · 3 次 ¥9.90 · 10 次 ¥29.90')).toBeNull();
+    expect(screen.queryByRole('button', { name: '会员订阅' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '按次重建' })).toBeNull();
   });
 
   it('免费权益之外的项目灰显（—），勾选项带对勾', () => {

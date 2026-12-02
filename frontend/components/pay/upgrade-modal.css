@@ -25,6 +25,7 @@
   /* OnePlan 式尺寸稳定：高度锁死，周期切换等内容变化由左栏滚动吸收，
      弹窗整体不随内容跳变。 */
   height: min(680px, calc(100vh - 48px));
+  transition: height var(--dur-2, 200ms) var(--ease-spec, cubic-bezier(.2, 0, 0, 1));
   border-radius: var(--r-lg, 18px);
   background: var(--paper, #fff);
   box-shadow: var(--e2, 0 16px 48px rgba(20, 20, 22, 0.18));
@@ -80,8 +81,28 @@
 }
 
 .upm-main {
+  display: flex;
+  flex-direction: column;
   padding: var(--sp-5, 24px) var(--sp-5, 24px) var(--sp-4, 16px);
   overflow-y: auto;
+}
+
+/* 让订阅/按次两栏都能撑满弹窗剩余高度，按次内容可垂直居中。 */
+.upm-main > .mem {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 按次栏只有一组次数包：弹窗随内容收短，避免下半屏空着；
+   二维码/凭证出现后再放开到标准高度。 */
+.upm:has(.mem--times) {
+  height: min(520px, calc(100vh - 48px));
+}
+
+.upm:has(.mem--times):has(.pay-qr),
+.upm:has(.mem--times):has(.pay-receipt),
+.upm:has(.mem--times):has(.pay-qr-link) {
+  height: min(680px, calc(100vh - 48px));
 }
 
 /* 右栏：--plane 纸面 + hair 分隔，纯白规范，不用渐变色块。 */
@@ -131,8 +152,25 @@
     height: calc(100vh - 48px);
   }
 
+  .upm:has(.mem--times) {
+    height: min(560px, calc(100vh - 48px));
+  }
+
+  /* 二维码/凭证仍占整屏，避免小屏上收银内容被截。 */
+  .upm:has(.mem--times):has(.pay-qr),
+  .upm:has(.mem--times):has(.pay-receipt),
+  .upm:has(.mem--times):has(.pay-qr-link) {
+    height: calc(100vh - 48px);
+  }
+
   .upm-aside {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upm {
+    transition: none;
   }
 }
 
@@ -145,6 +183,7 @@ body.is-theme-dark .upm-overlay {
    进收银台的对应物；支付宝当面付没有托管页，商家自建收银台 + 二维码）。
    :has() 纯 CSS 切换，弹窗整体尺寸保持不动。 */
 .upm-main:has(.mem-checkout) .mem-toolbar,
+.upm-main:has(.mem-checkout) .mem-tabs,
 .upm-main:has(.mem-checkout) .mem-grid,
 .upm-main:has(.mem-checkout) .mem-more,
 .upm-main:has(.mem-checkout) .upm-head {

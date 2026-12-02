@@ -24,7 +24,7 @@ function formatTime(value: string | null): string {
   return date.toLocaleString('zh-CN', { hour12: false });
 }
 
-export function PriceCard({ compact = false }: { compact?: boolean }) {
+export function PriceCard({ compact = false, embedded = false }: { compact?: boolean; embedded?: boolean }) {
   const [sku, setSku] = useState<SkuCode>('scan_3');
   const [order, setOrder] = useState<PayOrderView | null>(null);
   const [mode, setMode] = useState<PayMode>(isMockMode() ? 'mock' : payProvider === 'aichashou' ? 'sandbox' : 'live');
@@ -138,14 +138,17 @@ export function PriceCard({ compact = false }: { compact?: boolean }) {
   const aichashouPaid = payProvider === 'aichashou' && quotaRemaining !== null && !purchaseUrl;
   const paid = order?.status === 'paid' || aichashouPaid;
   const pending = order?.status === 'pending' || aichashouPending;
+  const selectedSku = PAY_SKUS.find(item => item.code === sku);
 
   return (
-    <div className={`pay-card${compact ? ' pay-card--compact' : ''}`}>
+    <div className={`pay-card${compact ? ' pay-card--compact' : ''}${embedded ? ' pay-card--embedded' : ''}`}>
       <header className="pay-head">
-        <span className="pay-icon" aria-hidden>
-          <ScanLine size={16} strokeWidth={1.75} />
-        </span>
-        <span className="pay-title">按次重建</span>
+        {!embedded && (
+          <span className="pay-icon" aria-hidden>
+            <ScanLine size={16} strokeWidth={1.75} />
+          </span>
+        )}
+        {!embedded && <span className="pay-title">按次重建</span>}
         <button
           type="button"
           className="pay-info-btn"
@@ -155,6 +158,7 @@ export function PriceCard({ compact = false }: { compact?: boolean }) {
         >
           <Info size={16} strokeWidth={1.75} />
         </button>
+        {embedded && <span className="pay-embed-fact">提交时预扣 1 次，失败或超时返还</span>}
         <span className={`pay-mode pay-mode--${mode}`}>{modeLabel(mode)}</span>
       </header>
 
@@ -188,7 +192,15 @@ export function PriceCard({ compact = false }: { compact?: boolean }) {
       <div className="pay-actions">
         <button type="button" className="pay-btn" onClick={buy} disabled={busy}>
           {busy ? <Loader2 size={16} strokeWidth={1.75} className="pay-spin" /> : <QrCode size={16} strokeWidth={1.75} />}
-          {pending ? '等待支付结果' : paid ? '再买一单' : mode === 'mock' ? '模拟支付（本地）' : '去支付'}
+          {pending
+            ? '等待支付结果'
+            : paid
+              ? '再买一单'
+              : mode === 'mock'
+                ? '模拟支付（本地）'
+                : selectedSku
+                  ? `去支付 ${formatYuan(selectedSku.amountCents)}`
+                  : '去支付'}
         </button>
         {order && (
           <span className="pay-remaining">
