@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardList, Images, Layers, Plus, RailCrate, Scan, UsersRound } from '@/components/solid-icons';
 import './asset-browser.css';
 
@@ -65,6 +65,12 @@ export function AssetBrowser({ category, open, onCategory, onCreate, creationOpe
   files: ReactNode;
 }): JSX.Element {
   const [section, setSection] = useState<'assets' | 'files'>('assets');
+  // 整页拖入的文件会由文件页收下；这里只负责把可见面板切到「文件」，让用户看到结果。
+  useEffect(() => {
+    const open = (): void => setSection('files');
+    window.addEventListener('scendance:open-files-panel', open);
+    return () => window.removeEventListener('scendance:open-files-panel', open);
+  }, []);
   const visited = useRef(new Set<AssetPage>());
   const activeDefinition = categories.find(item => item.id === category)!;
   if (open) visited.current.add(activeDefinition.page);

@@ -16,6 +16,7 @@ vi.mock('../lib/asset-files', () => ({ listAssetFiles: mocks.listFiles, storeAss
 describe('文件页', () => {
   afterEach(cleanup);
   beforeEach(() => {
+    vi.clearAllMocks();
     Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:preview'), configurable: true });
     Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
     mocks.listSources.mockResolvedValue([]);
@@ -182,7 +183,9 @@ describe('文件页', () => {
     expect(names()).toEqual(['a.mp4', 'b.pdf']);
   });
 
-  it('把文件拖进页面就能上传', async () => {
+  it('把文件拖进页面就能上传，并让面板切到文件页', async () => {
+    const request = vi.fn();
+    window.addEventListener('scendance:open-files-panel', request);
     render(<FileBrowser scope="project-a"/>);
     const file = new File(['x'], 'drop.pdf', { type: 'application/pdf' });
     const section = document.querySelector('.sc-file-browser') as HTMLElement;
@@ -190,6 +193,22 @@ describe('文件页', () => {
     expect(screen.getByText('松开即可上传')).toBeTruthy();
     fireEvent.drop(section, { dataTransfer: { types: ['Files'], files: [file] } });
     await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
+    expect(request).toHaveBeenCalledOnce();
+    expect(screen.queryByText('松开即可上传')).toBeNull();
+    window.removeEventListener('scendance:open-files-panel', request);
+  });
+
+  it('拖到文件页以外（画布/页面空白）也能收下', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    const file = new File(['y'], 'anywhere.png', { type: 'image/png' });
+    fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file] } });
+    await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
+  });
+
+  it('拖的是物件库条目（无 files）时不接管', () => {
+    render(<FileBrowser scope="project-a"/>);
+    fireEvent.drop(document.body, { dataTransfer: { types: ['text/plain'], files: [] } });
+    expect(mocks.storeFiles).not.toHaveBeenCalled();
     expect(screen.queryByText('松开即可上传')).toBeNull();
   });
 

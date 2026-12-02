@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FileDown, FolderOpen, Image as ImageIcon, Plus, Upload, Video } from '@/components/solid-icons';
 import { listStoredSources, type StoredSource } from '@/lib/source-storage';
@@ -63,7 +63,7 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
   const [preview, setPreview] = useState<FileRow | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const dragDepth = useRef(0);
+  const uploadRef = useRef<(files: FileList | File[] | null) => Promise<void>>(async () => {});
   const input = useRef<HTMLInputElement>(null);
   const createRef = useRef<HTMLDivElement>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
@@ -102,6 +102,37 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     return () => URL.revokeObjectURL(url);
   }, [preview]);
   useDialogFocus(!!preview, dialogRef, { initialFocusRef: closeRef, onEscape: () => setPreview(null), trap: true });
+
+  // 拖拽上传不再只认「文件」页那一块：拖到画布或素材页时文件页可能是 hidden 的，
+  // 原来的 onDrop 根本收不到；2026-12-02 用户从桌面拖图片进来「不行」就是这条路。
+  // 现在整页接管（捕获阶段），拖入就存进当前项目文件库，并把面板切到文件页。
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (event: DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    const onEnter = (event: DragEvent): void => { if (!hasFiles(event)) return; depth += 1; setDragOver(true); };
+    const onOver = (event: DragEvent): void => { if (hasFiles(event)) event.preventDefault(); };
+    const onLeave = (): void => { depth = Math.max(0, depth - 1); if (!depth) setDragOver(false); };
+    const onDrop = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth = 0;
+      setDragOver(false);
+      const files = event.dataTransfer?.files;
+      if (!files?.length) return;
+      window.dispatchEvent(new Event('scendance:open-files-panel'));
+      void uploadRef.current(files);
+    };
+    document.addEventListener('dragenter', onEnter, true);
+    document.addEventListener('dragover', onOver, true);
+    document.addEventListener('dragleave', onLeave, true);
+    document.addEventListener('drop', onDrop, true);
+    return () => {
+      document.removeEventListener('dragenter', onEnter, true);
+      document.removeEventListener('dragover', onOver, true);
+      document.removeEventListener('dragleave', onLeave, true);
+      document.removeEventListener('drop', onDrop, true);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -146,6 +177,7 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     catch (error) { setNotice(error instanceof Error ? error.message : '文件未保存，请重试。'); }
     finally { setSaving(0); }
   };
+  uploadRef.current = upload;
 
   const removeRow = async (row: FileRow): Promise<void> => {
     if (!row.assetId) return;
@@ -172,26 +204,9 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     items[next]?.focus();
   };
 
-  // 拖拽上传：进一次计一次深度，子元素之间移动不会把遮罩闪没。
-  const onDragEnter = (event: DragEvent<HTMLElement>): void => {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    dragDepth.current += 1;
-    setDragOver(true);
-  };
-  const onDragLeave = (): void => {
-    dragDepth.current = Math.max(0, dragDepth.current - 1);
-    if (dragDepth.current === 0) setDragOver(false);
-  };
-  const onDrop = (event: DragEvent<HTMLElement>): void => {
-    event.preventDefault();
-    dragDepth.current = 0;
-    setDragOver(false);
-    void upload(event.dataTransfer?.files ?? null);
-  };
+  // 拖拽上传：整页接收（见上面的 document 监听），这里只负责遮罩。
 
-  return <section className={dragOver ? 'sc-file-browser is-dragging' : 'sc-file-browser'} aria-label="文件"
-    onDragEnter={onDragEnter} onDragOver={event => event.preventDefault()} onDragLeave={onDragLeave} onDrop={onDrop}>
+  return <section className="sc-file-browser" aria-label="文件">
     <div className="sc-file-filter-row">
       <nav aria-label="文件类型">
         {([['all', '全部'], ['generated', '生成'], ['image', '图片'], ['video', '视频'], ['document', '文档']] as const).map(([id, label]) =>
@@ -256,7 +271,6 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
               : <div className="sc-file-empty"><FolderOpen size={28} aria-hidden="true"/><strong>暂无文件</strong><span>上传的图片、视频和文档会出现在这里。</span></div>}
           </>}
     </div>
-    {dragOver && <div className="sc-file-drop" aria-hidden="true">松开即可上传</div>}
     {/* 预览走面板内弹层：window.open 被拦截时原来什么都不会发生，现在至少看得见文件。 */}
     {preview && typeof document !== 'undefined' ? createPortal(
       <div className="sc-file-viewer-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) setPreview(null); }}>
@@ -274,5 +288,6 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
           </div>
         </div>
       </div>, document.body) : null}
+    {dragOver && typeof document !== 'undefined' ? createPortal(<div className="sc-file-drop" aria-hidden="true">松开即可上传</div>, document.body) : null}
   </section>;
 }

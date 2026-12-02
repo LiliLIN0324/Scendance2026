@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssetBrowser, type AssetCategory } from './asset-browser';
@@ -136,5 +136,14 @@ describe('统一素材面板', () => {
     fireEvent.click(screen.getByRole('button', { name: '新建高斯场景' }));
     expect(screen.getByTestId('inline-generation')).toBeTruthy();
     expect(screen.getByTestId('gaussian-library')).toBeTruthy();
+  });
+
+  it('整页拖入文件后把可见面板切到「文件」', () => {
+    const { container } = render(<Harness />);
+    const filePage = container.querySelector('.sc-asset-file-page') as HTMLElement;
+    expect(filePage.hasAttribute('hidden')).toBe(true);
+    act(() => { window.dispatchEvent(new Event('scendance:open-files-panel')); });
+    expect(screen.getByRole('button', { name: '文件' }).getAttribute('aria-pressed')).toBe('true');
+    expect(filePage.hasAttribute('hidden')).toBe(false);
   });
 });

@@ -37,8 +37,8 @@
 .sc-file-notice { margin:8px 12px 0; color:var(--err); font-size:12px; }
 .sc-file-generated { border-bottom:1px solid var(--hair); }
 .sc-file-generated .sc-library.is-card { min-height:180px; }
-/* 拖拽上传：整个文件页接收，遮罩不吃指针事件。 */
-.sc-file-drop { position:absolute; inset:8px; z-index:8; display:grid; place-items:center; border:1px dashed var(--muted); border-radius:12px; background:var(--plane); color:var(--ink); font-size:12px; pointer-events:none; }
+/* 拖拽上传：整页接收文件，遮罩铺满视口、不吃指针事件。 */
+.sc-file-drop { position:fixed; inset:12px; z-index:95; display:grid; place-items:center; border:1px dashed var(--muted); border-radius:12px; background:var(--plane); color:var(--ink); font-size:12px; pointer-events:none; }
 /* 预览弹层：面板内的固定层，Esc / 点背景关闭。 */
 .sc-file-viewer-backdrop { position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:24px; background:#00000099; }
 .sc-file-viewer { display:flex; flex-direction:column; max-width:min(920px,92vw); max-height:86vh; overflow:hidden; border-radius:12px; background:var(--paper); box-shadow:0 24px 60px #00000055; }
