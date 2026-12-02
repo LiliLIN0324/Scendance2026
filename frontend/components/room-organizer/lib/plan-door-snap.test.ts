@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanViewport } from './outdoor-plan-canvas';
 import { planMetersPerPixel } from './outdoor-plan-canvas';
-import { DOOR_SNAP_TOLERANCE_PX, doorSnapWalls, snapDoorToIndoorEdge } from './plan-door-snap';
+import { DOOR_SNAP_TOLERANCE_PX, doorSnapBuildings, doorSnapWalls, snapDoorToIndoorEdge } from './plan-door-snap';
 
 const viewport: PlanViewport = { lng: 120.15, lat: 30.25, zoom: 19, canvasW: 1200, canvasH: 800 };
 
@@ -245,5 +245,97 @@ describe('snapDoorToIndoorEdge（手画的墙，2026-11-18 用户口径）', () 
     ]);
     expect(walls.map(wall => wall.id)).toEqual(['ok']);
     expect(doorSnapWalls(undefined)).toEqual([]);
+  });
+});
+
+/**
+ * 2026-12-02 用户报「这个门没有办法放到生成的室内区域」：
+ * 那块灰的室内区域是 `plan.buildings` 的建筑足迹，不是分区——吸附必须也认它。
+ */
+describe('snapDoorToIndoorEdge（生成的室内区域，2026-12-02）', () => {
+  /** 同尺寸的建筑足迹：南边 y = 2（与分区下边错开 2 m，用于验证「谁近吸谁」）。 */
+  const building = {
+    id: 'building:0',
+    points: [
+      { x: 0, y: 2 },
+      { x: 20, y: 2 },
+      { x: 20, y: 14 },
+      { x: 0, y: 14 },
+    ],
+  };
+
+  it('贴在建筑足迹边线上：落点正好在边上，角度沿墙', () => {
+    const snap = snapDoorToIndoorEdge({
+      pt: { x: 10, y: 2 + pxToMeters(4) },
+      zones: [],
+      buildings: [building],
+      viewport,
+    });
+    expect(snap).not.toBeNull();
+    expect(snap!.buildingId).toBe('building:0');
+    expect(snap!.zoneId).toBeUndefined();
+    expect(snap!.point.y).toBeCloseTo(2, 6);
+    expect(snap!.rotationDeg).toBeCloseTo(0, 5);
+    // 形心在北侧，朝外就是南（−90°）。
+    expect(snap!.normalDeg).toBeCloseTo(-90, 5);
+  });
+
+  it('建筑边与分区边同权：谁近吸谁', () => {
+    // 离分区下边 1px、离建筑南边 4px → 吸分区。
+    const zoneNear = snapDoorToIndoorEdge({
+      pt: { x: 10, y: pxToMeters(1) },
+      zones: [indoor],
+      buildings: [building],
+      viewport,
+    })!;
+    expect(zoneNear.zoneId).toBe(indoor.id);
+    expect(zoneNear.buildingId).toBeUndefined();
+
+    // 离建筑南边 1px、离分区下边 4px → 吸建筑。
+    const buildingNear = snapDoorToIndoorEdge({
+      pt: { x: 10, y: 2 + pxToMeters(1) },
+      zones: [indoor],
+      buildings: [building],
+      viewport,
+    })!;
+    expect(buildingNear.buildingId).toBe('building:0');
+    expect(buildingNear.zoneId).toBeUndefined();
+    expect(buildingNear.point.y).toBeCloseTo(2, 6);
+  });
+
+  it('建筑边超过阈值不吸（与分区同一 10px 口径）', () => {
+    expect(snapDoorToIndoorEdge({
+      pt: { x: 10, y: 2 + pxToMeters(DOOR_SNAP_TOLERANCE_PX) },
+      zones: [],
+      buildings: [building],
+      viewport,
+    })).not.toBeNull();
+    expect(snapDoorToIndoorEdge({
+      pt: { x: 10, y: 2 + pxToMeters(11) },
+      zones: [],
+      buildings: [building],
+      viewport,
+    })).toBeNull();
+  });
+
+  it('包围盒粗筛不误杀：拐角外侧的门还是能吸到最近的边', () => {
+    const snap = snapDoorToIndoorEdge({
+      pt: { x: -pxToMeters(4), y: 2 - pxToMeters(4) },
+      zones: [],
+      buildings: [building],
+      viewport,
+    })!;
+    expect(snap.buildingId).toBe('building:0');
+    // 离两条边等距时取先遇到的那条（南边），落点仍在角上附近。
+    expect(snap.point.y).toBeCloseTo(2, 6);
+    expect(snap.point.x).toBeCloseTo(0, 6);
+  });
+
+  it('doorSnapBuildings 只收 ≥3 点的闭合环（退化的直接跳过）', () => {
+    expect(doorSnapBuildings([
+      { id: 'ok', points: building.points },
+      { id: 'bad', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+    ]).map(item => item.id)).toEqual(['ok']);
+    expect(doorSnapBuildings(undefined)).toEqual([]);
   });
 });

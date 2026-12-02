@@ -5,7 +5,7 @@ import { ROOM_OBJECT_TAGS } from './room-builder';
 import { planFootprintShapes, type PlanFootprintStrokeShape, type ShellPoint } from '../lib/plan-footprint-geometry';
 import { buildGroundLabel, buildPlanGroundSticker, buildPlanPropObject } from './plan-props-builder';
 import { addIndoorWalls } from './plan-indoor-walls';
-import { isDoorTemplateId, isWindowTemplateId } from '../lib/plan-indoor-walls';
+import { buildingsCarryingOpenings, isDoorTemplateId, isWindowTemplateId } from '../lib/plan-indoor-walls';
 import { workerRoleColor, workerSticker } from '../lib/oneplan-stickers';
 import { libraryEntryColor } from '../lib/oneplan-library';
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
@@ -38,6 +38,9 @@ const ELEVATION = {
   // 范围框压在场地线之上：它是「取景框」，读图优先级最高。
   scope: 0.052,
   zone: 0.062,
+  // 生成的室内区域地面色块：压在分区色块之下（重叠时以分区语义色为准），
+  // 仍在场地线（0.05）之上，不抢白线。
+  building: 0.06,
   facility: 0.074,
   route: 0.086,
   marker: 0.134,
@@ -47,6 +50,12 @@ const ELEVATION = {
 } as const;
 
 const MARKER_RADIUS = 0.9;
+
+/** 生成的室内区域地面色块：与 2D `drawBuildingLayer` 同一套灰（fill 62% + 浅描边）。 */
+const BUILDING_FILL_COLOR = '#2e3440';
+const BUILDING_FILL_OPACITY = 0.62;
+const BUILDING_STROKE_COLOR = '#e8eef4';
+const BUILDING_STROKE_OPACITY = 0.75;
 
 function shapePoint(point: ShellPoint, metrics: { width: number; depth: number }): [number, number] {
   return [point.x - metrics.width / 2, -(point.z - metrics.depth / 2)];
@@ -313,6 +322,53 @@ export function buildPlanFootprint(
     z: point.z - metrics.depth / 2,
   });
   const zoneEnvironment = new Map(plan.zones.map(zone => [zone.id, zone.environment] as const));
+  // 门窗先算成一份，两处消费：立墙开洞，以及决定「哪几栋铺地面色块」——同一份判据，不各算一套。
+  const localDoors = shapes.props
+    .filter(prop => isDoorTemplateId(prop.templateId))
+    .map(prop => ({ id: prop.id, center: toLocal(prop.center), widthM: prop.width }));
+  const localWindows = shapes.props
+    .filter(prop => isWindowTemplateId(prop.templateId))
+    .map(prop => ({
+      id: prop.id,
+      center: toLocal(prop.center),
+      widthM: prop.width,
+      // 2026-11-18 属性面板可改窗台/窗高；没改过就走 lib 的 0.9 / 1.2。
+      ...(prop.windowSillM !== undefined ? { sillM: prop.windowSillM } : {}),
+      ...(prop.windowHeightM !== undefined ? { heightM: prop.windowHeightM } : {}),
+    }));
+  const localBuildings = shapes.buildings.map(building => ({
+    id: building.id,
+    points: building.points.map(toLocal),
+  }));
+
+  // 2026-12-02 用户：2D 里建筑足迹是灰块，3D 只立墙会看着缺一块。
+  // 只给「门窗落在边上」的那几栋铺块——与立墙同一份判据，不铺全场的 OSM 建筑。
+  const walledBuildingIds = new Set(
+    buildingsCarryingOpenings(localBuildings, localDoors, localWindows).map(building => building.id),
+  );
+  for (const building of shapes.buildings) {
+    if (!walledBuildingIds.has(building.id) || building.points.length < 3) continue;
+    const mesh = new THREE.Mesh(
+      ringShape(THREE, building.points, metrics),
+      flatMaterial(THREE, BUILDING_FILL_COLOR, BUILDING_FILL_OPACITY),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = ELEVATION.building;
+    mesh.userData.planBuildingId = building.id;
+    group.add(mesh);
+    const buildingBorder = borderLine(
+      THREE,
+      building.points,
+      metrics,
+      BUILDING_STROKE_COLOR,
+      BUILDING_STROKE_OPACITY,
+      ELEVATION.building + 0.0005,
+      lineMaterials,
+      1.5,
+    );
+    if (buildingBorder) group.add(buildingBorder);
+  }
+
   addIndoorWalls(
     THREE,
     group,
@@ -323,28 +379,22 @@ export function buildPlanFootprint(
       semantic: zone.semantic,
       points: zone.points.map(toLocal),
     })),
-    shapes.props
-      .filter(prop => isDoorTemplateId(prop.templateId))
-      .map(prop => ({ id: prop.id, center: toLocal(prop.center), widthM: prop.width })),
-    // 2026-11-18 窗：同一套贴墙开洞，洞口不落地（窗台高在 lib 里定）。
-    shapes.props
-      .filter(prop => isWindowTemplateId(prop.templateId))
-      .map(prop => ({
-        id: prop.id,
-        center: toLocal(prop.center),
-        widthM: prop.width,
-        // 2026-11-18 属性面板可改窗台/窗高；没改过就走 lib 的 0.9 / 1.2。
-        ...(prop.windowSillM !== undefined ? { sillM: prop.windowSillM } : {}),
-        ...(prop.windowHeightM !== undefined ? { heightM: prop.windowHeightM } : {}),
-      })),
-    // 手画的墙：与分区边线同一把尺子（先换壳体系，再减半个场地），否则整层墙会偏半个场地。
-    shapes.walls
-      .filter(wall => wall.points.length === 2)
-      .map(wall => ({
-        id: wall.id,
-        a: toLocal(wall.points[0]!),
-        b: toLocal(wall.points[1]!),
-      })),
+    localDoors,
+    {
+      // 2026-11-18 窗：同一套贴墙开洞，洞口不落地（窗台高在 lib 里定）。
+      windows: localWindows,
+      // 手画的墙：与分区边线同一把尺子（先换壳体系，再减半个场地），否则整层墙会偏半个场地。
+      extraWalls: shapes.walls
+        .filter(wall => wall.points.length === 2)
+        .map(wall => ({
+          id: wall.id,
+          a: toLocal(wall.points[0]!),
+          b: toLocal(wall.points[1]!),
+        })),
+      // 2026-12-02 生成的室内区域：与分区边同一套立墙/开洞。
+      // 只给「有门窗落在边上」的那几栋立（lib 里按净空判），不把整片 OSM 建筑都挤出墙来。
+      buildings: localBuildings,
+    },
   );
 
   // 设施：按平面上的占地矩形 + 朝向铺一块地贴（"物料在哪儿"先落在个真实占位上）。

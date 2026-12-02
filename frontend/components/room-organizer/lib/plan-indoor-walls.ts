@@ -11,7 +11,13 @@
  * 3. 「就在场地上出现一个莫名其妙的门」——没吸附到边上的门不开洞，只留它自己的图标；
  * 4. 「先 2m，以后再说」——门洞高度先固定 2 m。
  *
- * 只认 `environment === 'indoor'` 的分区：室外分区没有墙，开洞也就没有意义。
+ * 只认「有墙的室内」：`environment/semantic = indoor` 的分区、用户手画的墙（`plan.walls`），
+ * 以及 2026-12-02 接入的生成室内区域（`plan.buildings` 建筑足迹）。室外分区不立墙。
+ *
+ * 2026-12-02 用户报「这个门没有办法放到生成的室内区域」：那块灰的室内区域是从地图
+ * 拉回来的建筑足迹，此前既不参与吸附、也不参与立墙，门放上去永远只是一枚图标。
+ * 现在建筑边与分区边走同一套吸附/开洞；但建筑只在一扇门窗真的落在它边上时才立墙——
+ * 一场可能挂着上百栋房，不能把整片 OSM 建筑全部挤出墙体。
  */
 import type { ShellPoint } from './plan-footprint-geometry';
 
@@ -111,6 +117,17 @@ export interface IndoorWallZone extends ZoneIndoorLike {
   points: readonly ShellPoint[];
 }
 
+/**
+ * 生成的室内区域（`plan.buildings` 的建筑足迹，壳体米制闭合环）。
+ *
+ * 没有 environment/semantic 字段：它本来就不属于分区——地图认定它是房子，
+ * 才被画成室内区域（2D `drawBuildingLayer` 同口径）。
+ */
+export interface IndoorWallBuilding {
+  id: string;
+  points: readonly ShellPoint[];
+}
+
 /** 门：中心点已换成壳体坐标，宽度取它自己的占地宽。 */
 export interface IndoorWallDoor {
   id: string;
@@ -139,7 +156,7 @@ export interface IndoorWallOpening {
 
 export interface IndoorWall {
   /**
-   * 这面墙归谁：分区墙填 zone.id，手画墙填 plan.walls 自己的 id。
+   * 这面墙归谁：分区墙填 zone.id，建筑墙填 building.id，手画墙填 plan.walls 自己的 id。
    * 2026-11-18 用户口径「不造假 uuid」——手画墙不属于任何分区，就不填，不编一个。
    */
   ownerId?: string;
@@ -164,7 +181,7 @@ export type IndoorDoorRefusalReason = 'door-wider-than-wall' | 'window-wider-tha
 /** 拒绝开洞的门：墙保持完整，留在场地上当图标。 */
 export interface IndoorDoorRefusal {
   doorId: string;
-  /** 同 `IndoorWall.ownerId`：手画墙上被拒时是墙的 id，分区墙上被拒时是分区 id。 */
+  /** 同 `IndoorWall.ownerId`：手画墙上被拒时是墙的 id，分区墙上被拒时是分区 id，建筑墙上是建筑 id。 */
   ownerId?: string;
   wallLength: number;
   doorWidth: number;
@@ -184,6 +201,11 @@ export interface PlanIndoorWallsOptions {
   extraWalls?: readonly ExtraIndoorWall[];
   /** 窗：与门同一套贴墙判定，洞口不落地。 */
   windows?: readonly IndoorWallWindow[];
+  /**
+   * 生成的室内区域（`plan.buildings`）：与分区边同权，但只在一扇门窗真的落在它边上时立墙。
+   * 不传就不立建築墙（旧调用方行为不变）。
+   */
+  buildings?: readonly IndoorWallBuilding[];
 }
 
 function projectOnSegment(
@@ -199,6 +221,31 @@ function projectOnSegment(
   const x = a.x + dx * t;
   const z = a.z + dz * t;
   return { t, dist: Math.hypot(pt.x - x, pt.z - z) };
+}
+
+/**
+ * 哪些生成的室内区域该立墙 / 该铺地面色块：门窗真的落在它某条边上才算。
+ *
+ * 2D 吸附、3D 立墙、3D 地面色块共用这一份判据——否则会出现「有墙没块」
+ * 或「有块没墙」两种看起来都像 bug 的偏差。
+ */
+export function buildingsCarryingOpenings(
+  buildings: readonly IndoorWallBuilding[],
+  doors: readonly IndoorWallDoor[],
+  windows: readonly IndoorWallWindow[] = [],
+  tolerance = DOOR_ON_WALL_TOLERANCE_M,
+): IndoorWallBuilding[] {
+  const openings = [...doors, ...windows].filter(item => item.widthM > 0);
+  if (!openings.length) return [];
+  return buildings.filter(building => {
+    const ring = building.points;
+    if (ring.length < 3) return false;
+    return openings.some(item => ring.some((a, index) => {
+      const b = ring[(index + 1) % ring.length]!;
+      const hit = projectOnSegment(item.center, a, b);
+      return !!hit && hit.dist <= tolerance;
+    }));
+  });
 }
 
 /**
@@ -232,6 +279,20 @@ export function planIndoorWalls(
     const length = Math.hypot(extra.b.x - extra.a.x, extra.b.z - extra.a.z);
     if (!(length >= MIN_WALL_LENGTH_M)) continue;
     walls.push({ ownerId: extra.id, a: extra.a, b: extra.b, length, openings: [] });
+  }
+
+  // 生成室内区域（plan.buildings）：门窗落在哪栋的边上，才给哪栋立墙。
+  // 理由：建筑足迹是地图拉回来的场地事实，一场上百栋；全量挤出墙既重又吵，
+  // 用户此刻要的是「在这栋里开一扇门」。
+  for (const building of buildingsCarryingOpenings(options.buildings ?? [], doors, options.windows ?? [], tolerance)) {
+    const ring = building.points;
+    for (let index = 0; index < ring.length; index += 1) {
+      const a = ring[index]!;
+      const b = ring[(index + 1) % ring.length]!;
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (!(length >= MIN_WALL_LENGTH_M)) continue;
+      walls.push({ ownerId: building.id, a, b, length, openings: [] });
+    }
   }
 
   const refusals: IndoorDoorRefusal[] = [];

@@ -196,4 +196,103 @@ describe('buildPlanFootprint 接入（plan 坐标 → 墙体）', () => {
       .flatMap(mesh => raycaster.intersectObject(mesh, false));
     expect(hits.length).toBeGreaterThan(0);
   });
+
+  /**
+   * 2026-12-02 用户报「这个门没有办法放到生成的室内区域」：
+   * `plan.buildings` 的建筑足迹要和分区边一样能立墙、能开洞。
+   */
+  function makeBuildingPlan(withDoor: boolean): SitePlanData {
+    return {
+      schemaVersion: 1,
+      anchor: { lng: 120.15, lat: 30.28 },
+      boundary: BOUNDARY,
+      zones: [],
+      buildings: [{
+        id: 'building:0',
+        name: '国大',
+        points: [{ x: -5, y: -3 }, { x: 5, y: -3 }, { x: 5, y: 3 }, { x: -5, y: 3 }],
+      }],
+      facilities: withDoor
+        ? [{
+            id: 'door-1',
+            templateId: 'icon:door',
+            name: '门',
+            position: { x: 0, y: -3 },
+            rotationDeg: 0,
+            size: { width: 1.2, depth: 0.1 },
+            notes: '',
+          }]
+        : [],
+      routes: [],
+      nodes: [],
+      workers: [],
+      measurements: [],
+      annotations: [],
+    } as unknown as SitePlanData;
+  }
+
+  it('生成的室内区域：门吸在建筑边上时立墙，并在那一面开洞', () => {
+    const group = footprint(makeBuildingPlan(true));
+    const walls = group.getObjectByName('plan-indoor-walls') as THREE.Group;
+    expect(walls).toBeTruthy();
+    expect(walls.userData.planIndoorWalls).toBe(4);
+    expect(walls.userData.planIndoorWallOpenings).toBe(1);
+    // 墙归建筑，不冒充分区。
+    for (const mesh of walls.children) expect(mesh.userData.planOwnerId).toBe('building:0');
+
+    const holed = walls.children.find(
+      (mesh): mesh is THREE.Mesh => mesh instanceof THREE.Mesh && mesh.userData.planIndoorWallOpenings === 1,
+    )!;
+    expect(holed).toBeTruthy();
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(0, 1, 5), new THREE.Vector3(0, 0, -1));
+    // 门在 plan (0, −3)：壳体里世界 z = 3；y = 1 穿得过去，y = 2.5 打过梁。
+    expect(raycaster.intersectObject(holed, false)).toHaveLength(0);
+    raycaster.ray.origin.set(0, 2.5, 5);
+    expect(raycaster.intersectObject(holed, false).length).toBeGreaterThan(0);
+  });
+
+  it('生成的室内区域没门窗时不立墙（不把整片 OSM 建筑都挤出墙来）', () => {
+    const group = footprint(makeBuildingPlan(false));
+    expect(group.getObjectByName('plan-indoor-walls')).toBeUndefined();
+  });
+
+  /** 地面色块：2D 是灰块，3D 只立墙会看着缺一块（2026-12-02 用户）。 */
+  function buildingFloor(group: THREE.Group, id: string): THREE.Mesh | undefined {
+    return group.children.find(
+      (child): child is THREE.Mesh => child instanceof THREE.Mesh && child.userData.planBuildingId === id,
+    );
+  }
+
+  it('有门的建筑在 3D 里铺一块灰色地面，尺寸就是它的足迹', () => {
+    const group = footprint(makeBuildingPlan(true));
+    const floor = buildingFloor(group, 'building:0');
+    expect(floor).toBeTruthy();
+    const box = new THREE.Box3().setFromObject(floor!);
+    // 建筑 plan (−5,−3)–(5,3) → 壳体 x 5–15 / z 4–10 → group 局部 x ±5 / z ±3。
+    expect(box.min.x).toBeCloseTo(-5, 4);
+    expect(box.max.x).toBeCloseTo(5, 4);
+    expect(box.min.z).toBeCloseTo(-3, 4);
+    expect(box.max.z).toBeCloseTo(3, 4);
+    // 贴地、且压在分区色块之下。
+    expect(box.min.y).toBeCloseTo(box.max.y, 5);
+    expect(box.min.y).toBeGreaterThan(0.049);
+    expect(box.min.y).toBeLessThan(0.062);
+  });
+
+  it('没门的建筑不铺地块（不铺全场的 OSM 建筑）', () => {
+    const group = footprint(makeBuildingPlan(false));
+    expect(buildingFloor(group, 'building:0')).toBeUndefined();
+  });
+
+  it('两栋楼只给有门的那栋铺块（与立墙同一份判据）', () => {
+    const plan = makeBuildingPlan(true);
+    plan.buildings = [
+      ...(plan.buildings ?? []),
+      { id: 'building:1', points: [{ x: 6, y: -3 }, { x: 8, y: -3 }, { x: 8, y: -1 }, { x: 6, y: -1 }] },
+    ];
+    const group = footprint(plan);
+    expect(buildingFloor(group, 'building:0')).toBeTruthy();
+    expect(buildingFloor(group, 'building:1')).toBeUndefined();
+    expect(group.getObjectByName('plan-indoor-walls')!.userData.planIndoorWalls).toBe(4);
+  });
 });

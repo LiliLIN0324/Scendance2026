@@ -15,6 +15,7 @@ import {
   INDOOR_WALL_THICKNESS_M,
   planIndoorWalls,
   type ExtraIndoorWall,
+  type IndoorWallBuilding,
   type IndoorWallDoor,
   type IndoorWallWindow,
   type IndoorWallZone,
@@ -39,14 +40,22 @@ export function addIndoorWalls(
   parent: ThreeNS.Object3D,
   zones: readonly IndoorWallZone[],
   doors: readonly IndoorWallDoor[],
-  /** 窗：同一套贴墙/开洞，洞口不落地（窗台高来自 opening.bottomFromFloor）。 */
-  windows: readonly IndoorWallWindow[] = [],
-  /** 手画的墙（`plan.walls`）：已经换成壳体系，和分区边线一起立墙、开洞。 */
-  extraWalls: readonly ExtraIndoorWall[] = [],
+  options: {
+    /** 窗：同一套贴墙/开洞，洞口不落地（窗台高来自 opening.bottomFromFloor）。 */
+    windows?: readonly IndoorWallWindow[];
+    /** 手画的墙（`plan.walls`）：已经换成壳体系，和分区边线一起立墙、开洞。 */
+    extraWalls?: readonly ExtraIndoorWall[];
+    /** 生成的室内区域（`plan.buildings`）：只给「门窗落在边上」的那几栋立墙。 */
+    buildings?: readonly IndoorWallBuilding[];
+  } = {},
 ): AddedIndoorWalls {
+  const windows = options.windows ?? [];
+  const extraWalls = options.extraWalls ?? [];
+  const buildings = options.buildings ?? [];
   const plan = planIndoorWalls(zones, doors, {
     ...(windows.length ? { windows } : {}),
     ...(extraWalls.length ? { extraWalls } : {}),
+    ...(buildings.length ? { buildings } : {}),
   });
   if (!plan.walls.length) return { walls: 0, openings: 0, refusals: plan.refusals.length };
 
@@ -86,7 +95,8 @@ export function addIndoorWalls(
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.planIndoorWall = true;
-    // owner 可能是分区，也可能是墙自己（手画墙），所以不叫 planZoneId、也不编造。
+    // owner 可能是分区、手画墙自己，也可能是生成的室内区域（建筑足迹），
+    // 所以不叫 planZoneId、也不编造。
     if (wall.ownerId) mesh.userData.planOwnerId = wall.ownerId;
     mesh.userData.planIndoorWallOpenings = wall.openings.length;
     group.add(mesh);

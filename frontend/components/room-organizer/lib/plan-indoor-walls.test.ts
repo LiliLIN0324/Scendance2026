@@ -245,6 +245,74 @@ describe('planIndoorWalls（手画的墙）', () => {
   });
 });
 
+/**
+ * 2026-12-02 用户报「这个门没有办法放到生成的室内区域」：
+ * 生成的室内区域 = `plan.buildings` 建筑足迹，现在与分区边同一套立墙/开洞，
+ * 但只在门窗真的落在它边上时才立墙（一整片 OSM 建筑不能全挤出墙来）。
+ */
+describe('planIndoorWalls（生成的室内区域 / plan.buildings）', () => {
+  const building = { id: 'building:0', points: RECT.points };
+
+  it('没门窗落在边上的建筑不立墙（不把整片场地建筑都挤出墙来）', () => {
+    const { walls } = planIndoorWalls([], [], { buildings: [building] });
+    expect(walls).toHaveLength(0);
+  });
+
+  it('门吸在建筑边线上时：四条边立墙，门所在的边开 2 m 洞，ownerId 是建筑 id', () => {
+    const { walls, refusals } = planIndoorWalls([], [door({ center: { x: 5, z: 0 } })], { buildings: [building] });
+    expect(refusals).toHaveLength(0);
+    expect(walls).toHaveLength(4);
+    expect(walls.every(wall => wall.ownerId === 'building:0')).toBe(true);
+    const holed = walls.filter(wall => wall.openings.length === 1);
+    expect(holed).toHaveLength(1);
+    expect(holed[0]!.openings[0]).toEqual({
+      doorId: 'door-1',
+      centerAlongWall: 0,
+      width: 1.2,
+      height: INDOOR_DOOR_HEIGHT_M,
+      bottomFromFloor: 0,
+    });
+  });
+
+  it('门离建筑边超过 3 cm：建筑不立墙（没吸上不算画在这面墙上）', () => {
+    const { walls } = planIndoorWalls([], [door({ center: { x: 5, z: DOOR_ON_WALL_TOLERANCE_M * 2 } })], { buildings: [building] });
+    expect(walls).toHaveLength(0);
+  });
+
+  it('门比建筑边宽：拒绝开洞并报建筑 id，墙保持完整', () => {
+    // RECT 的南边 10 m；10.2 m 的门加两侧墙垤放不下 → 拒绝。
+    const { walls, refusals } = planIndoorWalls([], [door({ center: { x: 5, z: 0 }, widthM: 10.2 })], { buildings: [building] });
+    expect(walls).toHaveLength(4);
+    expect(walls.every(wall => wall.openings.length === 0)).toBe(true);
+    expect(refusals).toEqual([
+      { doorId: 'door-1', ownerId: 'building:0', wallLength: 10, doorWidth: 10.2, reason: 'door-wider-than-wall' },
+    ]);
+  });
+
+  it('只给有门窗的那一栋立墙，旁边的楼不跟着立', () => {
+    const neighbor = { id: 'building:1', points: RECT.points.map(point => ({ x: point.x + 20, z: point.z })) };
+    const { walls } = planIndoorWalls([], [door({ center: { x: 5, z: 0 } })], { buildings: [building, neighbor] });
+    expect(walls).toHaveLength(4);
+    expect(walls.every(wall => wall.ownerId === 'building:0')).toBe(true);
+  });
+
+  it('窗也认建筑边：洞口不落地', () => {
+    const { walls } = planIndoorWalls([], [], {
+      buildings: [building],
+      windows: [{ id: 'win-1', center: { x: 5, z: 0 }, widthM: 1.5 }],
+    });
+    const opening = walls.flatMap(wall => wall.openings)[0]!;
+    expect(opening.doorId).toBe('win-1');
+    expect(opening.bottomFromFloor).toBe(0.9);
+  });
+
+  it('分区边与建筑边重合时：门开在分区墙上（分区先入列），建筑墙仍然立着不留空', () => {
+    const { walls } = planIndoorWalls([RECT], [door({ center: { x: 5, z: 0 } })], { buildings: [building] });
+    expect(walls.filter(wall => wall.openings.length === 1)).toHaveLength(1);
+    expect(walls.find(wall => wall.openings.length === 1)!.ownerId).toBe('zone-indoor');
+  });
+});
+
 describe('isDoorTemplateId（和 2D 吸附同一份门图标口径）', () => {
   it.each([
     'door',

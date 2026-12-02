@@ -121,6 +121,15 @@ export interface PlanFootprintWallShape {
   points: ShellPoint[];
 }
 
+/**
+ * 生成的室内区域（`plan.buildings` 建筑足迹）：闭合环，已换算到壳体系。
+ * 2026-12-02：门能在它上面吸附、3D 能给有门的楼立墙开洞（`addIndoorWalls`）。
+ */
+export interface PlanFootprintBuildingShape {
+  id: string;
+  points: ShellPoint[];
+}
+
 export interface PlanFootprintFacilityShape {
   id: string;
   points: ShellPoint[];
@@ -257,6 +266,11 @@ export interface PlanFootprintShapes {
    * 与分区边线一起交给 `addIndoorWalls` 立墙、由门开洞。
    */
   walls: PlanFootprintWallShape[];
+  /**
+   * 生成的室内区域（`plan.buildings`）：与分区边界同一把尺子换算到壳体，
+   * 交给 `addIndoorWalls` 后只给「门窗落在边上」的那几栋立墙。
+   */
+  buildings: PlanFootprintBuildingShape[];
   facilities: PlanFootprintFacilityShape[];
   /** 需要真正立起来的 3D 物件（与 facilities 一一对应，尺寸/朝向已换算到壳体）。 */
   props: PlanPropShape[];
@@ -390,7 +404,7 @@ function annotationShape(annotation: PlanAnnotation, frame: PlanShellFrame): Pla
 }
 
 export function planFootprintShapes(
-  plan: Pick<SitePlanData, 'boundary' | 'designScope' | 'zones' | 'walls' | 'facilities' | 'routes' | 'nodes' | 'workers' | 'measurements' | 'annotations'>,
+  plan: Pick<SitePlanData, 'boundary' | 'designScope' | 'zones' | 'walls' | 'buildings' | 'facilities' | 'routes' | 'nodes' | 'workers' | 'measurements' | 'annotations'>,
   target: { width: number; depth: number },
   options?: { clampPoints?: boolean },
 ): PlanFootprintShapes | null {
@@ -414,6 +428,12 @@ export function planFootprintShapes(
     walls: (plan.walls ?? []).map(wall => ({
       id: wall.id,
       points: wall.points.map(point => frame.toShell(point)),
+    })),
+    // 2026-12-02 用户报「门放不进生成的室内区域」：建筑足迹也要进 3D 墙/门洞链路。
+    // 不落地面色块、不参与分区语义——它只是「哪儿有墙可开门」的几何。
+    buildings: (plan.buildings ?? []).map(building => ({
+      id: building.id,
+      points: building.points.map(point => frame.toShell(point)),
     })),
     facilities: plan.facilities.map(facility => ({
       id: facility.id,

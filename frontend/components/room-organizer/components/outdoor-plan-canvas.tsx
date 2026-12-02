@@ -321,7 +321,7 @@ import { clampRingMoveToBoundary, nearestMergeTarget, nearestPolylineEdge, neare
 // 2026-11-17 #118 补漏：属性卡「选中数」口径（车也算一件；漏算 → 车辆属性卡弹不出来）。
 import { planSelectionCount } from '../lib/site-plan-selection';
 // 2026-11-16 用户指令：门放到室内区域边线 10px 内要贴边。
-import { doorSnapWalls, snapDoorToIndoorEdge } from '../lib/plan-door-snap';
+import { doorSnapBuildings, doorSnapWalls, snapDoorToIndoorEdge } from '../lib/plan-door-snap';
 import type { DoorSnap } from '../lib/plan-door-snap';
 // 2026-11-18 用户口径：墙是线（两点成段 + 吸室内分区边），3D 挤出、门吸墙已有。
 import { resolveDrawnWall, snapWallPointToIndoorEdge } from '../lib/plan-wall-draw';
@@ -6336,6 +6336,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           pt,
           zones: planRef.current.zones,
           walls: doorSnapWalls(planRef.current.walls),
+          // 2026-12-02：生成的室内区域（建筑足迹）也是墙，门能贴在它上面。
+          buildings: doorSnapBuildings(planRef.current.buildings),
           viewport: currentViewport(),
         })
         : null;
@@ -8102,6 +8104,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         pt,
         zones: current.zones,
         walls: doorSnapWalls(current.walls),
+        // 2026-12-02 用户报「这个门没有办法放到生成的室内区域」：建筑足迹与分区边同权。
+        buildings: doorSnapBuildings(current.buildings),
         viewport: currentViewport(),
       })
       : null;
@@ -8133,10 +8137,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     });
     selectFacility(result.value.id);
     const hint = result.issues && result.issues.length > 0 ? `，注意：${result.issues.map(i => i.message).join('。')}` : '';
+    // 2026-12-02：门没贴上任何一面墙时，3D 不会开洞（用户「放进去却像没放」）。如实回一句。
+    const freeDoor = armedTemplateSnapsToWall(templateId) && !doorSnap ? '；没贴到墙上，3D 里不会开洞' : '';
     const angle = rotationDeg;
     // 2026-11-20 审计 K7：压到别的设施时补一句软提示（问题清单里也会记一条，挪开就消失）。
     const overlap = facilityOverlapNotice(result.value, [...current.facilities, result.value]);
-    setEditMessage(`已放置「${result.value.name}」${angle ? `（${Math.round(angle)}°）` : ''}，继续单击放置或 Esc 结束${hint}${overlap ? `；${overlap}` : ''}`);
+    setEditMessage(`已放置「${result.value.name}」${angle ? `（${Math.round(angle)}°）` : ''}，继续单击放置或 Esc 结束${freeDoor}${hint}${overlap ? `；${overlap}` : ''}`);
     // 2026-11-16 落位后清掉跟随幽灵：否则 3D 预览模型会和刚落地的真模型叠在同一位置。
     ghostPointRef.current = null;
     draw();
@@ -11261,6 +11267,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           pt: hit.pt,
           zones: planRef.current.zones,
           walls: doorSnapWalls(planRef.current.walls),
+          buildings: doorSnapBuildings(planRef.current.buildings),
           viewport: currentViewport(),
         })
         : null;
@@ -11268,6 +11275,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const snapChanged =
         (doorSnapRef.current?.zoneId ?? null) !== (snap?.zoneId ?? null) ||
         (doorSnapRef.current?.wallId ?? null) !== (snap?.wallId ?? null) ||
+        (doorSnapRef.current?.buildingId ?? null) !== (snap?.buildingId ?? null) ||
         (snap !== null && (Math.abs(doorSnapRef.current!.point.x - snap.point.x) > 1e-9 || Math.abs(doorSnapRef.current!.point.y - snap.point.y) > 1e-9));
       doorSnapRef.current = snap;
       const ghost = ghostPointRef.current;

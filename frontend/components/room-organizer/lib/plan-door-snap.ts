@@ -8,12 +8,14 @@
  * 不是墙的法线——取法线会把门横着钉穿墙面（截图里那根斜穿蓝线的橙条就是这个）。
  * 墙面朝外方向另外给一个 normalDeg，只给「贴边高亮」那根小刻度用，不写进门。
  *
- * 只认 `environment === 'indoor'` 的分区：室外分区没有墙，吸边没有意义。
+ * 只认「有墙的室内」：`environment/semantic = indoor` 的分区，或用户手画的墙
+ * （2026-12-02 起加上 `plan.buildings` 的生成室内区域，见 `snapDoorToIndoorEdge`）。
+ * 室外分区没有墙，吸边没有意义。
  * 纯函数，不碰画布：像素只用来量「离边多远」，吸上去的坐标在米制里算，
  * 所以缩放多少都不会让门偏离边线（像素距离只是阈值，不参与落点）。
  */
 
-import { planPointToPixel, type PlanViewport } from './outdoor-plan-canvas';
+import { planMetersPerPixel, planPointToPixel, type PlanViewport } from './outdoor-plan-canvas';
 import { zoneIsIndoor } from './plan-indoor-walls';
 import type { PlanPoint } from '../../../../supabase/functions/_shared/site-plan';
 
@@ -32,6 +34,18 @@ export interface DoorSnapWall {
   points: readonly [PlanPoint, PlanPoint];
 }
 
+/**
+ * 参与吸附的「生成的室内区域」（`plan.buildings` 的建筑足迹，米制闭合环）。
+ *
+ * 2026-12-02 用户报「这个门没有办法放到生成的室内区域」：那块灰的室内区域是从地图
+ * 拉回来的建筑足迹，不是分区——此前吸附只认室内分区边与手画墙，门永远贴不上去。
+ * 现在建筑边与分区边同权（谁近吸谁），3D 立墙判据同步（`plan-indoor-walls`）。
+ */
+export interface DoorSnapBuilding {
+  id: string;
+  points: readonly PlanPoint[];
+}
+
 export interface DoorSnap {
   /** 吸到边上的落点（米制，正好在边线/墙线上）。 */
   point: PlanPoint;
@@ -39,10 +53,12 @@ export interface DoorSnap {
   rotationDeg: number;
   /** 墙面朝外的法线角（同上口径，只给贴边高亮的小刻度用）。 */
   normalDeg: number;
-  /** 吸到了哪个室内分区（手画墙上吸住时没有分区，省略）。 */
+  /** 吸到了哪个室内分区（手画墙/建筑上吸住时没有分区，省略）。 */
   zoneId?: string;
-  /** 吸到了哪段手画墙；分区边赢的时候没有这个字段。 */
+  /** 吸到了哪段手画墙；分区边或建筑边赢的时候没有这个字段。 */
   wallId?: string;
+  /** 吸到了哪栋生成的室内区域（建筑足迹）；分区边/手画墙赢的时候没有这个字段。 */
+  buildingId?: string;
   /** 命中的那条边（米制两端，画高亮用）。 */
   edge: readonly [PlanPoint, PlanPoint];
 }
@@ -64,7 +80,50 @@ export function doorSnapWalls(
   return out;
 }
 
-/** 阈值内最近的一段手画墙；没有就返回 null，调用方退回分区边。 */
+/* `plan.buildings` 的包围盒缓存：悬停吸附每次 mousemove 都要过一遍，
+ * 场地里可能挂着几百栋（契约上限 300 栋 × 每环 200 点），
+ * 按环数组身份缓存包围盒，避免每次重算全环 min/max。 */
+const BUILDING_BBOX_CACHE = new WeakMap<readonly PlanPoint[], { minX: number; maxX: number; minY: number; maxY: number }>();
+
+function buildingBBox(points: readonly PlanPoint[]) {
+  const cached = BUILDING_BBOX_CACHE.get(points);
+  if (cached) return cached;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const point of points) {
+    if (point.x < minX) minX = point.x;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.y > maxY) maxY = point.y;
+  }
+  const box = { minX, maxX, minY, maxY };
+  BUILDING_BBOX_CACHE.set(points, box);
+  return box;
+}
+
+/** 落点离环包围盒还超过阈值时直接跳过（米制判，与像素阈值等价）。 */
+function ringNear(points: readonly PlanPoint[], pt: PlanPoint, toleranceM: number): boolean {
+  const box = buildingBBox(points);
+  const dx = Math.max(box.minX - pt.x, 0, pt.x - box.maxX);
+  const dy = Math.max(box.minY - pt.y, 0, pt.y - box.maxY);
+  return Math.hypot(dx, dy) <= toleranceM;
+}
+
+/** `plan.buildings` → 吸附候选：不足三点的退化环直接跳过（不是面，吸上去也没墙）。 */
+export function doorSnapBuildings(
+  buildings: readonly { id: string; points: readonly PlanPoint[] }[] | undefined,
+): DoorSnapBuilding[] {
+  const out: DoorSnapBuilding[] = [];
+  for (const building of buildings ?? []) {
+    if (!building.id || building.points.length < 3) continue;
+    out.push({ id: building.id, points: building.points });
+  }
+  return out;
+}
+
+/** 阈值内最近的一段手画墙；没有就返回 null，调用方退回分区边/建筑边。 */
 function nearestDrawnWall(
   walls: readonly DoorSnapWall[] | undefined,
   pt: PlanPoint,
@@ -108,6 +167,8 @@ export function snapDoorToIndoorEdge(input: {
   zones: readonly DoorSnapZone[];
   /** 手画的墙（`plan.walls`）：2026-11-18 用户口径，墙段优先于分区边。 */
   walls?: readonly DoorSnapWall[];
+  /** 生成的室内区域（`plan.buildings`）：与分区边同权，最近者胜。 */
+  buildings?: readonly DoorSnapBuilding[];
   viewport: PlanViewport;
   tolerancePx?: number;
 }): DoorSnap | null {
@@ -139,12 +200,20 @@ export function snapDoorToIndoorEdge(input: {
     };
   }
 
-  let best: { distPx: number; edge: [PlanPoint, PlanPoint]; zone: DoorSnapZone; t: number } | null = null;
+  type RingOwner = { zoneId?: string; buildingId?: string };
+  type EdgeCandidate = {
+    distPx: number;
+    edge: [PlanPoint, PlanPoint];
+    ring: readonly PlanPoint[];
+    owner: RingOwner;
+    t: number;
+  };
+  let best: EdgeCandidate | null = null;
 
-  for (const zone of input.zones) {
-    if (!zoneIsIndoor(zone)) continue;
-    const ring = zone.polygon;
-    if (ring.length < 3) continue;
+  /** 环上最近的一条边（分区边、建筑边同一份算法：像素只量距离，落点在米制里算）。 */
+  const nearestOnRing = (ring: readonly PlanPoint[], owner: RingOwner): EdgeCandidate | null => {
+    if (ring.length < 3) return null;
+    let found: EdgeCandidate | null = null;
     for (let i = 0; i < ring.length; i += 1) {
       const a = ring[i] as PlanPoint;
       const b = ring[(i + 1) % ring.length] as PlanPoint;
@@ -156,19 +225,36 @@ export function snapDoorToIndoorEdge(input: {
       const t = Math.max(0, Math.min(1, ((input.pt.x - a.x) * dx + (input.pt.y - a.y) * dy) / lenSq));
       const footPx = planPointToPixel({ x: a.x + dx * t, y: a.y + dy * t }, input.viewport);
       const distPx = Math.hypot(footPx.x - pPx.x, footPx.y - pPx.y);
-      if (!best || distPx < best.distPx) best = { distPx, edge: [a, b], zone, t };
+      if (!found || distPx < found.distPx) found = { distPx, edge: [a, b], ring, owner, t };
     }
+    return found;
+  };
+
+  for (const zone of input.zones) {
+    if (!zoneIsIndoor(zone)) continue;
+    const candidate = nearestOnRing(zone.polygon, { zoneId: zone.id });
+    if (candidate && (!best || candidate.distPx < best.distPx)) best = candidate;
+  }
+
+  // 生成的室内区域：先按包围盒粗筛（几百栋时省掉逐边投影），再按边算距离。
+  const toleranceM = tolerance * planMetersPerPixel(input.viewport);
+  for (const building of input.buildings ?? []) {
+    if (building.points.length < 3) continue;
+    if (!ringNear(building.points, input.pt, toleranceM)) continue;
+    const candidate = nearestOnRing(building.points, { buildingId: building.id });
+    if (candidate && (!best || candidate.distPx < best.distPx)) best = candidate;
   }
 
   if (!best || best.distPx > tolerance) return null;
+  const hit = best;
 
-  const [a, b] = best.edge;
+  const [a, b] = hit.edge;
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (!(len > 0)) return null;
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
-  // 法线取「朝外」那一侧：背离分区质心。
-  const center = centroid(best.zone.polygon);
+  // 法线取「朝外」那一侧：背离环的质心（分区与建筑足迹都适用）。
+  const center = centroid(hit.ring);
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   let nx = -uy;
   let ny = ux;
@@ -177,12 +263,12 @@ export function snapDoorToIndoorEdge(input: {
     ny = -ny;
   }
   return {
-    point: { x: a.x + (b.x - a.x) * best.t, y: a.y + (b.y - a.y) * best.t },
+    point: { x: a.x + (b.x - a.x) * hit.t, y: a.y + (b.y - a.y) * hit.t },
     // 长边沿墙：门贴在墙上，不是横着穿墙。
     rotationDeg: (Math.atan2(uy, ux) * 180) / Math.PI,
     // 朝外法线：只用于高亮刻度，不参与落位。
     normalDeg: (Math.atan2(ny, nx) * 180) / Math.PI,
-    zoneId: best.zone.id,
+    ...hit.owner,
     edge: [a, b],
   };
 }
