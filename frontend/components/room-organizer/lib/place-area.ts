@@ -24,8 +24,8 @@ export interface PlaceArea {
   polygon: [number, number][];
   /** line=道路等开放折线（画布画粗线高亮）；缺省=闭合面选区。 */
   kind?: 'area' | 'line';
-  /** stock=本地库存命中；online=网上现查。缺省（旧缓存）当库存，不额外报错。 */
-  source?: 'stock' | 'online';
+  /** stock=本地库存命中；online=网上现查；amap=高德自有 AOI 轮廓（现查）；manual=用户在图上手画/校正后存入本机记忆。缺省（旧缓存）当库存，不额外报错。 */
+  source?: 'stock' | 'online' | 'amap' | 'manual';
 }
 
 export interface AreaSearchOptions {
@@ -253,7 +253,7 @@ export async function fetchPlaceShape(
       bounds,
       polygon,
       ...(raw.kind === 'line' ? { kind: 'line' as const } : {}),
-      ...(raw.source === 'online' ? { source: 'online' as const } : raw.source === 'stock' ? { source: 'stock' as const } : {}),
+      ...(raw.source === 'online' ? { source: 'online' as const } : raw.source === 'stock' ? { source: 'stock' as const } : raw.source === 'amap' ? { source: 'amap' as const } : {}),
     };
     // 3 点 kind:line 等垃圾几何不当占地：不写缓存，调用方保留定位钉。
     if (!isDisplayablePlaceShape(area)) return null;
@@ -262,4 +262,46 @@ export async function fetchPlaceShape(
   } catch {
     return null;
   }
+}
+
+/**
+ * 模块 C1：把用户在图上闭合手画、或校正后提交的可信边界写入本机记忆缓存。
+ * 与挖掘结果用同一个地点名+锚点键；同键再次写入即覆盖旧记忆（用户重画生效）。
+ * 不可信几何（不足 3 点、自交、超短占地、非法坐标）不写入，返回 null。
+ */
+export function rememberManualPlaceShape(
+  name: string,
+  near: { lng: number; lat: number } | null | undefined,
+  polygon: readonly [number, number][],
+  options: { id?: string } = {},
+): PlaceArea | null {
+  const query = name.trim();
+  if (query.length < 2) return null;
+  const pts: [number, number][] = [];
+  for (const vertex of polygon) {
+    const lng = Number(vertex?.[0]);
+    const lat = Number(vertex?.[1]);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || Math.abs(lng) > 180 || Math.abs(lat) > 90) continue;
+    pts.push([lng, lat]);
+  }
+  if (pts.length < 3) return null;
+  let west = Infinity; let south = Infinity; let east = -Infinity; let north = -Infinity;
+  for (const [lng, lat] of pts) {
+    west = Math.min(west, lng); east = Math.max(east, lng);
+    south = Math.min(south, lat); north = Math.max(north, lat);
+  }
+  const bounds: [number, number, number, number] = [west, south, east, north];
+  const area: PlaceArea = {
+    id: options.id ?? `manual:${query}`,
+    name: query,
+    level: '占地范围',
+    lng: (west + east) / 2,
+    lat: (south + north) / 2,
+    bounds,
+    polygon: pts,
+    source: 'manual',
+  };
+  if (!isPersistablePlaceShape(area)) return null;
+  writeShapeCache(shapeCacheKey(query, near), area);
+  return area;
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
-import { fetchPlaceShape, parseAreaPayload, placeAreaUrl, searchAreas } from './place-area';
+import { fetchPlaceShape, parseAreaPayload, placeAreaUrl, searchAreas, peekCachedPlaceShape, rememberManualPlaceShape } from './place-area';
 
 // jsdom 在本机 Node 运行时下 localStorage 是实验占位、不可写；轮廓缓存用例依赖可写存储，
 // 按 #45 基座注入内存 Storage（其余纯解析与 mock fetch 用例不受影响）。
@@ -136,5 +136,45 @@ describe('fetchPlaceShape（POI 真实轮廓）', () => {
     await expect(fetchPlaceShape('in77', { local: true, fetchImpl, cache: false })).resolves.toBeNull();
     await expect(fetchPlaceShape('好', { local: true, fetchImpl })).resolves.toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(1); // 只有 in77 发了请求
+  });
+});
+
+describe('rememberManualPlaceShape（自绘边界入本机记忆）', () => {
+  const near = { lng: 120.204815, lat: 30.313081 };
+  const handDrawn: [number, number][] = [
+    [120.204, 30.313],
+    [120.206, 30.313],
+    [120.206, 30.315],
+    [120.204, 30.315],
+  ];
+
+  it('可信手画面写入记忆，peek 读回并标 source=manual', () => {
+    const saved = rememberManualPlaceShape('首章新所', near, handDrawn);
+    expect(saved).not.toBeNull();
+    expect(saved!.source).toBe('manual');
+    expect(saved!.polygon).toHaveLength(4);
+    const cached = peekCachedPlaceShape('首章新所', near);
+    expect(cached).not.toBeNull();
+    expect(cached!.source).toBe('manual');
+    expect(cached!.polygon).toEqual(handDrawn);
+  });
+
+  it('不可信几何（不足 3 点 / 非法坐标）不写入，返回 null', () => {
+    expect(rememberManualPlaceShape('坏场地', near, [[120.2, 30.3], [120.21, 30.3]])).toBeNull();
+    expect(rememberManualPlaceShape('坏场地', near, [[120.2, 30.3], [NaN, 30.3], [120.21, 30.31]])).toBeNull();
+    expect(peekCachedPlaceShape('坏场地', near)).toBeNull();
+  });
+
+  it('同地点重画覆盖旧记忆，不保留旧轮廓', () => {
+    rememberManualPlaceShape('首章新所', near, handDrawn);
+    const redrawn: [number, number][] = [
+      [120.205, 30.314],
+      [120.207, 30.314],
+      [120.207, 30.316],
+      [120.205, 30.316],
+    ];
+    rememberManualPlaceShape('首章新所', near, redrawn);
+    const cached = peekCachedPlaceShape('首章新所', near);
+    expect(cached!.polygon).toEqual(redrawn);
   });
 });
