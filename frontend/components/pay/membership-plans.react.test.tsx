@@ -105,6 +105,9 @@ describe('membership plans', () => {
     expect(screen.getByText('单次重建')).toBeTruthy();
     expect(screen.getByText('3 次重建')).toBeTruthy();
     expect(screen.getByText('10 次重建')).toBeTruthy();
+    expect(screen.getByText('一次 = 一次重建任务，与照片张数无关；单张照片不计数。')).toBeTruthy();
+    expect(screen.getByText('整单未使用可在 7 天内申请原路退款。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '定价与退款说明' })).toBeNull();
     expect(screen.getByRole('button', { name: /模拟支付|去支付/ })).toBeTruthy();
     expect(screen.queryByText('面议')).toBeNull();
     expect(screen.queryByText(/当前：免费版/)).toBeNull();

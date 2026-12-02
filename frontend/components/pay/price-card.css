@@ -19,22 +19,42 @@
   background: transparent;
 }
 
-/* 弹窗里没有卡片标题，用一句计费事实把 ⓘ 和右侧支付方式串起来。 */
-.pay-embed-fact {
-  min-width: 0;
-  font-size: var(--fs-p2, 12px);
-  line-height: var(--lh-p2, 20px);
-  color: var(--wk-muted, #71767E);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* 弹窗里没有卡片标题：把计费事实直接铺开，不再藏进 ⓘ。 */
+.pay-embed-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--hair, #E4E4E7);
+  border-radius: var(--r-md, 14px);
+  background: var(--plane, #F4F5F7);
 }
 
-/* 弹窗里的主按钮独占一行，避免缩在第一个次数包下面。 */
+.pay-embed-facts span {
+  position: relative;
+  padding-left: 12px;
+  font-size: var(--fs-p2, 12px);
+  line-height: var(--lh-p2, 20px);
+  color: var(--ink-soft, #55585F);
+}
+
+.pay-embed-facts span::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--wk-muted, #71767E);
+}
+
+/* 弹窗里的主按钮独占一行，并贴到面板底部收口。 */
 .pay-card--embedded .pay-actions {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  margin-top: auto;
 }
 
 .pay-card--embedded .pay-btn {
@@ -44,6 +64,11 @@
 
 .pay-card--embedded .pay-remaining {
   text-align: center;
+}
+
+.pay-card--embedded .pay-actions .pay-mode {
+  align-self: center;
+  margin-left: 0;
 }
 
 .pay-head {
@@ -319,15 +344,7 @@
     grid-template-columns: 1fr;
   }
 
-  /* 窄屏：计费事实独占一行，支付方式徽标不跟着折行。 */
-  .pay-card--embedded .pay-head {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-
-  .pay-card--embedded .pay-embed-fact {
-    order: 3;
-    flex: 1 0 100%;
-    white-space: normal;
+  .pay-embed-facts {
+    padding: 10px 12px;
   }
 }

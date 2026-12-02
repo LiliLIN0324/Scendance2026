@@ -296,12 +296,15 @@
   border-bottom-color: var(--ink, #141416);
 }
 
-/* 按次 tab：整栏让给次数包，内容在剩余高度里居中。 */
+/* 按次 tab：整栏让给次数包；卡片撑满剩余高度，主按钮贴底。 */
 .mem--times .mem-times {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+}
+
+.mem--times .mem-times > .pay-card {
+  flex: 1;
 }
 
 /* 主按钮：墨底白字（--primary 口径）；hover 落品牌绿 hover 档。 */
@@ -509,11 +512,4 @@
   font-size: var(--fs-p2, 12px);
   line-height: var(--lh-p2, 20px);
   color: var(--err, #B4443C);
-}
-
-@media (max-width: 768px) {
-  /* 电话上弹窗本来就是整屏纸板，按次内容从 tab 下顶格排，不悬在中间。 */
-  .mem--times .mem-times {
-    justify-content: flex-start;
-  }
 }

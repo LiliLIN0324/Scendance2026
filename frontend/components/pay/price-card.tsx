@@ -142,27 +142,32 @@ export function PriceCard({ compact = false, embedded = false }: { compact?: boo
 
   return (
     <div className={`pay-card${compact ? ' pay-card--compact' : ''}${embedded ? ' pay-card--embedded' : ''}`}>
-      <header className="pay-head">
-        {!embedded && (
+      {!embedded ? (
+        <header className="pay-head">
           <span className="pay-icon" aria-hidden>
             <ScanLine size={16} strokeWidth={1.75} />
           </span>
-        )}
-        {!embedded && <span className="pay-title">按次重建</span>}
-        <button
-          type="button"
-          className="pay-info-btn"
-          aria-label="定价与退款说明"
-          aria-expanded={showInfo}
-          onClick={() => setShowInfo(value => !value)}
-        >
-          <Info size={16} strokeWidth={1.75} />
-        </button>
-        {embedded && <span className="pay-embed-fact">提交时预扣 1 次，失败或超时返还</span>}
-        <span className={`pay-mode pay-mode--${mode}`}>{modeLabel(mode)}</span>
-      </header>
+          <span className="pay-title">按次重建</span>
+          <button
+            type="button"
+            className="pay-info-btn"
+            aria-label="定价与退款说明"
+            aria-expanded={showInfo}
+            onClick={() => setShowInfo(value => !value)}
+          >
+            <Info size={16} strokeWidth={1.75} />
+          </button>
+          <span className={`pay-mode pay-mode--${mode}`}>{modeLabel(mode)}</span>
+        </header>
+      ) : (
+        <div className="pay-embed-facts">
+          <span>一次 = 一次重建任务，与照片张数无关；单张照片不计数。</span>
+          <span>提交时预扣 1 次；重建失败或超时自动返还。</span>
+          <span>整单未使用可在 7 天内申请原路退款。</span>
+        </div>
+      )}
 
-      {showInfo && (
+      {!embedded && showInfo && (
         <div className="pay-info">
           <span>一次 = 一次重建任务，与照片张数无关；单张照片不计数。</span>
           <span>成本主要是重建 GPU 与存储：单任务平台成本约 ¥1–3，按 3 次包折算单次 ¥3.30。</span>
@@ -210,6 +215,7 @@ export function PriceCard({ compact = false, embedded = false }: { compact?: boo
         {!order && quotaRemaining !== null && (
           <span className="pay-remaining">剩余 {quotaRemaining} 次</span>
         )}
+        {embedded && <span className={`pay-mode pay-mode--${mode}`}>{modeLabel(mode)}</span>}
       </div>
 
       {error && <span className="pay-error">{error}</span>}

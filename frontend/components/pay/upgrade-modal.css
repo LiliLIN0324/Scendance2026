@@ -96,7 +96,7 @@
 /* 按次栏只有一组次数包：弹窗随内容收短，避免下半屏空着；
    二维码/凭证出现后再放开到标准高度。 */
 .upm:has(.mem--times) {
-  height: min(520px, calc(100vh - 48px));
+  height: min(490px, calc(100vh - 48px));
 }
 
 .upm:has(.mem--times):has(.pay-qr),
@@ -153,7 +153,7 @@
   }
 
   .upm:has(.mem--times) {
-    height: min(560px, calc(100vh - 48px));
+    height: min(660px, calc(100vh - 48px));
   }
 
   /* 二维码/凭证仍占整屏，避免小屏上收银内容被截。 */
