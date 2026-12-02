@@ -58,6 +58,21 @@ describe('左栏素材卡 · 文件页筛选行不逐字断行', () => {
   });
 });
 
+describe('文件页 · 栅格与滚动', () => {
+  const css = read('./file-browser.css');
+
+  it('图片墙按列自动填充，不再固定两列把卡撑到 600px', () => {
+    expect(ruleBody(css, '.sc-file-grid {')).toContain('auto-fill');
+    expect(css).not.toContain('repeat(2,minmax(0,1fr))');
+  });
+
+  it('整页只留一个滚动容器：生成区自己不再滚', () => {
+    expect(ruleBody(css, '.sc-file-body {')).toContain('overflow-y:auto');
+    expect(ruleBody(css, '.sc-file-generated {')).not.toContain('overflow');
+    expect(ruleBody(css, '.sc-file-grid {')).not.toContain('overflow');
+  });
+});
+
 describe('户外清单统计行 · 标签不再一字一行', () => {
   const css = read('../../../app/globals.css');
 

@@ -13,6 +13,16 @@ const DATABASE = 'scendance-asset-files-v1';
 const STORE = 'files';
 const VERSION = 1;
 
+/** 单个文件上限：超过就不落库，先把话说清楚，不要让浏览器配额报错替我开口。 */
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+
+/** IndexedDB 的 DOMException 是英文技术词，翻成用户能懂的一句；其余错误原样透传。 */
+function storeError(error: unknown): Error {
+  const name = (error as { name?: string } | null)?.name;
+  if (name === 'QuotaExceededError') return new Error('本机空间不足，文件未保存。删掉一些文件再试。');
+  return error instanceof Error ? error : new Error('文件未保存，请重试。');
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, VERSION);
@@ -47,6 +57,8 @@ export async function listAssetFiles(scope: string): Promise<AssetFileRecord[]> 
 
 export async function storeAssetFiles(scope: string, files: readonly File[]): Promise<AssetFileRecord[]> {
   if (!scope.trim()) throw new Error('当前项目尚未准备好，文件未保存。');
+  const oversized = files.find(file => file.size > MAX_FILE_BYTES);
+  if (oversized) throw new Error(`${oversized.name} 超过 100 MB，未保存。`);
   const db = await openDatabase();
   const records = files.map(file => {
     const id = crypto.randomUUID();
@@ -65,9 +77,25 @@ export async function storeAssetFiles(scope: string, files: readonly File[]): Pr
     const tx = db.transaction(STORE, 'readwrite');
     const store = tx.objectStore(STORE);
     await Promise.all(records.map(record => requestResult(store.put(record))));
+  } catch (error) {
+    throw storeError(error);
   } finally {
     db.close();
   }
   window.dispatchEvent(new CustomEvent('scendance:asset-files-changed', { detail: { scope } }));
   return records;
+}
+
+/** 删掉一张上传的文件（本机库）。删完发同一条变更事件，文件页自己刷新。 */
+export async function deleteAssetFile(scope: string, id: string): Promise<void> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    await requestResult(tx.objectStore(STORE).delete(`${scope}:${id}`));
+  } catch (error) {
+    throw storeError(error);
+  } finally {
+    db.close();
+  }
+  window.dispatchEvent(new CustomEvent('scendance:asset-files-changed', { detail: { scope } }));
 }

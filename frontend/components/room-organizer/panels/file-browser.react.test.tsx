@@ -7,10 +7,11 @@ const mocks = vi.hoisted(() => ({
   listSources: vi.fn(),
   listFiles: vi.fn(),
   storeFiles: vi.fn(),
+  deleteFile: vi.fn(),
 }));
 
 vi.mock('@/lib/source-storage', () => ({ listStoredSources: mocks.listSources }));
-vi.mock('../lib/asset-files', () => ({ listAssetFiles: mocks.listFiles, storeAssetFiles: mocks.storeFiles }));
+vi.mock('../lib/asset-files', () => ({ listAssetFiles: mocks.listFiles, storeAssetFiles: mocks.storeFiles, deleteAssetFile: mocks.deleteFile }));
 
 describe('文件页', () => {
   afterEach(cleanup);
@@ -21,6 +22,7 @@ describe('文件页', () => {
       { id: 'doc', scope: 'project-a', name: '需求.pdf', mimeType: 'application/pdf', size: 1024, createdAt: 1, blob: new Blob(['d']) },
     ]);
     mocks.storeFiles.mockResolvedValue([]);
+    mocks.deleteFile.mockResolvedValue(undefined);
   });
 
   it('collects project files and filters by type', async () => {
@@ -82,5 +84,66 @@ describe('文件页', () => {
     mocks.listFiles.mockResolvedValue([]);
     render(<FileBrowser scope="project-a"/>);
     expect(await screen.findByText('暂无文件')).toBeTruthy();
+  });
+
+  it('本机存储要说清楚会丢，并给出逐个删除', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    expect(await screen.findByText('现场.mp4')).toBeTruthy();
+    expect(screen.getByText('上传的文件只存本机，换设备或清缓存会丢。')).toBeTruthy();
+
+    // 第一下只问，不删。
+    fireEvent.click(screen.getByRole('button', { name: '删除 现场.mp4' }));
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+    const confirm = screen.getByRole('button', { name: '确认删除 现场.mp4' });
+    expect(confirm.textContent).toBe('确认删除');
+    // 第二下才落库。
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mocks.deleteFile).toHaveBeenCalledWith('project-a', 'video'));
+  });
+
+  it('删除失败时把原因摆在提示行，按钮退回第一步', async () => {
+    mocks.deleteFile.mockRejectedValueOnce(new Error('本机空间被占用，稍后再删。'));
+    render(<FileBrowser scope="project-a"/>);
+    fireEvent.click(await screen.findByRole('button', { name: '删除 需求.pdf' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除 需求.pdf' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('本机空间被占用，稍后再删。');
+    expect(screen.getByRole('button', { name: '删除 需求.pdf' })).toBeTruthy();
+  });
+
+  it('文件超限的报错原样摆在页面上', async () => {
+    mocks.storeFiles.mockRejectedValueOnce(new Error('大场景.mov 超过 100 MB，未保存。'));
+    render(<FileBrowser scope="project-a"/>);
+    const input = screen.getByLabelText('上传文件');
+    const file = new File(['x'], '大场景.mov', { type: 'video/quicktime' });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect((await screen.findByRole('alert')).textContent).toBe('大场景.mov 超过 100 MB，未保存。');
+  });
+
+  it('生成和上传都在时加「生成/上传」分组标头，只有一边时不加', async () => {
+    const { unmount } = render(<FileBrowser scope="project-a" generated={<div>生成库内容</div>}/>);
+    expect(await screen.findByText('现场.mp4')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '生成' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '上传' })).toBeTruthy();
+    unmount();
+
+    mocks.listFiles.mockResolvedValue([]);
+    render(<FileBrowser scope="project-a" generated={<div>生成库内容</div>}/>);
+    expect(screen.getByText('生成库内容')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '生成' })).toBeNull();
+  });
+
+  it('菜单支持上下键移动焦点，Esc 收起并把焦点还给触发器', () => {
+    render(<FileBrowser scope="project-a"/>);
+    const command = screen.getByRole('button', { name: '新建文件' });
+    fireEvent.click(command);
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: '新建文件' })).toBeNull();
+    expect(document.activeElement).toBe(command);
   });
 });
