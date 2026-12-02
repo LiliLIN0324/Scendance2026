@@ -615,6 +615,12 @@ export interface OutdoorPlanCanvasProps {
    */
   searchPins?: ReadonlyArray<SearchCandidatePin> | null;
   selectedSearchPlace?: import('../lib/place-search').PlaceSuggestion | null;
+  /**
+   * 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版暂时消失一下」：
+   * 搜地点浮条展开/下拉开着时置 true，设计范围框外的白纱毛玻璃淡出到 0（只留四角 L 角标）；
+   * 搜索结束转 false，再淡回来。只影响显示，不动 plan、不动范围真值。
+   */
+  searchMaskSuppressed?: boolean;
   onSearchCandidatePick?: (pin: SearchCandidatePin) => void;
   onSearchPlaceClose?: () => void;
   onSearchPlaceConfirm?: () => void;
@@ -1698,6 +1704,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   searchPin,
   searchPins,
   selectedSearchPlace,
+  searchMaskSuppressed,
   onSearchCandidatePick,
   onSearchPlaceClose,
   onSearchPlaceConfirm,
@@ -1785,6 +1792,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   // P2-k：搜地点落钉（props 变化时同步到 ref 再重绘，draw 保持零依赖）。
   const searchPinRef = useRef<{ lng: number; lat: number; label: string; index?: number } | null>(searchPin ?? null);
   const searchPinsRef = useRef<ReadonlyArray<SearchCandidatePin> | null>(searchPins ?? null);
+  /**
+   * 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版暂时消失一下」：
+   * 框外白纱毛玻璃的当前不透明度由 ref 驱动（draw 零依赖），搜索开合走一段 180ms 的淡入淡出。
+   * 淡出到 0 时整块蒙版不画，框外底图原样露出；四角 L 角标照旧，范围仍然看得出来。
+   */
+  const scopeMaskFadeRef = useRef({ alpha: 1, raf: 0 });
   /** 2026-11-28「不能有两个提示弹窗」：地点卡开着时，白框顶那枚候选范围胶囊不再画（同一件事只留一张卡）。 */
   const selectedSearchPlaceRef = useRef<import('../lib/place-search').PlaceSuggestion | null>(selectedSearchPlace ?? null);
   selectedSearchPlaceRef.current = selectedSearchPlace ?? null;
@@ -3666,6 +3679,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         // 2026-11-15 视觉定稿：框外改白色毛玻璃——取样源是刚铺好的底图 canvas，
         // 只虚化底图，框外的流线/设施（业务层）仍清晰可读。
         frostSource: { canvas: baseCanvas, cssWidth: cssW, cssHeight: cssH },
+        // 2026-12-02：搜索地图期间这块白糊淡出（见 scopeMaskFadeRef），框内不受影响。
+        frostAlpha: scopeMaskFadeRef.current.alpha,
       });
       if (lockRect) drawScopeLockButton(layer, lockRect, scopeLocked);
     }
@@ -4439,6 +4454,32 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     candidateViewKeyRef.current = key;
     drawRef.current();
   }, [searchPins]);
+  // 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版暂时消失一下」：
+  // 搜索开合不硬切——180ms 内把框外白纱毛玻璃淡到 0 / 淡回 1，逐帧重绘到落位为止。
+  // 只改显示，plan / 设计范围真值一个都不动；搜完（收起/清除/Esc）自己淡回来。
+  useEffect(() => {
+    const fade = scopeMaskFadeRef.current;
+    const target = searchMaskSuppressed ? 0 : 1;
+    if (fade.raf) { window.cancelAnimationFrame(fade.raf); fade.raf = 0; }
+    if (fade.alpha === target) return undefined;
+    const from = fade.alpha;
+    const duration = 180;
+    let startedAt = 0;
+    const tick = (now: number) => {
+      if (!startedAt) startedAt = now;
+      const t = Math.min(1, (now - startedAt) / duration);
+      const eased = t * t * (3 - 2 * t);
+      fade.alpha = from + (target - from) * eased;
+      drawRef.current();
+      if (t < 1) { fade.raf = window.requestAnimationFrame(tick); return; }
+      fade.alpha = target;
+      fade.raf = 0;
+    };
+    fade.raf = window.requestAnimationFrame(tick);
+    return () => {
+      if (fade.raf) { window.cancelAnimationFrame(fade.raf); fade.raf = 0; }
+    };
+  }, [searchMaskSuppressed]);
   // 2026-11-19：实景扫描落位钉变化（含落位/清空）同样立即重绘。
   useEffect(() => {
     scanPinRef.current = scanPin ?? null;

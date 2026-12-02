@@ -555,6 +555,9 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   // 只在清除搜索或换活动时收起，选中项仍是红色编号。
   const [candidatePins, setCandidatePins] = useState<ReadonlyArray<SearchCandidatePin> | null>(null);
   const [selectedSearchPlace, setSelectedSearchPlace] = useState<import('../lib/place-search').PlaceSuggestion | null>(null);
+  // 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版可以暂时消失一下」：
+  // 搜索浮条在用时（聚焦/下拉开着）告诉画布把框外白纱毛玻璃淡出，收起来再淡回。
+  const [placeSearchActive, setPlaceSearchActive] = useState(false);
   const candidatePinsRef = useRef(candidatePins);
   candidatePinsRef.current = candidatePins;
   const [candidatePinRevoke, setCandidatePinRevoke] = useState(0);
@@ -1318,6 +1321,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
             {...(placePin ? { searchPin: placePin } : {})}
             {...(candidatePins?.length ? { searchPins: candidatePins } : {})}
             selectedSearchPlace={selectedSearchPlace}
+            searchMaskSuppressed={placeSearchActive}
             onSearchCandidatePick={pin => { if (pin.place) previewSearchPlace(pin.place); }}
             onSearchPlaceClose={closeSearchPlace}
             {...(agent?.confirmOutdoorVenue ? { onSearchPlaceConfirm: () => {
@@ -1361,6 +1365,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
           <PlanPlaceSearch
             testIdPrefix="outdoor-place-search"
             onCandidatesChange={setCandidatePins}
+            onSearchingChange={setPlaceSearchActive}
             selectedPlace={selectedSearchPlace}
             revokeCandidatePins={candidatePinRevoke}
             {...(venueSearchSync ? { sync: venueSearchSync } : {})}

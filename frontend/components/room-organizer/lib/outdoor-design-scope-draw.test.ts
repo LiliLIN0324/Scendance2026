@@ -24,6 +24,7 @@ interface Capture {
   clips: (string | undefined)[];
   images: number[][];
   filters: string[];
+  alphas: number[];
   fillRects: number[][];
   arcTos: number;
   lines: number[][];
@@ -33,7 +34,7 @@ interface Capture {
 function makeCtx(): { ctx: CanvasRenderingContext2D; cap: Capture } {
   const cap: Capture = {
     fills: [], fillRules: [], rects: [], dashes: [], strokes: [], strokeCount: 0,
-    texts: [], arcs: 0, clips: [], images: [], filters: [], fillRects: [], arcTos: 0, lines: [],
+    texts: [], arcs: 0, clips: [], images: [], filters: [], alphas: [], fillRects: [], arcTos: 0, lines: [],
   };
   const ctx = {
     save: () => {},
@@ -61,6 +62,11 @@ function makeCtx(): { ctx: CanvasRenderingContext2D; cap: Capture } {
   Object.defineProperty(ctx, 'fillStyle', { set: (v: string) => cap.fills.push(v), get: () => '' });
   Object.defineProperty(ctx, 'strokeStyle', { set: (v: string) => cap.strokes.push(v), get: () => '' });
   Object.defineProperty(ctx, 'filter', { set: (v: string) => cap.filters.push(v), get: () => 'none' });
+  let alpha = 1;
+  Object.defineProperty(ctx, 'globalAlpha', {
+    set: (v: number) => { alpha = v; cap.alphas.push(v); },
+    get: () => alpha,
+  });
   Object.defineProperty(ctx, 'lineWidth', { set: () => {}, get: () => 1 });
   Object.defineProperty(ctx, 'lineJoin', { set: () => {}, get: () => 'round' });
   Object.defineProperty(ctx, 'font', { set: () => {}, get: () => '' });
@@ -80,7 +86,7 @@ const frostSource = { canvas: {} as CanvasImageSource, cssWidth: view.canvasW, c
 
 function draw(
   points = scope,
-  opts: { label?: string; frostSource?: typeof frostSource } = {},
+  opts: { label?: string; frostSource?: typeof frostSource; frostAlpha?: number } = {},
 ) {
   const { ctx, cap } = makeCtx();
   const c: PlanCanvasContext = { ctx, viewport: view };
@@ -115,6 +121,31 @@ describe('设计范围蒙版绘制', () => {
     expect(cap.fillRules).toEqual(['evenodd']);
     expect(cap.fills[0]).toBe('rgba(255, 255, 255, 0.72)');
     expect(cap.images).toHaveLength(0);
+  });
+
+  // 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版暂时消失一下」：
+  // 搜索浮条展开时 frostAlpha 走到 0——白纱和模糊必须一起退，不能只剩一层白或不糊但发白。
+  it('frostAlpha=0：框外蒙版整块不画（不糊、不压白），四角 L 角标照旧', () => {
+    const cap = draw(scope, { frostSource, frostAlpha: 0 });
+    expect(cap.images).toHaveLength(0);
+    expect(cap.clips).toHaveLength(0);
+    expect(cap.fillRects).toHaveLength(0);
+    expect(cap.fills).not.toContain('rgba(255, 255, 255, 0.52)');
+    // 范围仍然看得出来：四角 L 是「框还在」的唯一标记，不能跟着蒙版一起消失。
+    expect(cap.strokeCount).toBe(4);
+  });
+
+  it('淡出中间态按 frostAlpha 降透明度：模糊底图与白纱同步变淡', () => {
+    const cap = draw(scope, { frostSource, frostAlpha: 0.4 });
+    expect(cap.alphas).toContain(0.4);
+    expect(cap.images).toHaveLength(1);
+    expect(cap.fills).toContain('rgba(255, 255, 255, 0.52)');
+  });
+
+  it('没有取样源（纸面模式）时同样按 frostAlpha 淡出，0 就不压白', () => {
+    const cap = draw(scope, { frostAlpha: 0 });
+    expect(cap.fillRules).toHaveLength(0);
+    expect(cap.fills).not.toContain('rgba(255, 255, 255, 0.72)');
   });
 
   it('不再有整圈虚线：只画四个角的 L 形白色角标', () => {

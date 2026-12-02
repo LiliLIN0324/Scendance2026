@@ -92,6 +92,27 @@ describe('PlanPlaceSearch clear button', () => {
   });
 });
 
+// 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版可以暂时消失一下」：
+// 浮条亮着（聚焦/下拉开着）就报 true，收岛报 false，卸载也要报 false——
+// 否则切 3D/换图后框外那层白糊会一直停在隐去态。
+describe('PlanPlaceSearch searching report', () => {
+  it('聚焦报 true、Esc 收岛报 false，卸载也补一次 false', async () => {
+    const onSearchingChange = vi.fn();
+    const view = render(<PlanPlaceSearch onPick={vi.fn()} onSearchingChange={onSearchingChange} />);
+    const input = screen.getByTestId('plan-place-search-input');
+
+    fireEvent.focus(input);
+    expect(onSearchingChange).toHaveBeenLastCalledWith(true);
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(onSearchingChange).toHaveBeenLastCalledWith(false));
+
+    onSearchingChange.mockClear();
+    view.unmount();
+    expect(onSearchingChange).toHaveBeenCalledWith(false);
+  });
+});
+
 // 2026-11-28 用户指令：历史条目要挂历史图标，不能带 1/2/3 编号——
 // 编号是「本次检索的候选」的身份，与画布编号钉一一对应；历史行也带号时两套逻辑打架。
 // 按位置断言：只要那一行来自历史，该位置就没有编号、只有历史图标。

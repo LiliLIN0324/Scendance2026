@@ -426,6 +426,12 @@ export function drawDesignScopeMask(
     labelMaxRightPx?: number;
     /** 框外毛玻璃的取样源：底图 canvas（只糊底图，不糊业务层，否则流线会拖影）。 */
     frostSource?: { canvas: CanvasImageSource; cssWidth: number; cssHeight: number };
+    /**
+     * 框外蒙版的不透明度（0–1，默认 1）。0 就是整块蒙版不画（模糊与白纱一起退场），
+     * 只留四角 L 角标——2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版暂时消失一下」：
+     * 搜地点时地图要看得清，否则候选点全落在白糊上，对不了位置。
+     */
+    frostAlpha?: number;
   } = {},
 ): void {
   if (scope.length < 3) return;
@@ -445,10 +451,13 @@ export function drawDesignScopeMask(
   };
 
   const frost = opts.frostSource;
-  if (frost) {
+  // 搜索期间整块蒙版按 frostAlpha 淡出：模糊与白纱一起减，最后完全不画（不残留一层白）。
+  const frostAlpha = Math.max(0, Math.min(1, opts.frostAlpha ?? 1));
+  if (frost && frostAlpha > 0) {
     // 白色毛玻璃：先把框外那块底图「虚化」重画一遍，再压一层白纱。
     // 9 px 是「一点模糊」——再大就只剩色块，看不出框外是同一张地图。
     ctx.save();
+    ctx.globalAlpha = frostAlpha;
     traceOutside();
     ctx.clip('evenodd');
     if ('filter' in ctx) {
@@ -461,11 +470,14 @@ export function drawDesignScopeMask(
     ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
     ctx.fillRect(0, 0, frost.cssWidth, frost.cssHeight);
     ctx.restore();
-  } else {
+  } else if (!frost && frostAlpha > 0) {
     // 没有底图取样源（纸面模式 / 测试）：退化成纯白纱，仍然只改框外。
+    ctx.save();
+    ctx.globalAlpha = frostAlpha;
     traceOutside();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.fill('evenodd');
+    ctx.restore();
   }
 
   // 四角 L 形角标：只画角、不连线，范围的存在感降到最低。臂长随框大小伸缩。

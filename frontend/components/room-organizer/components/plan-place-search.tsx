@@ -69,6 +69,12 @@ export interface PlanPlaceSearchProps {
    */
   onCandidatesChange?: (pins: ReadonlyArray<SearchCandidatePin> | null) => void;
   /**
+   * 2026-12-02 用户「搜索地图的时候，背景的白色模糊蒙版可以暂时消失一下」：
+   * 输入框聚焦或候选下拉开着（= 正在搜地图）时报 true，收岛/选完/清词后报 false，
+   * 调用方据此把画布框外的白纱毛玻璃淡出再淡回。只报状态，不改检索与钉。
+   */
+  onSearchingChange?: (searching: boolean) => void;
+  /**
    * 换活动令牌：调用方每递增一次，旧活动的这批候选钉立即收掉。
    * 只对递增时的那次检索生效——下拉自己刷新同一批结果不会把钉铺回来；
    * 换词重搜、或对话侧同步来新一批候选，照常重新铺钉。
@@ -93,6 +99,7 @@ export default function PlanPlaceSearch({
   near,
   onClear,
   onCandidatesChange,
+  onSearchingChange,
   revokeCandidatePins,
   offset,
   width = 320,
@@ -123,6 +130,16 @@ export default function PlanPlaceSearch({
   }, []);
   useEffect(() => cancelPendingBlur, [cancelPendingBlur]);
   const expanded = focused || hover;
+
+  // 2026-12-02：把「正在搜地图」上报给画布（框外白纱毛玻璃淡出），卸载时也报 false，
+  // 不然切 3D / 换图后那层蒙版会一直停在隐去态。
+  const onSearchingChangeRef = useRef(onSearchingChange);
+  onSearchingChangeRef.current = onSearchingChange;
+  const searching = focused || open;
+  useEffect(() => {
+    onSearchingChangeRef.current?.(searching);
+  }, [searching]);
+  useEffect(() => () => onSearchingChangeRef.current?.(false), []);
 
   useEffect(() => {
     setRecent(recentPlaces());
