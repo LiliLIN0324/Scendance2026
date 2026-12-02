@@ -119,7 +119,7 @@ export async function startLocalServer(port = 0, aiFetcher?: typeof fetch, optio
     // 浏览器直连本机服务要过跨域与私有网络两道预检，Node 侧集成测试走不到这里。
     const origin = req.headers.origin;
     const allowOrigin = origin && origins.includes(origin) ? origin : null;
-    const corsHeaders = new Headers({ 'Access-Control-Allow-Headers': 'authorization,apikey,content-type,x-client-info,x-supabase-api-version', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Allow-Local-Network': 'true' });
+    const corsHeaders = new Headers({ 'Access-Control-Allow-Headers': 'authorization,apikey,content-type,x-client-info,x-supabase-api-version', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Allow-Local-Network': 'true' });
     if (allowOrigin) corsHeaders.set('Access-Control-Allow-Origin', allowOrigin);
     try {
       const address = new URL(req.url ?? '/', url);
