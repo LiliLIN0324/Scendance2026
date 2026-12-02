@@ -62,7 +62,9 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [preview, setPreview] = useState<FileRow | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState(false);
+  /** 遮罩跟着要拖入的框走：能量到素材面板就贴面板，面板关着时退成一个底部小条。 */
+  const [dropBox, setDropBox] = useState<{ left: number; top: number; width: number; height: number } | 'page' | null>(null);
+  const dropTimer = useRef<number | null>(null);
   const uploadRef = useRef<(files: FileList | File[] | null) => Promise<void>>(async () => {});
   const input = useRef<HTMLInputElement>(null);
   const createRef = useRef<HTMLDivElement>(null);
@@ -105,18 +107,35 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
 
   // 拖拽上传不再只认「文件」页那一块：拖到画布或素材页时文件页可能是 hidden 的，
   // 原来的 onDrop 根本收不到；2026-12-02 用户从桌面拖图片进来「不行」就是这条路。
-  // 现在整页接管（捕获阶段），拖入就存进当前项目文件库，并把面板切到文件页。
+  // 现在整页接管，拖入即存进当前项目文件库，并把面板切到文件页。
+  //
+  // 遮罩只贴素材面板那块框，不再铺满视口；收起不看 dragenter/dragleave 配对
+  // （跨子元素时经常少一次 leave，遮罩就永远挂在屏上），改为：离开窗口/松手/失焦立收，
+  // 再用 dragover 心跳做兼底——拖着文件在页面里时它反复在响，一停 800ms 后自己收掉。
   useEffect(() => {
-    let depth = 0;
     const hasFiles = (event: DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes('Files');
-    const onEnter = (event: DragEvent): void => { if (!hasFiles(event)) return; depth += 1; setDragOver(true); };
-    const onOver = (event: DragEvent): void => { if (hasFiles(event)) event.preventDefault(); };
-    const onLeave = (): void => { depth = Math.max(0, depth - 1); if (!depth) setDragOver(false); };
+    const clearTimer = (): void => { if (dropTimer.current !== null) { window.clearTimeout(dropTimer.current); dropTimer.current = null; } };
+    const show = (): void => {
+      const rect = document.querySelector('.sc-asset-browser')?.getBoundingClientRect();
+      if (!rect || rect.width < 40 || rect.height < 40) { setDropBox('page'); return; }
+      const next = { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+      setDropBox(prev => prev !== 'page' && prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.height === next.height ? prev : next);
+    };
+    const hide = (): void => { clearTimer(); setDropBox(null); };
+    const onEnter = (event: DragEvent): void => { if (hasFiles(event)) show(); };
+    const onOver = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      show();
+      clearTimer();
+      // 拖着不动时 dragover 仍有节拍，但频率不保证；留 800ms 余量，避免遮罩闪。
+      dropTimer.current = window.setTimeout(() => setDropBox(null), 800);
+    };
+    const onLeave = (event: DragEvent): void => { if (!event.relatedTarget) hide(); };
     const onDrop = (event: DragEvent): void => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      depth = 0;
-      setDragOver(false);
+      hide();
       const files = event.dataTransfer?.files;
       if (!files?.length) return;
       window.dispatchEvent(new Event('scendance:open-files-panel'));
@@ -126,11 +145,16 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
     document.addEventListener('dragover', onOver, true);
     document.addEventListener('dragleave', onLeave, true);
     document.addEventListener('drop', onDrop, true);
+    document.addEventListener('dragend', hide, true);
+    window.addEventListener('blur', hide);
     return () => {
+      clearTimer();
       document.removeEventListener('dragenter', onEnter, true);
       document.removeEventListener('dragover', onOver, true);
       document.removeEventListener('dragleave', onLeave, true);
       document.removeEventListener('drop', onDrop, true);
+      document.removeEventListener('dragend', hide, true);
+      window.removeEventListener('blur', hide);
     };
   }, []);
 
@@ -288,6 +312,11 @@ export function FileBrowser({ scope, generated }: { scope: string; generated?: R
           </div>
         </div>
       </div>, document.body) : null}
-    {dragOver && typeof document !== 'undefined' ? createPortal(<div className="sc-file-drop" aria-hidden="true">松开即可上传</div>, document.body) : null}
+    {dropBox && typeof document !== 'undefined' ? createPortal(
+      <div
+        className={dropBox === 'page' ? 'sc-file-drop is-compact' : 'sc-file-drop'}
+        style={dropBox === 'page' ? undefined : { left: dropBox.left, top: dropBox.top, width: dropBox.width, height: dropBox.height }}
+        aria-hidden="true"
+      >松开即可上传</div>, document.body) : null}
   </section>;
 }

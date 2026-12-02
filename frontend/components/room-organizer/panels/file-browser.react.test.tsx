@@ -205,6 +205,30 @@ describe('文件页', () => {
     await waitFor(() => expect(mocks.storeFiles).toHaveBeenCalledWith('project-a', [file]));
   });
 
+  it('遮罩贴素材面板的框，不铺满视口', () => {
+    const panel = document.createElement('div');
+    panel.className = 'sc-asset-browser';
+    panel.getBoundingClientRect = () => ({ left: 20, top: 30, width: 320, height: 500, right: 340, bottom: 530, x: 20, y: 30, toJSON: () => ({}) }) as DOMRect;
+    document.body.appendChild(panel);
+    render(<FileBrowser scope="project-a"/>);
+    fireEvent.dragEnter(document.body, { dataTransfer: { types: ['Files'], files: [new File(['z'], 'box.png', { type: 'image/png' })] } });
+    const overlay = screen.getByText('松开即可上传');
+    expect(overlay.className).toBe('sc-file-drop');
+    expect(overlay.style.width).toBe('320px');
+    expect(overlay.style.height).toBe('500px');
+    expect(overlay.style.left).toBe('20px');
+    panel.remove();
+  });
+
+  it('拖动停住后遮罩自己收掉，不等 leave', async () => {
+    render(<FileBrowser scope="project-a"/>);
+    const file = new File(['s'], 'stuck.png', { type: 'image/png' });
+    fireEvent.dragEnter(document.body, { dataTransfer: { types: ['Files'], files: [file] } });
+    fireEvent.dragOver(document.body, { dataTransfer: { types: ['Files'], files: [file] } });
+    expect(screen.getByText('松开即可上传')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('松开即可上传')).toBeNull(), { timeout: 1500 });
+  });
+
   it('拖的是物件库条目（无 files）时不接管', () => {
     render(<FileBrowser scope="project-a"/>);
     fireEvent.drop(document.body, { dataTransfer: { types: ['text/plain'], files: [] } });
