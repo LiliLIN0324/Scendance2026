@@ -481,16 +481,18 @@ function organizeWeddingZones(
     ceremony = buildCeremony(cFrac);
   }
 
-  /** 接入口的那条边在主轴上的坐标：用来决定哪一块连续区域离入口更近。 */
-  const nearEdge = (rect: PlanRect): number => site.approach.axis === 'y'
-    ? site.approach.sign > 0 ? rect.s : rect.n
-    : site.approach.sign > 0 ? rect.w : rect.e;
+  /** 沿入场方向算进深；从北/东向内时，原始坐标越小反而离入口越远。 */
+  const entryDepth = (rect: PlanRect): number => {
+    const { axis, sign } = site.approach;
+    const edge = axis === 'y' ? (sign > 0 ? rect.s : rect.n) : (sign > 0 ? rect.w : rect.e);
+    return sign * (edge - site.entrance.position[axis]);
+  };
   let ceremonyZone: PlanZone;
   let banquetBase: PlanRect;
   // 多块连续区域（凹形/L 形）：仪式区放到离入口最远的一块，宴席留在入口侧，
   // 否则宴席会排在仪式背景背后，宾客要穿过仪式区才能吃饭。
   const spread = site.rects.length > 1
-    ? [...site.rects].sort((a, b) => nearEdge(a) - nearEdge(b))
+    ? [...site.rects].sort((a, b) => entryDepth(a) - entryDepth(b))
     : [];
   const farRect = spread[spread.length - 1];
   if (spread.length > 1 && farRect && farRect !== spread[0]
@@ -498,7 +500,7 @@ function organizeWeddingZones(
     used.add(farRect);
     ceremonyZone = zoneOf('ceremony', farRect);
     banquetBase = spread[0]!;
-    notes.push(`场地有 ${site.rects.length} 块连续区域：仪式区放到离入口最远的一块（${Math.round(rectArea(farRect))} ㎡），宴席留在入口侧，不让宾客穿过仪式背景去吃饭。`);
+    notes.push(`场地有 ${site.rects.length} 块连续区域：仪式区放到离入口最远的一块（${Math.round(rectArea(farRect))} ㎡），宴席留在入口侧，减少穿过仪式区的需要。`);
   } else if (ceremony.seats >= demand.guests * 0.6) {
     ceremonyZone = zoneOf('ceremony', ceremony.rect);
     banquetBase = bandRect(primary, site.focusAxis, 0, Math.min(0.76, 1 - cFrac));

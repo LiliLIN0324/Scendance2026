@@ -319,6 +319,21 @@ describe('场地组织与候选取舍',()=>{
     expect(report.diff.unchanged).toBe(false);
   });
 
+  it.each([
+    { name: '北侧', anchor: { x: 35, y: 69 }, coordinate: 'y' as const, sign: -1,
+      road: [{ x: 0, y: 35 }, { x: 70, y: 35 }] },
+    { name: '东侧', anchor: { x: 69, y: 35 }, coordinate: 'x' as const, sign: -1,
+      road: [{ x: 35, y: 0 }, { x: 35, y: 70 }] },
+  ])('两块可用地的 $name 入口：宴席靠入口，仪式留在纵深', async ({ anchor, coordinate, road, sign }) => {
+    const report = await draft(venue(), { corridorLines: [road], mappedEntrances: [{ id: 'test:entry', name: '地图入口', position: anchor }] });
+    expect(report.site.usableRects).toBeGreaterThan(1);
+    const position = (label: string) => {
+      const polygon = report.plan.zones.find(zone => zone.name === label)!.polygon;
+      return sign * polygon.reduce((total, point) => total + point[coordinate], 0) / polygon.length;
+    };
+    expect(position('宴席区')).toBeLessThan(position('仪式观礼区'));
+  });
+
   it('入口关系：已核验北门决定纵深方向，未核验节点不被当成已知入口',async()=>{
     const base=venue();
     const node={id:crypto.randomUUID(),kind:'entry' as const,name:'北门',position:{x:35,y:69},verification:'user-confirmed' as const,notes:''};
