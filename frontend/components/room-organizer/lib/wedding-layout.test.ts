@@ -312,6 +312,10 @@ describe('场地组织与候选取舍',()=>{
     expect(report.reachability.connected).toBe(false);
     expect(report.reachability.zonesWithoutRoute).toContain('仪式观礼区');
     expect(report.reachability.entranceToCeremonyM).toBeNull();
+    const recommended = report.candidates.find(candidate => candidate.id === report.recommendedId)!;
+    expect(recommended.metrics.entryWalkM).toBeNull();
+    expect(recommended.tradeoffs.join(' ')).toContain('未生成入场路线');
+    expect(recommended.tradeoffs.join(' ')).not.toContain('入口步行 0 m');
     expect(report.notes.join(' ')).toContain('没有任何通道贴边');
     expect(report.notes.join(' ')).toContain('现场可达性仍未核对');
     expect(report.checks.access).toBe('pending');

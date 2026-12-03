@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentDocument } from "../lib/agent-documents";
 import { AGENT_RANGE_BASIS_NOTE, reviseVenueRange, waterCheckLines, type VenueRangeBasis } from "../lib/agent-venue-range";
+import { weddingEntryWalkLabel } from "../lib/wedding-candidate-ranking";
 import { weddingGroundEvidence } from "../lib/wedding-ground-evidence";
 import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, type WeddingCandidateMetrics } from "../lib/wedding-layout";
 import { describeSiteFacts, isSiteRoadRoute, readSiteFacts } from "../lib/site-facts";
@@ -4038,7 +4039,7 @@ export function useOutdoorAgentWorkflow(input: {
     }
     const a = first.metrics;
     const b = second.metrics;
-    return `${base} A「${first.label}」仪式区 ${a.ceremonyZoneM2} ㎡、观礼 ${a.ceremonySeats} 席、入口步行 ${a.entryWalkM} m；B「${second.label}」仪式区 ${b.ceremonyZoneM2} ㎡、观礼 ${b.ceremonySeats} 席、入口步行 ${b.entryWalkM} m。`;
+    return `${base} A「${first.label}」仪式区 ${a.ceremonyZoneM2} ㎡、观礼 ${a.ceremonySeats} 席、${weddingEntryWalkLabel(a.entryWalkM)}；B「${second.label}」仪式区 ${b.ceremonyZoneM2} ㎡、观礼 ${b.ceremonySeats} 席、${weddingEntryWalkLabel(b.entryWalkM)}。`;
   }
 
   function selectDesignCandidate(id: "A" | "B"): void {

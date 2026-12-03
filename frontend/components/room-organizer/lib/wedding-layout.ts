@@ -1,3 +1,4 @@
+import { rankWeddingCandidates, weddingEntryWalkLabel } from './wedding-candidate-ranking';
 import { preferredGround, type WeddingGroundArea } from './wedding-ground-evidence';
 import { eventLayoutPath } from './event-layout-path';
 import { clearForObject, proposeInventoryObjects, proposeUseZones } from './outdoor-agent-planning';
@@ -87,8 +88,8 @@ export interface WeddingCandidateMetrics {
   target: number;
   ceremonyZoneM2: number;
   banquetZoneM2: number;
-  /** 入口到仪式区通道的实际折线长度（米）；无通道时为 0。 */
-  entryWalkM: number;
+  /** 入口到仪式区通道的实际折线长度（米）；无通道时为 null。 */
+  entryWalkM: number | null;
   serviceRouteM: number;
   /** 宾客通道与后勤通道的交叉次数（按折线段实算）。 */
   routeCrossings: number;
@@ -1249,7 +1250,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
     target: guests,
     ceremonyZoneM2: ceremony ? Math.round(rectArea(rectFromRing(ceremony.polygon))) : 0,
     banquetZoneM2: banquet ? Math.round(rectArea(rectFromRing(banquet.polygon))) : 0,
-    entryWalkM: main ? Math.round(polylineLength(main.points) * 10) / 10 : 0,
+    entryWalkM: main ? Math.round(polylineLength(main.points) * 10) / 10 : null,
     serviceRouteM: Math.round(serviceRoutes.reduce((sum, route) => sum + polylineLength(route.points), 0) * 10) / 10,
     routeCrossings,
     tableGroupIntegrity: Math.round(group.integrity * 100) / 100,
@@ -1259,7 +1260,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
 
   const tradeoffs: string[] = [
     `仪式区 ${metrics.ceremonyZoneM2} ㎡、宴席区 ${metrics.banquetZoneM2} ㎡；观礼 ${metrics.ceremonySeats}/${guests} 席、宴席 ${metrics.banquetSeats}/${guests} 席（${metrics.banquetTables} 桌）。`,
-    `入口到仪式区通道 ${metrics.entryWalkM} m，后勤通道 ${metrics.serviceRouteM} m，宾客/后勤路线交叉 ${metrics.routeCrossings} 处。`,
+    `${weddingEntryWalkLabel(metrics.entryWalkM)}，后勤通道 ${metrics.serviceRouteM} m，宾客/后勤路线交叉 ${metrics.routeCrossings} 处。`,
     site.landscape.applied
       ? `仪式焦点朝${directionText(site.landscape.direction)}，依据为${site.landscape.evidence === 'user-confirmed' ? '用户确认' : '地图证据'}。`
       : '景观方向未确认，本版未把观景作为取舍理由。',
@@ -1406,7 +1407,7 @@ function diffPlans(original: SitePlanData, next: SitePlanData): WeddingPlanDiff 
 
 /**
  * 选择题：硬冲突是门，不参与打分；过了门才比「两个环节都能坐下的人数」，
- * 再比路线交叉与入口步行距离；同分时才回到调用方给的首选。
+ * 再比草案动线连通、路线交叉与步行距离；同分时回到调用方首选。
  */
 function recommend(
   candidates: WeddingCandidate[],
@@ -1416,14 +1417,7 @@ function recommend(
   landscape: WeddingSiteSummary['landscape'],
 ): { chosen: WeddingCandidate; reasons: string[] } {
   const ready = candidates.filter(candidate => candidate.hardConflicts.total === 0);
-  const pool = ready.length ? ready : candidates;
-  const capacity = (candidate: WeddingCandidate) => Math.min(candidate.metrics.ceremonySeats, candidate.metrics.banquetSeats) * 1000
-    + candidate.metrics.ceremonySeats + candidate.metrics.banquetSeats;
-  const ranked = [...pool].sort((a, b) =>
-    capacity(b) - capacity(a)
-    || (a.metrics.routeCrossings - b.metrics.routeCrossings)
-    || (a.metrics.entryWalkM - b.metrics.entryWalkM)
-    || (a.id === preferred ? -1 : 1));
+  const ranked = rankWeddingCandidates(candidates, preferred);
   if (!compareBoth) {
     const wanted = candidates.find(candidate => candidate.id === preferred);
     if (wanted && (ready.length === 0 || wanted.status === 'ready')) return { chosen: wanted, reasons: [] };
@@ -1434,12 +1428,12 @@ function recommend(
   reasons.push(`硬冲突 ${chosen.hardConflicts.total} 处（边界 ${chosen.hardConflicts.boundary} / 障碍 ${chosen.hardConflicts.obstacles} / 碰撞 ${chosen.hardConflicts.collisions} / 通道 ${chosen.hardConflicts.corridors}）${chosen.status === 'ready' ? '，先满足边界、障碍与通道再谈取舍' : '，本版不能直接采用'}`);
   reasons.push(`观礼 ${chosen.metrics.ceremonySeats}/${chosen.metrics.target} 席、宴席 ${chosen.metrics.banquetSeats}/${chosen.metrics.target} 席（${chosen.metrics.banquetTables} 桌，整组率 ${Math.round(chosen.metrics.tableGroupIntegrity * 100)}%）`);
   if (other) {
-    reasons.push(`另一版「${other.label}」：观礼 ${other.metrics.ceremonySeats} 席、宴席 ${other.metrics.banquetSeats} 席、仪式区 ${other.metrics.ceremonyZoneM2} ㎡、入口步行 ${other.metrics.entryWalkM} m`);
+    reasons.push(`另一版「${other.label}」：观礼 ${other.metrics.ceremonySeats} 席、宴席 ${other.metrics.banquetSeats} 席、仪式区 ${other.metrics.ceremonyZoneM2} ㎡、${weddingEntryWalkLabel(other.metrics.entryWalkM)}`);
     const sameArea = chosen.metrics.ceremonyZoneM2 === other.metrics.ceremonyZoneM2
       && chosen.metrics.banquetZoneM2 === other.metrics.banquetZoneM2;
     reasons.push(sameArea
-      ? `两版面积归属相同（场地只能这么分），差别只在通道走向与落位结果：仪式区 ${chosen.metrics.ceremonyZoneM2} ㎡，入口步行 ${chosen.metrics.entryWalkM} m 对 ${other.metrics.entryWalkM} m`
-      : `两版差在面积归属：仪式区 ${chosen.metrics.ceremonyZoneM2} ㎡ 对 ${other.metrics.ceremonyZoneM2} ㎡，入口步行 ${chosen.metrics.entryWalkM} m 对 ${other.metrics.entryWalkM} m`);
+      ? `两版面积归属相同（场地只能这么分），差别只在通道走向与落位结果：仪式区 ${chosen.metrics.ceremonyZoneM2} ㎡，${weddingEntryWalkLabel(chosen.metrics.entryWalkM)} 对 ${weddingEntryWalkLabel(other.metrics.entryWalkM)}`
+      : `两版差在面积归属：仪式区 ${chosen.metrics.ceremonyZoneM2} ㎡ 对 ${other.metrics.ceremonyZoneM2} ㎡，${weddingEntryWalkLabel(chosen.metrics.entryWalkM)} 对 ${weddingEntryWalkLabel(other.metrics.entryWalkM)}`);
   }
   reasons.push(landscape.applied
     ? `焦点朝${directionText(focusDirection)}，有已给出的景观依据；遮挡仍需 3D 核对`
@@ -1555,7 +1549,7 @@ export async function proposeWeddingLayout(input: WeddingLayoutInput): Promise<W
   const notes = [...winner.notes];
   if (input.optimize) {
     notes.unshift(`已评估原有 ${replacedIds.size} 个婚礼分区，重新组织签到→仪式→婚宴；原方案未修改，新版采用后可整批撤销。`);
-    if (compareBoth) notes.push(`自动比较 ${built.length} 版空间组织，先剔除有硬冲突的候选，再比容量、路线交叉与入口步行距离；未降低目标人数。`);
+    if (compareBoth) notes.push(`自动比较 ${built.length} 版空间组织，先剔除有硬冲突的候选，再比容量、草案动线连通、路线交叉与步行距离；未降低目标人数。`);
   }
   if (compareBoth) {
     notes.push(`本轮给出 ${built.length} 版候选：${built.map(item => `「${item.candidate.label}」`).join('、')}；推荐「${chosen.label}」。`);
