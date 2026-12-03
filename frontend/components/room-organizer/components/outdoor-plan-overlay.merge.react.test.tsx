@@ -15,6 +15,7 @@ import type { SitePlanData } from "../../../../supabase/functions/_shared/site-p
 import type { BackendSession } from "@/lib/backend-session";
 import Overlay, { type OutdoorPlanOverlayHandle } from "./outdoor-plan-overlay";
 import { createStarterOutdoorPlan, readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
+import { peekCachedPlaceShape } from "../lib/place-area";
 import {
   readPlanGroundSource,
   writePlanGroundSource,
@@ -54,6 +55,8 @@ const placeSearch = vi.hoisted(() => ({
 const agent = vi.hoisted(() => ({
   searchOutdoorVenue: vi.fn(),
   confirmOutdoorVenue: vi.fn(),
+  manualOutdoorVenueApplied: vi.fn(),
+  manualOutdoorVenueCanceled: vi.fn(),
   registerRouteBridge: vi.fn((bridge: OutdoorAgentBridge | null) => {
     state.bridge = bridge;
   }),
@@ -118,6 +121,8 @@ beforeEach(() => {
   state.bridge = null;
   state.canvas = null;
   state.three = null;
+  agent.manualOutdoorVenueApplied.mockClear();
+  agent.manualOutdoorVenueCanceled.mockClear();
   state.csv.mockClear();
   state.apply.mockClear();
   placeSearch.props = null;
@@ -664,4 +669,35 @@ it("云端副本传不上去时不出任何提示（本机照常保存）", asyn
   });
   expect(screen.queryByTestId("outdoor-sync-banner")).toBeNull();
   expect(document.body.textContent).not.toContain("云端副本");
+});
+
+it("#36 红线提交后回写本机 manual 记忆，并透传原桥采纳回调", () => {
+  const anchor = { lng: 120.204815, lat: 30.313081, crs: "gcj-02" as const, source: "picker" as const };
+  const boundary = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }];
+  const seed = { ...createStarterOutdoorPlan(anchor), boundary };
+  render(<Overlay projectId="manual-memory" seedPlan={seed} />);
+
+  // 先选地点：搜索钉记下地名，作为回写记忆的键名。
+  act(() => { placeSearch.props?.onPick?.({ name: "首章新所", lng: anchor.lng, lat: anchor.lat }); });
+
+  // 画布红线提交成功：采纳回调透传原桥，同时把这条边界回写本机记忆。
+  act(() => { state.canvas?.onVenueBoundaryApplied?.(anchor); });
+
+  expect(agent.manualOutdoorVenueApplied).toHaveBeenCalledWith(anchor);
+  const cached = peekCachedPlaceShape("首章新所", anchor);
+  expect(cached).not.toBeNull();
+  expect(cached!.source).toBe("manual");
+  expect(cached!.polygon).toHaveLength(4);
+});
+
+it("#36 没有选中地名时提交红线：原桥照常透传，但不写入地点记忆", () => {
+  const anchor = { lng: 120.204815, lat: 30.313081, crs: "gcj-02" as const, source: "picker" as const };
+  const boundary = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }];
+  const seed = { ...createStarterOutdoorPlan(anchor), boundary };
+  render(<Overlay projectId="manual-memory-noname" seedPlan={seed} />);
+
+  act(() => { state.canvas?.onVenueBoundaryApplied?.(anchor); });
+
+  expect(agent.manualOutdoorVenueApplied).toHaveBeenCalledWith(anchor);
+  expect(peekCachedPlaceShape("首章新所", anchor)).toBeNull();
 });

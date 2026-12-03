@@ -31,6 +31,7 @@ import PlanPlaceSearch from '@/components/room-organizer/components/plan-place-s
 import { normalizePlanFacilityFootprints } from '@/components/room-organizer/lib/facility-footprint-lock';
 import { repairOffVenueBuildings } from '@/components/room-organizer/lib/plan-building-repair';
 import { usePlaceShapeLookup } from '../hooks/use-place-shape-lookup';
+import { rememberManualVenueShape } from '@/components/room-organizer/lib/manual-venue-memory';
 import { isOverseasLocation } from '../lib/basemap-alignment';
 import { REVIEW_BASEMAP_LABEL, REVIEW_QUICK_SOURCE } from '../../review-share-page/review-access';
 import {
@@ -1363,7 +1364,17 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
             base={geoHidden ? 'floor' : 'map'}
             onPlanChange={onCanvasPlanChange}
             {...(planEditor ? { planEditor } : {})}
-            onVenueBoundaryApplied={agent?.manualOutdoorVenueApplied}
+            onVenueBoundaryApplied={anchor => {
+              agent?.manualOutdoorVenueApplied?.(anchor);
+              // #36：红线手画/校正提交成功后，把这条可信边界回写本机 manual 记忆，同地再打开秒出。
+              // 只读最新 plan 快照，不改写 plan、不上云；名/锚点/环任一不可信由纯层守卫回落 null。
+              const rememberedPlan = canvasApiRef.current?.getEditVisuals().plan ?? planRef.current;
+              rememberManualVenueShape({
+                name: placePinRef.current?.label ?? selectedSearchPlace?.name ?? null,
+                anchor: rememberedPlan?.anchor ?? anchor,
+                boundary: rememberedPlan?.boundary ?? [],
+              });
+            }}
             onVenueBoundaryCanceled={agent?.manualOutdoorVenueCanceled}
             {...(onHistoryChange ? { onHistoryChange } : {})}
             {...(onModeChange ? { onModeChange: mode => onModeChange(mode) } : {})}
