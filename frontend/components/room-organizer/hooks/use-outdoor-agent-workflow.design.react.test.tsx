@@ -248,6 +248,15 @@ describe("场地局部调整闭环", () => {
 });
 
 describe("摘要与画布双向定位", () => {
+  it("定位走画布的分区定位，即使该区没有设施也能跳转", async () => {
+    const inspectZone = vi.fn(() => true);
+    bridge.inspectZone = inspectZone;
+    plan = { ...plan, facilities: [] };
+    await act(async () => { flow.designActions.onLocateZone("zone-banquet"); });
+    expect(inspectZone).toHaveBeenCalledWith("zone-banquet");
+    expect(bridge.inspectFacility).not.toHaveBeenCalled();
+  });
+
   it("定位分区优先整组入镜（focusEntities），不再逐件聚焦", async () => {
     const focusEntities = vi.fn(() => true);
     bridge.focusEntities = focusEntities;
@@ -305,6 +314,25 @@ describe("候选方案比较", () => {  it("采用候选前不改画布；画布
     expect(flow.designResult?.compareNote).toContain("修改");
   }, 30000);
 
+  it("严格档采用后只预览正在等待确认的那一版", async () => {
+    await generateDesign();
+    await act(async () => { await flow.openDesignCompare(); });
+    const candidate = flow.designResult?.compare?.candidates[0];
+    expect(candidate?.summary.preview).toBeTruthy();
+    expect(candidate?.summary.issues).toEqual([]);
+    supervision = "strict";
+    apply.mockClear();
+    await act(async () => { flow.designActions.onAdoptCandidate(); });
+    expect(flow.designResult?.compare).toBeNull();
+    expect(flow.designResult?.state).toBe("proposal");
+    expect(flow.designResult?.summary.preview).toEqual(candidate!.summary.preview);
+    expect(flow.designActions.onOpenCompare).toBeUndefined();
+    expect(apply).not.toHaveBeenCalled();
+    await act(async () => { flow.designActions.onConfirmPending(); });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(flow.designResult?.state).toBe("applied");
+  }, 30000);
+
   it("空场地上比较两版：两版各带各的实算取舍，差别看得见", async () => {
     // 没有既有分区时，规划器才算得出两种配比；有分区要保留时只有一版（见上一条用例）。
     plan = { ...plan, zones: [], facilities: [] };
@@ -316,6 +344,7 @@ describe("候选方案比较", () => {  it("采用候选前不改画布；画布
     expect(compare?.candidates.map((candidate) => candidate.id)).toEqual(["A", "B"]);
     // 取舍文案来自规划器实算的数（面积 / 席位 / 通道），不是两版共用的那句通用理由。
     expect(compare?.candidates.every((candidate) => candidate.tradeoff.includes("仪式区"))).toBe(true);
+    expect(compare?.candidates.every((candidate) => candidate.summary.preview?.zones.length)).toBe(true);
     // 差别要么写出来，要么如实说这两版算出来一样；不能只给一句「按同一份边界计算」。
     expect(flow.designResult?.compareNote).toMatch(/仪式区|分不出两种配比的差别/);
   }, 30000);

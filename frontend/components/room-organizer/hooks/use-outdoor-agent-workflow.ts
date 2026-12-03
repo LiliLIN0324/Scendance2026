@@ -2284,7 +2284,7 @@ export function useOutdoorAgentWorkflow(input: {
             report.plan = { ...report.plan, buildings: facts.buildings.map((points, index) => ({ id: `building:${index}`, points })) };
           // 2026-11-20 P1：结果摘要 + 本轮输入快照（比较另一版时按同一份边界/物料重算）。
           const designSummary=buildDesignSummary({plan:report.plan,quantities:report.quantities,checks:report.checks,notes:report.notes,reachability:report.reachability,
-          strategy:turn.designStrategy??'ceremony-first',...(designBrief.guests?{guests:designBrief.guests}:{})});
+          strategy:report.recommendedId,...(designBrief.guests?{guests:designBrief.guests}:{})});
           designInput.current={plan,brief:designBrief,library,hardBlocks,siteInputs,...(designBrief.guests?{guests:designBrief.guests}:{})};
           setDesign({title:designSummary.title,summary:designSummary,state:'proposal',change:null,undoBefore:null,appliedVersion:null});
           setDesignCompare(null);setDesignPending(null);setCompareNote(null);setLocateNote(null);
@@ -3787,7 +3787,7 @@ export function useOutdoorAgentWorkflow(input: {
     }
     const available = ids.filter((id) => plan.facilities.some((facility) => facility.id === id));
     if (!available.length) {
-      setLocateNote("这一项没有可直接定位的设施（分区/流线定位还需画布提供接口）。");
+      setLocateNote("画布没有可定位的分区或设施。");
       return;
     }
     const first = plan.facilities.find((facility) => facility.id === available[0]);
@@ -3983,7 +3983,7 @@ export function useOutdoorAgentWorkflow(input: {
             access: "pending",
             safety: "unverified",
           },
-          notes: report.notes,
+          notes: item.notes,
           reachability: item.reachability,
           strategy,
           ...(inputData.guests ? { guests: inputData.guests } : {}),
@@ -4077,7 +4077,7 @@ export function useOutdoorAgentWorkflow(input: {
       summary: candidate.summary,
       title: `婚礼布置 · ${candidate.label}`,
     });
-    if (result === "applied") {
+    if (result === "applied" || result === "pending") {
       setDesignCompare(null);
       setCompareNote(null);
     }
@@ -4498,9 +4498,9 @@ export function useOutdoorAgentWorkflow(input: {
      */
     designResult: design
       ? {
-          title: design.title,
-          summary: design.summary,
-          state: design.state,
+          title: designPending?.title ?? design.title,
+          summary: designPending?.summary ?? design.summary,
+          state: designPending?.summary ? "proposal" as const : design.state,
           change: design.change ? { headline: design.change.headline, details: design.change.details } : null,
           pending: designPending ? { why: designPending.why } : null,
           selection: designSelectionView(),
@@ -4514,6 +4514,7 @@ export function useOutdoorAgentWorkflow(input: {
                   // 取舍用这一版自己算出来的数（面积 / 席位 / 通道 / 路线交叉），
                   // 不用摘要里那条通用理由——那条两版常常一模一样，看不出差别。
                   tradeoff: candidate.tradeoffs.join("；"),
+                  summary: candidate.summary,
                   diff: candidate.diff,
                 })),
               }
@@ -4530,7 +4531,16 @@ export function useOutdoorAgentWorkflow(input: {
     designActions: {
       onLocateZone: (zoneId: string) => {
         const plan = callbacks.current.bridge()?.getPlan();
-        locateDesignEntities(plan ? plan.facilities.filter((facility) => facility.zoneId === zoneId).map((facility) => facility.id) : []);
+        const zone = plan?.zones.find((item) => item.id === zoneId);
+        if (!plan || !zone) {
+          setLocateNote("该分区不在当前画布。");
+          return;
+        }
+        if (selectZone(zoneId)) {
+          setLocateNote(null);
+          return;
+        }
+        locateDesignEntities(plan.facilities.filter((facility) => facility.zoneId === zoneId).map((facility) => facility.id));
       },
       onLocateSelection: () => {
         setSelectionDetached(false);
@@ -4543,7 +4553,7 @@ export function useOutdoorAgentWorkflow(input: {
       onUndo: undoDesignApply,
       onConfirmPending: confirmDesignPending,
       onDismissPending: dismissDesignPending,
-      onOpenCompare: () => void openDesignCompare(),
+      ...(designPending ? {} : { onOpenCompare: () => void openDesignCompare() }),
       onCloseCompare: () => {
         setDesignCompare(null);
         setCompareNote(null);

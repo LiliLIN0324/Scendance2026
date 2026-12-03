@@ -13,6 +13,7 @@
  * - 草案内部动线自检（reachability）与几何冲突分开：它只说明本轮画出的通道串没串起来，
  *   不写「现场可达/疏散合格」。
  */
+import { buildDesignPlanPreview, type DesignPlanPreview } from "./outdoor-design-preview";
 import type { SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
 
 export interface DesignQuantity {
@@ -81,6 +82,7 @@ export interface DesignSummary {
   /** 草案内部没有通道接上的分区名；空数组 = 本轮每个分区都接上了。 */
   unreachableZones: string[];
   zones: DesignSummaryZone[];
+  preview?: DesignPlanPreview | null;
   /** 查询用：分区名 → 该区设施 id，用于摘要与画布双向定位。 */
   zoneFacilities: Record<string, string[]>;
 }
@@ -160,6 +162,7 @@ export function buildDesignSummary(input: DesignSummaryInput): DesignSummary {
     assumptions,
     issues,
     unreachableZones,
+    preview: buildDesignPlanPreview(plan),
     zones: plan.zones.map((zone) => ({
       id: zone.id,
       name: zone.name,

@@ -12,6 +12,8 @@
  * 设计规范：白纸 + 发丝线，品牌绿只用于选中态与「采用」这类唯一主动作；
  * 数字统一 tabular-nums；同一区域最多三档字号（16 / 14 / 12）。
  */
+import { OutdoorDesignPlanPreview } from "./outdoor-design-plan-preview";
+import type { DesignPlanPreview } from "../lib/outdoor-design-preview";
 import type { DesignSummary } from "../lib/outdoor-design-summary";
 import "./outdoor-design-result-card.css";
 
@@ -30,6 +32,7 @@ export interface DesignResultCardModel {
       label: string;
       seats: string;
       tradeoff: string;
+      summary?: DesignSummary;
       /** 与比较基线相比的变更项数（设施 + 分区 + 动线）。 */
       diff?: { added: number; removed: number; changed: number };
     }>;
@@ -59,22 +62,51 @@ export function OutdoorDesignResultCard({
   model: DesignResultCardModel;
   actions?: DesignResultCardActions;
 }) {
-  const { summary } = model;
   const compare = model.compare ?? null;
   const activeCandidate = compare?.candidates.find((candidate) => candidate.id === compare.activeId) ?? null;
+
+  const summary = activeCandidate?.summary ?? model.summary;
+  const preview = model.state !== "reverted" || activeCandidate ? summary.preview : null;
+  const frames: DesignPlanPreview[] = compare?.candidates.flatMap(({ summary: candidateSummary }) =>
+    candidateSummary?.preview ? [candidateSummary.preview] : [],
+  ) ?? [];
 
   return (
     <section className="ap-card oddrc" aria-label="方案摘要" data-testid="outdoor-design-result-card">
       <header className="ap-card-head oddrc-head">
-        <strong>{model.title}</strong>
+        <strong>{activeCandidate ? summary.title : model.title}</strong>
         <span className="oddrc-state" data-state={model.state}>
-          {model.state === "applied"
+          {activeCandidate ? "候选预览" : model.state === "applied"
             ? "已应用 · 可撤销"
             : model.state === "reverted"
               ? "已撤销 · 回到上一版"
               : "尚未写入画布"}
         </span>
       </header>
+
+      {compare && (
+        <div className="oddrc-compare-tabs" role="tablist" aria-label="候选方案">
+          {compare.candidates.map((candidate) => (
+            <button
+              key={candidate.id}
+              type="button"
+              role="tab"
+              aria-selected={compare.activeId === candidate.id}
+              className="chip"
+              data-active={compare.activeId === candidate.id || undefined}
+              onClick={() => actions.onSelectCandidate?.(candidate.id)}
+              disabled={model.compareBusy}
+            >
+              {candidate.id} · {candidate.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {preview && (
+        <OutdoorDesignPlanPreview key={activeCandidate?.id ?? "current"} plan={preview}
+          frames={frames?.length ? frames : undefined}
+          onLocateZone={!compare && model.state === "applied" ? actions.onLocateZone : undefined} />
+      )}
 
       <ol className="oddrc-reasons">
         {summary.reasons.map((reason) => (
@@ -115,7 +147,7 @@ export function OutdoorDesignResultCard({
         </div>
       )}
 
-      {summary.zones.length > 0 && (
+      {!summary.preview && !compare && summary.zones.length > 0 && (
         <div className="oddrc-zones" aria-label="定位到画布分区">
           {summary.zones.map((zone) => (
             <button
@@ -187,25 +219,9 @@ export function OutdoorDesignResultCard({
 
       {compare ? (
         <div className="oddrc-compare" aria-label="候选方案比较">
-          <div className="oddrc-compare-tabs" role="tablist" aria-label="候选方案">
-            {compare.candidates.map((candidate) => (
-              <button
-                key={candidate.id}
-                type="button"
-                role="tab"
-                aria-selected={compare.activeId === candidate.id}
-                className="chip"
-                data-active={compare.activeId === candidate.id || undefined}
-                onClick={() => actions.onSelectCandidate?.(candidate.id)}
-                disabled={model.compareBusy}
-              >
-                {candidate.id} · {candidate.label}
-              </button>
-            ))}
-          </div>
           {activeCandidate && (
             <div className="oddrc-compare-body">
-              <p className="oddrc-compare-seats">{activeCandidate.seats}</p>
+              {!activeCandidate.summary && <p className="oddrc-compare-seats">{activeCandidate.seats}</p>}
               {activeCandidate.diff && (
                 <p className="oddrc-compare-tradeoff">
                   与当前画布相比：新增 {activeCandidate.diff.added} · 移除 {activeCandidate.diff.removed}
@@ -223,7 +239,7 @@ export function OutdoorDesignResultCard({
             <button
               type="button"
               className="btn-primary"
-              disabled={model.compareBusy}
+              disabled={model.compareBusy || !activeCandidate || Boolean(activeCandidate.summary?.issues.length)}
               onClick={actions.onAdoptCandidate}
             >
               采用这一版

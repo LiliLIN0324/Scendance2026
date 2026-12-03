@@ -270,3 +270,148 @@
     transition: none;
   }
 }
+
+.oddrc-preview {
+  display: grid;
+  min-width: 0;
+  gap: var(--sp-2);
+}
+
+.oddrc-map {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-height: 210px;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+  background: var(--plane);
+}
+
+.oddrc-map-boundary {
+  fill: var(--paper);
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.oddrc-map-scope {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  pointer-events: none;
+}
+
+.oddrc-map-zone {
+  fill-opacity: 0.28;
+  stroke-width: 1.3;
+  cursor: pointer;
+}
+
+.oddrc-map-zone:hover,
+.oddrc-map-zone[data-selected] {
+  fill-opacity: 0.55;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.oddrc-map-route,
+.oddrc-map-route-hit {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.oddrc-map-route {
+  stroke-width: 2.6;
+  pointer-events: none;
+}
+
+.oddrc-map-route-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  cursor: pointer;
+}
+
+.oddrc-map-route-hit:hover + .oddrc-map-route,
+.oddrc-map-route[data-selected] {
+  stroke-width: 4.5;
+}
+
+.oddrc-map-node {
+  fill: var(--paper);
+  stroke: var(--ink-soft);
+  stroke-width: 1.3;
+  cursor: pointer;
+}
+
+.oddrc-map-node[data-verified] {
+  fill: var(--ink-soft);
+}
+
+.oddrc-map-node[data-selected] {
+  stroke-width: 2.5;
+}
+
+.oddrc-map-north {
+  fill: var(--muted);
+  font-size: var(--fs-p2);
+  pointer-events: none;
+}
+
+.oddrc-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  max-height: 104px;
+  overflow: auto;
+  padding: 3px;
+}
+
+.oddrc-map-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.oddrc-map-key svg {
+  flex: none;
+}
+
+.oddrc-map-key[aria-pressed="true"] {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.oddrc-map-key:focus-visible,
+.oddrc-map-detail button:focus-visible {
+  outline: 2px solid var(--ink-soft);
+  outline-offset: 2px;
+}
+
+.oddrc-map-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-height: 32px;
+  color: var(--ink-soft);
+  font-size: var(--fs-p2);
+  font-variant-numeric: tabular-nums;
+}
+
+.oddrc-map-label {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+  paint-order: stroke;
+  font-size: var(--fs-p2);
+  font-weight: 600;
+  pointer-events: none;
+}

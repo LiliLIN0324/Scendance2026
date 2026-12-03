@@ -40,6 +40,20 @@ const base = (patch: Partial<DesignResultCardModel> = {}): DesignResultCardModel
   ...patch,
 });
 
+const preview = (offset: number): NonNullable<DesignSummary["preview"]> => ({
+  boundary: [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }],
+  scope: [],
+  zones: [{
+    id: "zone-ceremony", name: "仪式区", areaM2: 200, facilityCount: 60, color: "#326454",
+    points: [{ x: offset, y: 20 }, { x: offset + 20, y: 20 }, { x: offset + 20, y: 30 }, { x: offset, y: 30 }],
+  }],
+  routes: [{
+    id: "route", name: "宾客入场", kind: "pedestrian", lengthM: 50, color: "#345f92",
+    points: [{ x: 32, y: 0 }, { x: 32, y: 50 }],
+  }],
+  nodes: [],
+});
+
 describe("方案结果卡", () => {
   afterEach(() => cleanup());
   it("讲清推荐理由、实际席位与关键假设", () => {
@@ -138,6 +152,58 @@ describe("方案结果卡", () => {
     expect(screen.getByText("后勤备物区")).toBeTruthy();
     // 只报「草案内部没接通」，不能滑向现场安结论。
     expect(screen.getByText(/现场可达性仍未核对/)).toBeTruthy();
+  });
+
+  it("应用前就画出真实几何，点色块看面积，点动线看长度，不碰画布", () => {
+    const onLocateZone = vi.fn();
+    render(<OutdoorDesignResultCard model={base({
+      state: "proposal",
+      summary: summary({ preview: preview(0) }),
+    })} actions={{ onLocateZone }} />);
+    expect(screen.getByRole("region", { name: "方案平面预览" })).toBeTruthy();
+    fireEvent.click(screen.getByTestId("design-map-zone-zone-ceremony"));
+    expect(screen.getByText("200 ㎡ · 60 件")).toBeTruthy();
+    expect(onLocateZone).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "在画布定位" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看动线：宾客入场" }));
+    expect(screen.getByText("人行 · 50 m")).toBeTruthy();
+    expect(screen.queryByText("200 ㎡ · 60 件")).toBeNull();
+  });
+
+  it("切换候选在同一比例看各自的几何和检查结果，直到采用都不动主画布", () => {
+    const onLocateZone = vi.fn();
+    const onAdoptCandidate = vi.fn();
+    const model = (activeId: string) => base({
+      summary: summary({ preview: preview(0) }),
+      compare: { activeId, candidates: [
+        { id: "A", label: "仪式优先", seats: "", tradeoff: "A", summary: summary({ preview: preview(0) }) },
+        { id: "B", label: "宴席优先", seats: "", tradeoff: "B", summary: summary({ preview: preview(15), issues: ["占用通道 1 件"] }) },
+      ] },
+    });
+    const actions = { onLocateZone, onAdoptCandidate };
+    const { rerender } = render(<OutdoorDesignResultCard model={model("A")} actions={actions} />);
+    const boundary = screen.getByTestId("design-map-boundary").getAttribute("points");
+    const zone = screen.getByTestId("design-map-zone-zone-ceremony").getAttribute("points");
+    rerender(<OutdoorDesignResultCard model={model("B")} actions={actions} />);
+    expect(screen.getByTestId("design-map-boundary").getAttribute("points")).toBe(boundary);
+    expect(screen.getByTestId("design-map-zone-zone-ceremony").getAttribute("points")).not.toBe(zone);
+    expect(screen.getByText("占用通道 1 件")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "采用这一版" }).disabled).toBe(true);
+    expect(onLocateZone).not.toHaveBeenCalled();
+    expect(onAdoptCandidate).not.toHaveBeenCalled();
+  });
+
+  it("只有已应用版提供画布定位，撤销后不展示旧平面", () => {
+    const onLocateZone = vi.fn();
+    const actions = { onLocateZone };
+    const model = base({ summary: summary({ preview: preview(0) }) });
+    const { rerender } = render(<OutdoorDesignResultCard model={model} actions={actions} />);
+    fireEvent.click(screen.getByRole("button", { name: "查看分区：仪式区" }));
+    fireEvent.click(screen.getByRole("button", { name: "在画布定位" }));
+    expect(onLocateZone).toHaveBeenCalledWith("zone-ceremony");
+    rerender(<OutdoorDesignResultCard model={{ ...model, state: "reverted" }} actions={actions} />);
+    expect(screen.queryByRole("region", { name: "方案平面预览" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "在画布定位" })).toBeNull();
   });
 
   it("候选 A/B 各显示与当前画布的变更项数与分项", () => {

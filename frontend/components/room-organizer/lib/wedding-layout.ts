@@ -112,6 +112,8 @@ export interface WeddingCandidate {
    * 拿推荐版的数字去描述另一版，等于把两版说成同一版。
    */
   quantities: WeddingLayoutReport['quantities'];
+  /** 这一版自己的场地与落位说明，比较时不能借用推荐版的假设。 */
+  notes: readonly string[];
   /** 这一版草案内部的动线自检；只说明通道串没串起来，不是现场可达性结论。 */
   reachability: WeddingReachability;
   /** 这一版相对原始方案的差异（设施 / 分区 / 动线）；由规划器汇总时补齐。 */
@@ -1273,7 +1275,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
       id: strategy, label: strategyLabels[strategy],
       status: conflicts.total ? 'needs-adjustment' : 'ready',
       plan, metrics, hardConflicts: conflicts, tradeoffs,
-      quantities,
+      quantities, notes,
       reachability: describeReachability(plan),
     },
   };
@@ -1557,7 +1559,7 @@ export async function proposeWeddingLayout(input: WeddingLayoutInput): Promise<W
   }
   if (failures.length) notes.push(`另一版未能生成：${failures.join(' ')}`);
 
-  const counterpart = built.find(item => item.candidate !== chosen);
+  const counterpart = built.find(item => item.candidate.id !== chosen.id);
   if (counterpart) {
     notes.push(`未采用的「${counterpart.candidate.label}」：仪式区 ${counterpart.candidate.metrics.ceremonyZoneM2} ㎡、宴席区 ${counterpart.candidate.metrics.banquetZoneM2} ㎡，观礼 ${counterpart.candidate.metrics.ceremonySeats} 席、宴席 ${counterpart.candidate.metrics.banquetSeats} 席；可整版对照后再决定。`);
   }
@@ -1579,7 +1581,7 @@ export async function proposeWeddingLayout(input: WeddingLayoutInput): Promise<W
 
   const reachability = describeReachability(winner.plan);
   notes.push(reachability.connected
-    ? `草案内部动线自检：主通道从入口到仪式中轴 ${reachability.entranceToCeremonyM ?? 0} m；${reachability.zonesWithRoute.length} 个分区有通道贴边，${reachability.zonesViaNeighbour.length} 个分区靠同带相邻步行穿过。这只证明本版草案内部的动线串起来了，不等于现场出入口可通行、无台阶或疏散合格。`
+    ? `草案内部动线自检：${weddingEntryWalkLabel(reachability.entranceToCeremonyM)}；${reachability.zonesWithRoute.length} 个分区有通道贴边，${reachability.zonesViaNeighbour.length} 个分区靠同带相邻步行穿过。这只证明本版草案内部的动线串起来了，不等于现场出入口可通行、无台阶或疏散合格。`
     : `草案内部动线自检：${reachability.zonesWithoutRoute.join('、')} 没有任何通道贴边也不与有通道的分区相邻，席前需要补一条可走的路线；现场可达性仍未核对。`);
 
   return {

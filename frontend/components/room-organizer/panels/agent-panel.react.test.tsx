@@ -5063,6 +5063,12 @@ describe('outdoor V1–V5 real task-state actions', () => {
     expect(draft.facilities.some(f => f.name.startsWith('宴席'))).toBe(true);
     expect(draft.routes.some(r => r.name === '婚礼·宾客主通道')).toBe(true);
     expect(current.outdoorWorkflow.state.brief.guests).toBe(60);
+    const map = await screen.findByRole('region', { name: '方案平面预览' });
+    expect(map.querySelectorAll('.oddrc-map-zone')).toHaveLength(draft.zones.length);
+    expect(map.querySelectorAll('.oddrc-map-route')).toHaveLength(draft.routes.length);
+    fireEvent.click(screen.getByRole('button', { name: '查看分区：仪式观礼区' }));
+    expect(map.textContent).toMatch(/㎡ · \d+ 件/);
+    expect(screen.queryByRole('button', { name: '在画布定位' })).toBeNull();
     expect(applyPlan).toHaveBeenCalledTimes(1);
     expect(plan.facilities).toHaveLength(0);
     expect(studioMock.controller.assistantChat).not.toHaveBeenCalled();
