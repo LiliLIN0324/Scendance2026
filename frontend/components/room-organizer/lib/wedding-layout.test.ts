@@ -5,6 +5,7 @@ import { outdoorCorridorStrips, outdoorRingsOverlap } from './outdoor-event-logi
 import { planRingsOverlap } from './site-plan-editing';
 import { facilityFootprintRing, facilityPlacementIssues } from './site-plan-facilities';
 import { applyModelPlaceSteps, proposeWeddingLayout } from './wedding-layout';
+import { buildDesignSummary } from './outdoor-design-summary';
 import { weddingDesignRequest } from './wedding-request';
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 
@@ -31,6 +32,23 @@ describe('场景驱动的婚礼空间规划',()=>{
     expect(()=>sitePlanDataSchema.parse(report.plan)).not.toThrow();
     expect(()=>validateWorkflowPlan(base,report.plan)).not.toThrow();
     expect(base.facilities).toHaveLength(0);
+  });
+
+  it('保留既有仪式区时，中央通道尾段也避开真实障碍，不直穿障碍补线', async () => {
+    const plan = venue();
+    plan.zones = [{ id: crypto.randomUUID(), name: '仪式观礼区', semantic: 'audience',
+      purpose: 'audience', environment: 'outdoor', polygon: rect(12, 40, 58, 66), notes: '' }];
+    const obstacle = rect(33, 48, 37, 54);
+    const report = await draft(plan, { hardBlocks: [obstacle] });
+    const route = report.plan.routes.find((item) => item.name === '婚礼·宾客主通道');
+    expect(route).toBeDefined();
+    expect(outdoorCorridorStrips(route!.points, route!.widthM!).some((strip) =>
+      outdoorRingsOverlap(strip, obstacle),
+    )).toBe(false);
+    const summary = buildDesignSummary(report);
+    expect(summary.reasons.join(' ')).toContain('宾客主通道绕开中轴障碍');
+    expect(summary.preview?.routeObstacles).toContainEqual(obstacle);
+    expect(summary.preview?.routes.find((item) => item.id === route!.id)?.points).toEqual(route!.points);
   });
 
   it('附图入口在北侧：接驳点取北沿中点、主通道随之起算，且不登记成真实门',async()=>{

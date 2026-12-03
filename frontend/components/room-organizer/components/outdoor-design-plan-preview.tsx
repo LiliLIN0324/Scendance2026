@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { planPointInRing } from "../../../../supabase/functions/_shared/plan-geometry";
 import { planRouteKindLabels, type PlanPoint } from "../../../../supabase/functions/_shared/site-plan";
 import {
@@ -31,6 +31,10 @@ export function OutdoorDesignPlanPreview({
   onLocateZone?: ((id: string) => void) | undefined;
 }) {
   const [selection, setSelection] = useState<Selection | null>(null);
+  const svgId = useId();
+  const obstacles = plan.boundary.length >= 3 ? plan.routeObstacles ?? [] : [];
+  const hatch = `${svgId}-hatch`;
+  const clip = `${svgId}-boundary`;
   const project = designPreviewProjection(frames ?? [plan]);
   if (!project) return null;
   const points = (ring: PlanPoint[]) => ring.map((point) => {
@@ -66,6 +70,22 @@ export function OutdoorDesignPlanPreview({
             </g>
           );
         })}
+        {obstacles.length > 0 && (
+          <>
+            <defs>
+              <pattern id={hatch} patternUnits="userSpaceOnUse" width="4" height="4">
+                <path className="oddrc-map-obstacle-hatch" d="M-1,1L1,-1 M0,4L4,0 M3,5L5,3" />
+              </pattern>
+              <clipPath id={clip}><polygon points={points(plan.boundary)} /></clipPath>
+            </defs>
+            <g clipPath={`url(#${clip})`} pointerEvents="none">
+              {obstacles.map((obstacle, index) => (
+                <polygon key={index} data-testid="design-map-obstacle" className="oddrc-map-obstacle"
+                  points={points(obstacle)} fill={`url(#${hatch})`} />
+              ))}
+            </g>
+          </>
+        )}
         {plan.routes.map((item) => {
           const line = points(item.points);
           return (
@@ -115,6 +135,12 @@ export function OutdoorDesignPlanPreview({
           </button>
         ))}
       </div>
+      {obstacles.length > 0 && <div className="oddrc-map-obstacle-key">
+        <svg width="14" height="14" aria-hidden="true">
+          <path className="oddrc-map-obstacle-hatch" d="M1,6L6,1 M1,13L13,1 M8,13L13,8" />
+        </svg>
+        已知障碍
+      </div>}
       {detail && <div className="oddrc-map-detail">
         <span role="status">{detail}</span>
         {zone && onLocateZone && <button type="button" className="btn-outline" onClick={() => onLocateZone(zone.id)}>

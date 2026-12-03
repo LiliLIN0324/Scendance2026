@@ -8,6 +8,7 @@ import { routeDisplayColor } from "./route-carrier-color";
 export type DesignPlanPreview = {
   boundary: PlanPoint[];
   scope: PlanPoint[];
+  routeObstacles?: readonly PlanPoint[][];
   zones: Array<{
     id: string; name: string; points: PlanPoint[]; color: string; areaM2: number; facilityCount: number;
   }>;
@@ -17,7 +18,7 @@ export type DesignPlanPreview = {
   nodes: Array<{ id: string; position: PlanPoint; name: string; verified: boolean }>;
 };
 
-export function buildDesignPlanPreview(plan: SitePlanData): DesignPlanPreview | null {
+export function buildDesignPlanPreview(plan: SitePlanData, routeObstacles?: readonly PlanPoint[][]): DesignPlanPreview | null {
   if (!plan.zones.length) return null;
   const level = entityLevelId(plan, plan.zones[0]!);
   // Independent plans must not get drawn on top of each other as if they shared one layout.
@@ -30,6 +31,7 @@ export function buildDesignPlanPreview(plan: SitePlanData): DesignPlanPreview | 
   return {
     boundary: plan.boundary,
     scope: plan.designScope ?? [],
+    ...(routeObstacles?.length && plan.boundary.length >= 3 ? { routeObstacles } : {}),
     zones: zones.map(({ id, name, polygon, semantic, color }) => ({
       id, name, points: polygon,
       color: color ?? PLANNING_ZONE_COLORS[semantic],

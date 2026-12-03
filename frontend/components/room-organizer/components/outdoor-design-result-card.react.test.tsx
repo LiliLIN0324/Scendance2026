@@ -158,9 +158,11 @@ describe("方案结果卡", () => {
     const onLocateZone = vi.fn();
     render(<OutdoorDesignResultCard model={base({
       state: "proposal",
-      summary: summary({ preview: preview(0) }),
+      summary: summary({ preview: { ...preview(0), routeObstacles: [[{ x: 12, y: 8 }, { x: 20, y: 8 }, { x: 12, y: 12 }]] } }),
     })} actions={{ onLocateZone }} />);
     expect(screen.getByRole("region", { name: "方案平面预览" })).toBeTruthy();
+    expect(screen.getByTestId("design-map-obstacle")).toBeTruthy();
+    expect(screen.getByText("已知障碍")).toBeTruthy();
     fireEvent.click(screen.getByTestId("design-map-zone-zone-ceremony"));
     expect(screen.getByText("200 ㎡ · 60 件")).toBeTruthy();
     expect(onLocateZone).not.toHaveBeenCalled();
@@ -182,6 +184,7 @@ describe("方案结果卡", () => {
     });
     const actions = { onLocateZone, onAdoptCandidate };
     const { rerender } = render(<OutdoorDesignResultCard model={model("A")} actions={actions} />);
+    expect(screen.queryByText("已知障碍")).toBeNull();
     const boundary = screen.getByTestId("design-map-boundary").getAttribute("points");
     const zone = screen.getByTestId("design-map-zone-zone-ceremony").getAttribute("points");
     rerender(<OutdoorDesignResultCard model={model("B")} actions={actions} />);

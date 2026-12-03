@@ -415,3 +415,21 @@
   font-weight: 600;
   pointer-events: none;
 }
+
+.oddrc-map-obstacle {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.oddrc-map-obstacle-hatch {
+  stroke: var(--ink-soft);
+  stroke-width: 1;
+}
+
+.oddrc-map-obstacle-key {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-p2);
+  color: var(--ink-soft);
+}

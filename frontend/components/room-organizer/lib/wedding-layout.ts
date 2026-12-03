@@ -114,6 +114,7 @@ export interface WeddingCandidate {
   quantities: WeddingLayoutReport['quantities'];
   /** 这一版自己的场地与落位说明，比较时不能借用推荐版的假设。 */
   notes: readonly string[];
+  routeObstacles: PlanPoint[][];
   /** 这一版草案内部的动线自检；只说明通道串没串起来，不是现场可达性结论。 */
   reachability: WeddingReachability;
   /** 这一版相对原始方案的差异（设施 / 分区 / 动线）；由规划器汇总时补齐。 */
@@ -181,6 +182,7 @@ export interface WeddingLayoutReport {
     safety: 'unverified';
   };
   originalPlan: SitePlanData;
+  routeObstacles: PlanPoint[][];
   /** 草案内部动线自检：只说明本轮画出的通道串起了入口与各分区，不等于现场出入口可通行或疏散合格。 */
   reachability: WeddingReachability;
   site: WeddingSiteSummary;
@@ -809,7 +811,8 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
 
   // 已知障碍：调用方给的禁放区、建筑、室内分区；锁定件按占地避让，但仍保持原位。
   const obstacles = weddingSiteObstacles(plan, input);
-  const blocked = [...obstacles.buildings, ...obstacles.restricted];
+  const routeObstacles = [...obstacles.buildings, ...obstacles.restricted];
+  const blocked = [...routeObstacles];
   const lockedIds = new Set(input.lockedFacilityIds ?? []);
   for (const facility of base.facilities) if (lockedIds.has(facility.id)) blocked.push(facilityFootprintRing(facility));
 
@@ -877,11 +880,18 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
       x: ceremonyEdge.x + facing.x * (routeWidth / 2 + 0.25),
       y: ceremonyEdge.y + facing.y * (routeWidth / 2 + 0.25),
     };
-    const head = eventLayoutPath({
-      boundary: plan.boundary,
-      blocked: [...blocked, ...plan.facilities.map(facilityFootprintRing)],
-      start, end: dock, widthM: routeWidth,
-    });
+    const free = [...blocked, ...plan.facilities.map(facilityFootprintRing)];
+    // 用户保留的仪式区可能覆盖一棵树或其它禁放区；到达 dock 不代表区内的最后一段也可走。
+    const tailIsClear = outdoorCorridorStrips([dock, ceremonyEntry], routeWidth).every((strip) =>
+      !facilityPlacementIssues(strip, plan.boundary).length
+      && !free.some((obstacle) => outdoorRingsOverlap(strip, obstacle)),
+    );
+    if (!tailIsClear) {
+      const rerouted = addRoute('婚礼·宾客主通道', start, ceremonyEntry);
+      if (rerouted) notes.push('宾客主通道绕开中轴障碍；仪式入口保留，不把直线穿过障碍。');
+      return rerouted;
+    }
+    const head = eventLayoutPath({ boundary: plan.boundary, blocked: free, start, end: dock, widthM: routeWidth });
     if (!head) return addRoute('婚礼·宾客主通道', start, ceremonyEntry);
     const dedupe = (points: PlanPoint[]) => points.filter((point, index, all) =>
       index === 0 || Math.hypot(point.x - all[index - 1]!.x, point.y - all[index - 1]!.y) > 0.05);
@@ -897,12 +907,16 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
       const elbow = site.approach.axis === 'y'
         ? { x: start.x, y: ceremonyEntry.y }
         : { x: ceremonyEntry.x, y: start.y };
-      const free = [...blocked, ...plan.facilities.map(facilityFootprintRing)];
       const legA = eventLayoutPath({ boundary: plan.boundary, blocked: free, start, end: elbow, widthM: routeWidth });
       const legB = eventLayoutPath({ boundary: plan.boundary, blocked: free, start: elbow, end: ceremonyEntry, widthM: routeWidth });
-      if (legA && legB) return pushRoute('婚礼·宾客主通道', dedupe([...legA, ...legB.slice(1)]));
+      if (legA && legB) {
+        const elbowRoute = dedupe([...legA, ...legB.slice(1)]);
+        if (elbowRoute.length <= 128) return pushRoute('婚礼·宾客主通道', elbowRoute);
+      }
     }
-    return pushRoute('婚礼·宾客主通道', dedupe([...head, ceremonyEntry]));
+    const centerRoute = dedupe([...head, ceremonyEntry]);
+    return centerRoute.length <= 128 ? pushRoute('婚礼·宾客主通道', centerRoute)
+      : addRoute('婚礼·宾客主通道', start, ceremonyEntry);
   })();
   // 入口与仪式焦点不在一条轴上时，首段会斜穿前场/宴席区：写清楚这是故意的中央通道，不是落位失误。
   if (main && main.points.length > 1) {
@@ -1275,7 +1289,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
       id: strategy, label: strategyLabels[strategy],
       status: conflicts.total ? 'needs-adjustment' : 'ready',
       plan, metrics, hardConflicts: conflicts, tradeoffs,
-      quantities, notes,
+      quantities, notes, routeObstacles,
       reachability: describeReachability(plan),
     },
   };
@@ -1590,6 +1604,7 @@ export async function proposeWeddingLayout(input: WeddingLayoutInput): Promise<W
     quantities: winner.quantities,
     checks,
     originalPlan: original,
+    routeObstacles: chosen.routeObstacles,
     reachability,
     site: {
       placeableAreaM2: Math.round(site.domain.areaM2),

@@ -2283,7 +2283,7 @@ export function useOutdoorAgentWorkflow(input: {
           if (facts.buildings.length && !(plan.buildings?.length))
             report.plan = { ...report.plan, buildings: facts.buildings.map((points, index) => ({ id: `building:${index}`, points })) };
           // 2026-11-20 P1：结果摘要 + 本轮输入快照（比较另一版时按同一份边界/物料重算）。
-          const designSummary=buildDesignSummary({plan:report.plan,quantities:report.quantities,checks:report.checks,notes:report.notes,reachability:report.reachability,
+          const designSummary=buildDesignSummary({plan:report.plan,quantities:report.quantities,checks:report.checks,notes:report.notes,reachability:report.reachability,routeObstacles:report.routeObstacles,
           strategy:report.recommendedId,...(designBrief.guests?{guests:designBrief.guests}:{})});
           designInput.current={plan,brief:designBrief,library,hardBlocks,siteInputs,...(designBrief.guests?{guests:designBrief.guests}:{})};
           setDesign({title:designSummary.title,summary:designSummary,state:'proposal',change:null,undoBefore:null,appliedVersion:null});
@@ -3984,6 +3984,7 @@ export function useOutdoorAgentWorkflow(input: {
             safety: "unverified",
           },
           notes: item.notes,
+          routeObstacles: item.routeObstacles,
           reachability: item.reachability,
           strategy,
           ...(inputData.guests ? { guests: inputData.guests } : {}),

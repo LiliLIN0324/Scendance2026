@@ -14,7 +14,7 @@
  *   不写「现场可达/疏散合格」。
  */
 import { buildDesignPlanPreview, type DesignPlanPreview } from "./outdoor-design-preview";
-import type { SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
+import type { PlanPoint, SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
 
 export interface DesignQuantity {
   role: string;
@@ -48,6 +48,8 @@ export interface DesignSummaryInput {
   quantities: readonly DesignQuantity[];
   checks: DesignChecks;
   notes: readonly string[];
+  /** 实际进入动线避让计算的场地障碍，只用于展示，不进入方案契约。 */
+  routeObstacles?: readonly PlanPoint[][];
   /** 规划器的草案内部动线自检；缺省时不推断「已连通」。 */
   reachability?: DesignReachability;
   strategy?: "ceremony-first" | "banquet-first";
@@ -123,7 +125,11 @@ export function buildDesignSummary(input: DesignSummaryInput): DesignSummary {
       : "，没摆满的差额留在清单里，不降低人数"}`,
   );
   const zoneNames = plan.zones.slice(0, 4).map((zone) => zone.name);
-  if (zoneNames.length) {
+  const spatialReason = input.notes.find((note) => note.startsWith("宾客主通道绕开中轴障碍"))
+    ?? input.notes.find((note) => note.startsWith("根据地图地表，"));
+  if (spatialReason) {
+    reasons.push(spatialReason);
+  } else if (zoneNames.length) {
     reasons.push(
       `按「${zoneNames.join("、")}」${plan.zones.length > 4 ? "等" : ""}分区摆放，桌椅留在各自分区内`,
     );
@@ -162,7 +168,7 @@ export function buildDesignSummary(input: DesignSummaryInput): DesignSummary {
     assumptions,
     issues,
     unreachableZones,
-    preview: buildDesignPlanPreview(plan),
+    preview: buildDesignPlanPreview(plan, input.routeObstacles),
     zones: plan.zones.map((zone) => ({
       id: zone.id,
       name: zone.name,
