@@ -858,6 +858,26 @@ const wholeEventLibrary = async () => [
     { id: "arch", name: "拱门", source: "personal" as const, width: 3, depth: 0.4, height: 2.6, modelSlug: "generated:library-arch", available: true },
     { id: "backdrop", name: "背景", source: "personal" as const, width: 6, depth: 0.2, height: 2.8, modelSlug: "generated:library-backdrop", available: true },
   ];
+it("已选地块的一句婚礼需求：先读地图入口，再从该点试排整版且不写正式画布", async () => {
+  supervision = "strict";
+  await confirmScope();
+  apply.mockClear();
+  const original = structuredClone(plan);
+  const position = { x: 25, y: 69 };
+  const survey = vi.fn(async (): Promise<OutdoorMapContext> => ({
+    version: "map:site-entrance", status: "partial", text: "{}", featureIds: [], unknowns: [],
+    mappedEntrances: () => [{ id: "osm:node/7", name: "北门", position }],
+  }));
+  bridge.mapContext = survey;
+  bridge.readLibrary = vi.fn(wholeEventLibrary);
+  await act(async () => { await flow.handle("请规划一场60人的户外婚礼"); });
+  expect(survey).toHaveBeenCalledWith(expect.any(AbortSignal), expect.objectContaining({ boundary: ring }), { includeEntrances: true });
+  expect(flow.proposal?.next.routes.find(route => route.name === "婚礼·宾客主通道")?.points[0], flow.notice).toEqual(position);
+  expect(flow.proposal?.next.nodes).toEqual(original.nodes);
+  expect(plan).toEqual(original);
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it("A3 一步成版：自动档下一句整场需求直接出分区与物料，中途不停", async () => {
   supervision = "auto";
   await confirmScope();

@@ -49,6 +49,31 @@ describe('场景驱动的婚礼空间规划',()=>{
     expect(south.notes.some(note=>note.includes('入场侧暂按南侧起稿'))).toBe(true);
   });
 
+  it('地图上唯一的来宾入口改变主通道的起点，但不会登记成真实门',async()=>{
+    const base=venue(70);
+    const position={x:22,y:69};
+    const report=await draft(base,{mappedEntrances:[{id:'osm:node/1',name:'北门',position}]});
+    expect(report.site.entrance).toMatchObject({confirmed:false,source:'map',position});
+    expect(report.plan.routes.find(route=>route.name.includes('主通道'))?.points[0]).toEqual(position);
+    expect(report.plan.nodes).toEqual(base.nodes);
+    expect(report.plan.annotations?.find(note=>note.name==='婚礼起稿假设')?.text).toContain('北门');
+    expect(report.notes.join('')).toContain('待现场核对');
+  });
+
+  it('多个地图入口不猜主门，已确认的画布入口优先',async()=>{
+    const base=venue(70);
+    const mappedEntrances=[
+      {id:'osm:node/1',name:'北门',position:{x:20,y:69}},
+      {id:'osm:node/2',name:'西门',position:{x:1,y:30}},
+    ];
+    const ambiguous=await draft(base,{mappedEntrances});
+    expect(ambiguous.site.entrance.source).toBe('assumption');
+    expect(ambiguous.notes.join('')).toContain('2 处地图入口');
+    const node={id:crypto.randomUUID(),kind:'entry' as const,name:'确认南门',position:{x:35,y:1},verification:'user-confirmed' as const,notes:''};
+    const confirmed=await draft({...base,nodes:[node]},{mappedEntrances});
+    expect(confirmed.site.entrance).toMatchObject({confirmed:true,source:'node',name:'确认南门'});
+  });
+
   it('凹形斜边场地：分区矩形全部落进红线，不在应用阶段被「分区越出」拦死',async()=>{
     // 斜边 (100,60)→(64,100)（斜率 0.9，与 0.5m 网格错位）：可布置域按行中心线采样、
     // 格块按格心收录并沿格边拼装，斜边处合并矩形角点戳出红线——修复前必现

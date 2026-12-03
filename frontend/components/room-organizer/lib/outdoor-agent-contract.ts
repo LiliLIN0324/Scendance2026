@@ -270,7 +270,17 @@ export function planVersion(plan: SitePlanData): string {
     hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
   return `plan:${(hash >>> 0).toString(16)}`;
 }
+export interface MappedSiteEntrance {
+  id: string;
+  name: string;
+  position: SitePlanData['boundary'][number];
+}
+export interface OutdoorMapContextOptions {
+  /** Wedding survey can request entrance evidence even when the base map is already usable. */
+  includeEntrances?: boolean;
+}
 export interface OutdoorMapContext {
+  mappedEntrances?(): MappedSiteEntrance[];
   buildingAreas?(): SitePlanData['boundary'][];
   openAreas?(): Array<{ id: string; name: string; ring: SitePlanData['boundary']; tags: Record<string, string> }>;
   version: string;
@@ -448,7 +458,7 @@ export interface OutdoorAgentBridge {
    * 2026-12-01 用户指令「红线一旦确定，就自动去抓场地的信息」：可选传入待核对的
    * plan（新锚点/新边界）。不传时用画布当前 plan。地图证据按传入的边界与锚点取。
    */
-  mapContext?(signal: AbortSignal, plan?: SitePlanData): Promise<OutdoorMapContext>;
+  mapContext?(signal: AbortSignal, plan?: SitePlanData, options?: OutdoorMapContextOptions): Promise<OutdoorMapContext>;
   /**
    * 2026-12-01 用户澄清「VLM 的接入 = 去看地图目前的图片」：把当前底图+业务层的合成画面
    * 交给理解层读场地事实（入口/台阶/地面）。只读画面，不给坐标；取不到返回 null。

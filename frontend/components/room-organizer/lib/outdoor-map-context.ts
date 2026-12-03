@@ -2,6 +2,7 @@ import {
   buildSiteSnapshot,
   buildModelContext,
   createEvidenceLoader,
+  loadMapEvidence,
   planObjectId,
   evidenceHighlights,
   validateSnapshotReferences,
@@ -18,6 +19,7 @@ import {
   boundaryKey,
   planVersion,
   type OutdoorMapContext,
+  type OutdoorMapContextOptions,
   type OutdoorTurn,
   type OutdoorBrief,
 } from "./outdoor-agent-contract";
@@ -141,7 +143,7 @@ function followMapAbort<T>(shared: Promise<T>, signal: AbortSignal): Promise<T> 
 
 /** Shared map module is the only geometry/evidence implementation. Adapter owns bounded model serialization. */
 export function createOutdoorMapContext() {
-  let cached: { key: string; at: number; evidence: MapEvidenceResult } | null =
+  let cached: { key: string; boundaryCacheKey: string; at: number; evidence: MapEvidenceResult } | null =
     null;
   let snapshot: SiteSnapshot | null = null;
   const loader = createEvidenceLoader();
@@ -197,10 +199,12 @@ export function createOutdoorMapContext() {
       selectedIds: string[],
       confirmedBoundary: boolean,
       signal: AbortSignal,
+      options?: OutdoorMapContextOptions,
     ): Promise<OutdoorMapContext> {
       // 进来时已经取消：不要 invalidate，也不要新开证据请求，避免打断其它 key 的兜底。
       if (signal.aborted) throw mapAbortError();
-      const key = `${projectId}:${boundaryKey(plan)}`;
+      const boundaryCacheKey = `${projectId}:${boundaryKey(plan)}`;
+      const key = `${boundaryCacheKey}:${options?.includeEntrances ? "with-entrances" : "base"}`;
       const requestKey = `${projectId}:${planVersion(plan)}`;
       // 同一 plan 版本并发 load 不要反复 invalidate，避免 9 路同时打空缓存。
       if (lastInvalidateKey !== requestKey) {
@@ -240,12 +244,23 @@ export function createOutdoorMapContext() {
                 radiusM,
                 semanticEndpoint: "/api/site-context",
               });
+            } else if (options?.includeEntrances) {
+              // OFM's base evidence has no entrance POI. Keep its geometry and
+              // ask the existing same-origin semantic source for entrance points.
+              const supplement = await loadMapEvidence({
+                anchor, radiusM, semanticEndpoint: "/api/site-context", timeoutMs: 5500,
+              });
+              const entrances = supplement.features.filter(f => f.kind === "entrance");
+              if (entrances.length) {
+                const ids = new Set(next.features.map(f => f.id));
+                next = { ...next, features: [...next.features, ...entrances.filter(f => !ids.has(f.id))] };
+              }
             }
             if (
               next &&
               (next.status === "ready" || next.status === "partial")
             )
-              cached = { key: cacheKey, at: Date.now(), evidence: next };
+              cached = { key: cacheKey, boundaryCacheKey, at: Date.now(), evidence: next };
             return next;
           })().finally(() => {
             if (inflightEvidence.get(inflightKey) === task)
@@ -322,6 +337,18 @@ export function createOutdoorMapContext() {
           .map(feature => feature.geometry.points.map(point => ({ ...point }))),
         // docs/47 A2：分档明细随本轮 load 结果走（hook/A3 从这里读），没有证据就回空档。
         layoutEvidence: () => layout,
+        mappedEntrances: () => sourceSnapshot.features.flatMap(feature => {
+          const point = feature.geometry.points[0];
+          if (feature.kind !== "entrance" || feature.highlight.layer !== "map"
+            || feature.evidence.certainty !== "mapped" || feature.geometry.type !== "point"
+            || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)
+            || plan.boundary.length < 3 || !planPointInRing(point, plan.boundary)
+            || !["yes", "main"].includes(feature.tags.entrance ?? "")
+            || [feature.tags.access, feature.tags.foot].some(tag =>
+              /^(?:no|private|customers|permit|destination|delivery|employees)$/u.test(tag ?? ""))
+            || feature.tags.indoor === "yes") return [];
+          return [{ id: feature.id, name: feature.name.trim() || "地图标注入口", position: { ...point } }];
+        }),
         // docs/47 B1：可布置域随本轮 load 结果走——边界 − 建筑 − 道路走廊（3m）− hard 块。
         // 绿地（soft）不扣：可摆但有代价，不进禁区；几何异常的 hard 环整条丢弃，不猜。
         placeableDomain: () =>
@@ -644,7 +671,7 @@ export function createOutdoorMapContext() {
       if (
         !snapshot ||
         !cached ||
-        cached.key !== `${snapshot.projectId}:${boundaryKey(base)}`
+        cached.boundaryCacheKey !== `${snapshot.projectId}:${boundaryKey(base)}`
       )
         return [MAP_EVIDENCE_MISSING_NOTE];
       const changed = new Set([

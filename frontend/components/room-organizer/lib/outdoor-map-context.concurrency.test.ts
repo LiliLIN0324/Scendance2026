@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MapEvidenceResult } from "@/lib/site-intelligence/types";
 import { createStarterOutdoorPlan } from "./outdoor-project-store";
+import { enuToLngLat } from "./outdoor-plan-canvas";
+import { siteWgsCenter } from "../../../../functions/api/site-context";
 import type { SitePlanData } from "../../../../supabase/functions/_shared/site-plan";
 
 const fetchOfmEvidence = vi.hoisted(() => vi.fn());
@@ -95,6 +97,35 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("outdoor-map-context 共享证据 inflight 合并", () => {
+  it("婚礼勘察在基础地图可用时仍补查入口，排除越界、仅出和不开放的点", async () => {
+    fetchOfmEvidence.mockImplementation(async () => evidenceFor(plan));
+    const point = (id: number, x: number, y: number, tags: Record<string, string>) => {
+      const local = enuToLngLat(x, y, plan.anchor!.lng, plan.anchor!.lat);
+      const wgs = siteWgsCenter(local.lng, local.lat);
+      return { type: "node", id, lon: wgs.lng, lat: wgs.lat, tags };
+    };
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({
+      schemaVersion: 1, crs: "wgs84", complete: false, warnings: [],
+      elements: [
+        point(11, 13, 30, { entrance: "main", name: "北侧入口" }),
+        point(12, 60, 0, { entrance: "main" }),
+        point(13, 10, 0, { entrance: "exit" }),
+        point(14, 5, 0, { entrance: "yes", foot: "no" }),
+      ],
+    })));
+    vi.stubGlobal("fetch", fetchMock);
+    const adapter = createOutdoorMapContext();
+    await loadPlan(adapter);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const map = await adapter.load("p", plan, [], true, new AbortController().signal, { includeEntrances: true });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]![0]).toMatch(/^\/api\/site-context\?/u);
+    const entries = map.mappedEntrances?.() ?? [];
+    expect(entries.map(entry => [entry.id, entry.name])).toEqual([["osm:node/11", "北侧入口"]]);
+    expect(entries[0]?.position.y).toBeCloseTo(30, 0);
+    expect(map.roadLines?.()).toHaveLength(1);
+  });
+
   it("并发 load 只调用一次 fetchOfmEvidence", async () => {
     const pending = deferred<MapEvidenceResult | null>();
     fetchOfmEvidence.mockReturnValueOnce(pending.promise);

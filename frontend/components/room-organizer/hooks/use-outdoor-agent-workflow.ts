@@ -30,6 +30,7 @@ import {
   type OutdoorAgentBridge,
   type OutdoorFlowState,
   type OutdoorMapContext,
+  type OutdoorMapContextOptions,
   type OutdoorMapEditHighlight,
   type OutdoorModelChoice,
   type OutdoorLibraryItem,
@@ -629,6 +630,7 @@ export function useOutdoorAgentWorkflow(input: {
     brief: OutdoorBrief;
     library: OutdoorLibraryItem[];
     hardBlocks: PlanPoint[][];
+    siteInputs: Pick<Parameters<typeof proposeWeddingLayout>[0], 'mappedEntrances' | 'imageEntrance' | 'corridorLines' | 'corridorWidthM'>;
     guests?: number;
   } | null>(null);
   /** 2026-11-18：scope 阶段画布上是否已有合法用地红线——卡片据此决定「直接给核对卡」还是「教怎么画」。 */
@@ -1175,10 +1177,10 @@ export function useOutdoorAgentWorkflow(input: {
     };
   }, []);
 
-  async function mapContext(signal: AbortSignal, planOverride?: SitePlanData) {
+  async function mapContext(signal: AbortSignal, planOverride?: SitePlanData, options?: OutdoorMapContextOptions) {
     const bridge = callbacks.current.bridge();
     const map = bridge?.mapContext
-      ? await bridge.mapContext(signal, planOverride)
+      ? await bridge.mapContext(signal, planOverride, options)
       : unknownMap;
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
     mapRef.current = map;
@@ -2218,14 +2220,14 @@ export function useOutdoorAgentWorkflow(input: {
         }
         persist({...stateRef.current,brief:designBrief,stage:'objects'});
         status('正在把婚礼分区、通道和物料安排成同一份布局。','working',{stopLabel:'停止布置'});
-        await mapContext(job.controller.signal);
+        const map = await mapContext(job.controller.signal, plan, { includeEntrances: true });
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
         const queries=[...WEDDING_LIBRARY_QUERIES,...designBrief.items.map(item=>item.query)];
         const library=bridge.readLibrary?await bridge.readLibrary(queries,job.controller.signal)
           :(await Promise.allSettled([readOutdoorPersonalLibrary(callbacks.current.controller(),bridge.projectId?.()??input.scope,queries,job.controller.signal),readOutdoorBuiltinLibrary(queries,job.controller.signal)]))
             .flatMap(result=>result.status==='fulfilled'?result.value:[]);
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
-        const map=mapRef.current,graded=map.layoutEvidence?.();
+        const graded=map.layoutEvidence?.();
         // 2026-12-01 用户指令「道路需要第一时间进入场地，包括建筑的信息」：
         // 先把场地事实（建筑 + 道路走廊 + 水面）读成禁区，再在它里面分区落位。
         const facts=readSiteFacts({plan,map});
@@ -2242,9 +2244,14 @@ export function useOutdoorAgentWorkflow(input: {
           ?[feature.geometry.points]:outdoorCorridorStrips(feature.geometry.points,1)),...imageBands];
         designStep(describeSiteFacts(facts));
         const optimize=requestsWeddingOptimization(message);
+        const siteInputs = {
+          mappedEntrances: map.mappedEntrances?.() ?? [],
+          ...(imageEntrance ? { imageEntrance } : {}),
+          corridorLines: facts.roads,
+          corridorWidthM: facts.roadWidthM,
+        };
         const report=await proposeWeddingLayout({plan,brief:designBrief,library,optimize,strategy:turn.designStrategy??'ceremony-first',hardBlocks,
-          ...(imageEntrance?{imageEntrance}:{}),
-          corridorLines:facts.roads,corridorWidthM:facts.roadWidthM,signal:job.controller.signal,
+          ...siteInputs,signal:job.controller.signal,
           onPhase:text=>{if(live(job)){status(text,'working',{stopLabel:'停止布置'});designStep(text);}}});
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
           for(const quantity of report.quantities)designStep(`${quantity.zone}：${quantity.role} ${quantity.placed}/${quantity.requested}${quantity.placeholder?'（尺寸占位件）':''}`);
@@ -2265,7 +2272,7 @@ export function useOutdoorAgentWorkflow(input: {
           // 2026-11-20 P1：结果摘要 + 本轮输入快照（比较另一版时按同一份边界/物料重算）。
           const designSummary=buildDesignSummary({plan:report.plan,quantities:report.quantities,checks:report.checks,notes:report.notes,reachability:report.reachability,
           strategy:turn.designStrategy??'ceremony-first',...(designBrief.guests?{guests:designBrief.guests}:{})});
-          designInput.current={plan,brief:designBrief,library,hardBlocks,...(designBrief.guests?{guests:designBrief.guests}:{})};
+          designInput.current={plan,brief:designBrief,library,hardBlocks,siteInputs,...(designBrief.guests?{guests:designBrief.guests}:{})};
           setDesign({title:designSummary.title,summary:designSummary,state:'proposal',change:null,undoBefore:null,appliedVersion:null});
           setDesignCompare(null);setDesignPending(null);setCompareNote(null);setLocateNote(null);
           objectsLayoutRef.current=null;
@@ -3943,6 +3950,7 @@ export function useOutdoorAgentWorkflow(input: {
         brief: inputData.brief,
         library: inputData.library,
         hardBlocks: inputData.hardBlocks,
+        ...inputData.siteInputs,
         optimize: false,
         signal: controller.signal,
       });

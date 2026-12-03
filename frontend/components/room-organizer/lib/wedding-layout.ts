@@ -49,6 +49,7 @@ export interface WeddingLayoutInput {
    * 属于未核对的假设——不登记成真实门，也不改变 plan.nodes；主通道与仪式朝向跟着它走。
    */
   imageEntrance?: 'north' | 'south' | 'east' | 'west';
+  mappedEntrances?: readonly import('./outdoor-agent-contract').MappedSiteEntrance[];
   /** 编辑器里的锁定件 id。锁定件所在分区整块保留，不在重排中移动。 */
   lockedFacilityIds?: readonly string[];
   /** 可布置域网格步长（米），默认 0.5；测试或大场地可调粗。 */
@@ -106,7 +107,7 @@ export interface WeddingSiteSummary {
   usableRects: number;
   entrance: {
     confirmed: boolean;
-    source: 'node' | 'assumption' | 'image';
+    source: 'node' | 'assumption' | 'image' | 'map';
     name: string;
     position: PlanPoint;
     verification: string;
@@ -314,12 +315,24 @@ function readWeddingSite(input: WeddingLayoutInput, preservedRings: PlanPoint[][
   const imagePosition = imageAnchor
     ? (planPointInRing(imageAnchor, input.plan.boundary) ? imageAnchor : closestPointOnRing(input.plan.boundary, imageAnchor))
     : null;
+  const mapEntrances = [...new Map((input.mappedEntrances ?? [])
+    .filter(item => Number.isFinite(item.position.x) && Number.isFinite(item.position.y)
+      && planPointInRing(item.position, input.plan.boundary))
+    .map(item => [item.id, item])).values()];
+  const mapped = mapEntrances.length === 1 ? mapEntrances[0] : undefined;
   const entrance: WeddingSite['entrance'] = confirmed
     ? { confirmed: true, source: 'node', name: confirmed.name, position: confirmed.position, verification: confirmed.verification!, nodeId: confirmed.id }
-    : imagePosition && imageSideText
+    : mapped
+      ? { confirmed: false, source: 'map', name: mapped.name, position: mapped.position, verification: 'unverified' }
+      : imagePosition && imageSideText
       ? { confirmed: false, source: 'image', name: `附图入口（${imageSideText}侧，未核对）`, position: imagePosition, verification: 'unverified' }
       : { confirmed: false, source: 'assumption', name: '南侧建议接驳点（假设）', position: assumed, verification: 'unverified' };
-  if (!confirmed && imageSideText) {
+  if (!confirmed && mapEntrances.length > 1) {
+    warnings.push(`场地内有 ${mapEntrances.length} 处地图入口，未把其中任何一处认定为来宾入口。`);
+  }
+  if (!confirmed && mapped) {
+    warnings.push(`入场动线从地图标注「${mapped.name}」试排；开门状态和通行条件待现场核对。`);
+  } else if (!confirmed && imageSideText) {
     warnings.push(`进场方向按附图定为${imageSideText}侧（未核对）：接驳点取边界该侧中点，未新增或确认真实出入口。`);
   } else if (!confirmed) {
     const unverified = nodes.filter(node => node.kind !== 'exit' && !node.verification);
@@ -1152,7 +1165,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
     plan.annotations = [...annotations, {
       id: crypto.randomUUID(), kind: 'note', name: '婚礼起稿假设',
       points: [site.entrance.position],
-      text: `${strategyLabels[strategy]}；${input.brief.guests ? '人数按已提供需求' : '人数未提供，暂按60人起稿'}；${site.entrance.confirmed ? `入口按已核验的「${site.entrance.name}」` : '入场方向为南侧假设'}；${site.landscape.applied ? `焦点朝${directionText(site.landscape.direction)}（有依据）` : '景观方向未知，保留假设'}。占位件尺寸是估计，路线与真实门的关系需要核对。`,
+      text: `${strategyLabels[strategy]}；${input.brief.guests ? '人数按已提供需求' : '人数未提供，暂按60人起稿'}；${site.entrance.confirmed ? `入口按已核验的「${site.entrance.name}」` : `接驳点：${site.entrance.name}，未核对`}；${site.landscape.applied ? `焦点朝${directionText(site.landscape.direction)}（有依据）` : '景观方向未知，保留假设'}。占位件尺寸是估计，路线与真实门的关系需要核对。`,
       notes: 'wedding-layout:assumptions',
     }];
   }
