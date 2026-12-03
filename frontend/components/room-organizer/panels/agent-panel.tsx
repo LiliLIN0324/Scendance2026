@@ -156,7 +156,8 @@ import { aholoChatStep } from '../lib/cloud-tool-connection';
 import { layoutChatHint, revisionRefusalText } from '../lib/layout-feedback';
 import { isLux3dLocalProxy } from '../lib/aholo-assets';
 import { stageMaterialGenerate } from '../lib/material-generate';
-import { isCompositeDesignBrief, looksLikeDesignInstruction, needsHeadcountFirst, outdoorQueryWithCity, PLACE_FIRST_BOUNCE, placeStillPending } from '../lib/place-first';
+import { isCompositeDesignBrief, looksLikeDesignInstruction, needsHeadcountFirst, outdoorQueryWithCity, PLACE_FIRST_BOUNCE, placeStillPending, uniqueExactVenue } from '../lib/place-first';
+import { weddingDesignRequest } from '../lib/wedding-request';
 import { clearPendingBrief, readPendingBrief, shouldResumeBrief, writePendingBrief } from '../lib/pending-brief';
 import { describeModelFailure } from '../lib/turn-failure-diag';
 import { absorbLayeredInstruction, layeredBounceText } from '../lib/outdoor-layered-task';
@@ -834,6 +835,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     candidates: PlaceSuggestion[];
     loading: boolean;
     picking: string | null;
+    autoSelectExact?: boolean;
     /** 检索本身失败（网络/服务）与「确实没搜到」分开，避免把失败说成没这个场地。 */
     failed?: boolean;
   } | null>(null);
@@ -1822,15 +1824,23 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     ]).then(([places, hints]) => {
       const names = hintedOutlineNames(hints);
       for (const place of places) if (peekCachedPlaceShape(place.name, place)) names.add(normalizeOutlineName(place.name.split('|')[0] ?? ''));
-      return buildPlaceSearchOptions({ query, areas: [], places, recent: [], outlinedNames: names }).flatMap(option => option.kind === 'place' ? [option.place] : []);
+      const candidates = buildPlaceSearchOptions({ query, areas: [], places, recent: [], outlinedNames: names }).flatMap(option => option.kind === 'place' ? [option.place] : []);
+      const exact = venuePick.autoSelectExact ? uniqueExactVenue(places, query) : null;
+      return { candidates, exact: exact && names.has(normalizeOutlineName(exact.name.split('|')[0] ?? '')) ? exact : null };
     })
-      .then(candidates => {
+      .then(({ candidates, exact }) => {
         if (seq !== venuePickSeq.current || !currentOutdoorTask(epoch, 'venue') || controller.signal.aborted) return;
         // 2026-11-22 测试记录（幕景Agent Test B-1）：长名字带括号的度假别墅排到第一条，压过目标景区。
         // 用户没点名住宿类时，别墅/酒店/民宿/度假排到最后，其余保持原有相关度顺序。
         const asksLodging = /别墅|酒店|民宿|度假/u.test(query);
         const ranked = asksLodging ? candidates : [...candidates].sort((a, b) => Number(/别墅|酒店|民宿|度假/u.test(a.name)) - Number(/别墅|酒店|民宿|度假/u.test(b.name)));
         setVenuePick(current => (current && current.query === query ? { ...current, candidates: ranked, loading: false, failed: false } : current));
+        const plan = routeBridgeRef.current?.getPlan();
+        if (exact && plan && plan.boundary.length < 3 && !plan.zones.length && !plan.facilities.length
+          && !plan.routes.length && !plan.nodes.length && !plan.workers.length) {
+          void handleVenuePick(exact, true);
+          return;
+        }
         setOutdoorTask({ intent: `在「${query}」做设计`, state: ranked.length ? 'confirm' : 'blocked', action: ranked.length ? '选择真实场地，确认后才锚定' : '没有候选，请补充城市或地址', steps: ['理解场地名', '检索候选地点'], prompts: ranked.length ? [] : [`在${outdoorQueryWithCity(query)}做设计`] });
       })
       .catch(() => {
@@ -1840,7 +1850,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
   }, [venuePick?.loading, venuePick?.query, venuePick?.epoch]);
 
   // V-1c：真实面→行政区→原位手画。只写同一份 SitePlan，不虚构矩形或重建另一张场地。
-  async function handleVenuePick(place: PlaceSuggestion): Promise<void> {
+  async function handleVenuePick(place: PlaceSuggestion, exactBriefMatch = false): Promise<void> {
     if (venuePick?.picking) return;
     const epoch = beginOutdoorTask('venue', true);
     routeBridgeRef.current?.previewVenuePoint?.(place);
@@ -1848,7 +1858,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     const pickBase = JSON.stringify(routeBridgeRef.current?.getPlan());
     const controller = new AbortController();
     outdoorRequestRef.current?.abort(); outdoorRequestRef.current = controller;
-    setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '准备地点范围提案', steps: ['理解场地名', '候选地点已确认'] });
+    setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '准备地点范围提案', steps: ['理解场地名', exactBriefMatch ? '唯一精确匹配的地点' : '候选地点已确认'] });
     setVenuePick(current => current ? { ...current, picking: place.name } : current);
     const near = { lng: place.lng, lat: place.lat };
     const spanMeters = (polygon: [number, number][]): number => {
@@ -1867,10 +1877,11 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
         signal: controller.signal,
         onRequestStart: () => {
           if (controller.signal.aborted || !currentOutdoorTask(epoch, 'venue') || pickSeq !== venuePickSeq.current) return;
-          setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '正在联网查询地点轮廓', steps: ['理解场地名', '候选地点已确认', '正在联网查询地点轮廓'] });
+          setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '正在联网查询地点轮廓', steps: ['理解场地名', exactBriefMatch ? '唯一精确匹配的地点' : '候选地点已确认', '正在联网查询地点轮廓'] });
         },
       });
-      if (shape && isPersistablePlaceShape(shape) && spanMeters(shape.polygon) <= 9000) { polygon = shape.polygon; source = 'osm'; }
+      if (shape && (!exactBriefMatch || normalizeOutlineName(shape.name) === normalizeOutlineName(place.name.split('|')[0] ?? ''))
+        && isPersistablePlaceShape(shape) && spanMeters(shape.polygon) <= 9000) { polygon = shape.polygon; source = 'osm'; }
     } catch { /* 静默降级 */ }
     if (!currentOutdoorTask(epoch, 'venue') || controller.signal.aborted || pickSeq !== venuePickSeq.current) return;
     const bridge = routeBridgeRef.current;
@@ -1893,7 +1904,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
     }
     if (bridge.applyPlan && bridge.getPlan()) {
       // 轮廓还在算时先留着选点卡，任务停在「正在准备范围」，不要把左栏打回空白的「搜索目标地点」。
-      setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '根据地点轮廓准备范围提案；未取得轮廓时再给概念草案', steps: ['地点已确认', '准备范围提案'] });
+      setOutdoorTask({ intent: `在「${place.name}」做设计`, state: 'working', action: '根据地点轮廓准备范围提案；未取得轮廓时再给概念草案', steps: [exactBriefMatch ? '唯一精确匹配的地点' : '地点已确认', '准备范围提案'] });
       let range;
       try {
         range = await proposeAutomaticVenueRange({ plan: bridge.getPlan()!, anchor, name: place.name, footprint: boundary, signal: controller.signal });
@@ -1916,7 +1927,7 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
       const mappedOutline = range.basis.kind === 'place-outline';
       setVenuePick(null);
       outdoorWorkflow.offerBoundary(anchor, range.boundary, place.name, range.basis, undefined, mappedOutline && firstVenue);
-      if (mappedOutline && firstVenue) say({ role: 'agent', text: '直接说「长40米宽30米」这类，我来更新范围。' });
+      if (mappedOutline && firstVenue && !exactBriefMatch) say({ role: 'agent', text: '直接说「长40米宽30米」这类，我来更新范围。' });
       return;
     }
     setVenuePick(null);
@@ -3417,13 +3428,16 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
           say({ role: 'agent', text: `「${localVenueName}」这一场按多少人做？人数定了我才好判断场地够不够。` });
           return;
         }
-        if (isCompositeDesignBrief(trimmed, localVenueName)) {
-          writePendingBrief(outdoorWorkflow.state.scope, trimmed, outdoorWorkflow.state.stage);
-        }
+        const composite = isCompositeDesignBrief(trimmed, localVenueName);
+        if (composite) writePendingBrief(outdoorWorkflow.state.scope, trimmed, outdoorWorkflow.state.stage);
+        const venueBase = routeBridgeRef.current?.getPlan();
+        const autoSelectExact = composite && !!venueBase && !!weddingDesignRequest(trimmed, undefined, venueBase);
         const epoch = beginOutdoorTask('venue');
         setOutdoorTask({ intent: `在「${localVenueName}」做设计`, state: 'working', action: '检索场地候选', steps: ['理解场地名'] });
-        setVenuePick({ epoch, query: localVenueName, candidates: [], loading: true, picking: null });
-        say({ role: 'agent', text: `我理解为「${localVenueName}」，先找一下这个场地——下面点一个候选确认是真实场地，我再把它设为活动场地。` });
+        setVenuePick({ epoch, query: localVenueName, candidates: [], loading: true, picking: null, autoSelectExact });
+        say({ role: 'agent', text: autoSelectExact
+          ? `我先找「${localVenueName}」的已有范围；如果唯一匹配，就接着做这场婚礼的方案。`
+          : `我理解为「${localVenueName}」，先找一下这个场地——下面点一个候选确认是真实场地，我再把它设为活动场地。` });
         return;
       }
       if(outdoorWorkflow.clarify(trimmed))return;

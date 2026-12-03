@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCompositeDesignBrief, looksLikeDesignInstruction, needsHeadcountFirst, outdoorQueryWithCity, placeStillPending } from './place-first';
+import { isCompositeDesignBrief, looksLikeDesignInstruction, needsHeadcountFirst, outdoorQueryWithCity, placeStillPending, uniqueExactVenue } from './place-first';
 
 describe('地图优先：无地点设计句的本地守卫', () => {
   it('把布置 / 动线 / 分区句认成设计句', () => {
@@ -96,4 +96,20 @@ describe('幕景Agent Test A / B-1（2026-11-22）', () => {
   it('空 query 不凭空造一个城市出来', () => {
     expect(outdoorQueryWithCity('   ')).toBe('');
   });
+});
+
+it('一句话写了地址、人数和完整婚礼需求，无需列出物料也保留需求', () => {
+  const address = '杭州西湖区示例路88号';
+  const text = `在${address}办一场60人的户外婚礼`;
+  expect(isCompositeDesignBrief(text, address)).toBe(true);
+  expect(isCompositeDesignBrief(`先找${address}，等会儿再讨论婚礼`, address)).toBe(false);
+  expect(isCompositeDesignBrief(`在${address}办婚礼怎么收费？`, address)).toBe(false);
+});
+
+it('自动选址仅接受唯一精确命中，不能把相近名称或同名地址当成唯一场地', () => {
+  const first = { name: '示例花园', address: '杭州西湖区示例路88号' };
+  const other = { name: '示例花园', address: '宁波示例路88号' };
+  expect(uniqueExactVenue([first, other], first.address)).toBe(first);
+  expect(uniqueExactVenue([first, other], first.name)).toBeNull();
+  expect(uniqueExactVenue([first], '示例路88')).toBeNull();
 });

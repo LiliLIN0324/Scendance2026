@@ -5027,6 +5027,46 @@ describe('outdoor V1–V5 real task-state actions', () => {
     expect(applied.anchor.lat).toBeGreaterThan(30.25);
     expect(applied.anchor.lat).toBeLessThan(30.251);
   });
+  it('一句话给出确切地址和人数：已有轮廓时无需选候选，接着出完整婚礼草案', async () => {
+    let plan = createStarterOutdoorPlan();
+    const place = { id: 'stored-garden', name: '示例花园', address: '杭州西湖区示例路88号', lng: 120.16, lat: 30.25 };
+    const boundary = [{ x: -45, y: -45 }, { x: 45, y: -45 }, { x: 45, y: 45 }, { x: -45, y: 45 }];
+    vi.spyOn(placeSearch, 'searchPlaces').mockResolvedValue([place]);
+    vi.spyOn(placeSearchOptions, 'fetchPlaceShapeHints').mockResolvedValue([{ name: place.name, kind: 'area', pts: 4 }]);
+    const shape = vi.spyOn(placeArea, 'fetchPlaceShape').mockResolvedValue({
+      id: 'outline', name: place.name, lng: place.lng, lat: place.lat, kind: 'area', level: '占地范围',
+      polygon: [[120.1595,30.2495],[120.1605,30.2495],[120.1605,30.2505],[120.1595,30.2505]],
+      bounds: [120.1595,30.2495,120.1605,30.2505],
+    });
+    vi.spyOn(outdoorRange, 'proposeAutomaticVenueRange').mockResolvedValue({ boundary, basis: { kind: 'place-outline', detail: '已有轮廓' } });
+    const preview = vi.fn();
+    const applyPlan = vi.fn((next: typeof plan) => { plan = next; return true; });
+    let current!: NonNullable<ReturnType<typeof useAgent>>;
+    function Probe() {
+      current = useAgent()!;
+      current.registerRouteBridge({ getPlan: () => plan, applyPlan, applyVenue: () => true,
+        beginVenueBoundary: () => true, applyRoutes: () => true, applyZoneProposal: () => true,
+        previewVenuePoint: preview, readLibrary: async () => [] });
+      return null;
+    }
+    render(<LayoutAgentProvider callbacks={callbacks} onPreview={vi.fn()} onApply={vi.fn()}><Probe/><AgentPanel/></LayoutAgentProvider>);
+    setAgentSupervision('strict');
+    send('在杭州西湖区示例路88号办一场60人的户外婚礼');
+    await waitFor(() => expect(current.outdoorWorkflow.proposal?.kind).toBe('scope'));
+    expect(shape).toHaveBeenCalledTimes(1);
+    expect(preview).toHaveBeenCalledWith(place);
+    expect(applyPlan).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '确认并应用这一版' }));
+    await waitFor(() => expect(current.outdoorWorkflow.proposal?.kind).toBe('objects'), { timeout: 3000 });
+    const draft = current.outdoorWorkflow.proposal!.next;
+    expect(draft.zones.some(z => z.name === '仪式观礼区')).toBe(true);
+    expect(draft.facilities.some(f => f.name.startsWith('宴席'))).toBe(true);
+    expect(draft.routes.some(r => r.name === '婚礼·宾客主通道')).toBe(true);
+    expect(current.outdoorWorkflow.state.brief.guests).toBe(60);
+    expect(applyPlan).toHaveBeenCalledTimes(1);
+    expect(plan.facilities).toHaveLength(0);
+    expect(studioMock.controller.assistantChat).not.toHaveBeenCalled();
+  });
   it('说选第二个立即定位钉，轮廓晚到才写入，当前Agent自然确认候选', async () => {
     let plan = createStarterOutdoorPlan();
     const places = [{ id: 'one', name: '一号场地', address: '', lng: 120.16, lat: 30.25 }, { id: 'two', name: '二号场地', address: '', lng: 120.163, lat: 30.25 }];

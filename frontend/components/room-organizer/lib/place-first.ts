@@ -9,6 +9,8 @@
  * 也不要把「先找杭州 IN77」这种选址句误拦。
  */
 
+import { requestsWeddingEvent } from './wedding-request';
+
 /** 选址句的标记：出现这些词就按「地址/范围」意图放行，不由本守卫拦。 */
 const PLACE_INTENT = /(?:找|搜|定位|导航|地址|地图|附近|在哪|哪里|圈(?:出|定|选|出)?|范围|场馆名|场地名|坐标|公里|地铁|路\d|街\d)/;
 
@@ -37,7 +39,16 @@ export function looksLikeDesignInstruction(text: string): boolean {
  */
 export function isCompositeDesignBrief(text: string, venueName: string | null | undefined): boolean {
   if (!venueName || venueName === 'ask') return false;
-  return looksLikeDesignInstruction(text);
+  return requestsWeddingEvent(text) || looksLikeDesignInstruction(text);
+}
+
+/** Do not use result order or substring matching as authority to choose a venue. */
+export function uniqueExactVenue<T extends { name: string; address: string }>(candidates: readonly T[], query: string): T | null {
+  const key = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+  const wanted = key(query);
+  if (!wanted) return null;
+  const exact = candidates.filter(place => key(place.name.split('|')[0] ?? '') === wanted || key(place.address) === wanted);
+  return exact.length === 1 ? exact[0]! : null;
 }
 
 /** 地点还没定：户外还没过 place 阶段，室内还没立起任何场地。 */
