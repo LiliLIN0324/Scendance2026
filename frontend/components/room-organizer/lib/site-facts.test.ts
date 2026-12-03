@@ -31,7 +31,7 @@ describe('场地事实：道路与建筑先进入场地', () => {
     expect(facts.roadRoutes[0]!.kind).toBe('vehicle');
     expect(facts.roadRoutes[0]!.widthM).toBe(3);
     expect(describeSiteFacts(facts)).toContain('场内道路 1 条（按 3 m 宽计）');
-    expect(describeSiteFacts(facts)).toContain('分区与物件排在这些之外');
+    expect(describeSiteFacts(facts)).toContain('已作为规划避让依据');
   });
 
   it('取不到道路时点名「压路未核对」，不写成已避开', () => {
@@ -57,9 +57,9 @@ describe('场地事实：道路与建筑先进入场地', () => {
     expect(facts.water).toHaveLength(1);
   });
 
-  it('场地什么也没取到：摘要直说是空白场地排的，压路压建筑都没核对', () => {
+  it('没取到障碍数据时只标避让条件待核，不把未知写成空地', () => {
     expect(describeSiteFacts(readSiteFacts({ plan: plan(), map: null }))).toBe(
-      '本轮未取得建筑与道路线：分区与物件按空白场地排，压路/压建筑未核对。',
+      '本轮未取得建筑足迹、道路线或水面；这些避让条件尚未核对。',
     );
   });
 });

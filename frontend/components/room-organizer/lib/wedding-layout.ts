@@ -56,6 +56,19 @@ export interface WeddingLayoutInput {
   resolutionM?: number;
 }
 
+type WeddingPlacementEvidence = Pick<WeddingLayoutInput, 'hardBlocks' | 'corridorLines' | 'corridorWidthM'>;
+
+function weddingSiteObstacles(plan: SitePlanData, evidence: WeddingPlacementEvidence) {
+  return {
+    buildings: (plan.buildings ?? []).map(building => building.points),
+    restricted: [
+      ...(evidence.hardBlocks ?? []),
+      ...plan.zones.filter(zone => zone.environment === 'indoor').map(zone => zone.polygon),
+    ],
+    roadCorridors: (evidence.corridorLines ?? []).flatMap(line => outdoorCorridorStrips(line, evidence.corridorWidthM ?? 3)),
+  };
+}
+
 export interface WeddingHardConflicts {
   boundary: number;
   obstacles: number;
@@ -755,13 +768,13 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
   if (frozenZoneIds.size) notes.push(`保留 ${frozenZoneIds.size} 个锁定/被引用/室内的分区几何，没有移动其中的物件。`);
 
   // 已知障碍：调用方给的禁放区、建筑、室内分区；锁定件按占地避让，但仍保持原位。
-  const blocked: PlanPoint[][] = [
-    ...(input.hardBlocks ?? []),
-    ...(plan.buildings ?? []).map(building => building.points),
-    ...plan.zones.filter(zone => zone.environment === 'indoor').map(zone => zone.polygon),
-  ];
+  const obstacles = weddingSiteObstacles(plan, input);
+  const blocked = [...obstacles.buildings, ...obstacles.restricted];
   const lockedIds = new Set(input.lockedFacilityIds ?? []);
   for (const facility of base.facilities) if (lockedIds.has(facility.id)) blocked.push(facilityFootprintRing(facility));
+
+  // 地图道路可接驳/穿越，但不能摆物料。保留分区或指定概念分区时也要逐件避让。
+  const furnitureBlocked = [...blocked, ...obstacles.roadCorridors];
 
   const focusAxis = site.focusAxis;
   const facing = axisUnit(focusAxis);
@@ -994,7 +1007,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
     })()
     : [];
   const canPlace = (facility: PlanFacility, zone: PlanZone, current: SitePlanData = plan) => clearForObject(facility, current, zone)
-    && !blocked.some(ring => outdoorRingsOverlap(facilityFootprintRing(facility), ring))
+    && !furnitureBlocked.some(ring => outdoorRingsOverlap(facilityFootprintRing(facility), ring))
     && (!cameraSpace.length || !outdoorRingsOverlap(facilityFootprintRing(facility), cameraSpace));
 
   input.onPhase?.('布置仪式背景、观礼座椅和迎宾设施');
@@ -1126,7 +1139,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
     if (!material) { notes.push(`另需 ${need.zone || '活动范围'} ${need.query}×${need.count}：库中没有匹配物料，未冒充已放置或已生成。`); continue; }
     try {
       const result = await proposeInventoryObjects(plan, { ...input.brief, items: [{ ...need, query: material.id }] }, [material], undefined,
-        { hardBlocks: blocked, signal: input.signal, packed: true, softDemand: true });
+        { hardBlocks: furnitureBlocked, signal: input.signal, packed: true, softDemand: true });
       plan.facilities = result.plan.facilities;
       const targetZone = plan.zones.find(zone => zone.id === need.zone || zone.name === need.zone);
       const placed = result.mismatched.length ? 0
@@ -1176,7 +1189,7 @@ async function buildWeddingCandidate(context: CandidateContext): Promise<BuiltCa
     const ring = facilityFootprintRing(facility);
     const zone = plan.zones.find(item => item.id === facility.zoneId);
     if (facilityPlacementIssues(ring, plan.boundary).length || (zone && facilityPlacementIssues(ring, zone.polygon).length)) conflicts.boundary++;
-    if (blocked.some(block => outdoorRingsOverlap(ring, block))) conflicts.obstacles++;
+    if (furnitureBlocked.some(block => outdoorRingsOverlap(ring, block))) conflicts.obstacles++;
     if (plan.routes.some(route => outdoorCorridorStrips(route.points, route.widthM ?? 3).some(strip => outdoorRingsOverlap(ring, strip)))) conflicts.corridors++;
   }
   conflicts.collisions = countCollisions(plan.facilities);
@@ -1244,16 +1257,18 @@ export interface ModelPlaceStepReport {
  * 2026-11-21 F1（docs/49）：模型放置步骤执行器。
  * design-event 响应里的 placeSteps 逐条过确定性安全门后落位：
  * ① 角色必须命中引擎物料解析（materialFor），物料的真实库条目由引擎决定；
- * ② 落点必须完整落进已确认边界（facilityPlacementIssues）；
- * ③ 不得与既有物件占地相交（facilitiesFootprintsIntersect）。
+ * ② 整个占地必须在红线与分区内，避开场地障碍、道路和已经画出的通道；
+ * ③ 不得与既有物件、入口净空或人员站位冲突。
  * 被拒步骤不改画布、不重试，拒因原样进设计过程——PetitMaker 的「被拒→如实报告」同款。
  */
 export function applyModelPlaceSteps(input: {
   plan: SitePlanData;
   steps: ReadonlyArray<ModelPlaceStep>;
   library: OutdoorLibraryItem[];
-}): ModelPlaceStepReport {
+} & WeddingPlacementEvidence): ModelPlaceStepReport {
   const plan = structuredClone(input.plan);
+  const obstacles = weddingSiteObstacles(plan, input);
+  const routeCorridors = plan.routes.flatMap(route => outdoorCorridorStrips(route.points, (route.widthM ?? 3) + 1));
   const applied: string[] = [];
   const rejected: Array<{ note: string; reason: string }> = [];
   input.steps.forEach((step, index) => {
@@ -1262,11 +1277,12 @@ export function applyModelPlaceSteps(input: {
       rejected.push({ note: step.note, reason: `未知物料角色 ${step.role}` });
       return;
     }
-    const zone = (step.zone ? plan.zones.find((z) => z.name === step.zone) : undefined)
-      ?? plan.zones.find((z) => spec.match.test(z.name))
-      ?? plan.zones[0];
-    if (!zone) {
-      rejected.push({ note: step.note, reason: "画布上没有可落位的分区" });
+    const zone = step.zone
+      ? plan.zones.find(z => z.name === step.zone)
+      : plan.zones.find(z => spec.match.test(z.name) && z.environment !== 'indoor')
+        ?? plan.zones.find(z => z.environment !== 'indoor');
+    if (!zone || zone.environment === 'indoor') {
+      rejected.push({ note: step.note, reason: "找不到可落位的目标户外分区" });
       return;
     }
     const material = materialFor(step.role, input.library);
@@ -1282,10 +1298,24 @@ export function applyModelPlaceSteps(input: {
       size,
       allocationKey: `wedding:${zone.id}:${step.role}:model-step:${index}`,
       ...(material ? { sourceAssetId: material.id, modelOverride: material.modelSlug } : {}),
-      notes: `模型放置步骤：${step.note}（依据：${step.evidence}）；落点已过红线与占地冲突门，实物库存未确认。`,
+      notes: `模型放置步骤：${step.note}（依据：${step.evidence}）；已检查分区、场地障碍和通道，实物库存未确认。`,
     };
-    if (facilityPlacementIssues(facilityFootprintRing(facility), plan.boundary).length) {
+    const footprint = facilityFootprintRing(facility);
+    if (facilityPlacementIssues(footprint, plan.boundary).length) {
       rejected.push({ note: step.note, reason: "落点越出已确认活动边界" });
+      return;
+    }
+    if (facilityPlacementIssues(footprint, zone.polygon).length) {
+      rejected.push({ note: step.note, reason: "占地越出目标分区" });
+      return;
+    }
+    const overlaps = (rings: PlanPoint[][]) => rings.some(ring => outdoorRingsOverlap(footprint, ring));
+    const obstacle = overlaps(obstacles.buildings) ? "建筑"
+      : overlaps(obstacles.restricted) ? "场地障碍"
+        : overlaps(obstacles.roadCorridors) ? "场地道路"
+          : overlaps(routeCorridors) ? "活动通道" : null;
+    if (obstacle) {
+      rejected.push({ note: step.note, reason: `占用${obstacle}` });
       return;
     }
     const box = { position: facility.position, rotationDeg: facility.rotationDeg, size: facility.size };
@@ -1297,6 +1327,10 @@ export function applyModelPlaceSteps(input: {
       ));
     if (clash) {
       rejected.push({ note: step.note, reason: "与既有物件占地冲突" });
+      return;
+    }
+    if (!clearForObject(facility, plan, zone)) {
+      rejected.push({ note: step.note, reason: "与入口净空或人员站位冲突" });
       return;
     }
     plan.facilities.push(facility);

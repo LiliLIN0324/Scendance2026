@@ -120,6 +120,42 @@ describe('场景驱动的婚礼空间规划',()=>{
     expect(()=>validateWorkflowPlan(plan,result.plan)).not.toThrow();
   });
 
+  it('已有分区横跨地图道路：保留分区，但所有新增物料避开车道',async()=>{
+    const plan=venue();
+    plan.zones=[{id:crypto.randomUUID(),name:'仪式观礼区',purpose:'audience',semantic:'audience',environment:'outdoor',polygon:rect(5,5,65,65),notes:''}];
+    const initial=await draft(plan);
+    const y=initial.plan.facilities.find(facility=>facility.name.startsWith('观礼椅'))!.position.y;
+    const road=[{x:0,y},{x:70,y}];
+    const report=await draft(plan,{corridorLines:[road],corridorWidthM:6});
+    expect(report.plan.zones[0]).toEqual(plan.zones[0]);
+    expect(report.checks.ceremonySeats).toBeGreaterThan(0);
+    expect(report.checks.ceremonySeats).toBeLessThan(initial.checks.ceremonySeats);
+    expect(report.checks.obstacles).toBe(0);
+    for(const facility of report.plan.facilities)
+      expect(outdoorCorridorStrips(road,6).some(strip=>outdoorRingsOverlap(facilityFootprintRing(facility),strip)),facility.name).toBe(false);
+  });
+
+  it('模型补摆必须避开已知场地障碍和通道，且整个占地要在指定分区内',()=>{
+    const plan=venue();
+    plan.zones=[{id:crypto.randomUUID(),name:'仪式观礼区',purpose:'performance',semantic:'stage',environment:'outdoor',polygon:rect(5,5,60,60),notes:''}];
+    plan.buildings=[{id:'building:1',points:rect(8,8,12,12)}];
+    plan.routes=[{id:crypto.randomUUID(),name:'宾客通道',kind:'pedestrian',widthM:3,oneWay:false,points:[{x:35,y:5},{x:35,y:55}],notes:''}];
+    const before=structuredClone(plan);
+    const coordinates=[
+      ['建筑',10,10], ['障碍',20,20], ['场地道路',45,22], ['通道',35,45],
+      ['分区',60,56], ['空地',49,49],
+    ] as const;
+    const result=applyModelPlaceSteps({
+      plan,library:[],hardBlocks:[rect(18,18,22,22)],
+      corridorLines:[[{x:0,y:20},{x:70,y:20}]],corridorWidthM:6,
+      steps:coordinates.map(([note,x,y])=>({note,role:'arch',zone:'仪式观礼区',position:{x,y},evidence:'测试场地'})),
+    });
+    expect(result.rejected.map(({note})=>note)).toEqual(['建筑','障碍','场地道路','通道','分区']);
+    expect(result.rejected.every(({note,reason})=>reason.includes(note))).toBe(true);
+    expect(result.plan.facilities.map(({position})=>position)).toEqual([{x:49,y:49}]);
+    expect(plan).toEqual(before);
+  });
+
   it('拥挤旧分区重排会尝试替代组织，完整保留原方案',async()=>{
     const plan=venue();plan.zones=[{id:crypto.randomUUID(),name:'仪式区',purpose:'audience',semantic:'audience',environment:'outdoor',polygon:rect(1,1,3,3),notes:''}];
     plan.facilities=[{id:crypto.randomUUID(),templateId:'old-chair',name:'旧观礼椅',zoneId:plan.zones[0].id,position:{x:2,y:2},rotationDeg:0,size:{width:0.5,depth:0.55},notes:''}];

@@ -170,6 +170,7 @@ export interface OutdoorWorkflowProposal {
   label: string;
   base: string;
   mapVersion: string;
+  mapOptions?: OutdoorMapContextOptions;
   epoch: number;
   next: SitePlanData;
   warnings: string[];
@@ -275,6 +276,8 @@ type DesignDraft = { base: SitePlanData; plan: SitePlanData; warnings: string[] 
 export function wantsPlanFirst(message: string): boolean {
   return /先(?:给|列|拟|出|看).{0,8}计划|先.{0,6}计划.{0,8}(?:确认|批准)/u.test(message);
 }
+
+const weddingMapOptions: OutdoorMapContextOptions = { includeEntrances: true };
 
 const unknownMap: OutdoorMapContext = {
   version: "map:unavailable",
@@ -1190,7 +1193,7 @@ export function useOutdoorAgentWorkflow(input: {
     next: SitePlanData,
     kind: OutdoorWorkflowProposal["kind"],
     label: string,
-    job: { epoch: number; controller: AbortController; scope: string; actorId?: string | null; previewOnly?: boolean },
+    job: { epoch: number; controller: AbortController; scope: string; actorId?: string | null; previewOnly?: boolean; mapOptions?: OutdoorMapContextOptions },
     warnings: string[] = [],
     afterConfirm?: OutdoorWorkflowProposal["afterConfirm"],
     afterConfirmRequest?: OutdoorWorkflowProposal["afterConfirmRequest"],
@@ -1252,6 +1255,7 @@ export function useOutdoorAgentWorkflow(input: {
     label,
     base: JSON.stringify(base),
     mapVersion: kind === "scope" ? "map:unavailable" : mapRef.current.version,
+    ...(job.mapOptions ? { mapOptions: job.mapOptions } : {}),
     epoch: job.epoch,
     next,
     warnings,
@@ -1379,7 +1383,12 @@ export function useOutdoorAgentWorkflow(input: {
     if (bridge?.mapContext && p.mapVersion !== "map:unavailable") {
       let map: OutdoorMapContext;
       try {
-        map = await withDeadline(check!.signal, bridge.mapContext(check!.signal), 20000);
+        // A richer survey has its own revision. Compare it with the same evidence profile,
+        // not the default map that may omit entrances.
+        const latest = p.mapOptions
+          ? bridge.mapContext(check!.signal, undefined, p.mapOptions)
+          : bridge.mapContext(check!.signal);
+        map = await withDeadline(check!.signal, latest, 20000);
       } catch (error) {
         const cancelled = check!.signal.aborted || (error instanceof DOMException && error.name === "AbortError");
         if (cancelled || !owns()) {
@@ -2220,7 +2229,7 @@ export function useOutdoorAgentWorkflow(input: {
         }
         persist({...stateRef.current,brief:designBrief,stage:'objects'});
         status('正在把婚礼分区、通道和物料安排成同一份布局。','working',{stopLabel:'停止布置'});
-        const map = await mapContext(job.controller.signal, plan, { includeEntrances: true });
+        const map = await mapContext(job.controller.signal, plan, weddingMapOptions);
         if(!live(job)||JSON.stringify(bridge.getPlan())!==original)return;
         const queries=[...WEDDING_LIBRARY_QUERIES,...designBrief.items.map(item=>item.query)];
         const library=bridge.readLibrary?await bridge.readLibrary(queries,job.controller.signal)
@@ -2259,7 +2268,8 @@ export function useOutdoorAgentWorkflow(input: {
           // 逐条过安全门（红线钳制/占地冲突/物料解析）后落进方案；被拒的如实进设计过程，
           // 不重试。落位在摘要计算之前，预览、确认卡与设计摘要看到的就是含模型步置的完整方案。
           if (turn.placeSteps?.length) {
-            const stepReport = applyModelPlaceSteps({ plan: report.plan, steps: turn.placeSteps, library });
+            const stepReport = applyModelPlaceSteps({ plan: report.plan, steps: turn.placeSteps, library, hardBlocks,
+              corridorLines: siteInputs.corridorLines, corridorWidthM: siteInputs.corridorWidthM });
             report.plan = stepReport.plan;
             for (const line of stepReport.applied) designStep(`模型步置：${line}`);
             if (stepReport.rejected.length) designStep(`模型步置被拒 ${stepReport.rejected.length} 条：${stepReport.rejected.map((r) => `${r.note}（${r.reason}）`).join('；')}。`);
@@ -2280,7 +2290,7 @@ export function useOutdoorAgentWorkflow(input: {
           status(`本版存在硬冲突，尚未写入画布：${designSummary.issues.join("；")}。先调整冲突后重新规划。`, "blocked");
           return;
         }
-        await offer(report.plan,'objects','婚礼联合布置：分区、物料与流线',job,[...report.notes,
+        await offer(report.plan,'objects','婚礼联合布置：分区、物料与流线',{ ...job, mapOptions: weddingMapOptions },[...report.notes,
           ...report.quantities.map(quantity=>`${quantity.zone} · ${quantity.role}：${quantity.placed} 件${quantity.placeholder?'，占位待选型':''}`)],undefined,undefined,optimize,undefined,message);
         return;
       }

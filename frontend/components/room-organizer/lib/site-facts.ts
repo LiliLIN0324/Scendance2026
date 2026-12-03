@@ -115,7 +115,7 @@ export function readSiteFacts(input: {
 }
 
 /**
- * 一句话场地口径。有事实就报事实（分区与物件已排在这些之外），
+ * 一句话场地口径。有事实就报避让依据，不把保留的分区说成已避开，
  * 没取到就点名缺哪类、哪句没核对——不写成「仅供参考」这类免责小字。
  */
 export function describeSiteFacts(facts: SiteFacts): string {
@@ -124,10 +124,10 @@ export function describeSiteFacts(facts: SiteFacts): string {
   if (facts.roads.length) known.push(`场内道路 ${facts.roads.length} 条（按 ${facts.roadWidthM} m 宽计）`);
   if (facts.water.length) known.push(`水面 ${facts.water.length} 处`);
   if (!known.length) {
-    return '本轮未取得建筑与道路线：分区与物件按空白场地排，压路/压建筑未核对。';
+    return '本轮未取得建筑足迹、道路线或水面；这些避让条件尚未核对。';
   }
   const tail: string[] = [];
   if (!facts.roads.length) tail.push('道路线未取得，压路未核对');
   if (!facts.buildings.length) tail.push('建筑足迹未取得，压建筑未核对');
-  return `场地：${known.join('、')}，已列为禁区，分区与物件排在这些之外${tail.length ? `；${tail.join('；')}` : ''}。`;
+  return `场地：${known.join('、')}，已作为规划避让依据${tail.length ? `；${tail.join('；')}` : ''}。`;
 }

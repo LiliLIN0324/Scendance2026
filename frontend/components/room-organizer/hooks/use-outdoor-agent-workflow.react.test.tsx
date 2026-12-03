@@ -858,15 +858,16 @@ const wholeEventLibrary = async () => [
     { id: "arch", name: "拱门", source: "personal" as const, width: 3, depth: 0.4, height: 2.6, modelSlug: "generated:library-arch", available: true },
     { id: "backdrop", name: "背景", source: "personal" as const, width: 6, depth: 0.2, height: 2.8, modelSlug: "generated:library-backdrop", available: true },
   ];
-it("已选地块的一句婚礼需求：先读地图入口，再从该点试排整版且不写正式画布", async () => {
+it.each([false, true])("婚礼整版预览按地图入口起排，确认时复核同一勘察范围（地图变更：%s）", async changed => {
   supervision = "strict";
   await confirmScope();
   apply.mockClear();
   const original = structuredClone(plan);
   const position = { x: 25, y: 69 };
-  const survey = vi.fn(async (): Promise<OutdoorMapContext> => ({
-    version: "map:site-entrance", status: "partial", text: "{}", featureIds: [], unknowns: [],
-    mappedEntrances: () => [{ id: "osm:node/7", name: "北门", position }],
+  let mapRevision = "map:site-entrance";
+  const survey = vi.fn(async (...[, , options]: Parameters<NonNullable<OutdoorAgentBridge["mapContext"]>>): Promise<OutdoorMapContext> => ({
+    version: options?.includeEntrances ? mapRevision : "map:base", status: "partial", text: "{}", featureIds: [], unknowns: [],
+    ...(options?.includeEntrances ? { mappedEntrances: () => [{ id: "osm:node/7", name: "北门", position }] } : {}),
   }));
   bridge.mapContext = survey;
   bridge.readLibrary = vi.fn(wholeEventLibrary);
@@ -876,6 +877,47 @@ it("已选地块的一句婚礼需求：先读地图入口，再从该点试排�
   expect(flow.proposal?.next.nodes).toEqual(original.nodes);
   expect(plan).toEqual(original);
   expect(apply).not.toHaveBeenCalled();
+  if (changed) mapRevision = "map:site-entrance-updated";
+  await action("confirm");
+  expect(survey).toHaveBeenLastCalledWith(expect.any(AbortSignal), undefined, { includeEntrances: true });
+  if (changed) {
+    expect(apply).not.toHaveBeenCalled();
+    expect(flow.notice).toContain("地图或规划依据已更新");
+  } else {
+    expect(apply, flow.notice).toHaveBeenCalledOnce();
+    expect(plan.routes.find(route => route.name === "婚礼·宾客主通道")?.points[0]).toEqual(position);
+  }
+});
+
+it("保留婚礼分区时，模型补摆仍要避开本轮地图里的水面与道路", async () => {
+  supervision = "strict";
+  await confirmScope();
+  plan = { ...plan, zones: [{
+    id: crypto.randomUUID(), name: "仪式观礼区", purpose: "audience", semantic: "audience",
+    environment: "outdoor", polygon: ring, notes: "",
+  }] };
+  const before = structuredClone(plan);
+  apply.mockClear();
+  bridge.readLibrary = vi.fn(wholeEventLibrary);
+  bridge.mapContext = vi.fn(async (): Promise<OutdoorMapContext> => ({
+    version: "map:wedding-obstacles", status: "partial", text: "{}", featureIds: [], unknowns: [],
+    roadLines: () => [{ id: "road:1", name: "场内道路", points: [{ x: 0, y: 20 }, { x: 80, y: 20 }] }],
+    water: () => [{ id: "water:1", name: "场内水面", closed: true,
+      points: [{ x: 10, y: 28 }, { x: 16, y: 28 }, { x: 16, y: 34 }, { x: 10, y: 34 }] }],
+  }));
+  await turn("请规划一场60人的户外婚礼，保留现有分区", response("design-event", {
+    event: { value: "户外婚礼", evidence: "户外婚礼" },
+    guests: { value: 60, evidence: "60人" },
+  }, { placeSteps: [
+    { role: "sign", zone: "仪式观礼区", position: { x: 13, y: 31 }, note: "水边指示牌", evidence: "测试地图" },
+    { role: "sign", zone: "仪式观礼区", position: { x: 65, y: 20 }, note: "道路指示牌", evidence: "测试地图" },
+  ] }));
+  expect(flow.proposal?.next.zones, flow.notice).toEqual(before.zones);
+  expect(flow.designSteps.join(" ")).toContain("水边指示牌（占用场地障碍）");
+  expect(flow.designSteps.join(" ")).toContain("道路指示牌（占用场地道路）");
+  expect(flow.proposal?.next.facilities.some(facility => facility.name.includes("模型步置"))).toBe(false);
+  expect(apply).not.toHaveBeenCalled();
+  expect(plan).toEqual(before);
 });
 
 it("A3 一步成版：自动档下一句整场需求直接出分区与物料，中途不停", async () => {
