@@ -96,6 +96,21 @@ P4 验收
 - 工作树混有并行线 AOI/place-area 在途产物（?? 文档/素材/脚本）；本轮改动只精确到解耦测试与文档，未捎带并行线，未提交未推送。
 - 下一步开工第一关：P0 本地可达切片已穷尽——D2 十件零候选复核确认 manifest 无占位/退役标记字段，豁免口径挂拍板（8 室内构件去留归 S2/S6）；W 桶装配夹具待干净窗口 + Node26 逐套件补；身份收尾（S4）与 P1 接线需工作树干净 + HANDOFF 登记；收口闸剩真机 3002 走查 console 0 error 与全量基线一次干净窗口对照。
 
+### 2026-12-03 HEAD 复核（`27f5fd4b`，生产源码 grep，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
+
+| 条件 | 复核实测 | 状态 |
+| --- | --- | --- |
+| E 二分/镜像 | `isOutdoorProject` / `seededPlanFromLayout` **0 命中** | ✅ 符号归零 |
+| B 身份回退 | `layout.id ??` **16 行次 / 12 文件**：A 会话/封面 scope 8（agent-panel:4093、cloud-panel:1123、creative-studio:348、local-activities-panel:66/67/68/108/208、review-share:164）；B 交付/导出字段 5（delivery-package:294、production-plan-export:404、event-operations:80、scene-delivery:141、venue-scale-basis:19）；C 三链直读 3（commercial-workspace:39、room-organizer.tsx:4789 独占） | 🟡 A/B 归 P2 读点迁移；C 归 S3 |
+| C 死引擎/室内挂载 | 六已删 hooks **现役 import 0**；`sc-scene-viewport` 现役 JSX **0 挂载**（仅 CSS 规则 4 + 测试 2 引用）；残留 12 处全为注释血缘（含 CHANGELOG 1） | 🟡 现役卸载已达成；CSS/注释随 P3 收尾 |
+| A 布局仓三链 | 三 hooks 仍在；壳内主体 + 面板/lib 消费者仍在（闸内） | 🔴 plan 未接管摆放态，硬删崩工作台 |
+| D 通路 plan 化 | 侧车原语 `sidecar-records.ts`（save/read/list/delete/resolve/backup/draft projection）与 store 纯层就位；**生产零接线**；context 无版本化 store 槽 | 🟡 半程，接线卡独占装配 + DB 子表 |
+| F 验收门 | 双端 tsc 0；dev 3002 走查：2D 双 canvas+瓦片、3D canvas 接管、分享四标签、导出四入口、素材 608 件、/view 空快照不崩；业务 console 0 error | 🟡 本地闸近绿；留生产 build + 真机登录样本复验 |
+
+**dev 走查噪声定性（不计业务 error）**：(1) hydration mismatch 差异属性全为 `data-inspector-id`（浏览器 inspector/扩展注入，`<html>` 已 `suppressHydrationWarning`），非 SSR 业务属性不匹配；(2) 单次 500 资源加载，无复现、无配套 JS 异常、功能正常，疑 dev 按需编译抖动，挂生产 build/真机复验。未实际放件/送出链接/出图（写链路 + 另一窗口 lease 锁定 + 需登录态与模型样本）。
+
+**本轮边界复核**：本地非独占纯层在前批已穷尽；剩余主线（F4 store 装配进上下文、F2 侧车接线、S3 三链退役、S4 scope 迁移、S2/S6 清理）全部卡在独占登记+成套测试、DB project_plans 子表上线、plan 正源接管摆放态前置；不写迁移、不部署 Edge、不改共享 zod/根依赖/CI，不丢用户数据、旧包只读兼容。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
