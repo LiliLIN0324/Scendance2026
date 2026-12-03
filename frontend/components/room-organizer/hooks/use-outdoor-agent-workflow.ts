@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentDocument } from "../lib/agent-documents";
 import { AGENT_RANGE_BASIS_NOTE, reviseVenueRange, waterCheckLines, type VenueRangeBasis } from "../lib/agent-venue-range";
+import { weddingGroundEvidence } from "../lib/wedding-ground-evidence";
 import { applyModelPlaceSteps, proposeWeddingLayout, WEDDING_LIBRARY_QUERIES, type WeddingCandidateMetrics } from "../lib/wedding-layout";
 import { describeSiteFacts, isSiteRoadRoute, readSiteFacts } from "../lib/site-facts";
 import { applyRouteWidth, readRouteWidthRequest, ROUTE_WIDTH_MAX_M } from "../lib/route-width";
@@ -633,7 +634,7 @@ export function useOutdoorAgentWorkflow(input: {
     brief: OutdoorBrief;
     library: OutdoorLibraryItem[];
     hardBlocks: PlanPoint[][];
-    siteInputs: Pick<Parameters<typeof proposeWeddingLayout>[0], 'mappedEntrances' | 'imageEntrance' | 'corridorLines' | 'corridorWidthM'>;
+    siteInputs: Pick<Parameters<typeof proposeWeddingLayout>[0], 'mappedEntrances' | 'imageEntrance' | 'corridorLines' | 'corridorWidthM' | 'ground'>;
     guests?: number;
   } | null>(null);
   /** 2026-11-18：scope 阶段画布上是否已有合法用地红线——卡片据此决定「直接给核对卡」还是「教怎么画」。 */
@@ -2255,6 +2256,7 @@ export function useOutdoorAgentWorkflow(input: {
         const optimize=requestsWeddingOptimization(message);
         const siteInputs = {
           mappedEntrances: map.mappedEntrances?.() ?? [],
+          ground: weddingGroundEvidence(map.openAreas?.() ?? []),
           ...(imageEntrance ? { imageEntrance } : {}),
           corridorLines: facts.roads,
           corridorWidthM: facts.roadWidthM,

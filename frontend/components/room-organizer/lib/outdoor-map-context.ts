@@ -13,6 +13,7 @@ import {
   geometryDistance,
   isValidGeometry,
 } from "@/lib/site-intelligence/geometry";
+import { weddingGroundEvidence } from './wedding-ground-evidence';
 import { fetchOfmEvidence } from "./openfreemap-evidence";
 import {
   MAP_EVIDENCE_MISSING_NOTE,
@@ -245,15 +246,17 @@ export function createOutdoorMapContext() {
                 semanticEndpoint: "/api/site-context",
               });
             } else if (options?.includeEntrances) {
-              // OFM's base evidence has no entrance POI. Keep its geometry and
-              // ask the existing same-origin semantic source for entrance points.
+              // Keep base geometry and supplement the wedding survey with mapped
+              // entrances and explicitly tagged surfaces from the same request.
               const supplement = await loadMapEvidence({
                 anchor, radiusM, semanticEndpoint: "/api/site-context", timeoutMs: 5500,
               });
-              const entrances = supplement.features.filter(f => f.kind === "entrance");
-              if (entrances.length) {
+              const extra = supplement.features.filter(f => f.kind === "entrance"
+                || (f.kind === "open-space" && f.geometry.type === "polygon" && f.evidence.certainty === "mapped"
+                  && weddingGroundEvidence([{ id: f.id, name: f.name, ring: f.geometry.points, tags: f.tags }]).length > 0));
+              if (extra.length) {
                 const ids = new Set(next.features.map(f => f.id));
-                next = { ...next, features: [...next.features, ...entrances.filter(f => !ids.has(f.id))] };
+                next = { ...next, features: [...next.features, ...extra.filter(f => !ids.has(f.id))] };
               }
             }
             if (

@@ -1,7 +1,7 @@
 import { toLocal, isValidGeometry } from './geometry';
 import type { MapEvidenceResult, MapFeature } from './types';
 const MAX_FEATURES = 300, MAX_POINTS = 256;
-const TAGS = ['name', 'building', 'highway', 'leisure', 'landuse', 'place', 'amenity', 'entrance', 'access', 'foot', 'vehicle', 'barrier', 'layer', 'level', 'bridge', 'tunnel', 'indoor', 'area', 'natural', 'waterway', 'water', 'intermittent'];
+const TAGS = ['name', 'building', 'highway', 'leisure', 'landuse', 'place', 'amenity', 'entrance', 'access', 'foot', 'vehicle', 'barrier', 'layer', 'level', 'bridge', 'tunnel', 'indoor', 'area', 'natural', 'waterway', 'water', 'intermittent', 'surface', 'landcover'];
 const record = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
 export function boundedRadius(radiusM: number): number { if (!Number.isFinite(radiusM) || radiusM < 1) throw new Error('Invalid radius'); return Math.min(750, Math.max(50, radiusM)); }
 function inRange(feature: MapFeature, radius: number): boolean {

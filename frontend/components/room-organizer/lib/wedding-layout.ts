@@ -1,3 +1,4 @@
+import { preferredGround, type WeddingGroundArea } from './wedding-ground-evidence';
 import { eventLayoutPath } from './event-layout-path';
 import { clearForObject, proposeInventoryObjects, proposeUseZones } from './outdoor-agent-planning';
 import { outdoorCorridorStrips, outdoorRingsOverlap } from './outdoor-event-logic';
@@ -50,6 +51,8 @@ export interface WeddingLayoutInput {
    */
   imageEntrance?: 'north' | 'south' | 'east' | 'west';
   mappedEntrances?: readonly import('./outdoor-agent-contract').MappedSiteEntrance[];
+  /** Explicit mapped surfaces can guide draft zone selection; they do not verify event use. */
+  ground?: readonly WeddingGroundArea[];
   /** 编辑器里的锁定件 id。锁定件所在分区整块保留，不在重排中移动。 */
   lockedFacilityIds?: readonly string[];
   /** 可布置域网格步长（米），默认 0.5；测试或大场地可调粗。 */
@@ -236,6 +239,7 @@ const directionText = (direction: WeddingDirection | null): string =>
 // ---------------------------------------------------------------- site reading
 
 interface WeddingSite {
+  ground: readonly WeddingGroundArea[];
   domain: PlaceableDomain;
   /** 可布置域的连续矩形，按面积从大到小；已剔除短边 <2 m 的碎块。 */
   rects: PlanRect[];
@@ -384,7 +388,7 @@ function readWeddingSite(input: WeddingLayoutInput, preservedRings: PlanPoint[][
   if (!rects.length) warnings.push('已知边界、建筑与禁放区之外没有形成可用连续区域，不能生成婚礼分区。');
 
   return {
-    domain, rects, entrance, approach, focusAxis, warnings,
+    domain, rects, entrance, approach, focusAxis, warnings, ground: input.ground ?? [],
     landscape: {
       applied,
       requested: Boolean(input.landscape),
@@ -487,6 +491,21 @@ function organizeWeddingZones(
     const edge = axis === 'y' ? (sign > 0 ? rect.s : rect.n) : (sign > 0 ? rect.w : rect.e);
     return sign * (edge - site.entrance.position[axis]);
   };
+  const banquetBands = (rect: PlanRect) => {
+    const baseDepth = axisDepth(rect, site.approach);
+    const frontDepth = Math.min(
+      Math.max(baseDepth * 0.18, WEDDING_DEFAULTS.frontDepthM),
+      WEDDING_DEFAULTS.frontDepthMaxM,
+      Math.max(1.6, baseDepth * 0.32),
+    );
+    const gapFrac = baseDepth > 0 ? WEDDING_DEFAULTS.zoneGapM / baseDepth : 0;
+    const frontFrac = baseDepth > 0 ? clamp(frontDepth / baseDepth, 0.06, 0.34) : 0.2;
+    return {
+      front: bandRect(rect, site.approach, 0, frontFrac),
+      banquet: bandRect(rect, site.approach, Math.min(0.9, frontFrac + gapFrac), 1),
+    };
+  };
+
   let ceremonyZone: PlanZone;
   let banquetBase: PlanRect;
   // 多块连续区域（凹形/L 形）：仪式区放到离入口最远的一块，宴席留在入口侧，
@@ -495,7 +514,30 @@ function organizeWeddingZones(
     ? [...site.rects].sort((a, b) => entryDepth(a) - entryDepth(b))
     : [];
   const farRect = spread[spread.length - 1];
-  if (spread.length > 1 && farRect && farRect !== spread[0]
+  // A pair with positive mapped evidence can beat the default far/near rectangles.
+  // Only do this when both zones plausibly fit, the banquet is still on the entry side,
+  // and neither area needs to borrow from obstacles or reassign any existing zone.
+  const groundCandidates = site.ground.length ? site.rects.slice(0, 24) : [];
+  const lawnChoices = groundCandidates.flatMap(rect => {
+    if (estimateCeremonySeats(rect, site.focusAxis, demand.seat) < demand.guests) return [];
+    const ground = preferredGround(rect, site.ground, 'lawn');
+    return ground ? [{ rect, ground }] : [];
+  }).sort((a, b) => entryDepth(b.rect) - entryDepth(a.rect));
+  const pavedChoices = groundCandidates.flatMap(rect => {
+    const banquet = banquetBands(rect).banquet;
+    if (estimateBanquetTables(banquet, site.approach, demand.envelope) < tables) return [];
+    const ground = preferredGround(banquet, site.ground, 'paved');
+    return ground ? [{ rect, ground }] : [];
+  }).sort((a, b) => entryDepth(a.rect) - entryDepth(b.rect));
+  const lawn = lawnChoices.find(choice => pavedChoices.some(paving => entryDepth(paving.rect) < entryDepth(choice.rect)));
+  const paving = lawn && pavedChoices.find(choice => entryDepth(choice.rect) < entryDepth(lawn.rect));
+  if (lawn && paving) {
+    used.add(lawn.rect);
+    used.add(paving.rect);
+    ceremonyZone = zoneOf('ceremony', lawn.rect);
+    banquetBase = paving.rect;
+    notes.push(`根据地图地表，仪式试排在「${lawn.ground.name}」草坪，宴席试排在靠入口的「${paving.ground.name}」铺装；实际地面条件和能否使用仍需核对。`);
+  } else if (spread.length > 1 && farRect && farRect !== spread[0]
     && estimateCeremonySeats(farRect, site.focusAxis, demand.seat) >= demand.guests) {
     used.add(farRect);
     ceremonyZone = zoneOf('ceremony', farRect);
@@ -518,16 +560,9 @@ function organizeWeddingZones(
     banquetBase = primary;
   }
 
-  const baseDepth = axisDepth(banquetBase, site.approach);
-  const frontDepth = Math.min(
-    Math.max(baseDepth * 0.18, WEDDING_DEFAULTS.frontDepthM),
-    WEDDING_DEFAULTS.frontDepthMaxM,
-    Math.max(1.6, baseDepth * 0.32),
-  );
-  const gapFrac = baseDepth > 0 ? WEDDING_DEFAULTS.zoneGapM / baseDepth : 0;
-  const frontFrac = baseDepth > 0 ? clamp(frontDepth / baseDepth, 0.06, 0.34) : 0.2;
-  const front = bandRect(banquetBase, site.approach, 0, frontFrac);
-  let banquetRect = bandRect(banquetBase, site.approach, Math.min(0.9, frontFrac + gapFrac), 1);
+  const bands = banquetBands(banquetBase);
+  const front = bands.front;
+  let banquetRect = bands.banquet;
 
   const tablesInBanquet = estimateBanquetTables(banquetRect, site.approach, demand.envelope);
   if (tablesInBanquet < tables) {

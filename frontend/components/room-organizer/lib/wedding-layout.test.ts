@@ -334,6 +334,28 @@ describe('场地组织与候选取舍',()=>{
     expect(position('宴席区')).toBeLessThan(position('仪式观礼区'));
   });
 
+  it('已知草坪和铺装能改变婚礼选址；不是仅显示地图标签', async () => {
+    const base = venue(100);
+    const roads = [25, 50, 75].map(y => [{ x: 0, y }, { x: 100, y }]);
+    const plain = await draft(base, { corridorLines: roads });
+    const informed = await draft(base, { corridorLines: roads, ground: [
+      { name: '中央草坪', kind: 'lawn', ring: rect(0, 50, 100, 75) },
+      { name: '入口侧铺装', kind: 'paved', ring: rect(0, 25, 100, 50) },
+    ] });
+    const zone = (report: Awaited<ReturnType<typeof draft>>, name: string) => report.plan.zones.find(item => item.name === name)!;
+    expect(zone(informed, '仪式观礼区').polygon.every(point => point.y > 50 && point.y < 75)).toBe(true);
+    expect(zone(informed, '宴席区').polygon.every(point => point.y > 25 && point.y < 50)).toBe(true);
+    expect(zone(plain, '仪式观礼区').polygon).not.toEqual(zone(informed, '仪式观礼区').polygon);
+    expect(informed.notes.join(' ')).toContain('中央草坪');
+    expect(informed.notes.join(' ')).toContain('入口侧铺装');
+    expect(informed.checks.hardConflicts).toBe(0);
+    const tooSmall = await draft(base, { corridorLines: roads, ground: [
+      { name: '小块草坪', kind: 'lawn', ring: rect(0, 50, 2, 52) },
+      { name: '入口侧铺装', kind: 'paved', ring: rect(0, 25, 100, 50) },
+    ] });
+    expect(zone(tooSmall, '仪式观礼区').polygon).toEqual(zone(plain, '仪式观礼区').polygon);
+  });
+
   it('入口关系：已核验北门决定纵深方向，未核验节点不被当成已知入口',async()=>{
     const base=venue();
     const node={id:crypto.randomUUID(),kind:'entry' as const,name:'北门',position:{x:35,y:69},verification:'user-confirmed' as const,notes:''};

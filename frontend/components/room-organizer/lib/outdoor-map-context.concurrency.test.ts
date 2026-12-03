@@ -97,13 +97,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("outdoor-map-context 共享证据 inflight 合并", () => {
-  it("婚礼勘察在基础地图可用时仍补查入口，排除越界、仅出和不开放的点", async () => {
+  it("婚礼勘察补入有效入口和明确地表，不把无地表标签的公园当草坪", async () => {
     fetchOfmEvidence.mockImplementation(async () => evidenceFor(plan));
     const point = (id: number, x: number, y: number, tags: Record<string, string>) => {
       const local = enuToLngLat(x, y, plan.anchor!.lng, plan.anchor!.lat);
       const wgs = siteWgsCenter(local.lng, local.lat);
       return { type: "node", id, lon: wgs.lng, lat: wgs.lat, tags };
     };
+    const surface = (id: number, x: number, tags: Record<string, string>) => ({
+      type: "way", id, tags,
+      geometry: [[x, 0], [x + 8, 0], [x + 8, 8], [x, 8], [x, 0]]
+        .map(([east, north]) => point(0, east!, north!, {}))
+        .map(({ lon, lat }) => ({ lon, lat })),
+    });
     const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({
       schemaVersion: 1, crs: "wgs84", complete: false, warnings: [],
       elements: [
@@ -111,6 +117,8 @@ describe("outdoor-map-context 共享证据 inflight 合并", () => {
         point(12, 60, 0, { entrance: "main" }),
         point(13, 10, 0, { entrance: "exit" }),
         point(14, 5, 0, { entrance: "yes", foot: "no" }),
+        surface(20, 0, { place: "square", surface: "paving_stones", name: "铺装广场" }),
+        surface(21, 10, { leisure: "park", name: "地表不明的公园" }),
       ],
     })));
     vi.stubGlobal("fetch", fetchMock);
@@ -124,6 +132,7 @@ describe("outdoor-map-context 共享证据 inflight 合并", () => {
     expect(entries.map(entry => [entry.id, entry.name])).toEqual([["osm:node/11", "北侧入口"]]);
     expect(entries[0]?.position.y).toBeCloseTo(30, 0);
     expect(map.roadLines?.()).toHaveLength(1);
+    expect(map.openAreas?.()?.map(({ name }) => name)).toEqual(["铺装广场"]);
   });
 
   it("并发 load 只调用一次 fetchOfmEvidence", async () => {
