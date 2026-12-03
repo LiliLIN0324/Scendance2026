@@ -116,6 +116,56 @@ describe('site plan legacy migration (H1-c)', () => {
     expect(data.boundary).toEqual([]);
   });
 
+  it('treats north as +z by default when latSign is omitted', () => {
+    const input = validRect();
+    delete input.latSign;
+    const { data } = previewLegacyMigration(input);
+    // 缺省 northIsPlus：z=10 → y=+10（与 latSign=-1 的向南翻转相反）。
+    expect(data.facilities[0]!.position).toEqual({ x: 10, y: 10 });
+    expect(data.boundary).toEqual([
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 80 },
+      { x: 0, y: 80 },
+    ]);
+  });
+
+  it('rejects a boundary with adjacent duplicate vertices', () => {
+    const input = validRect();
+    input.boundary = [
+      { x: 0, z: 0 },
+      { x: 0, z: 0 },
+      { x: 100, z: 0 },
+      { x: 100, z: 80 },
+      { x: 0, z: 80 },
+    ];
+    const { report, data } = previewLegacyMigration(input);
+    expect(report.boundaryOk).toBe(false);
+    expect(data.boundary).toEqual([]);
+  });
+
+  it('drops items with non-positive footprint size', () => {
+    const input = validRect();
+    input.items = [
+      { id: 'ok', name: '帐篷', x: 10, z: 10, rotationDeg: 0, width: 3, depth: 3 },
+      { id: 'zero', name: '零宽', x: 20, z: 20, rotationDeg: 0, width: 0, depth: 3 },
+      { id: 'neg', name: '负深', x: 30, z: 30, rotationDeg: 0, width: 2, depth: -1 },
+    ];
+    const { report, data } = previewLegacyMigration(input);
+    expect(report.droppedItems.map(i => i.itemId)).toEqual(['zero', 'neg']);
+    expect(data.facilities).toHaveLength(1);
+  });
+
+  it('falls back to unknown scale when frameScale is non-positive', () => {
+    const input = validRect();
+    delete input.metersPerUnit;
+    input.frameScale = 0;
+    const { report, data } = previewLegacyMigration(input);
+    expect(report.scaleOk).toBe(false);
+    // 非法 frameScale 不进倒数分支，mpp=1 保留原比例待校准。
+    expect(data.facilities[0]!.position).toEqual({ x: 10, y: -10 });
+  });
+
   it('is read-only: preview never mutates the legacy input', () => {
     const input = validRect();
     const snapshot = structuredClone(input);

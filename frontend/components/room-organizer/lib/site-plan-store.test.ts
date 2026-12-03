@@ -97,4 +97,49 @@ describe('site plan versioned store (H1-b)', () => {
     const moved = { ...snap, data: { ...snap.data, zones: [{ ...snap.data.zones[0], name: '改名的观众区' }] } };
     await expect(assertSameSnapshot(moved, hash)).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' });
   });
+
+  it('loads an empty project as a fresh zero revision with no snapshot', async () => {
+    const store = createInMemorySitePlanStore();
+    const loaded = await store.load('proj-empty');
+    expect(loaded.revision).toBe(0);
+    expect(loaded.snapshot).toBeUndefined();
+    expect(loaded.dirty).toBe(false);
+    expect(loaded.sceneRevision).toBeUndefined();
+  });
+
+  it('keeps separate projects isolated: saving A never touches B', async () => {
+    const store = createInMemorySitePlanStore();
+    await store.save('proj-A', snapshot(1), 0, 3);
+    const b = await store.load('proj-B');
+    expect(b.revision).toBe(0);
+    expect(b.snapshot).toBeUndefined();
+    expect(b.sceneRevision).toBeUndefined();
+    const a = await store.load('proj-A');
+    expect(a.sceneRevision).toBe(3);
+  });
+
+  it('advances revision monotonically on consecutive saves against the right base', async () => {
+    const store = createInMemorySitePlanStore();
+    const first = await store.save('proj-1', snapshot(1), 0);
+    expect(first.revision).toBe(1);
+    const second = await store.save('proj-1', snapshot(2), 1);
+    expect(second.revision).toBe(2);
+    const loaded = await store.load('proj-1');
+    expect(loaded.revision).toBe(2);
+  });
+
+  it('sceneAheadOfLastPlanSave: undefined or equal scene revision is not ahead', () => {
+    expect(
+      sceneAheadOfLastPlanSave(
+        { revision: 1, snapshot: undefined, dirty: false, sceneRevision: undefined },
+        5,
+      ),
+    ).toBe(false);
+    expect(
+      sceneAheadOfLastPlanSave(
+        { revision: 1, snapshot: undefined, dirty: false, sceneRevision: 5 },
+        5,
+      ),
+    ).toBe(false);
+  });
 });
