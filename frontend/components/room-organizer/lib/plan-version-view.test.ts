@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { versionFromRecord, versionFromStore, type PlanVersionView } from './plan-version-view';
-import type { SitePlanVersioned } from './site-plan-store';
+import {
+  versionFromRecord,
+  versionFromStore,
+  versionViewFor,
+  type PlanVersionView,
+} from './plan-version-view';
 import type { OutdoorProjectRecord } from './outdoor-project-store';
+import type { SitePlanVersioned } from './site-plan-store';
 
 const SAMPLE_PLAN_ID = '99999999-9999-4999-8999-999999999999';
 
@@ -114,5 +119,54 @@ describe('versionFromRecord', () => {
   it('treats a blank updatedAt as absent', () => {
     const view = versionFromRecord(record({ updatedAt: '' }));
     expect(view.updatedAt).toBeNull();
+  });
+});
+
+describe('versionViewFor', () => {
+  it('prefers the store view once a snapshot planId is issued', () => {
+    const view = versionViewFor(storeState(), record({ remoteRevision: 9, unsyncedPlan: true }));
+    expect(view).toEqual<PlanVersionView>({
+      planId: SAMPLE_PLAN_ID,
+      revision: 1,
+      updatedAt: '2026-11-10T05:00:00.000Z',
+      dirty: false,
+    });
+  });
+
+  it('falls back to the record view for a null store state', () => {
+    const view = versionViewFor(null, record({ remoteRevision: 7, unsyncedPlan: true }));
+    expect(view).toEqual<PlanVersionView>({
+      planId: null,
+      revision: 7,
+      updatedAt: '2026-11-10T06:00:00.000Z',
+      dirty: true,
+    });
+  });
+
+  it('falls back to the record view when the store row has no snapshot', () => {
+    const view = versionViewFor(
+      storeState({ snapshot: undefined, revision: 0 }),
+      record({ remoteRevision: 4 }),
+    );
+    expect(view.planId).toBeNull();
+    expect(view.revision).toBe(4);
+  });
+
+  it('does not treat an empty snapshot planId as issued', () => {
+    const emptyPlanStore = storeState({
+      snapshot: { ...storeState().snapshot!, planId: '' },
+    });
+    const view = versionViewFor(emptyPlanStore, record({ remoteRevision: 3 }));
+    expect(view.planId).toBeNull();
+    expect(view.revision).toBe(3);
+  });
+
+  it('returns an empty view when neither side has state', () => {
+    expect(versionViewFor(null, null)).toEqual<PlanVersionView>({
+      planId: null,
+      revision: null,
+      updatedAt: null,
+      dirty: false,
+    });
   });
 });

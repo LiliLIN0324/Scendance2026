@@ -1729,6 +1729,9 @@ it("已确认场地后一次 search 不再静默丢场地，任务卡也不退�
   // 旧代码这里 confirmedBoundary 已被清掉，需求被打回范围死路；新代码直接出分区预览。
   expect(flow.proposal?.kind).toBe("zones");
 });
+// 2026-12-02 放开复核：跑至 people 回合（保安 2 名）flow.proposal 仍为 null，疑似入口/路线核对子阶段门或
+// 人岗匹配前置未满足；后续 refine-3d / models / choose-model / upload / generate 五个阶段尚未触达。
+// 跨九阶段复合长例，bridge 状态串联面大，归 W 集成长链路夹具桶，待干净窗口逐阶段补桩后重判，不本地硬补。
 it.skip("真实个人库复用→子线岗位→同plan3D替换/上传/生成表单，不启动收费请求", async () => {
   await confirmScope();
   await turn(
@@ -3250,6 +3253,8 @@ it("反问时也把上一句里的后置活说出来", async () => {
   expect(flow.notice).toContain("现在不用决定");
 });
 
+// 口径退役（2026-11-19 拍板）：常见活动先按默认推断出一版分区，不再反问「要分哪些用途」；
+// 旧断言对齐追问分支，与现行默认推断路径矛盾，待口径复核后改写，保持 skip。
 it.skip("缺分区要追问时，提示条里也带上后置活", async () => {
   await confirmScope();
   await turn("先划展览区和表演区，最后再调通道", response("zones", {}));
@@ -3310,14 +3315,14 @@ it("没有合法红线时不打开面板，如实说先圈活动范围", async (
   expect(host.textContent).toContain("还没有可用的活动红线");
 });
 
-it.skip("物件阶段的卡片给 Aholo Lux3D 入口，点和「落位预览」分开", async () => {
+it("物件阶段的卡片给 Aholo Lux3D 入口，点和「落位预览」分开", async () => {
   mountAtFlowState({ stage: "objects", completed: ["place", "scope", "zones"] });
   const entry = host.querySelector('[data-testid="outdoor-lux3d-entry"]');
   // 两条路都是一颗同高的次级按钮：导入 GLB（本机免费）／生成新道具（要勾额度）。
   expect(entry?.textContent).toContain("用 Aholo Lux3D 生成道具");
   expect(entry?.textContent).toContain("导入 GLB");
   // 收费路径的提醒必须在卡上，不能被删成一颗裸入口。
-  expect(host.textContent).toContain("勾选额度");
+  expect(host.textContent).toContain("勾额度");
   const button = host.querySelector('[data-testid="outdoor-lux3d-generate"]');
   expect(button).not.toBeNull();
   await act(async () => {

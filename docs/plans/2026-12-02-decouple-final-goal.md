@@ -1,0 +1,299 @@
+# 解耦终线目标与慢因归因（2026-12-02）
+
+> 目的：回答「做了这么久为什么还没解耦」，并把「全部完成」定成可验证的终线与到达路径。
+> 终线条件沿用 [`2026-11-25-full-decouple-finish-line.md`](2026-11-25-full-decouple-finish-line.md) §1，本档只补基线实测、归因与切片顺序；依赖门禁沿用 `2026-11-17-decouple-execution-plan.md` 与 `AGENTS.md §六/§八`。
+> 基线计数为 2026-12-02 生产源码 grep（排除 `*.test.*`、probe `.cjs`、CHANGELOG），开工时以 `origin/main` 为准重采。
+
+## 一、终线：什么算「全部完成」（可验证，缺一不算）
+
+| 条件 | 完成判据 | 对抗 grep / 验收 |
+| --- | --- | --- |
+| A 状态正源单一 | 现役所有读写落 `SitePlanData`；`RoomLayout` 不再作为现役状态被读/写/持久化；`layoutStore` / `use-layout-state` / `layout-reducer` 退役 | 现役 0 引用（白名单除外）；project-restore / backup / export 套件绿；真机重开旧项目 |
+| B 身份单一 | 全仓 `layout.id ??` 归零；持久桶 scope 一律 `projectId` / `outdoorPlanSlotId`；无第二身份源 | `layout.id ?? 'local'` 类回退 0 命中；各面板套件绿；真机切项目不串数据 |
+| C 呈现只留地图侧 | 室内 three/2D/保活容器/特效/室内漫游段零引用；句柄全部改派地图 ref | `.sc-scene-viewport` 不存在；canvas 数降到地图所需；无 WebGL 泄漏 |
+| D 通路 plan 化 | 云读写 / 本地备份恢复 / 导出全消费 plan；写权限走 capability + 项目级 lease + revision；侧车正源接管台账；planSnapshot 三件套接线 | share / scene-delivery / manifest / backup 套件绿；真机分享与导出复验 |
+| E 无二分无镜像 | `isOutdoorProject`、`seededPlanFromLayout`、plan→layout 回写镜像不存在；打开项目只走一条 plan 正源路径 | 二分与回写符号 0 命中；无 false 侧室内镜像 |
+| F 验收门 | 双端 `tsc --noEmit` 0；定向套件绿（skip 收敛到白名单）；全量对照基线无台账外增量；`build` 0 违规；真机 3002 走查 2D 地图 / 3D 接管 / 空间页 / 放件 / 导出 / 分享，console 0 error；对抗 grep 白名单外 0 命中 | 见 finish-line §2 命令 |
+
+**保留白名单（不得随退役误删）**：户外围墙 `walls`、出入口节点、lawn/market 预设、座位/桌排/群演/漫游/车流、宴会道具；D 层 `indoorOutdoor` / `venueIO`；活跃 AgentRunPanel 时间线；旧云项目「只读 + 复制为 plan 草稿」降级通路；人物/漫游线 8 文件；`replica-*` 案例伪 id 通路。
+
+## 二、当前基线实测（2026-12-02）
+
+| 项 | 终线条件 | 生产残留 | 状态 |
+| --- | --- | --- | --- |
+| E 二分/镜像符号 | 0 | `isOutdoorProject` / `seededPlanFromLayout` **0 命中** | ✅ 符号已归零，剩 share/delivery/manifest 套件与真机分享复验 |
+| B 身份回退 | 0 | `layout.id ??` **17 处 / 12 文件**（含 `room-organizer.tsx`、`local-activities-panel.tsx` 5 处、cloud/creative/commercial/agent 面板、export/delivery/event-operations/review-share/scene-delivery/venue-scale-basis） | 🟡 部分 |
+| C 死引擎/室内 2D | 0 | 相关符号 **14 处 / 9 文件**；需逐个甄别——`render.ts`/2D 交互/拖放进退役清单，`people-anim`/`walk-collision`/`walk-view-modes`/`use-outdoor-walk` 户外漫游留白名单 | 🟡 S1 进行中 |
+| A 布局仓三链 | 退役 | **41 处 / 25 文件**（三链自身 hooks、3 个 probe `.cjs`、vitest.config 计入；真实生产消费方待逐文件精数） | 🔴 未动，plan 未接管摆放态，硬删崩工作台 |
+| D 通路 plan 化 | 全 plan | 侧车原语 `frontend/lib/sidecar-records.ts` 就位；**正源接线未接**；plan store 未进工作台上下文（拿不到 planId/revision/updatedAt） | 🟡 半程 |
+| 测试保护网 | skip 收敛白名单 | 全仓 **113 行次 / 19 文件**（2026-12-02 第四批后重采）：功能门 48、远程门 2、硬 skip 63（15 物理文件，agent-panel 38 行次占 60%）；详见附录 7.4 | 🟡 需分桶甄别，非全是夹具债 |
+
+## 三、为什么这么久还没解耦（归因，按权重）
+
+1. **绞杀者顺序刚性：拆旧必须排在接新之后，而接新的前置还没闭环。**
+   先拆旧会炸工作台，必须等 plan 正源接管摆放态、侧车记录接管业务事实、plan store 进上下文。这三件正是挂账的 F1/F2/F4 前端接线类；它们不闭环，S2 墙门楼层、S3 布局仓这类大手术不能动。前期能做的只有读点迁移、双读回落、契约纯层——表象是「室内代码还在原地」。
+
+2. **一批前置闸门不在前端解耦能自行闭环的范围内。**
+   R1–R6 契约 review 需人放行；DB 子资源表 / 迁移 / Edge 函数属硬闸，不擅动；真机走查要 dev 站登录云端 + 真实模型样本，本机取不到。这些只能挂账等窗口，等待时间不计入开发进度。
+
+3. **测试保护网有洞，拆旧不敢快。**
+   119 行次 skip / 20 文件（功能门 48、远程门 2、硬 skip 69）；壳体套件 localStorage 占位 / mock 不全会在 setup 崩或渲染超时挂起，不能进全局 polyfill。解耦每卡要求壳体绿测保护，但保护网本身没补齐，每片要么先补夹具、要么留双读回落兜底，速度被拖慢。
+
+4. **并行业务线持续插队，解耦是后台主线。**
+   近 8 周（2026-10-10 → 12-02）全仓 1888 提交，解耦/影子/侧车相关约 239（≈13%）；文件页、Agent 链路、pay/账户、移动端、地图/AOI、素材、备份分享轮番进来。工作树长期混在途改动，干净的提交/复核窗口少。
+
+5. **过渡期双写必须保活旧链。**
+   plan↔layout 影子双写期以 plan 为准，回写只做投影并比对；镜像退役（B4）要等 B1–B3 全验收合入。这段时间旧链路必须留作兜底，代码面上「室内东西还在」。
+
+6. **改动半径被冻结面与独占区压缩，决策分轮。**
+   独占五文件 + 几何基线不能碰，而装配/渲染/导出这些解耦关键链路恰在独占区，动前要 HANDOFF 登记 + 成套测试；契约分轮拍板（去室内化档 2/3、D6-2/3/4、终刀两轮授权），每轮决策之间有等待。
+
+> 一句话：不是删代码慢，而是**旧链被新链接住之前不能拆**，接住它的前置（正源接管、侧车接线、上下文装配、契约放行、保护网）有一半卡在前端闭环之外；同时业务线持续插队、保护网有洞，于是主线只能沿「读点迁移 → 双读回落」的窄路推进，大手术排在后面。
+
+## 四、到达终线的最短路径（按依赖，不跳步）
+
+```
+P0 补保护网
+  夹具债逐套件解 skip；壳体绿测就位；G1 基线锚点重采
+        │  保护网不齐，拆旧没有回退护栏
+        ▼
+P1 解锁前置
+  R1–R6 review 放行；F2 侧车正源 + IDB 信封族迁移原语 + 双读回落；F4 plan store 进上下文
+        │  正源没接管摆放态，三链退役会崩工作台
+        ▼
+P2 接新切流
+  读点清零 → store facade 换 plan 写入口 → 双读回落逐个撤
+        ▼
+P3 拆旧退役（消费者已全部改读 plan）
+  S1 死引擎甄别退役 → S2 墙门楼层 → S3 布局仓收口 → S4 身份收尾 → S6 兜底块/文案；S5 补套件 + 真机复验
+        ▼
+P4 验收
+  双端 tsc 0 + 定向套件绿 + 全量对照基线 + build 0 违规 + 真机走查 + 对抗 grep 白名单外 0
+```
+
+### 切片对照（finish-line §3 S1–S6 的当前状态）
+
+- **S1 死 3D/2D 引擎**：14 处残留先定性（退役 / 户外保留），户外共用几何先抽 `lib/` 再断室内入口。
+- **S2 室内墙门楼层**：`interiorWalls`/`drawWallMode`/`snapToWall`/`opening-snap`/`stairs`/`floor-keep-out` 退役；`hasCollisions` 只留通用占地分支。
+- **S3 布局仓收口**：`layoutStore`/`use-layout-state`/`layout-reducer` 退役；摆放读写改 plan 正源；旧本机草稿一次性迁移或只读。
+- **S4 身份单源**：17 处 `layout.id ??` 逐读点改 projectId / `outdoorPlanSlotId`；动 `room-organizer.tsx` 前先 HANDOFF 登记 + 成套测试。
+- **S5 二分与镜像**：符号已 0，补 share / scene-delivery / manifest 套件 + 真机分享复验。
+- **S6 文案与残留**：`!outdoorEditing` 室内兜底块（楼层/分享/画布工具/2D-3D/网格/底图/撤销重做/缩放/室内导出菜单）与支撑逻辑清理。
+
+## 五、红线（沿用，不放松）
+
+- 独占五文件（`use-import-export.ts`、`use-splat-preview.ts`、`three/splat-preview.ts`、`room-organizer.tsx`、`scendance-workspace.tsx`）动前先 HANDOFF 登记 + 成套测试；几何基线 `three/scan-placement.ts`、`three/furniture-builders.ts` 不就地改。
+- 不写 DB 迁移、不部署 Edge Functions、不改根依赖 / CI；不丢用户数据、不覆盖旧整包；旧包只读兼容。
+- 只按明确路径 `git add`；不 `git add -A`；不 force、不 tag、不部署。
+- 不追求 AI 自动生成真实边界；边界真值来自影像 / 测绘 / 人工确认。
+
+## 六、本轮边界
+
+- 2026-12-02 本轮：解耦生产码仍未做 P1/P2/P3 手术；P0 先做 skip 三桶甄别（附录 7.4）。第一批收敛 D1 能力标签一片（生成器补 14 条，套件 3/3 绿）、订正 `walk-collision.ts` 过期死引用注释（22 绿）；第二批 D3 文案/fixture 对齐 6 例转绿（plan-card-safety 7/7、plan-card 9/9、project-review-panel 39/39、scene-delivery-panel 102/102）。双端 tsc 0；D2/W/A/G 按桶挂账，`app/page:211` 判产品口径退役保持 skip。
+- 第四批（2026-12-02 晚）：W 桶直渲染 RoomOrganizer 套件逐例放开复核，`map-preservation` 单楼层选应用保留 zone 例转绿（套件 2/2）；其余 16 行次归「模型回执长回路 / 旧画布选择器迁移 / 退役入口 / 结构文案迁移」四小桶并补注释，不本地硬补。定向复核 lib 57、面板 157、creative/workflow 474、agent-panel 427 全绿 0 failed；双端 tsc 0、eslint 0 error。
+- 第五批（2026-12-03 凌晨）：硬 skip 重采 63 行次 / 15 物理文件逐组对照台账无遗漏；workflow:1652 放开实测红因（people 回合 proposal null，后续 3D/上传/生成五阶段未触达）回退挂账。D2 十件零候选在 `icon-model-links.json` 均无绑定，manifest 无占位/退役标记字段，豁免仍缺可辩护判别规则，保持 skip 不落地白名单。复核前端纯层 58 绿（含 inspector-fit 探针 4.77s）、W+workflow 156 绿 / 2 skip、后端 runner 4 文件 29 绿；双端 tsc 0、eslint 0 error；**前端 build 成功，check-oneplan-artifacts 扫描 3414 产物违规 0 条**，19 路由静态导出全过。
+- 第六批（2026-12-03）rebase 后攒批恢复：并行线三 commit rebase 到 `origin/main`（HEAD `ff40f6b6`，ahead 3 / behind 0），未提交的解耦攒批工作树一度被清回 HEAD；从 `stash@{0} wip-pre-rebase-20261203` 按路径精确恢复 **26 件解耦件**到工作树（`git restore --source=stash@{0} --worktree`，不进索引），并行线 WIP（HANDOFF.md / outdoor-plan-overlay / baidu-aoi / place-shape / 对应测试）未带回、仍留 stash 兜底。恢复后双端 tsc 0、eslint 0 error；前端复核：纯层 58 绿、D3 四套件 157 绿、agent-panel **427 绿 / 41 skip**、creative-studio **320 绿 / 48 skip**、workflow+map-preservation 156 绿 / 2 skip、W 挂账 9 文件 10 绿 / 19 skip（skip.each 展开口径同台账）；后端 runner 4 文件 **29 绿**；F4/F2 地基纯层 7 文件 **73 绿**（site-plan-store / site-plan-migrate / plan-version-view / sidecar-ref-slot / sidecar-records / backup-sidecar-collect / use-sidecar-resolution）；前端 build 0 违规。生产码攒批 5 件逐件 diff 审查：注释订正 ×2、runner 白名单补 `update_plan` ×1、F4 `versionViewFor` 选择器纯层 ×1、capabilities 数据补全 ×1，无并行线业务逻辑夹带。后端全量串行复核：**4 failed / 1984 passed / 6 skipped（1994）**，4 例全在已挂账三簇——agent-events 2（PGlite 基座回读缺 `plan` 字段形状差集，待 DB 迁移/扩展）、corpus 2（本机 untracked 资料盘残留，干净检出转绿），无台账外新增断言红。`stash@{0}` 保留未删。
+- 工作树混有并行线 AOI/place-area 在途产物（?? 文档/素材/脚本）；本轮改动只精确到解耦测试与文档，未捎带并行线，未提交未推送。
+- 下一步开工第一关：P0 本地可达切片已穷尽——D2 十件零候选复核确认 manifest 无占位/退役标记字段，豁免口径挂拍板（8 室内构件去留归 S2/S6）；W 桶装配夹具待干净窗口 + Node26 逐套件补；身份收尾（S4）与 P1 接线需工作树干净 + HANDOFF 登记；收口闸剩真机 3002 走查 console 0 error 与全量基线一次干净窗口对照。
+
+## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
+
+### 7.1 S1 死 3D/2D 引擎
+
+六个引擎/交互 hooks **已物理删除，现役 import 0 命中**：`use-three-scene`、`use-scene-effects`、`use-npcs`、`use-walkthrough`、`use-canvas-2d-interaction`、`use-item-drag`。代码挂载主体早已退役。
+
+残留 14 处命中全为**注释血缘**（无现役代码依赖）：
+
+| 文件:行 | 现状定性 | 处置 |
+| --- | --- | --- |
+| `room-organizer.tsx:2552` | 注释「仿 use-scene-effects cutaway」 | 独占文件，收尾注释清理 |
+| `canvas-2d/render.ts:200/585/901` | 注释引用 use-scene-effects；**render.ts 本身是现役 2D 绘制/坐标基座，保留**（被 review-plan-sheet/plan-overlay/room-organizer/investor-report/use-review-capture/plan-thumb 引用 `worldToScreen`/`View2DTransform`/`render2DTopDown`/`get2DViewTransform`） | 渲染基座不退役；注释收尾精简 |
+| `use-outdoor-walk.ts:80` | 户外漫游保留件，注释说明与旧 walkthrough 同骨架 | 白名单保留；注释可精简 |
+| `three/plan-basemap-tiles.ts:5/12` | 地图侧 3D 瓦片现役件，注释历史背景 | 保留 |
+| `three/people-anim.ts:40/163/175` | 户外群演保留件注释 | 白名单保留 |
+| `lib/hit-test-2d.ts:1` | 纯几何现役件，注释记录 2026-11-25 S1-c 退役留痕 | 保留 |
+| `lib/walk-collision.ts:7` | **过期死引用**：原指向已删 `hooks/use-walkthrough.ts`；外墙不碰撞现状为「墙体不进 collider，内外判定由 `walkerInsideRoom(roomWidth/Depth)` 负责」 | ✅ 2026-12-02 已订正注释；`walk-collision.test.ts` 22 例绿，无逻辑改动 |
+| `lib/walk-view-modes.ts:10` | 旧室内漫游退役链路常数；✅ 2026-12-02 去掉已删 `use-walkthrough.ts` 死引用文件名，保留血缘口径；`walk-view-modes.test.ts` 10 例绿，无逻辑改动 |
+| `CHANGELOG.md:48` | 历史记录 | 不改 |
+
+> 甄别要点：退役对象是**交互壳/引擎挂载**（已删）；`canvas-2d/render.ts` 坐标与绘制基座、户外漫游/群演 8 文件属保留件，不得随 S1 误删。
+
+### 7.2 S4 身份回退 `layout.id ??`（18 行次 / 12 文件）
+
+按迁移性质分三类：
+
+**A. 会话/封面 scope（身份第二源，迁 context `projectId`）**
+
+| 文件:行 | 现状 | 前置 |
+| --- | --- | --- |
+| `panels/agent-panel.tsx:4093` | `scope = layout.id ?? ''`，旧 `activity:<layout.id>` 仓回退 | B1-d 成套边界：sessionScope/agent-panel 比对须同批改 |
+| `panels/cloud-panel.tsx:1123` | `canvasCoverId = layout.id ?? 'local-draft'` 封面装饰 id | 接 context projectId |
+| `panels/creative-studio.tsx:348` | `sessionScope ?? activity:${layout.id ?? ''}` 旧仓回退 | B1-d 成套；测试路径不变 |
+| `panels/local-activities-panel.tsx:66/67/68/108/208/209` | scope 基线 / 封面 / 归档匹配 6 处 | 接 context projectId；归档键匹配口径复核 |
+| `lib/review-share.ts:164` | `projectKey = clip(layout.id ?? '',80) || 'local-draft'` | 评审链接 identity scope 迁 projectId |
+
+**B. 交付/导出包字段（旧结构兼容字段，plan 正源接管后改读 plan.projectId / 槽 id）**
+
+| 文件:行 | 字段 |
+| --- | --- |
+| `lib/delivery-package.ts:294` | `layoutId: layout.id ?? null` |
+| `lib/event-operations.ts:80` | `layoutId: layout.id ?? null` |
+| `lib/scene-delivery.ts:141` | `source.layoutId: layout.id ?? null` |
+| `lib/production-plan-export.ts:404` | 打印附录「本地项目编号」`layout.id ?? '未记录'` |
+| `lib/venue-scale-basis.ts:19` | 比例尺基准缓存键 `id: layout.id ?? null` |
+
+**C. 三链直读（归 S3 布局仓退役，非 S4 单点迁移）**
+
+| 文件:行 | 现状 |
+| --- | --- |
+| `panels/commercial-workspace.tsx:39` | `layoutStore.getState().layout.id ?? null` |
+| `room-organizer.tsx:3620`（独占） | 新建活动前 `before.id ?? null` 比对残留；sessionScope 已迁 `projectSessionScope(activeProjectId)`（377/444），不再借 layout.id 反推 |
+| `room-organizer.tsx:4789`（独占） | `WorkbenchCaptureGuide key={layout.id ?? layout.name}` |
+
+### 7.3 A 布局仓三链消费方精数（43 行次）
+
+- **三链自身（退役对象）**：`hooks/use-layout-store.ts`、`hooks/use-layout-state.ts`、`hooks/layout-reducer.ts`。
+- **值引用现役消费方（10，迁 plan 写入口的目标）**：
+  - 独占装配：`room-organizer.tsx:48/78/79/336`（`layoutReducer`/`useLayoutState`/`layoutStore`）
+  - 纯 lib：`lib/catalog-placement-guard.ts`、`lib/candidate-apply-validation.ts`
+  - 面板：`commercial-workspace.tsx`、`creative-studio.tsx`、`bingo-audit-card.tsx:37/185`、`item-context-popover.tsx`、`agent-panel.tsx`、`activity-task-workspace.tsx`、`online-model-library.tsx`
+- **type-only 引用（7，末段随类型清扫）**：`contexts/room-editor-context.tsx:5`、`lib/activity-session-epoch.ts:3`、`lib/floor-session-epoch.ts:3`、`lib/venue-fact-epoch.ts:3`、`hooks/use-keyboard-placement.ts:3`、`hooks/use-item-placement.ts:15`、`hooks/use-import-export.ts:9`（独占）。
+- **非生产**：`vitest.config.ts:20` 注释；3 个 probe `.cjs`（`local-agent-probe-entry`、`review-feedback-browser-probe`、`verify-agent-chat-browser`）。
+- **注释留痕**：`lib/initial-layout.ts:7`、`lib/plan-facility-actions.ts:12`。
+
+> S3 退役顺序（F1 口径）：adapter → store → reducer；plan 正源接管摆放态前不得硬删，否则崩工作台。
+
+### 7.4 测试 skip 三桶甄别台账（2026-12-02 工作树实测重采，119 行次 / 20 文件）
+
+> 旧口径「124 处夹具债 / 22 文件」不准确：按跳过条件分三桶，只有硬 skip 桶需要逐套件补夹具或重判语义；功能门与远程门在对应放行条件下自然激活，不该按夹具债去补 mock。
+
+**桶 1 · 功能门暂停（48 行次，非夹具债）**
+
+- 条件：`it.skipIf(!localRestoreAvailable())`，而 `localRestoreAvailable()` 在 `frontend/lib/local-project-restore.ts:6` 硬编码 `false`。
+- 成因：2026-11-13 用户拍板 A——文件恢复通道暂停，活动切换单独放行（`localActivitySwitchAvailable()` 返回 `true`）。
+- 分布：`creative-studio.react.test.tsx` 38、`local-project-backup-panel.react.test.tsx` 8、`local-project-restore.test.ts` 2 个 `describe.skipIf`。
+- 处置：**不补夹具**。恢复通道重新放行时，这 48 例随门打开自然激活；届时回归即可。
+
+**桶 2 · 远程/真机门（2 行次，非本地夹具债）**
+
+- 条件：`describe.skipIf(!REMOTE)` 与 `skipIf(!envOf('CLOUD_SEED_NON_ADMIN_EMAIL'))`，见 `frontend/lib/cloud-case-seed.integration.test.ts`。
+- 成因：需 `CLOUD_SEED_REMOTE=1` 与平台管理员/非管理员邮箱凭据，属上线后云端验收窗口。
+- 处置：验收窗口跑，本地不造 mock 冒充云端。
+
+**桶 3 · 硬 skip（63 行次 / 15 物理文件，待逐套件甄别；2026-12-02 第四批 W 桶 1 例收敛后 64→63；`annotation-offline` 为 1 个 `skip.each` 展开 3 case，物理文件仍计 1）**
+
+分布（按计数）：
+
+| 文件 | 硬 skip | 暂定根因桶 |
+| --- | --- | --- |
+| `panels/agent-panel.react.test.tsx` | ~~41~~ 38 行次（运行时 41 skip，含 2 个 `skip.each` 展开） | Agent 链路：mock 与现实现状漂移，部分依赖云端/模型/历史闸；逐例放开跑看红因。✅ 2026-12-02 第三批 5 例转绿（491 差分明细 / 504 锁定守卫 / 3897 场地收缩撤件 / 2433 导出前置拦截 / 1346 门洞未知探索草稿），均为夹具时序（首渲前赋 preview 需先 render 后 rerender）+ 展示文案对齐，生产码未动 |
+| `panels/creative-studio.react.test.tsx` | 4 | Agent/并发锁链路：2384/2393/2404 楼层往返退役口径、4986 批注改后派单待评审证据；~~4918 lease 变更~~ ✅ 2026-12-02 放开转绿（lock 内 lease 重测守卫已在位） |
+| `room-organizer-annotation-capture` / `room-organizer-zone-race` / `room-organizer-route-provenance` | 各 3 | W 工作台集成：会话仓/画布/候选应用回路夹具不全；route-provenance 三条旧 display:block 画布选择器随壳体迁移 |
+| `hooks/use-outdoor-agent-workflow` | 2 | Agent 链路：3233 已转绿、3173 口径退役、1652 长链路挂账 |
+| `room-organizer-dialogue-review` | 2 | W 会话仓切走切回 + 历史评审回路；provider 层守卫已由 agent-panel 单测覆盖 |
+| `room-organizer-canvas-session` / `-outcome` / `-environment-position` / `-venue-epoch` / `-annotation-offline` | 各 1（annotation-offline 为 skip.each 3 case） | W 工作台集成：canvas-session 室内 2D 观察者退役；environment-position 收起导航入口退役；outcome/venue-epoch 待模型回执；annotation-offline 旧画布选择器壳体迁移 |
+| ~~`room-organizer-map-preservation`~~ | 0 | ✅ 2026-12-02 第四批转绿：单楼层地图选应用保留用户画 zone，`applyMapVenuePick` 接缝在位，无需夹具改动；套件 2/2 绿 |
+| `three/glb-anim-verify.test.ts` | 1 | G 模型/资产：缺真实 baked clip GLB |
+| `lib/outdoor-inspector-fit.test.ts` | ~~1~~ 已收敛 | ✅ 2026-12-02 放开转绿：本机 playwright 1.65.1 + chromium 1234/1252/1254 缓存在位，`run.mjs` 手动出 `INSPECTOR_FIT_OK`、`failures:[]`、三按钮命中栈顶均为自身；vitest spawnSync 路径 1 例 40.2s 通过 |
+| `lib/outdoor-layout-weights.test.ts:284` | ~~1~~ 已收敛 | ✅ 2026-12-02 放开转绿：夹具 message 压到降级预算窗口（整份 issued 超限、摘要视图可容纳），降级 note 与 layoutEvidence 一行式进 history；套件 8/8 绿，生产码未动 |
+| `lib/plan-facility-models.test.ts:342` | 1 | D2 物件 3D 模型覆盖，豁免口径待目录判定 |
+| `app/page.test.tsx:211` | 1 | 退役定性：旧「按这份细表生成预览」入口已下线 |
+
+硬 skip 再细分四类（放开跑红后归桶）：
+
+- **D 数据完整性守卫**：如 `library-capabilities.test.ts:20`（merged.json 每行需有能力标签）、`plan-facility-models.test.ts:342`（base 库 + pack 物件模型全覆盖）。缺的是目录/物料数据，不是测试夹具；放开后按红名单补数据或收窄守卫口径。
+  - **D1 能力标签（已收敛 2026-12-02）**：放开 `library-capabilities.test.ts:20`，红名单 14 件 `aholo-20261119-*`（花艺/道具/车组装饰）入册后未重跑生成器；按生成器口径 `node scripts/build-library-capabilities.mjs` 补齐，产物 +70 行 / 0 删除（14 条），套件 3/3 绿。其中 `drapery-swag`（舞台帷幔）规则落 `stage`，既有幕帘口径本身在 stage/none 间摇摆，归物料标签治理，本轮未改 OVERRIDES。
+  - **D2 物件 3D 模型覆盖（保持 skip，待口径判定）**：放开 `plan-facility-models.test.ts:342` 首个红名单 `oneplan:scale:sweeper`（清扫车，Vehicles 手工件）。实测 oneplan 清单 549 件、419 件有 `icon-model-links` 映射；5 件未映射为占位符 slug（crowd / generic / areas-routes-access / infrastructure / workforce），手工车组件走 2D 贴纸占位、无专属 GLB 亦属预期。测试豁免目前只认 `kind==='area'`，未豁免占位符与车组；豁免清单需按目录口径判定「预期 2D 占位」vs「真漏配 GLB」，暂恢复 skip，不擅自加豁免掩盖漏配。
+    - **2026-12-02 全量盘点（临时 audit，跑完即删，未留测试/生产码）**：枚举 base manifest + packs，packs 注册前后 0 问题；base 零候选共 **10 件**，分两类，**未见真漏配的户外设施 GLB**：
+      - 车组占位 2（`kind=scale`，预期 2D 贴纸）：`scale:sweeper` 清扫车、`scale:bicycle` 自行车。
+      - 室内建筑构件 8（`kind=icon`，去室内化退役对象，户外不放置，无 3D 模型属合理退役残留）：`icon:door`、`icon:double-door`、`icon:sliding-door`、`icon:revolving-door`、`icon:roller-shutter`、`icon:folding-door`、`icon:wall`、`icon:window`。
+    - 待拍板豁免口径：scale 车组占位 + icon 室内构件两类可豁免；其中 8 件室内构件是否仍从户外放置集露出，归 S2/S6 退役复核，不在本轮 D2 物料治理内处理。
+  - **D3 文案 / fixture 对齐（第二批收敛 2026-12-02，6 例转绿，未改生产码）**：
+    - `plan-card-safety.react.test.tsx` 2 例：按钮文案旧名「应用布置」已改现行「批准」；不可行选中阻塞、可行放行守卫（`isScoredPlanApplicable = feasible && placements 非空`）在位，纯测试查询名对齐。套件 7/7 绿。
+    - `plan-card.react.test.tsx:116` 1 例：兜底文案旧正则「本次没有找到可应用的完整候选」对齐现行「这次没有可应用的完整候选」；soft-only 候选不误判硬冲突横幅守卫在位。套件 9/9 绿。
+    - `project-review-panel.react.test.tsx:218` 1 例：图片限额守卫夹具自洽，放开即绿（3MB 合成 PNG 触限额，保留已批准前两张、第三张被拒）。套件 39/39 绿。
+    - `scene-delivery-panel.react.test.tsx` 2 例：fixture 误用空 `layout`（无 `glbNode` 物件）致模板模型节点闸不触发；换 `workLayout()` 后闸生效——场景 GLB/JSON 被模板节点闸拦、备份与活动安排 CSV 不受模型闸拦，守卫在位。套件 102/102 绿。
+  - **退役定性（产品口径变更，保持 skip，不改写）**：`app/page.test.tsx:211` 旧「按这份细表生成预览」入口已下线；待确认提案新路径不在该用例覆盖范围，测试头注释已注明退役原因。`creative-studio.react.test.tsx:2384/2393/2404` 三例断言「楼层往返 A→B→A 拒旧候选」，头注释注明楼层守卫已收敛（T2/B5，楼层往返不再是失效维度），旧候选拒改判归活动 scope ABA 路径由他例覆盖；属退役测试，不转回绿。
+  - **A 链路前置未齐挂账（不本地硬补）**：`creative-studio:4986` 批注派发后变更的云端恢复链路（注释注明待 durable review evidence 允许标注候选应用后再放开）；`use-outdoor-agent-workflow:1652` 个人库复用→子线岗位→3D 替换/上传/生成长链路（2026-12-02 放开实测：people 回合保安 2 名后 `flow.proposal` 仍 null，疑似入口/路线核对子阶段门或人岗匹配前置未满足，后续 refine-3d/models/choose-model/upload/generate 五阶段未触达；跨九阶段、bridge 状态串联面大，归 W 集成长链路夹具桶，待干净窗口逐阶段补桩）；`agent-panel` 余 37 例依赖云端 run/模型回执/历史评审闸、env 切换状态机与座位几何，随 P1 正源接线后重判。
+  - **本轮已收敛（2026-12-02）**：`creative-studio:4918` lease 绑定在 apply lock 内变更拒绝提交——锁内 lease 重测守卫实现已在位，放开即绿；`use-outdoor-agent-workflow:3233` 物件阶段卡片 Lux3D 入口——入口/按钮就位，仅卡片文案由「勾选额度」漂移为「勾额度」，断言对齐转绿。
+  - **agent-panel 第三批 5 例（2026-12-02，夹具时序 + 文案对齐，生产码未动）**：
+    - `491` 移除/调整原件明细：旧夹具在首渲前直接赋 `studioMock.preview`，面板初次渲染读不到候选；改为先 `render` 再赋 preview + `rerender` 后明细行挂出。汇总行旧断言「调整 1 件 · 撤掉 1 件」对齐现行「改动 2 处」（`proposal-change-groups` 把 changed 统一归「挪动」组，不再区分调整/挪动）。
+    - `504` 锁定守卫：同先 render 后 rerender 时序；`cloudViewOf` 锁定计数接线在位（`workbench-agent.ts:817` `lockedTouched` + 面板 2223–2226 映射 `before/after.locked`），锁定候选按住确认、不出确认按钮，转绿。
+    - `3897` 场地收缩撤件：面积 stat 数字与「㎡ 场地」现行拆在 `<b>`/`<span>` 两元素（`agent-proposal-card.tsx:131`），断言拆为 `getByText('36')` + `/㎡ 场地/`；撤掉组标题旧「撤掉 1 件」对齐现行「撤掉（1）」。本地生成器产出 6×6 + 撤件行为在位。
+    - `2433` 导出前置候选拦截：同先 render 后 rerender 时序；两条导出动作被「先确认或撤回预览，再导出」拦下、`exportActivity`/`exportCloudMaterialDraft` 均未调用，守卫在位。
+    - `1346` 门洞未知探索草稿：与已绿 `1355` 近同构；确认后本地探索草案回执旧断言「门、路线和无障碍的实测值补进图后」对齐现行 `agent-panel.tsx:2891`「门和路线的实测值补进图后再算」（`localExploration` 分支）。
+    - 全文件复核：427 passed / 41 skipped / 0 failed（468）；双端 tsc 0，eslint 0 error（warning 均为 HEAD 既有 import/order 与 floating-promises）。
+  - **第三批复核后维持 skip（2026-12-02，已补注释定性，不本地硬补）**：
+    - `778` 复合请求仅抽一事实：首回合 `unhandled:[]` 时现行实现不挂「尚未处理的要求」区；部分抽取保留整句的语义需随需求理解口径复核。
+    - `1656` review 模式禁写：现行守卫在确认环节（`confirmProposal` 2801–2804），不在发送改动句时回显；旧测试期望 send 即拒写，时点语义随门控迁移。
+    - `1387` 清单/检查/评审/导出暂未执行：旧分流文案已无生产对应，物料清单改走 1359 直接汇总，操作分流口径已重构。
+    - 其余归桶：需求理解字段契约（1498）、本地生成失败回执缺异常注入（1453）、生成阶段/暂停态寄存器（1250/2907/2973/2988/3841）、座位几何（2715/4628/4681/4763/4838）、导出回执快照比对（5397/5407/5411/5414/5463）、地图 hall（1989/4407）、楼层退役口径（2116/2130/2142/2155）、历史评审闸（3223/3237/3249/3258/3277/3299/3371/3389）、地图路由桥长链路（5488）。
+  - **口径退役（保持 skip，不改写）**：`use-outdoor-agent-workflow:3173` 缺分区追问带后置活——2026-11-19 拍板常见活动先按默认推断出一版分区、不再反问「要分哪些用途」，旧断言对齐已退役的追问分支，待口径复核后改写。
+  - **`outdoor-layout-weights.test.ts:284`（已收敛 2026-12-02）**：实现链路在位——`note`（`outdoor-agent-understanding.ts:274`）→ `chosen.notes`(316) → 拼进 reply(410–412)。初版夹具未压到降级窗口（`evidenceBudget0=4691` > 整份 `issued=3186`，`note=null`）；把 message 调到 repeat(100)≈2217 字符后，级0 预算≈3151 < 整份 3186、摘要视图仍可容纳，降级 note 与 `layoutEvidence` 一行式进 history。纯夹具体量调整，生产码未动；套件 8/8 绿。
+- **W 工作台集成夹具**：直渲染整 `<RoomOrganizer/>` 的套件走完整 Agent 发送→确认布置→会话往返/撤销回路，缺真实会话仓/画布观察者/epoch 装配夹具；补内存基座 stub 风险高，待干净窗口 + Node26 逐套件补。
+  - **第四批甄别（2026-12-02）**：`map-preservation` 唯一不发消息、只调 `applyMapVenuePick` 接缝的单楼层放行例转绿（套件 2/2）；其余 16 行次逐例放开复核后归四小桶并补注释——
+    - 候选/模型回执长回路（`annotation-capture` 3、`dialogue-review` 2、`outcome` 1、`venue-epoch` 1）：发送→出候选→确认布置→计数/epoch 失效，本地无模型回执；provider 层守卫已由面板单测覆盖。
+    - 旧画布选择器壳体迁移（`annotation-offline` 3 case、`route-provenance` 3）：旧断言找 `display:block` 的室内 2D canvas，现役为 outdoor-plan-canvas 双 canvas（`position:absolute/inset:0`），指针事件层已迁出。
+    - 退役入口/按钮并入（`canvas-session` 1 室内 2D 观察者、`environment-position` 1 收起导航栏入口）：产品无对应按钮/画布，旧口径用例停用。
+    - 结构/文案迁移（`zone-race` 3）：旧工作台「应用布置」按钮并入候选卡「确认布置」；草稿「刷新或关闭后会丢失」现行只在归档草稿清单内渲染；97 另需 unmount 重渲染会话仓回路。
+- **A Agent 链路漂移**：测试体完整但 mock 契约落后于现实现状，或依赖云端 run/模型回执/历史评审闸；部分随 P1 正源接线后重判，不本地硬补。
+- **G 模型/资产夹具**：`glb-anim-verify.test.ts:74` 需真实 baked clip GLB；`outdoor-inspector-fit.test.ts:20` 经 `spawnSync` 跑 `scripts/inspector-fit/run.mjs` 浏览器探针断言 `INSPECTOR_FIT_OK`，需真实浏览器渲染装配；缺样本/窗口，不造假。
+
+> 甄别顺序：先 D（纯数据，放开即见红名单）→ W（补内存 stub）→ A（随 P1 接线重判）→ G（挂样本资产窗口）。每放开一例，必须先记录放开前红因，再补夹具/数据；语义已随产品变更冻结的，标「产品口径变更，测试退役或改写」，不强行转绿。
+
+**全量基线复核留痕（2026-12-02，Node v26.2.0，`vitest run`）**
+
+- 两次全量：首跑 5 failed / 11773 passed / 151 skipped；二跑 9 failed / 11769 passed / 151 skipped。二跑 environment 约 4640s，负载显著更重，超时红随机增多。
+- 日志错误分类：唯一断言红 1 例——`outdoor-plan-overlay.merge.react.test.tsx:192`，期望 `['building:in']`、实测 `['building:in','building:stale']`，属并行线 AOI/place-area 在途改动，非本轮解耦引入，不介入。**2026-12-03 复核：该套件随并行线提交 `85f11126` 收口，21 绿 / 0 failed，断言红已消除。**
+- 其余 8 例日志均为 `Test timed out`（15s/20s/25s），无 AssertionError；定向单文件复跑全部转绿：`plan-traffic-layer`、`structure-satellite`、`app/page`、`agent-panel`、`creative-studio`、`local-activities-panel`、`project-review-panel`、`scene-delivery`。
+- 结论：基线无台账外新增真红；全量超时为高负载抖动，判定真红以定向复跑为准。`agent-panel` 硬 skip 现 41（旧记 43）；本轮 D1/D3 两批收敛后硬 skip 由 80/23 降至 69/17。
+- **第三次全量复核（2026-12-02 晚，`vitest run`，environment 3148s）**：9 failed / 11770 passed / 150 skipped（11929）。断言红 2 例：`outdoor-plan-overlay.merge:192`（并行线在途，不介入）；`lib/share.test.ts:250` deflate bomb 墙钟阈值 1543ms>1000（基线 §八 已登记的负载抖动，串行低负载复跑通过）。其余 7 例 `Test timed out`：`app/page:178`、`creative-studio:1438`、`local-activities-panel:73`、`project-review-panel:218`、`plan-traffic-layer:169`、`structure-satellite:15`、`scene-delivery:157`；定向串行复跑全绿（轻量批 76、app/page+local-activities 35/1 skip、creative-studio 单例 2.2s、project-review 与 scene-delivery 本轮早前定向已绿）。无台账外新增真红。
+- **P0 收敛追加**：`lib/outdoor-inspector-fit.test.ts` 硬 skip 放开转绿（本机浏览器装配齐备，详见 7.4 表）；`room-organizer-annotation-offline` 补归类到工作台集成夹具桶。
+
+**后端全量复核留痕（2026-12-02，Node v26.2.0，`vitest run tests/ --no-file-parallelism`）**
+
+- 修复前全量 35 failed / 1954 passed；串行复跑拆分两组：并行墙钟 / DB 冷启动 / init hook 超时簇（`config`、`hunyuan-config`、`asset-upload` beforeAll、`agent-guard-readiness`、`merged-library`、`pay-subscription`）串行复绿；稳定断言红 8 例。
+- **runner failed 4 例（已修，夹具白名单漂移）**：`agent-seating-tool`、`local-bailian-trial`、`local-chat-agent-loop`、`local-lux3d-agent-synthetic`，堆栈 `fetchJson` ← `executeAgentRun`，provider 围栏回 503。探针抓到 denied 工具为 `update_plan`：39a0990b 给生产 runner 加的全局任务清单工具（执行分支只 `observePlan`，不碰户外草稿，室内/户外流都可调用），本地 trial provider 夹具白名单 `scripts/local-chat-trial-provider.ts` `trialAgentTools` 未同步收录，55 行工具名围栏拒绝。修法：夹具白名单补 `update_plan`；未改生产 runner / 契约 / 共享 zod。补后 5 文件 48 例全绿，未知工具 `unknown_write` 仍 503 护栏在位。`search_web`/`fetch_page`/`search_places` 受 env ready 门控，本地 trial 环境默认关闭、不进 offered，白名单不含属设计一致，非缺口。
+- **`agent-events` 2 例（沿用 #196 DB/G2 闸门挂账）**：PGlite 基座回读事件形状 / nextCursor 深度相等不符，依赖 `database()` 持久化基座；测试与生产 `agent-events.ts` 本轮、并行线均未改动。非解耦代码缺陷，待 DB 迁移 / 基座扩展就位后复核。
+- **corpus 素材簇 2 例（本地 untracked 资料包残留，干净检出不红）**：`agent-corpus-cases`（VN-01 白马湖B馆 2 份 csv 标 `inRepo=false` 却在本机磁盘存在，`present` 计数 2 ≠ 0）、`agent-corpus-venue-layouts`（5 份来源标未入库，本机落盘致 `missing=0` ≠ 5，sha256 与台账一致）。来源目录 `deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/` 整目录 untracked（mtime 2026-11-18，从未 `git add`），台账标注与 git 跟踪状态一致；测试按磁盘存在性判定，本机有残留才红，干净检出文件全缺即走 missing 分支转绿。不删用户资料、不改台账标注，随资料包正式入库时按实际文件数一起核对。
+- 修复后串行全量：**3 failed 文件 / 4 failed / 1991 passed / 6 skipped（2001）**，剩余 4 例全部落在上述已挂账三簇，无台账外新增断言红。
+
+### 7.5 F4 版本化 plan store 摸底（2026-12-02，只读现状，未动生产码）
+
+**现役持久链路（本机草稿正源）**
+
+- 本机记录 `OutdoorProjectRecord`（`lib/outdoor-project-store.ts:27`）：`projectId/name/createdAt/updatedAt/plan/remoteRevision/unsyncedPlan`；读写 `readOutdoorProjectRecord` / `saveOutdoorProjectRecord` / `patchOutdoorProjectRemote`。云端 outdoor-plans 是副本，回执 `remoteRevision`。
+- 壳装配点（独占 `room-organizer.tsx`）：`outdoorPlanState`(770)、`planRevision`(774，内存失效计数，不进视图)、`outdoorPlan` useMemo(1750)、`planVersion` useMemo(1760，`readOutdoorProjectRecord` → `versionFromRecord`)、`planActions` useMemo(1767，内存 patch：`applyFacility/applyZone` → `applyPlanPatch`)、`persistSidecar`(1786)。
+- context 已透传 `outdoorPlan` / `planActions` / `planRevision` / `planVersion`（`contexts/room-editor-context.tsx:26/34/35/39`）。
+
+**已就位但零接线的地基原语**
+
+- `lib/site-plan-store.ts`（H1-b）：`SitePlanPersistence.load/save(projectId, snapshot, baseRevision, sceneRevision?)`，`SitePlanVersioned{revision, snapshot, dirty, sceneRevision}`，错误码 `REVISION_CONFLICT / STALE_SNAPSHOT / INVALID_SNAPSHOT / NOT_FOUND`；`createInMemorySitePlanStore` 为内存演示版。生产零消费；`site-plan-store.test.ts` 已覆盖冲突保护 / 快照校验 / `sceneAhead` / 指纹。
+- `lib/plan-version-view.ts`：双派生 `versionFromStore`（store 状态）/ `versionFromRecord`（本机记录）。`versionFromStore` 生产零消费，壳当前只用 `versionFromRecord`。2026-12-02 下沉装配选择器 `versionViewFor(storeState, record)`：store 持有非空 `snapshot.planId` 才走 store 视图，否则回落 record；只选派生结果、不读写持久层、不构造快照、不凑 uuid。5 例测试覆盖（发号优先 / null 回落 / 空行回落 / 空 planId 护栏 / 双空），仍零生产接线。
+- `lib/site-plan-migrate.ts`（H1-c，归 F1）：`previewLegacyMigration` / `materializeLegacyDraft`，旧壳体只读转 SitePlan draft，物化发新 `planId` / revision 1。生产零消费，仅自测。
+
+**硬约束（为什么 store 信封现在不能对本机草稿启用）**
+
+- 快照信封 `sitePlanSnapshotSchema`（`_shared/site-plan.ts:636`）：`planId: z.uuid()` 必填、`revision ≥ 1`、`updatedAt` ISO、`data`。本机草稿无独立快照 id 槽，`planId=null`（`versionFromRecord:54`），不构造合法 snapshot、不走 `save`。
+- 口径：planId 发号归云端子资源表闸门；本机草稿继续走 record 通路 + `versionFromRecord`，`versionFromStore` / store 信封仅在云项目已发号后启用。`createInMemorySitePlanStore` 只作演示 / 测试，**不得**当本机正源 Map 塞进壳——否则与 outdoor-project-store 双持久镜像，违终线 A。
+
+**装配缺口（F4 未完成项）**
+
+- context 无 store 实例 / `SitePlanVersioned` 状态槽；云路径 `planVersion` 改走 `versionFromStore` 的回落分支未接。
+- 云持久实现需把 Supabase project_plans 子资源表读写桥到 `SitePlanPersistence`（load/save + baseRevision 冲突保护 + 快照校验），依赖 DB 子表上线（G3 草稿未部署，硬闸）。
+
+**拟动触点（动手前先 HANDOFF 登记 + 成套测试）**
+
+- 独占 `room-organizer.tsx`：装配 store 实例、把版本化状态注回 context；云 / 本机双路径选视图派生器。不碰 paintFrame / 导出分辨率档位 / 点云合成顺序 / 相机 / 渲染路径。
+- 非独占 `contexts/room-editor-context.tsx`：加可选 `sitePlanStore` / 版本化状态槽与回落分支。
+- 非独占 `lib/`：record ↔ versioned 适配纯函数（无 planId 不构造 snapshot）。
+
+**接线时成套测试清单**
+
+1. 本机草稿：无 planId，`planVersion.planId=null`、revision=`remoteRevision`、dirty=`unsyncedPlan`，store 通路不启用。
+2. 云已发号：load→save 回环，revision 单调递增；baseRevision 落后抛 `REVISION_CONFLICT`，不静默覆盖。
+3. 非法 snapshot 抛 `INVALID_SNAPSHOT`；快照指纹不符抛 `STALE_SNAPSHOT`。
+4. 未绑定 plan（legacy 草稿 / 槽位不匹配）`planActions=null`，回落旧通道，不发明 plan 写入。
+5. 切换项目 scope 不串数据；`sceneRevision` 只对齐、不覆盖 scene。
+
+**未做 / 阻塞**：未改任何 F4 生产码；云持久实现卡 DB project_plans 子表 review / 上线；独占装配卡工作树干净（behind 4 + 并行线 AOI/place-area 12 项在途）与 HANDOFF 登记；plan 正源未接管摆放态前不启用 store 写回路。

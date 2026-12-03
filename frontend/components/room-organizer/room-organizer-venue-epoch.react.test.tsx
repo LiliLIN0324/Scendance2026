@@ -17,6 +17,8 @@ Object.defineProperty(window,'localStorage',{configurable:true,value:mem});
 vi.mock('next/navigation',()=>({useRouter:()=>({push:vi.fn(),replace:vi.fn()}),usePathname:()=> '/',useSearchParams:()=>new URLSearchParams()}));
 import {RoomOrganizer} from './room-organizer';
 afterEach(()=>{cleanup();layoutStore.setState({layout:INITIAL_LAYOUT,activeFloorIndex:0});mem.clear();vi.restoreAllMocks();vi.unstubAllGlobals();resetAssistantSessionsStoreForTests();resetVolatileAssistantMemoriesForTests();});
+// 2026-12-02 复核：走发送→确认布置→同批几何变化失效→重发再出候选回路，依赖模型回执；epoch 失效守卫
+// 纯层由 venue-fact-epoch / 相关单测覆盖。属 W/A 长链路夹具，待干净窗口重判。
 it.skip('a confirmed scale is invalidated by same-batch geometry change and undo in the real workspace',async()=>{
  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}));
  Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});

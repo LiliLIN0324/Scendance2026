@@ -20,6 +20,8 @@ vi.mock('./hooks/use-history',async original=>{const actual=await original<typeo
 import {RoomOrganizer} from './room-organizer';
 function OutcomeProbe(){const {outcome}=useGenerationOutcome();return <output data-testid="counts">{outcome?JSON.stringify({placed:outcome.placed.length,removed:outcome.removed?.length??0,skipped:outcome.skipped.length}):'none'}</output>;}
 afterEach(()=>{cleanup();__resetGenerationOutcome();capture.history=null;layoutStore.setState({layout:INITIAL_LAYOUT,activeFloorIndex:0});mem.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
+// 2026-12-02 复核：走「发送 → 出候选 → 确认布置 → 结果计数 → undo」完整生成回路，本地无模型/后端回执；
+// outcome 计数纯层由 generation-material-diff / use-generation-outcome 单测覆盖。属 W/A 长链路夹具，待干净窗口重判。
 it.skip('writes material counts for the actual applied layout and marks the result historical after undo',async()=>{
  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}));
  Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});

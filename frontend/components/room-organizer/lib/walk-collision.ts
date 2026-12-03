@@ -4,8 +4,9 @@
  * oriented box, and the walker is pushed out of whichever boxes it overlaps,
  * sliding along their faces rather than stopping dead.
  *
- * The footprint clamp in `hooks/use-walkthrough.ts` remains the outer guard:
- * exterior walls are never colliders here.
+ * Only placed furniture becomes a collider; exterior walls are never added
+ * here. Whether an outdoor item blocks the walker is decided by
+ * `walkerInsideRoom` (roomWidth/roomDepth), not by a wall collider.
  */
 
 import { isWallHung } from './mount-band';

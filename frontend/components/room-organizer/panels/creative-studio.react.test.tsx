@@ -4915,7 +4915,7 @@ describe('scoped seating constraints in deep generation', () => {
     expect(controller.applySceneProposal).not.toHaveBeenCalled();expect(onApply).not.toHaveBeenCalled();
   });
   // Re-enable together with application after review evidence is durably bound to the scene.
-  it.skip('does not submit if the authenticated lease binding changes inside the apply lock',async()=>{
+  it('does not submit if the authenticated lease binding changes inside the apply lock',async()=>{
     connected();vi.mocked(controller.startAgentRun).mockResolvedValueOnce(runFrom(proposal));const floorId=layout.floors[0]!.id;
     const observation={status:'ready' as const,binding:{activityScope:`activity:${projectId}`,activityEpoch:1,sceneRevision:2,floorId,annotationRevision:3},annotations:[],notice:'标注是待核验的规划草稿；读取不代表已用于排布或完成安全检查。' as const};
     const capture=()=>({status:'ready' as const,value:undefined,token:'chat-a',annotationObservation:observation,annotationProvenance:[],readAnnotationReview:()=>({observation,provenance:[]}),isCurrent:()=>true});

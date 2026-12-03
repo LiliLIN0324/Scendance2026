@@ -652,10 +652,10 @@ describe('Bingo scene delivery panel',()=>{
     window.history.replaceState({},'', '/');view.rerender(<RoomEditorProvider value={editorValue()}><SceneDeliveryPanel layout={current} controller={controller}/></RoomEditorProvider>);
     expect((screen.getByRole('button',{name:'创建制作计划'}) as HTMLButtonElement).disabled).toBe(true);
   });
-  it.skip('keeps backup in the existing delivery area and permits a full template backup without the model export gate', async () => {
+  it('keeps backup in the existing delivery area and permits a full template backup without the model export gate', async () => {
     const prepareBackup=vi.fn().mockResolvedValue('{"format":"scendance-local-project-backup"}');
     const backupActions={prepareBackup,restoreBackup:vi.fn(),undoRestore:vi.fn(),backupPending:false,canUndoRestore:false};
-    const view=render(<RoomEditorProvider value={editorValue()}><SceneDeliveryPanel layout={templateNode(layout)} controller={controller} backupActions={backupActions}/></RoomEditorProvider>);
+    const view=render(<RoomEditorProvider value={editorValue()}><SceneDeliveryPanel layout={templateNode(workLayout())} controller={controller} backupActions={backupActions}/></RoomEditorProvider>);
     const summary=screen.getByText('场景与活动备份');
     expect(summary.closest('details')!.open).toBe(false);
     fireEvent.click(summary);
@@ -807,8 +807,8 @@ describe('Bingo scene delivery panel',()=>{
     expect(screen.getByRole('alert').textContent).toContain('模板模型节点');
     openExportTab(); for(const name of ['导出场景 JSON','导出执行清单 CSV','导出物料清单 CSV','导出场景 GLB']) expect((screen.getByRole('button',{name}) as HTMLButtonElement).disabled).toBe(true);
   });
-  it.skip('reuses the same direct panel for activity tasks without requiring material and preserves the model export gate', async () => {
-    const current={...templateNode(layout),eventOperations:eventOperationsSchema.parse({dataKind:'rehearsal',tasks:[createOperation('演练主持','event')]})};
+  it('reuses the same direct panel for activity tasks without requiring material and preserves the model export gate', async () => {
+    const current={...templateNode(workLayout()),eventOperations:eventOperationsSchema.parse({dataKind:'rehearsal',tasks:[createOperation('演练主持','event')]})};
     const update=vi.fn(), openBrief=vi.fn();
     render(<RoomEditorProvider value={editorValue()}><SceneDeliveryPanel layout={current} controller={controller} onUpdateEventOperations={update} onOpenBrief={openBrief}/></RoomEditorProvider>);
     expect(screen.getByRole('tab',{name:'活动安排'}).getAttribute('aria-selected')).toBe('true');

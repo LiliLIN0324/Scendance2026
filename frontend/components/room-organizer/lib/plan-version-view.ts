@@ -12,8 +12,8 @@
  * - 本层只做现状派生，不造数据、不另起第二套持久计数。
  */
 
-import type { SitePlanVersioned } from './site-plan-store';
 import type { OutdoorProjectRecord } from './outdoor-project-store';
+import type { SitePlanVersioned } from './site-plan-store';
 
 export interface PlanVersionView {
   /** 方案快照稳定 uuid；本机草稿未发号时为 null。 */
@@ -38,6 +38,21 @@ export function versionFromStore(state: SitePlanVersioned | null): PlanVersionVi
     updatedAt: snapshot.updatedAt,
     dirty: state.dirty,
   };
+}
+
+/**
+ * 装配期双路径选择器：store 已持有发号快照时走版本化 store 视图；否则回落本机草稿
+ * record 视图。只在两条已就位派生器之间选派生结果，不读写持久层、不构造快照、不发起保存。
+ *
+ * 护栏：判定发号只认 `snapshot.planId` 非空；store 空行 / 行内无快照 / planId 缺失都
+ * 回落 record，绝不拿本机 projectId / house-id / remoteActivityId 凑 uuid。
+ */
+export function versionViewFor(
+  storeState: SitePlanVersioned | null,
+  record: OutdoorProjectRecord | null,
+): PlanVersionView {
+  if (storeState && storeState.snapshot?.planId) return versionFromStore(storeState);
+  return versionFromRecord(record);
 }
 
 /** 从本机草稿记录派生视图。无独立快照 id 槽；revision 只取云端回执 remoteRevision。 */

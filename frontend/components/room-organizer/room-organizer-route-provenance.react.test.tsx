@@ -48,6 +48,8 @@ async function start(){
  expect(canvas).toBeTruthy();return {canvas:canvas!,layout};
 }
 
+// 2026-12-02 复核：start() 内找 display:block 的旧室内 2D 画布；现役地图画布为 outdoor-plan-canvas 双 canvas
+// （position:absolute/inset:0），选择器与指针事件层均随壳体迁移。路线来源/楼层绑定守卫待现役画布装配夹具补齐后重判。
 it.skip('真实工作台只在用户完成路线时绑定来源和楼层，重复结束不会重复写入',async()=>{
  const {canvas}=await start();
  fireEvent.pointerDown(canvas,{button:0,clientX:100,clientY:100});fireEvent.pointerDown(canvas,{button:0,clientX:200,clientY:100});

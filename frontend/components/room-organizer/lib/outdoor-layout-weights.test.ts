@@ -281,7 +281,7 @@ describe("docs/47 A2 摘要进模型上下文（生产路径）", () => {
     }
   });
 
-  it.skip("降级为证据摘要视图后，layoutEvidence 一行式仍随本轮携带（不随对象明细一起被裁掉）", async () => {
+  it("降级为证据摘要视图后，layoutEvidence 一行式仍随本轮携带（不随对象明细一起被裁掉）", async () => {
     plan = {
       ...createStarterOutdoorPlan(),
       boundary: BOUNDARY,
@@ -337,7 +337,10 @@ describe("docs/47 A2 摘要进模型上下文（生产路径）", () => {
     };
     // 长句把固定上下文之外的消息预算压到「整份 issued 装不下、摘要视图装得下」的窗口：
     // 摘要视图裁掉的是对象明细，layoutEvidence 一行式必须保留。
-    const message = `在西湖边办一场 80 人的音乐会，${"舞台不要进水，签到放在铺装面上，音响避开围栏".repeat(30)}`;
+    // 长句把固定上下文之外的消息预算压到「整份 issued 装不下、摘要视图装得下」的窗口：
+    // 摘要视图裁掉的是对象明细，layoutEvidence 一行式必须保留。实测整份 issued ≈3186 字符、
+    // 消息 2217 字符时级0 预算 ≈3151，整份超限、摘要可容纳。
+    const message = `在西湖边办一场 80 人的音乐会，${"舞台不要进水，签到放在铺装面上，音响避开围栏".repeat(100)}`;
     const turn = await understandOutdoorTurn({
       message,
       state,

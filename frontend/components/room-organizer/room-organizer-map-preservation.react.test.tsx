@@ -36,7 +36,7 @@ it('refuses map replacement before changing a two-floor activity, locked upper c
  expect((screen.getByLabelText('告诉 Agent 要改的') as HTMLTextAreaElement).value).toBe('尚未发送的草稿');
 });
 
-it.skip('keeps the user-drawn zone when a single-floor map selection is applied',async()=>{
+it('keeps the user-drawn zone when a single-floor map selection is applied',async()=>{
  const layout=makeLayout({id:'map-single',name:'活动',floors:[makeFloor({id:'ground',items:[],zones:[makeZone({id:'zone',name:'签到区',rect:{x:0,z:0,w:1,d:1},color:'#fff'})]})]});
  layoutStore.setState({layout,activeFloorIndex:0});localStorage.setItem(STORAGE_KEY,JSON.stringify(layout));render(<RoomOrganizer/>);
  await waitFor(()=>expect(capture.pick).not.toBeNull());let reason:string|null='pending';

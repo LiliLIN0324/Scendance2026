@@ -40,6 +40,9 @@ vi.mock('./panels/agent-panel',async original=>{
 import {RoomOrganizer} from './room-organizer';
 
 afterEach(()=>{cleanup();captures.seating=null;captures.begin=null;captures.brief=null;captures.captureOnRelease=false;captures.last=null;captures.validAfterRelease=false;layoutStore.setState({layout:INITIAL_LAYOUT,activeFloorIndex:0});mem.clear();vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+// 2026-12-02 放开复核：会话/简报/座位捕获回调已挂载（begin/brief truthy），但 captureSeatingAllocation
+// 未挂上，后续还需完整 turn 往返、brief 装载与注解观测状态机装配；属 W 工作台集成长链路夹具，
+// 待干净窗口 + 内存会话仓 stub 补齐后重判，不本地硬补 mock。
 it.skip('keeps an annotation capture valid when its originating turn finishes, but invalidates it on a later input',async()=>{
  vi.stubEnv('NEXT_PUBLIC_AGENT_ANNOTATION_OBSERVATION','1');
  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}));vi.stubGlobal('ResizeObserver',class{observe(){} disconnect(){}});

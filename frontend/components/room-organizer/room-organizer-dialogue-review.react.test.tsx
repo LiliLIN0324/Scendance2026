@@ -46,6 +46,9 @@ it('keeps Studio dialogue capture unavailable until this activity session is exp
  expect(captured!.isCurrent()).toBe(false);captured!.release();
 },35000);
 
+// 2026-12-02 复核：两条走「发送对话 → 会话仓切走切回 → 历史需求待核对」整回路，依赖 useAssistantSessions
+// 真实会话往返与发送回执；provider 层评审守卫已由 agent-panel 历史评审闸单测覆盖。属 W 集成长链路夹具，
+// 待干净窗口补内存会话仓 stub 后重判，不本地硬补。
 it.skip('invalidates the reviewed capture across an immediate session away-and-back',async()=>{
  vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:()=>{},removeEventListener:()=>{}}));
  vi.stubGlobal('ResizeObserver',class {observe(){} disconnect(){}});vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null);

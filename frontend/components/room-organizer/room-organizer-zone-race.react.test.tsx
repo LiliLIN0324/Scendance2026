@@ -34,6 +34,9 @@ beforeEach(()=>{
   vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null);
 });
 afterEach(()=>{cleanup();capture.annotation=null;layoutStore.setState({layout:INITIAL_LAYOUT,activeFloorIndex:0});mem.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
+// 2026-12-02 复核：37/57 依赖旧工作台「应用布置」按钮（现并入候选卡「确认布置」）+ 候选应用回路；
+// 97 依赖 unmount 重渲染会话仓回路，且「刷新或关闭后会丢失」现行只在归档草稿清单内渲染。均属结构迁移 +
+// W 长链路夹具，待现役候选/草稿装配夹具补齐后重判。
 it.skip('真实工作台中同批新增未审阅路线后旧卡确认不会清空草案或应用布局',async()=>{
   const layout=makeLayout({id:'zone-project',name:'场地',width:20,height:16,roof:{style:'none'},floors:[makeFloor({id:'floor',items:[]})]});
   layoutStore.setState({layout,activeFloorIndex:0});localStorage.setItem(STORAGE_KEY,JSON.stringify(layout));

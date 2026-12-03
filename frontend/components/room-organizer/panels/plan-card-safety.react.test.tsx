@@ -23,7 +23,7 @@ it('uses the supplied door rather than inventing a default door', () => {
   }
 });
 
-it.skip('blocks applying a selected conflicting plan and permits a feasible selection', () => {
+it('blocks applying a selected conflicting plan and permits a feasible selection', () => {
   const zone: PlanAnnotation = { id: 'zone', kind: 'zone', label: '座席区', stageNo: 1,
     zoneType: 'desk', geometry: { kind: 'rect', x: -4, z: -3, width: 8, depth: 6 } };
   const draft: LayoutPlanDraft = { id: 'draft', stages: [], annotations: [zone], createdAt: 0 };
@@ -33,7 +33,7 @@ it.skip('blocks applying a selected conflicting plan and permits a feasible sele
   const onApprove = vi.fn();
   const props = { draft, plans: [bad, good], onApprove, onReplace: vi.fn(), onCancel: vi.fn(), onComment: vi.fn() };
   const view = render(<PlanCard {...props} selectedId="dense" />);
-  const button = screen.getByRole('button', { name: '应用布置' }) as HTMLButtonElement;
+  const button = screen.getByRole('button', { name: '批准' }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
   fireEvent.click(button);
   expect(onApprove).not.toHaveBeenCalled();
@@ -61,7 +61,7 @@ it('shows the furniture belonging to the selected candidate, not a separate defa
   expect(screen.getByText(/课桌区 → 讲座椅×2/)).toBeTruthy();
 });
 
-it.skip('keeps empty or partial candidates diagnostic-only and explains skipped items', () => {
+it('keeps empty or partial candidates diagnostic-only and explains skipped items', () => {
   const zone: PlanAnnotation = { id: 'zone', kind: 'zone', label: '签到区', stageNo: 1,
     zoneType: 'checkin', geometry: { kind: 'rect', x: -2, z: -2, width: 4, depth: 3 } };
   const draft: LayoutPlanDraft = { id:'draft', createdAt:0, stages:[{stageNo:1,title:'布置',rationale:'',annotationIds:['zone']}], annotations:[zone] };
@@ -74,7 +74,7 @@ it.skip('keeps empty or partial candidates diagnostic-only and explains skipped 
   expect(screen.queryByText(/✅ 推荐/)).toBeNull();
   expect(screen.getByText(/未能放入「签到区」：空间不足/)).toBeTruthy();
   expect(screen.getByText(/改区域或需求后能再出一版/)).toBeTruthy();
-  const button=screen.getByRole('button',{name:'应用布置'}) as HTMLButtonElement;
+  const button=screen.getByRole('button',{name:'批准'}) as HTMLButtonElement;
   expect(button.disabled).toBe(true);fireEvent.click(button);expect(props.onApprove).not.toHaveBeenCalled();
   view.rerender(<PlanCard {...props} selectedId="sparse"/>);
   expect(button.disabled).toBe(true);expect(screen.getByText(/这版没有生成物料/)).toBeTruthy();

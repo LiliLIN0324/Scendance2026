@@ -3791,6 +3791,76 @@ export const LIBRARY_CAPABILITIES: Readonly<Record<string, PropCapabilityEntry>>
     "actions": ['sit'],
     "source": 'rule'
   },
+  "aholo-20261119-grand-opening-flower-basket": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-floral-aisle-pillar": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-table-flower-arrangement": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-floral-arch": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-champagne-glass-tower": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-confetti-cannon": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-photo-frame-booth": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-folding-screen-partition": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-drapery-swag": {
+    "kind": 'stage',
+    "actions": ['wave', 'emote'],
+    "source": 'rule'
+  },
+  "aholo-20261119-crystal-chandelier": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-table-number-card-stand": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-cold-fountain": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-bubble-machine": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
+  "aholo-20261119-balloon-cluster": {
+    "kind": 'none',
+    "actions": [],
+    "source": 'rule'
+  },
   "scendance-plan-emergency-access-point": {
     "kind": 'none',
     "actions": [],
