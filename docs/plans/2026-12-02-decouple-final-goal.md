@@ -111,6 +111,14 @@ P4 验收
 
 **本轮边界复核**：本地非独占纯层在前批已穷尽；剩余主线（F4 store 装配进上下文、F2 侧车接线、S3 三链退役、S4 scope 迁移、S2/S6 清理）全部卡在独占登记+成套测试、DB project_plans 子表上线、plan 正源接管摆放态前置；不写迁移、不部署 Edge、不改共享 zod/根依赖/CI，不丢用户数据、旧包只读兼容。
 
+### 2026-12-03 晚 · 攒批复核与生产闸走查（HEAD `d40b6efa`，ahead 4 / behind 0，未推送）
+
+- **后端全量串行**：4 failed / 1984 passed / 6 skipped（1994）。4 红全在台账三簇——`agent-events.test.ts` 2（PGlite 基座回读缺 `plan` 字段形状差集，待 DB 迁移/扩展）、`agent-corpus-cases` 1 + `agent-corpus-venue-layouts` 1（本机 untracked 资料盘残留，干净检出转绿，不删用户资料）；无台账外新增断言红。
+- **前端全量**：1 failed / 11839 passed / 141 skipped（11981）。唯一红 `lib/share.test.ts:250` deflate bomb 墙钟 1306ms > 1000ms 阈值；定向串行复跑 28 绿，为高负载墙钟抖动（同台账 §八 已登记口径），非真红。
+- **纯层护栏补桩**：`site-plan-store` 补 4 例（空项目零版本装载、跨项目隔离、连续保存版本单调推进、scene 相等/未定义不算超前）；`site-plan-migrate` 补 4 例（缺省朝北 +z、相邻重复顶点拒入、非正占地丢弃、非法 frameScale 回落未知尺度）。两套件 24 绿；双端 `tsc --noEmit` 0；eslint 0 error（仅 2 条 HEAD 既有 import/order warning）。
+- **线上生产闸走查**（`scendance-scene-planner-ewz.pages.dev`，远端 main 基线，不含本机 4 个未推送片）：首页、`/view` 空快照、`/editor` 三页 UI 在位；高德瓦片、图标包、manifest、字体加载 ok；编辑器终态 **JS error 0**，`/view` 空态提示正确不崩。初次加载两条 503 刷新未复现（冷启动/边缘抖动，留生产 build/真机复验）；一条 R2 people GLB `ERR_ABORTED` 为人形样本懒加载中止，未产生未捕获异常；其余仅 woff2 preload 性能 warning。
+- **未做**：未放件/送出链接/出图（写链路 + lease 锁定 + 需登录态与模型样本）；本机 dev 3002 未上线片走查、单次 503 资源 URL 归属、3D 接管与点云样本真机复核待补；闸内装配/接线/退役按前置闸门保留。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
