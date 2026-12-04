@@ -11,7 +11,16 @@ import {
   zoomForGroundSpan,
   PLAN_GROUND_BACKDROP,
 } from './plan-ground-capture';
-import { isPlanGroundSource, readPlanGroundSource, resetPlanBasemapSourceCacheForTest, writePlanGroundSource } from './plan-basemap-source';
+import {
+  isPlanGroundMode,
+  isPlanGroundSource,
+  readPlanGroundMode,
+  readPlanGroundSource,
+  resetPlanBasemapSourceCacheForTest,
+  subscribePlanGroundMode,
+  writePlanGroundMode,
+  writePlanGroundSource,
+} from './plan-basemap-source';
 
 // 杭州平湖秋月一带：约 100 m × 80 m 的场地。
 const BOUNDS = { west: 120.1472, south: 30.2455, east: 120.14825, north: 30.24622 };
@@ -157,5 +166,51 @@ describe('plan-basemap-source 只记一种选择', () => {
     window.localStorage.setItem('scendance-basemap-style-v1', 'satellite');
     window.localStorage.setItem('scendance-plan-basemap-source-v1', 'esri-satellite');
     expect(readPlanGroundSource()).toBe('amap-satellite');
+  });
+});
+
+describe('plan-basemap-source 地面形态（map / paper）', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetPlanBasemapSourceCacheForTest();
+  });
+
+  it('缺省是 map，写 paper 能读回并落盘', () => {
+    expect(readPlanGroundMode()).toBe('map');
+    writePlanGroundMode('paper');
+    expect(readPlanGroundMode()).toBe('paper');
+    expect(window.localStorage.getItem('scendance-plan-ground-mode-v1')).toBe('paper');
+  });
+
+  it('守卫只认 map / paper，脏值忽略且不覆盖已存形态', () => {
+    expect(isPlanGroundMode('map')).toBe(true);
+    expect(isPlanGroundMode('paper')).toBe(true);
+    expect(isPlanGroundMode('vec')).toBe(false);
+    expect(isPlanGroundMode(null)).toBe(false);
+    expect(isPlanGroundMode(undefined)).toBe(false);
+    writePlanGroundMode('paper');
+    writePlanGroundMode('vec');
+    expect(readPlanGroundMode()).toBe('paper');
+  });
+
+  it('形态变化通知订阅者；同值重写不重复通知；退订后不再收到', () => {
+    const calls: string[] = [];
+    const off = subscribePlanGroundMode(() => calls.push('tick'));
+    writePlanGroundMode('paper');
+    expect(calls).toEqual(['tick']);
+    writePlanGroundMode('paper');
+    expect(calls).toEqual(['tick']);
+    off();
+    writePlanGroundMode('map');
+    expect(calls).toEqual(['tick']);
+  });
+
+  it('清缓存后从已落盘形态重读；盘上无值时缺省回落 map', () => {
+    writePlanGroundMode('paper');
+    resetPlanBasemapSourceCacheForTest();
+    expect(readPlanGroundMode()).toBe('paper');
+    window.localStorage.removeItem('scendance-plan-ground-mode-v1');
+    resetPlanBasemapSourceCacheForTest();
+    expect(readPlanGroundMode()).toBe('map');
   });
 });
