@@ -351,6 +351,15 @@ P4 验收
   - 验证：定向 **2 文件 / 42 绿**（official-notices 15 / local-glb-import 27）；前端 `tsc --noEmit` **0**；四个改动文件 eslint **0 error**（唯一 1 条 `import/order` warning 是 HEAD 既有，`git show HEAD:` 已核对）；前端全量 **1037 files passed / 6 skipped（1043）、13296 passed / 141 skipped（13437）、0 failed / exit 0 / 301.81 s**（`%TEMP%\scd-front-full32.log`），相对第三十一批（1037 / 13290）**文件数不变、+6 tests**，正好等于本批两条护栏增量，无不明来源；`npm run gate` **PASS 4 steps / 184.9 s / exit 0**（静态导出 build 152.0 s、`check-oneplan-artifacts` 扫 3426 产物违规 0、`strip-internal-learning` 无需剥除，`%TEMP%\scd-gate32.log`）。后端与根 `typecheck` 本批未动故未重跑。
   - 本批改了 2 个生产文件（`official-notices.ts`、`local-glb-import.tsx`），都不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review 这两处：行为变化都是「计数不再多扣、提醒不再被覆盖且与实际行为一致」。
 
+- **第三十三批：修「手动填高德 Key 的保存按钮永远点不到、密钥从不落本机」（12-05，改生产码 1 文件 + 护栏 1 文件）**
+  - 选题：按「本地存储写失败 / 谎报已存」这条线做系统盘点（`setItem(` 生产侧 126 处、`safeSetItem(` 11 处、逐个看写失败后有没有谎报成功）。多数位置要么写失败会抛给调用方并如实报错（`agent-documents.ts`、`material-checkin-panel.tsx`、`venue-facts-storage.ts`、`activity-task-workspace.tsx` 等），要么只是缓存且界面不作承诺（`assets-panel.tsx` 收藏、`online-model-library.tsx` 最近用、`session-history-panel.tsx` 已读标记）。**唯一一处真缺陷在高德选址面板**。
+  - **缺陷（先写测试证伪，再改码）**：`panels/amap-venue-picker.tsx` 的填 Key 入口用 `if (!key || !security)` 决定是否显示表单，而「保存并加载地图」按钮的启用条件也是「两把密钥都非空」——**两个字段一填满，表单分支就切走了，按钮永远点不到**；于是 `onClick` 里那两行 `localStorage.setItem` 从未执行，**密钥从不落本机**（下次打开还要重填），而它原本还想在存不下时说的那句「已保存本机」也就成了死代码。地图本身能出来（填第二个字段那次渲染容器已挂载，建图副作用照常跑），所以现象是「能用但存不上」，不会报错。
+  - **修法**：新增 `configured` 状态（初值 = 环境变量 / 本机里两把密钥是否都齐），表单分支改成 `if (!configured)`，**手动填的那次要等点「保存并加载地图」才算数**；`onClick` 写本机（失败则 `stored = false`）、把去空格后的值写回 state、`setConfigured(true)`，建图副作用改为 `if (!key || !configured) return` 且依赖加 `configured`（表单期间不再提前拉脚本、不再挂「正在加载高德地图…」）。存不下时**不说「已保存」**，改挂一行常驻事实句「本机存不下这组密钥：这次能用，下次打开要重新填。」（`role="alert"`，表单与地图两个分支都渲染，不随加载状态被清掉）。
+  - **护栏（`amap-venue-picker.react.test.tsx` 17 → 19 例，+2）**：新增 `describe('AmapVenuePicker（手动填 Key：保存并加载地图）')`——① 填完点保存后地图真的建出来（`lastMap` 非空）且两把密钥按去空格后的值落本机、存得下时不出现「下次要重填」那句；② 本机 `setItem` 抛错时出现 `role="alert"` 的事实句且全文不含「已保存本机」。**这两条在改码前实跑是红的**（`getByRole('button', { name: '保存并加载地图' })` 找不到按钮），改后 19 passed / exit 0。
+  - **刻意没改**：`assets-panel.tsx` 收藏写失败只当次生效（界面不作承诺，注释已写明）；`venue-library.ts` 的 `publishVenueLibrary` / `writeVenueLibrary` 生产侧零调用（只有 `noteVenueThreeIntent` 被 `room-organizer.tsx` 用），是否退役属 S1 切片留人确认；`saveStyleRun` 仍吞存储异常（只丢一条使用记录）。
+  - 验证：定向 **1 文件 / 19 绿**；前端 `tsc --noEmit` **0**；两个改动文件 eslint **0 error**（3 条 warning 均为 HEAD 既有——`git diff` 确认本批没碰 import 语句与 combobox 输入）；前端全量 **1037 files passed / 6 skipped（1043）、13298 passed / 141 skipped（13439）、0 failed / exit 0 / 305.19 s**（`%TEMP%\scd-front-full33.log`），相对第三十二批（1037 / 13296）**文件数不变、+2 tests**，正好等于本批护栏增量；`npm run gate` **PASS 4 steps / 185.6 s / exit 0**（静态导出 build 154.1 s、`check-oneplan-artifacts` 扫 3429 产物违规 0、`strip-internal-learning` 无需剥除，`%TEMP%\scd-gate33.log`）。后端与根 `typecheck` 本批未动故未重跑。
+  - 本批改了 1 个生产文件（`amap-venue-picker.tsx`），不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review：行为变化是「手动填 Key 必须点保存才进地图（原来按钮点不到、密钥存不上），存不下时如实说明」。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎

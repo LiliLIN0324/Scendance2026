@@ -79,6 +79,9 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
 }) {
   const [key, setKey] = useState(() => envOrStorage(process.env.NEXT_PUBLIC_AMAP_KEY, AMAP_KEY_STORAGE));
   const [security, setSecurity] = useState(() => envOrStorage(process.env.NEXT_PUBLIC_AMAP_SECURITY_CODE, AMAP_SECURITY_STORAGE));
+  /** 两把密钥都齐了才进地图；手动填的那次要等点「保存并加载地图」才算数（否则按钮永远点不到、密钥也存不进本机）。 */
+  const [configured, setConfigured] = useState(() => Boolean(key.trim() && security.trim()));
+  const [storageNote, setStorageNote] = useState('');
   const [status, setStatus] = useState('');
   const [query, setQuery] = useState('盐官潮乐之城');
   const [results, setResults] = useState<{ id: string; name: string; address: string; location: { lng: number; lat: number } }[]>([]);
@@ -129,7 +132,7 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
   const autoCompleteRef = useRef<AmapAutoComplete | null>(null);
 
   useEffect(() => {
-    if (!key) return;
+    if (!key || !configured) return;
     let cancelled = false;
     setStatus('正在加载高德地图…');
     loadAmapScript(key, security).then(() => {
@@ -201,7 +204,7 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
       setStatus(remembered && remembered.length >= 3 ? '上次圈的范围已标在图上。再圈一次会换成新的场地。' : '');
     }).catch(failure => setStatus(failure instanceof Error ? failure.message : String(failure)));
     return () => { cancelled = true; };
-  }, [key, security]);
+  }, [key, security, configured]);
 
   // 底图切换：每次先摘掉上一次挂的层，再按新模式挂（卫星→注记的顺序不能反，否则注记被盖住）。
   useEffect(() => {
@@ -530,7 +533,7 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
     }
   }
 
-  if (!key || !security) {
+  if (!configured) {
     return <div className={`sc-aholo-task${grow ? ' is-grow' : ''}`} aria-label="高德选址圈画">
       <p className="sc-note">地图服务未配置，可填入 API Key。</p>
       <label className="sc-field" htmlFor="amap-key-input">高德 Key</label>
@@ -538,9 +541,20 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
       <label className="sc-field" htmlFor="amap-security-input">安全密钥 securityJsCode</label>
       <input id="amap-security-input" className="sc-lux-direct-input" value={security} onChange={event => setSecurity(event.target.value)} placeholder="粘贴安全密钥" />
       <button type="button" className="sc-button" disabled={!key.trim() || !security.trim()}
-        onClick={() => { try { localStorage.setItem(AMAP_KEY_STORAGE, key.trim()); localStorage.setItem(AMAP_SECURITY_STORAGE, security.trim()); } catch { /* 只丢缓存 */ } setStatus('已保存本机，正在加载…'); loadAmapScript(key.trim(), security.trim()).then(() => setStatus('')).catch(failure => setStatus(failure instanceof Error ? failure.message : String(failure))); }}>
+        onClick={() => {
+          const nextKey = key.trim();
+          const nextSecurity = security.trim();
+          let stored = true;
+          try { localStorage.setItem(AMAP_KEY_STORAGE, nextKey); localStorage.setItem(AMAP_SECURITY_STORAGE, nextSecurity); } catch { stored = false; }
+          // 存不下就不说「已保存」：这次照常加载，下次打开要重新填。
+          setStorageNote(stored ? '' : '本机存不下这组密钥：这次能用，下次打开要重新填。');
+          setKey(nextKey);
+          setSecurity(nextSecurity);
+          setConfigured(true);
+        }}>
         保存并加载地图
       </button>
+      {storageNote && <p className="sc-note" role="alert">{storageNote}</p>}
       {status && <p className="sc-note">{status}</p>}
     </div>;
   }
@@ -638,6 +652,7 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
       <span className="sc-badge is-quiet" title={RECON_MATERIAL_BAN}>仅参考</span>
       <InfoTip label="卫星底图能不能做重建素材">{RECON_MATERIAL_BAN}</InfoTip>
     </div>
+    {storageNote && <p className="sc-note" role="alert">{storageNote}</p>}
     {status && (/失败|未加载|不可用|降级|未运行|代理|拒绝了/.test(status)
       ? <div className="sc-note sc-amap-error" role="status"><AlertTriangle size={13} aria-hidden="true"/><span>地图未加载</span><InfoTip label="地图加载排查">{status}；可在上方检查 Key 与安全密钥，或稍后重试。</InfoTip></div>
       : <p className="sc-note" role="status">{status}</p>)}

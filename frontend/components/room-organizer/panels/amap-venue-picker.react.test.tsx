@@ -435,3 +435,48 @@ describe('AmapVenuePicker（圈画：完成 / 撤销 / 无效提示）', () => {
     expect(screen.getByTestId('venue-preview').textContent).not.toContain('尚未写入场地');
   });
 });
+
+/**
+ * 手动填 Key 的入口（2026-12-05 第三十三批）：本机与环境变量都没有 Key 时走这条路。
+ * 两个坑：① 填完点「保存并加载地图」后地图必须真的建出来——建图副作用只挂在 [key, security] 上，
+ * 而填字时容器还没挂载（那次直接 return），保存后依赖没变就不会再跑，结果是个空框；
+ * ② 本机存不下时不能说「已保存本机」。
+ */
+describe('AmapVenuePicker（手动填 Key：保存并加载地图）', () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    FakePlaceSearch.calls = [];
+    FakeAutoComplete.calls = [];
+    lastMap = null;
+    tileLayerCalls = 0;
+    mem.clear(); // 不预置 Key → 走填 Key 的入口
+    (window as unknown as { AMap?: unknown }).AMap = AMapStub;
+  });
+
+  async function fillKey(key = ' my-key ', security = 'my-security') {
+    const onPick = vi.fn();
+    const view = render(<AmapVenuePicker onPick={onPick} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText('高德 Key'), { target: { value: key } });
+    fireEvent.change(screen.getByLabelText('安全密钥 securityJsCode'), { target: { value: security } });
+    fireEvent.click(screen.getByRole('button', { name: '保存并加载地图' }));
+    return { onPick, view };
+  }
+
+  it('填完 Key 点保存：地图真的建出来，密钥按去空格后的值存本机', async () => {
+    await fillKey();
+    await waitFor(() => expect(lastMap).toBeTruthy());
+    expect(mem.getItem('scendance:amap-key')).toBe('my-key');
+    expect(mem.getItem('scendance:amap-security')).toBe('my-security');
+    // 存得下就不该出现「下次要重填」那句
+    expect(screen.queryByText(/下次打开要重新填/)).toBeNull();
+  });
+
+  it('本机存不下：不说「已保存本机」，给一句下次要重填的事实句', async () => {
+    mem.setItem = () => { throw new Error('quota'); };
+    await fillKey();
+    await waitFor(() => expect(lastMap).toBeTruthy());
+    const note = await screen.findByText(/下次打开要重新填/);
+    expect(note.getAttribute('role')).toBe('alert');
+    expect(document.body.textContent).not.toContain('已保存本机');
+  });
+});
