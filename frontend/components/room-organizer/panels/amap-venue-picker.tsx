@@ -4,6 +4,8 @@
 import { AlertTriangle, Check, Info, RotateCcw, Search, X } from '@/components/solid-icons';
 import { useEffect, useRef, useState } from 'react';
 import { AMAP_KEY_STORAGE, AMAP_SECURITY_STORAGE, loadAmapScript, type AmapAutoComplete } from '../lib/amap-script';
+import { AMAP_BASE_MODES, applyAmapBaseMode, type AmapBaseMode } from '../lib/amap-base-layers';
+import { NEARBY_KINDS, NEARBY_RADIUS_M, nearbyKindOf, nearbyStatusText, parseNearbyPois, type NearbyKind } from '../lib/amap-nearby';
 import { METERS_PER_DEGREE_LAT, metersPerDegreeLng, polygonBboxMeters } from '../lib/amap-venue';
 import { defaultGuestFlow } from '../lib/site-capture';
 import { RECON_MATERIAL_BAN } from '../lib/site-recon-mock';
@@ -85,6 +87,14 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
   const [bbox, setBbox] = useState<{ width: number; depth: number } | null>(null);
   const [flowMeters, setFlowMeters] = useState<number | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  // 2026-12-05 用户对照高德示例后拍板：默认就是「卫星+注记」（街道、店铺、交通都在），标准仍可选。
+  const [baseMode, setBaseMode] = useState<AmapBaseMode>('labels');
+  const baseLayersRef = useRef<unknown[]>([]);
+  // 周边点位（充电/停车/地铁）：默认关，开一个就把当前视野半径内的点画上去。
+  const [nearby, setNearby] = useState<NearbyKind | null>(null);
+  const [nearbyStatus, setNearbyStatus] = useState('');
+  const nearbyMarkersRef = useRef<unknown[]>([]);
+  const nearbySeqRef = useRef(0);
   const [busy, setBusy] = useState(false);
   const [suggestions, setSuggestions] = useState<AmapSuggestion[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
@@ -129,10 +139,17 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
       const center = remembered.length
         ? [remembered.reduce((sum: number, point: { lng: number }) => sum + point.lng, 0) / remembered.length, remembered.reduce((sum: number, point: { lat: number }) => sum + point.lat, 0) / remembered.length]
         : [120.5394, 30.4049];
-      const map = new AMap.Map(containerRef.current, { zoom: remembered.length >= 3 ? 17 : 15, center, mapStyle: 'amap://styles/whitesmoke' });
+      // viewMode 3D + 俯角：斜看能看到楼高和街道走向，圈地时更容易认边界（对标高德示例的观感）。
+      const map = new AMap.Map(containerRef.current, {
+        zoom: remembered.length >= 3 ? 17 : 15,
+        center,
+        viewMode: '3D',
+        pitch: 45,
+        mapStyle: 'amap://styles/whitesmoke',
+      });
       mapRef.current = map;
-      // 2026-11-11 用户 m00690：不要默认进来的高德卫星切片——选址圈画直接用高德底图样式
-      // （mapStyle whitesmoke）即可，不再叠一层 AMap.TileLayer.Satellite 卫星图。
+      // 底图由下面的 baseMode effect 挂：默认 Satellite + RoadNet（卫星+注记）。
+      // 2026-11-11 用户 m00690 当时去掉的是「纯卫星、无注记」那版；2026-12-05 用户改判，恢复为默认。
       if (remembered.length >= 3 && AMap.Polygon) {
         try {
           const overlay = new AMap.Polygon({
@@ -185,6 +202,76 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
     }).catch(failure => setStatus(failure instanceof Error ? failure.message : String(failure)));
     return () => { cancelled = true; };
   }, [key, security]);
+
+  // 底图切换：每次先摘掉上一次挂的层，再按新模式挂（卫星→注记的顺序不能反，否则注记被盖住）。
+  useEffect(() => {
+    if (!mapReady) return;
+    let cancelled = false;
+    const AMap = window.AMap as unknown as { TileLayer?: Record<string, unknown> } | undefined;
+    const map = mapRef.current as Record<string, unknown> | null;
+    void applyAmapBaseMode({ AMap, map, mode: baseMode, mounted: baseLayersRef.current }).then(next => {
+      if (cancelled) {
+        for (const layer of next) {
+          try { (layer as { setMap?(target: null): void })?.setMap?.(null); } catch { /* 卸载时摘不掉不影响 */ }
+        }
+        return;
+      }
+      baseLayersRef.current = next;
+    });
+    return () => { cancelled = true; };
+  }, [baseMode, mapReady]);
+
+  // 周边点位：切类型时先摘旧标记再按当前视野中心搜一次（靠 getCenter，不跟着地图拖动实时重算）。
+  useEffect(() => {
+    if (!mapReady) return;
+    for (const marker of nearbyMarkersRef.current) {
+      try { (marker as { setMap?(target: null): void })?.setMap?.(null); } catch { /* 摘不掉不影响重画 */ }
+    }
+    nearbyMarkersRef.current = [];
+    const seq = ++nearbySeqRef.current;
+    if (!nearby) { setNearbyStatus(''); return; }
+
+    const AMap = window.AMap as unknown as {
+      PlaceSearch?: new (opts: Record<string, unknown>) => { searchNearBy?(kw: string, center: [number, number], radius: number, cb: (status: string, result: unknown) => void): void };
+      CircleMarker?: new (opts: Record<string, unknown>) => { setMap?(target: unknown): void };
+      Marker?: new (opts: Record<string, unknown>) => { setMap?(target: unknown): void };
+    };
+    const map = mapRef.current as { getCenter?(): { lng: number; lat: number } } | null;
+    const center = map?.getCenter?.();
+    const searcher = AMap?.PlaceSearch ? new AMap.PlaceSearch({ pageSize: 20 }) : null;
+    if (!searcher || typeof searcher.searchNearBy !== 'function' || !center) {
+      setNearbyStatus('当前地图不支持周边检索');
+      return;
+    }
+
+    const kind = nearbyKindOf(nearby);
+    searcher.searchNearBy(kind.keyword, [center.lng, center.lat], NEARBY_RADIUS_M, (_status, result) => {
+      if (seq !== nearbySeqRef.current) return; // 慢的旧响应不覆盖新类型
+      const points = parseNearbyPois(result);
+      const MarkerCtor = AMap.CircleMarker ?? AMap.Marker;
+      if (MarkerCtor) {
+        for (const point of points) {
+          try {
+            const marker = new MarkerCtor({
+              position: [point.lng, point.lat],
+              radius: 5,
+              fillColor: kind.color,
+              fillOpacity: 0.95,
+              strokeColor: '#ffffff',
+              strokeWeight: 1.5,
+              zIndex: 70,
+              title: point.name,
+            });
+            marker.setMap?.(map);
+            nearbyMarkersRef.current.push(marker);
+          } catch {
+            // 单点画不上不影响其它点
+          }
+        }
+      }
+      setNearbyStatus(nearbyStatusText(nearby, points.length));
+    });
+  }, [nearby, mapReady]);
 
   // 浮层开合与全屏都会改容器尺寸，高德按旧尺寸渲染会留下空白，得让它重量一次。
   useEffect(() => {
@@ -499,6 +586,19 @@ export function AmapVenuePicker({ onPick, onClose, grow = false, savedPolygon }:
         <button type="button" onClick={() => previewPlace(result)}>{result.name}<span className="sc-note"> {result.address}</span></button>
       </li>)}
     </ul>}
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', position: 'relative', zIndex: 2, flexShrink: 0 }} role="group" aria-label="底图">
+      {AMAP_BASE_MODES.map(item => <button key={item.value} type="button"
+        className={`sc-button${baseMode === item.value ? ' is-primary' : ''}`}
+        aria-pressed={baseMode === item.value}
+        onClick={() => setBaseMode(item.value)}>{item.label}</button>)}
+    </div>
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', position: 'relative', zIndex: 2, flexShrink: 0 }} role="group" aria-label="周边点位">
+      {NEARBY_KINDS.map(item => <button key={item.value} type="button"
+        className={`sc-button${nearby === item.value ? ' is-primary' : ''}`}
+        aria-pressed={nearby === item.value}
+        onClick={() => setNearby(current => current === item.value ? null : item.value)}>{item.label}</button>)}
+    </div>
+    {nearbyStatus && <p className="sc-note" data-testid="nearby-status" role="status">{nearbyStatus}</p>}
     <div ref={containerRef} style={{ width: '100%', position: 'relative', zIndex: 0, ...(grow ? { flex: '1 1 auto', minHeight: 240, minWidth: 0 } : { height: 260 }), borderRadius: 10, border: '1px solid var(--sc-line)' }} />
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', position: 'relative', zIndex: 2, flexShrink: 0 }}>
       <button type="button" className="sc-button" onClick={startDraw} disabled={!mapReady || busy || drawing === 'polygon'}>圈画场地</button>

@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Canvas, { type OutdoorPlanCanvasHandle } from './outdoor-plan-canvas';
 import { createStarterOutdoorPlan } from '../lib/outdoor-project-store';
 import { planPointToPixel } from '../lib/outdoor-plan-canvas';
+import { outdoorCorridorStrips } from '../lib/outdoor-event-logic';
+import { facilityFootprintRing } from '../lib/site-plan-facilities';
+import { planRingsOverlap } from '../lib/site-plan-editing';
 import { computeSmartZoneLayout, defaultSmartZoneConfig, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
 import type { PlanFacility, PlanPoint, SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 
@@ -124,4 +127,40 @@ it.each(['locked', 'read-only'])('%s状态拒绝智能分区写入', mode => {
   if (mode === 'locked') fireEvent.click(screen.getByTestId('layer-lock-facility'));
   act(() => { expect(ref.current!.setSmartZoneRule(zoneId, fixture().rule)).toBe(false); });
   expect(commit).not.toHaveBeenCalled();
+});
+
+it('组合提案同时扩大分区并新增通道时，自动物料避让本次新通道', () => {
+  const { ref } = mount();
+  const current = ref.current!.getEditVisuals().plan;
+  const expanded = current.zones[0].polygon.map((p, index) => index === 3 ? { ...p, y: 10 } : p);
+  const route = { id: '33333333-3333-4333-8333-333333333333', kind: 'pedestrian' as const,
+    name: '新增通道', points: [{ x: -4, y: 7 }, { x: 4, y: 7 }], widthM: 1, oneWay: false, notes: '' };
+  const next: SitePlanData = { ...current, zones: [{ ...current.zones[0], polygon: expanded }], routes: [route] };
+  act(() => { expect(ref.current!.applyWorkflowPlan(next, JSON.stringify(current))).toBe(true); });
+  const applied = ref.current!.getEditVisuals().plan;
+  const strips = outdoorCorridorStrips(route.points, route.widthM);
+  expect(applied.routes).toEqual([route]);
+  expect(applied.facilities.length).toBeGreaterThan(current.facilities.length);
+  expect(applied.facilities.some(item => strips.some(strip => planRingsOverlap(facilityFootprintRing(item), strip)))).toBe(false);
+});
+
+it('退出临时测量不吞掉零物料规则修改的撤销与重做', () => {
+  const input = fixture(true);
+  input.rule.prototype = { ...prototype, size: { width: 100, depth: 100 } };
+  const { ref } = mount(input);
+  act(() => { ref.current!.setMode('measure'); });
+  act(() => { point(ref, 'down', { x: -15, y: -15 }); point(ref, 'up', { x: -15, y: -15 }); });
+  act(() => { point(ref, 'down', { x: 15, y: -15 }); point(ref, 'up', { x: 15, y: -15 }); });
+  act(() => { ref.current!.pointerFromPlan('contextmenu', null, { button: 2 }); });
+  expect(ref.current!.getEditVisuals().plan.measurements).toHaveLength(1);
+  act(() => { ref.current!.setSmartZoneRule(zoneId, { ...input.rule, config: { ...input.rule.config, gapM: 2 } }); });
+  act(() => { ref.current!.setMode('view'); });
+  expect(ref.current!.getEditVisuals().plan.measurements ?? []).toHaveLength(0);
+  expect(ref.current!.canUndo()).toBe(true);
+  act(() => { ref.current!.undo(); });
+  expect(ref.current!.getSmartZones()[zoneId].config.gapM).toBe(input.rule.config.gapM);
+  expect(ref.current!.getEditVisuals().plan.measurements ?? []).toHaveLength(0);
+  act(() => { ref.current!.redo(); });
+  expect(ref.current!.getSmartZones()[zoneId].config.gapM).toBe(2);
+  expect(ref.current!.getEditVisuals().plan.measurements ?? []).toHaveLength(0);
 });

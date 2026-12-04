@@ -3,6 +3,7 @@ import type { PlanFacility } from '../../../../supabase/functions/_shared/site-p
 import { PLANNING_RADIUS, PLANNING_SPACING, PLANNING_SURFACE, PLANNING_TYPOGRAPHY } from '@/lib/outdoor-plan-tokens';
 import { MaterialSymbol } from '../panels/material-symbol';
 import { defaultSmartZoneConfig, type SmartZoneConfig, type SmartZonePattern, type SmartZoneRule } from '../lib/smart-zone-layout';
+import { matchesSmartZonePattern } from '../lib/smart-zone-material';
 
 export interface SmartZoneControlsProps {
   zoneName: string;
@@ -45,14 +46,6 @@ function draftFor(config: SmartZoneConfig, prototypeId: string): Draft {
   };
 }
 
-function matchesPattern(choice: PlanFacility, pattern: SmartZonePattern): boolean {
-  const text = `${choice.templateId} ${choice.name}`;
-  const match = pattern === 'seating' ? /chair|seat|椅|座位/i
-    : pattern === 'banquet' ? /table|桌/i
-      : /booth|kiosk|stall|展位|摊位|摊棚/i;
-  return match.test(text);
-}
-
 const fieldStyle: CSSProperties = {
   minWidth: 0,
   width: '100%',
@@ -83,7 +76,7 @@ export default function SmartZoneControls({ zoneName, rule, choices, disabled = 
   const byId = options.find(choice => choice.id === draft.prototypeId);
   const prototype = explicitPrototypeRef.current
     ? byId ?? options.find(choice => choice.templateId === chosenPrototypeRef.current?.templateId) ?? options[0]
-    : options.find(choice => matchesPattern(choice, draft.pattern)) ?? byId ?? options[0];
+    : options.find(choice => matchesSmartZonePattern(choice, draft.pattern));
   const valid = Boolean(prototype) && fields.every(({ key, max }) => {
     const value = Number(draft[key]);
     return draft[key].trim() !== '' && Number.isFinite(value) && value >= (key === 'rotationDeg' ? -360 : 0) && value <= max;
@@ -120,7 +113,7 @@ export default function SmartZoneControls({ zoneName, rule, choices, disabled = 
             <button key={pattern.value} type="button" aria-pressed={draft.pattern === pattern.value} onClick={() => {
               if (disabled) return;
               const nextPrototype = !explicitPrototypeRef.current
-                ? options.find(choice => matchesPattern(choice, pattern.value)) ?? prototype
+                ? options.find(choice => matchesSmartZonePattern(choice, pattern.value)) ?? prototype
                 : prototype;
               setDraft(draftFor(defaultSmartZoneConfig(pattern.value), nextPrototype?.id ?? ''));
             }} style={{ flex: 1, minWidth: 0, padding: '6px 2px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: PLANNING_SPACING.xs, font: 'inherit', color: PLANNING_SURFACE.panelText, background: draft.pattern === pattern.value ? PLANNING_SURFACE.selectedBg : 'transparent', border: `1px solid ${draft.pattern === pattern.value ? PLANNING_SURFACE.selectedBorder : PLANNING_SURFACE.panelBorder}`, borderRadius: PLANNING_RADIUS.sm, cursor: disabled ? 'default' : 'pointer' }}>
@@ -137,6 +130,7 @@ export default function SmartZoneControls({ zoneName, rule, choices, disabled = 
               chosenPrototypeRef.current = options.find(choice => choice.id === event.target.value);
               setDraft(current => ({ ...current, prototypeId: event.target.value }));
             }} style={fieldStyle}>
+              {!prototype && <option value="" disabled>选择物料</option>}
               {options.map(choice => <option key={choice.id} value={choice.id}>{choice.name}（{choice.size.width} × {choice.size.depth} m）</option>)}
             </select>
           </label>

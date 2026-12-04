@@ -29,6 +29,8 @@ export type PlanGroundSource =
   | 'amap-satellite'
   | 'amap-streets'
   | 'amap-streets-labels'
+  | 'amap-blank'
+  | 'amap-night'
   | 'esri-satellite';
 
 export interface PlanGroundTilePlacement {
@@ -56,6 +58,8 @@ export const PLAN_GROUND_BACKDROP: Record<PlanGroundSource, string> = {
   'amap-satellite': '#12161b',
   'amap-streets': '#f4f1ea',
   'amap-streets-labels': '#f4f1ea',
+  'amap-blank': '#f7f5f2',
+  'amap-night': '#14181f',
   'esri-satellite': '#12161b',
 };
 

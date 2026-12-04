@@ -29,6 +29,8 @@ export const PLAN_GROUND_SOURCES: readonly PlanGroundSource[] = [
   'amap-satellite',
   'amap-streets',
   'amap-streets-labels',
+  'amap-blank',
+  'amap-night',
   'esri-satellite',
 ];
 

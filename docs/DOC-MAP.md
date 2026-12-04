@@ -1,50 +1,52 @@
 # Scendance 文档地图（DOC-MAP）
 
 > **本页由脚本生成，不要手改。** 重新生成：`node scripts/doc-scan.mjs`（Node ≥ 20，无依赖）。
-> 生成时间：2026-11-23 09:41；扫描口径见页尾「生成口径」。
+> 生成时间：2026-12-04 18:28；扫描口径见页尾「生成口径」。
 > 分工：本页只回答「有哪些文件、多大、什么时候动过」；**要读什么看 [README.md](README.md)**，按用途归类看 [INDEX.md](INDEX.md)。
 
 ## 一、全景
 
 | 位置 | md | 体量 | 收什么 |
 | --- | ---: | ---: | --- |
-| docs/（根目录） | 59 | 1.0 MB | 现行规格 / 计划 / 参考：编号文档 + 无编号页 |
-| docs/plans/ | 104 | 2.5 MB | 在建方案、交接、批次交付记录 |
+| docs/（根目录） | 61 | 1.1 MB | 现行规格 / 计划 / 参考：编号文档 + 无编号页 |
+| docs/plans/ | 123 | 3.0 MB | 在建方案、交接、批次交付记录 |
 | docs/archive/ | 116 | 1.4 MB | 历史：report / plan / research / visual / legacy / example |
 | docs/evidence/ | 69 | 0.3 MB | 实测证据（回执、截图说明、探针记录） |
 | docs/research/ | 21 | 0.3 MB | 调研长文 |
-| docs/ 其他子目录 | 10 | 0.1 MB | contracts / quality / oneplan-icons / release-notes |
-| frontend/ | 19 | 0.1 MB | 前端模块自带说明 |
-| tools/ | 8 | 0.0 MB | 离线工具说明 |
-| 其他模块 | 24 | 0.2 MB | assets / data / deliverables / supabase / learning-library 等 |
-| 仓库根 | 9 | 0.8 MB | 协作、交接、变更、记忆 |
-| agent 草稿（未入库） | 1 | 0.0 MB | agent 运行产物与会话草稿，不参与文档体系 |
-| **合计** | **440** | **6.8 MB** | 其中可读文档 439 份（6.8 MB），agent 草稿 1 份 |
+| docs/ 其他子目录 | 14 | 0.2 MB | contracts / quality / oneplan-icons / release-notes |
+| frontend/ | 27 | 0.1 MB | 前端模块自带说明 |
+| tools/ | 9 | 0.0 MB | 离线工具说明 |
+| 其他模块 | 23 | 0.2 MB | assets / data / deliverables / supabase / learning-library 等 |
+| 仓库根 | 9 | 1.0 MB | 协作、交接、变更、记忆 |
+| agent 草稿（未入库） | 15 | 0.3 MB | agent 运行产物与会话草稿，不参与文档体系 |
+| **合计** | **487** | **7.8 MB** | 其中可读文档 472 份（7.5 MB），agent 草稿 15 份 |
 
-## 二、`docs/` 根目录（59 份）
+## 二、`docs/` 根目录（61 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [02-交付与Agent能力.md](<02-交付与Agent能力.md>) | 45.7 | 2026-12-05 | 02 · 交付与 Agent 能力：缺什么、按什么优先级补、怎么验收 |
+| [64-部署与发布手册.md](<64-部署与发布手册.md>) | 19.1 | 2026-12-02 | 部署与发布手册 |
+| [49-Agent工具循环与双交付形态-对标收敛卡-20261121.md](<49-Agent工具循环与双交付形态-对标收敛卡-20261121.md>) | 9.4 | 2026-12-01 | Agent 工具循环与双交付形态——PetitMaker 对标收敛卡（2026-11-21） |
+| [67-窄屏设计规格-20261129.md](<67-窄屏设计规格-20261129.md>) | 23.3 | 2026-12-01 | 67 · 全站窄屏设计规格（2026-11-29） |
+| [INDEX.md](<INDEX.md>) | 28.1 | 2026-12-01 | 文档索引（2026-11-13 手工整理版） |
+| [05-设计规范.md](<05-设计规范.md>) | 49.9 | 2026-11-30 | Scendance 2026 设计规范 v2.5.20 |
+| [66-Cloudflare部署.md](<66-Cloudflare部署.md>) | 8.7 | 2026-11-28 | Cloudflare Pages 与 GitHub 自动部署 |
+| [medium-layout-fix-list.md](<medium-layout-fix-list.md>) | 12.6 | 2026-11-28 | 中等尺寸布局（769–1080）改造记录 |
+| [DOC-MAP.md](<DOC-MAP.md>) | 71.8 | 2026-11-23 | Scendance 文档地图（DOC-MAP） |
 | [01-素材与3D重建.md](<01-素材与3D重建.md>) | 46.2 | 2026-11-22 | 西湖场地素材与 3D 重建技术路线（合并稿） |
 | [04-Golden-Path-规格与实测.md](<04-Golden-Path-规格与实测.md>) | 34.6 | 2026-11-22 | Golden Path 规格与实测：从上传图纸到扫码开工（2026-11-04） |
-| [05-设计规范.md](<05-设计规范.md>) | 40.2 | 2026-11-22 | Scendance 2026 设计规范 v2.5.18 |
 | [14-后端设计.md](<14-后端设计.md>) | 9.8 | 2026-11-22 | 后端设计 |
 | [21-双端入口与统一任务表.md](<21-双端入口与统一任务表.md>) | 37.3 | 2026-11-22 | 51 · 双端入口与统一任务表（2026-11-05） |
 | [29-重建样本归档.md](<29-重建样本归档.md>) | 15.8 | 2026-11-22 | 29 · 重建样本归档（SC-25，2026-11-07） |
 | [48-PetitMaker-Agent对标实测-20261121.md](<48-PetitMaker-Agent对标实测-20261121.md>) | 8.1 | 2026-11-22 | PetitMaker（谷地工坊）Agent 对标实测报告（2026-11-21） |
 | [50-谷地工坊交互逻辑拆解与落地卡-20261121.md](<50-谷地工坊交互逻辑拆解与落地卡-20261121.md>) | 8.8 | 2026-11-22 | 谷地工坊交互逻辑拆解与落地卡（2026-11-21） |
-| [64-部署与发布手册.md](<64-部署与发布手册.md>) | 17.1 | 2026-11-22 | 部署与发布手册 |
 | [65-版本更新文案规范.md](<65-版本更新文案规范.md>) | 8.3 | 2026-11-22 | 版本更新文案规范 |
-| [66-Cloudflare部署.md](<66-Cloudflare部署.md>) | 8.4 | 2026-11-22 | Cloudflare Pages 与 GitHub 自动部署 |
 | [ARCHITECTURE.md](<ARCHITECTURE.md>) | 60.8 | 2026-11-22 | 幕景 Scendance · 产品架构设计 |
-| [DOC-MAP.md](<DOC-MAP.md>) | 71.8 | 2026-11-22 | Scendance 文档地图（DOC-MAP） |
-| [INDEX.md](<INDEX.md>) | 24.7 | 2026-11-22 | 文档索引（2026-11-13 手工整理版） |
 | [README.md](<README.md>) | 12.0 | 2026-11-22 | Scendance 文档总览 |
-| [02-交付与Agent能力.md](<02-交付与Agent能力.md>) | 45.9 | 2026-11-21 | 02 · 交付与 Agent 能力：缺什么、按什么优先级补、怎么验收 |
 | [25-Scendance需求清单.md](<25-Scendance需求清单.md>) | 15.4 | 2026-11-21 | Scendance 需求清单与分批执行计划 |
 | [32-SC19-容量边界复验.md](<32-SC19-容量边界复验.md>) | 27.8 | 2026-11-21 | SC-19 · P1 复验容量边界 — 交付记录 |
 | [37-MP-PLAN风格brief规格.md](<37-MP-PLAN风格brief规格.md>) | 4.2 | 2026-11-21 | 37 · MP-PLAN 风格 brief（C1） |
-| [49-Agent工具循环与双交付形态-对标收敛卡-20261121.md](<49-Agent工具循环与双交付形态-对标收敛卡-20261121.md>) | 8.6 | 2026-11-21 | Agent 工具循环与双交付形态——PetitMaker 对标收敛卡（2026-11-21） |
 | [57-Agent底座语料-场地证据与判据集-20261118.md](<57-Agent底座语料-场地证据与判据集-20261118.md>) | 11.6 | 2026-11-21 | 57 · Agent 底座语料：场地证据 × 判据集 × 场景模板 × 物料参数（2026-11-18） |
 | [63-Agent合格度与断点审计-20261121.md](<63-Agent合格度与断点审计-20261121.md>) | 24.3 | 2026-11-21 | 63 · 什么算一个合格的 AI Agent：三层判据与幕景实测断点 |
 | [47-户外Agent设计智能升级计划-20261117.md](<47-户外Agent设计智能升级计划-20261117.md>) | 36.9 | 2026-11-20 | 户外 Agent 设计智能升级计划（2026-11-17） |
@@ -57,7 +59,6 @@
 | [46-虚拟场地纸面模式规格-20261117.md](<46-虚拟场地纸面模式规格-20261117.md>) | 5.3 | 2026-11-17 | 46 - 虚拟场地纸面模式规格（2026-11-17） |
 | [46-Agent运行卫生上线手册-20261116.md](<46-Agent运行卫生上线手册-20261116.md>) | 6.6 | 2026-11-16 | Agent 运行卫生：上线、观察与回滚（20261116） |
 | [COMPASS_TURN_ARROWS_PLAN.md](<COMPASS_TURN_ARROWS_PLAN.md>) | 6.4 | 2026-11-16 | 3D 罗盘两侧转向箭头复刻计划（交接） |
-| [medium-layout-fix-list.md](<medium-layout-fix-list.md>) | 11.8 | 2026-11-16 | 中等尺寸布局（769–1080）改造记录 |
 | [19-西湖户外重建接力.md](<19-西湖户外重建接力.md>) | 10.5 | 2026-11-13 | 49 - 西湖户外重建接力（scene-3d-outdoor → Aholo World） |
 | [43-Agent场地理解与自动排布P0计划-20261112.md](<43-Agent场地理解与自动排布P0计划-20261112.md>) | 28.7 | 2026-11-13 | 43 · Agent 场地理解与自动排布 P0 计划（V-1～V-5，2026-11-12） |
 | [44-户外V1-V5-Box收尾验收-20261113.md](<44-户外V1-V5-Box收尾验收-20261113.md>) | 41.4 | 2026-11-13 | 户外 V1–V5：BOX 收尾与待验收（2026-11-13） |
@@ -84,23 +85,47 @@
 | [22-资产台账与3DGS可编辑方案.md](<22-资产台账与3DGS可编辑方案.md>) | 13.3 | 2026-11-05 | 资产台账与 3DGS 可编辑方案 |
 | [24-Web端三个产品问题.md](<24-Web端三个产品问题.md>) | 9.2 | 2026-11-05 | 54 · Web 端三个产品问题（2026-11-05） |
 | [03-测试与构建健康度.md](<03-测试与构建健康度.md>) | 11.6 | 2026-11-04 | 03 · 测试与构建健康度（只读盘点） |
+| [68-点云降级规格-20261205.md](<68-点云降级规格-20261205.md>) | 8.2 | 未入库 | 点云降级规格 |
 
-## 三、`docs/plans/`（在建，按最后改动倒序）（104 份）
+## 三、`docs/plans/`（在建，按最后改动倒序）（123 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [2026-11-25-ground-mirror-retirement-map.md](<plans/2026-11-25-ground-mirror-retirement-map.md>) | 27.8 | 2026-12-02 | 贴地底图镜像退役（38 ⑤）执行地图 |
+| [2026-11-30-decouple-handover-checklist.md](<plans/2026-11-30-decouple-handover-checklist.md>) | 39.0 | 2026-12-02 | 去室内化解耦 · 剩余工作交接清单（2026-11-30） |
+| [2026-12-02-amap-tantuzhe-v1-pack.md](<plans/2026-12-02-amap-tantuzhe-v1-pack.md>) | 16.3 | 2026-12-02 | 高德「探图者计划」V1 图知认证 · 材料包（2026-12-02） |
+| [2026-11-20-people-registry-unification.md](<plans/2026-11-20-people-registry-unification.md>) | 23.0 | 2026-12-01 | 人物登记表统一：不同人群去重与性别化（大改计划） |
+| [2026-11-30-agent-framework-alignment-and-web-connection-plan.md](<plans/2026-11-30-agent-framework-alignment-and-web-connection-plan.md>) | 55.6 | 2026-12-01 | Agent 对齐框架 + 联网能力 + 交互重构 优化计划（2026-11-30） |
+| [2026-11-30-db-migration-design.md](<plans/2026-11-30-db-migration-design.md>) | 17.5 | 2026-12-01 | DB 迁移设计草案（2026-11-30）· 6.1 锁二元 / 6.7 events 双 frame / R5 plan 子表… |
+| [2026-11-16-outdoor-evidence-matrix.md](<plans/2026-11-16-outdoor-evidence-matrix.md>) | 35.6 | 2026-11-30 | 三类证据对照表（M7.1） |
+| [2026-11-17-c1-generation-run.md](<plans/2026-11-17-c1-generation-run.md>) | 50.0 | 2026-11-30 | C1 真实生成执行记录（2026-11-17） |
+| [2026-11-19-editor-appearance-mode.md](<plans/2026-11-19-editor-appearance-mode.md>) | 54.5 | 2026-11-30 | 工作台外观模式（跟随系统 / 浅色 / 深色） |
+| [2026-11-20-79-closure-runbook.md](<plans/2026-11-20-79-closure-runbook.md>) | 22.3 | 2026-11-30 | 79 门禁走查 · 逐条收尾方案（手把手版，2026-11-20） |
+| [2026-11-20-79-closure-snapshot.md](<plans/2026-11-20-79-closure-snapshot.md>) | 35.6 | 2026-11-30 | 79 解局 · 2026-11-20 本轮进度快照（交接用，非发布结论） |
+| [2026-11-20-venue-agent-baseline-and-acceptance.md](<plans/2026-11-20-venue-agent-baseline-and-acceptance.md>) | 38.8 | 2026-11-30 | 场地自主规划 · 本轮基线与验收记录 |
+| [2026-11-23-b1e-production-walkthrough.md](<plans/2026-11-23-b1e-production-walkthrough.md>) | 52.6 | 2026-11-30 | B1-e 真机走查复核 · 生产站（2026-11-23） |
+| [2026-11-24-b1-identity-decouple-plan.md](<plans/2026-11-24-b1-identity-decouple-plan.md>) | 27.7 | 2026-11-30 | B1 身份正源解耦 · 执行计划（2026-11-24） |
+| [2026-11-30-outdoor-panorama-asset-spec.md](<plans/2026-11-30-outdoor-panorama-asset-spec.md>) | 13.7 | 2026-11-30 | 户外全景素材规格清单（Flowith 画布执行） |
+| [s11-gallery-card.md](<plans/ia-s1-prep-2026-11-04/s11-gallery-card.md>) | 27.4 | 2026-11-30 | S1.1「活动开场画廊」审计 + 施工卡（分片 A） |
+| [2026-11-24-b2-b4-decouple-batch.md](<plans/2026-11-24-b2-b4-decouple-batch.md>) | 32.9 | 2026-11-25 | B2/B3/B4 身份解耦批次底稿（2026-11-24） |
+| [2026-11-25-agent-test-fix-plan.md](<plans/2026-11-25-agent-test-fix-plan.md>) | 6.5 | 2026-11-25 | 幕景 Agent 卡点实施计划 |
+| [2026-11-25-full-decouple-finish-line.md](<plans/2026-11-25-full-decouple-finish-line.md>) | 5.8 | 2026-11-25 | 全部完成 · 终线目标与收口清单（2026-11-25 用户拍板） |
+| [2026-11-24-identity-source-decouple-proposal.md](<plans/2026-11-24-identity-source-decouple-proposal.md>) | 13.1 | 2026-11-24 | 身份正源解耦方案（B1-e 验收后挂账 · 2026-11-24） |
+| [2026-11-21-indoor-decommission-goal.md](<plans/2026-11-21-indoor-decommission-goal.md>) | 149.9 | 2026-11-23 | 去室内化终态目标与里程碑台账（2026-11-21） |
+| [2026-11-21-unified-asset-library-logic.md](<plans/2026-11-21-unified-asset-library-logic.md>) | 17.4 | 2026-11-23 | 统一资产库与 Agent 调用逻辑盘点（2026-11-21） |
+| [2026-11-21-workbench-layout-benchmark-target.md](<plans/2026-11-21-workbench-layout-benchmark-target.md>) | 10.9 | 2026-11-23 | 工作台布局对标与规范目标方向（2026-11-21） |
+| [2026-11-23-agent-cleanup-brief.md](<plans/2026-11-23-agent-cleanup-brief.md>) | 9.1 | 2026-11-23 | 测试清绿与主线推进 · 给后续 Agent 的作业提示词（可直接粘贴） |
+| [2026-11-23-agent-test-readiness-roadmap.md](<plans/2026-11-23-agent-test-readiness-roadmap.md>) | 15.4 | 2026-11-23 | 通畅测试排期：R7 实测卡点 × 63 断点映射与分阶段计划（2026-11-23） |
 | [2026-11-23-boundary-vertex-dom-handle-plan.md](<plans/2026-11-23-boundary-vertex-dom-handle-plan.md>) | 8.5 | 2026-11-23 | 边界顶点 DOM 手柄层方案（A 档 · 自动命中手段） |
+| [2026-11-23-fresh-session-activity-residual-state.md](<plans/2026-11-23-fresh-session-activity-residual-state.md>) | 11.2 | 2026-11-23 | 新建会话 / 新建活动状态残留与入口失效 · 待修问题备注（2026-11-23） |
+| [2026-11-23-place-outline-supply-plan.md](<plans/2026-11-23-place-outline-supply-plan.md>) | 20.4 | 2026-11-23 | 场地轮廓供给与反馈回灌完整规划 |
 | [2026-11-13-commercial-agreements.md](<plans/2026-11-13-commercial-agreements.md>) | 7.9 | 2026-11-22 | 幕景的报价、合同与履约流程 |
 | [2026-11-13-delivery-frontend.md](<plans/2026-11-13-delivery-frontend.md>) | 152.0 | 2026-11-22 | 场景物料到执行交接：前端实施方案 |
 | [2026-11-13-reliability-loop.md](<plans/2026-11-13-reliability-loop.md>) | 48.3 | 2026-11-22 | 幕景持续改进目标与检查记录 |
 | [2026-11-16-people-asset-pipeline.md](<plans/2026-11-16-people-asset-pipeline.md>) | 14.1 | 2026-11-22 | 人物 / 载具 GLB 资产管线（2026-11-16） |
-| [2026-11-19-editor-appearance-mode.md](<plans/2026-11-19-editor-appearance-mode.md>) | 49.9 | 2026-11-22 | 工作台外观模式（跟随系统 / 浅色 / 深色） |
-| [2026-11-20-79-closure-snapshot.md](<plans/2026-11-20-79-closure-snapshot.md>) | 35.6 | 2026-11-22 | 79 解局 · 2026-11-20 本轮进度快照（交接用，非发布结论） |
 | [2026-11-20-79-jieyu-handoff-plan.md](<plans/2026-11-20-79-jieyu-handoff-plan.md>) | 21.9 | 2026-11-22 | 79 解隅（解局）接手计划 |
-| [2026-11-20-people-registry-unification.md](<plans/2026-11-20-people-registry-unification.md>) | 22.2 | 2026-11-22 | 人物登记表统一：不同人群去重与性别化（大改计划） |
 | [2026-11-21-b1-session-scope-decouple.md](<plans/2026-11-21-b1-session-scope-decouple.md>) | 27.7 | 2026-11-22 | B1 会话 scope 解耦 · 现状与切片口径（2026-11-21） |
 | [2026-11-21-first-principles-endstate.md](<plans/2026-11-21-first-principles-endstate.md>) | 18.0 | 2026-11-22 | 去室内化 · 第一性原理终态目标书（2026-11-21） |
-| [2026-11-21-indoor-decommission-goal.md](<plans/2026-11-21-indoor-decommission-goal.md>) | 119.2 | 2026-11-22 | 去室内化终态目标与里程碑台账（2026-11-21） |
 | [2026-11-04-ia-role-rework-ledger.md](<plans/2026-11-04-ia-role-rework-ledger.md>) | 31.9 | 2026-11-21 | 四角色 IA 重划导演台账 — 活动 / 审校 Bingo / 空间 / 物料 |
 | [2026-11-05-activity-space-norms.md](<plans/2026-11-05-activity-space-norms.md>) | 34.3 | 2026-11-21 | 活动场景量化空间规范表 |
 | [2026-11-05-smart-build-next-phase.md](<plans/2026-11-05-smart-build-next-phase.md>) | 35.2 | 2026-11-21 | 智能建造下一程升级计划：M1–M5 活接深度与 Agent 机制补课 |
@@ -122,7 +147,6 @@
 | [2026-11-14-outdoor-walk-avatar-third-person.md](<plans/2026-11-14-outdoor-walk-avatar-third-person.md>) | 14.3 | 2026-11-21 | 户外人物漫游 · 三期落点设计（avatar / 视角 / 坐姿）（2026-11-14） |
 | [2026-11-14-outdoor-walk-roadmap.md](<plans/2026-11-14-outdoor-walk-roadmap.md>) | 32.8 | 2026-11-21 | 户外人物漫游 · 远景路线图（素材 / 对应 / 动线 / 视角交互 / 权限对话）（2026-11-14） |
 | [2026-11-16-outdoor-agent-upgrade.md](<plans/2026-11-16-outdoor-agent-upgrade.md>) | 28.8 | 2026-11-21 | 户外 Agent 强化执行计划 |
-| [2026-11-16-outdoor-evidence-matrix.md](<plans/2026-11-16-outdoor-evidence-matrix.md>) | 35.6 | 2026-11-21 | 三类证据对照表（M7.1） |
 | [2026-11-17-decouple-execution-plan.md](<plans/2026-11-17-decouple-execution-plan.md>) | 16.4 | 2026-11-21 | 去室内化后续执行计划（成文锚点 main @ 8446b33f，2026-11-17） |
 | [2026-11-17-g1-closure-status.md](<plans/2026-11-17-g1-closure-status.md>) | 15.7 | 2026-11-21 | G1 纯函数地基收口状态 × 剩余前置清单（2026-11-17） |
 | [2026-11-17-roam-behavior-layer.md](<plans/2026-11-17-roam-behavior-layer.md>) | 25.6 | 2026-11-21 | 漫游人物行为层（流线 → 分区 → 落座）设计方案 |
@@ -130,16 +154,13 @@
 | [2026-11-18-c-decisions-card.md](<plans/2026-11-18-c-decisions-card.md>) | 9.3 | 2026-11-21 | §C 六项口径决策卡（2026-11-18） |
 | [2026-11-19-chat-first-event-agent-progress.md](<plans/2026-11-19-chat-first-event-agent-progress.md>) | 22.3 | 2026-11-21 | 执行进度台账：聊天驱动完整活动设计 |
 | [2026-11-19-contest-wedding-next-plan.md](<plans/2026-11-19-contest-wedding-next-plan.md>) | 88.1 | 2026-11-21 | 3D 赛事参赛方案 · 下一步规划（2026-11-19） |
-| [2026-11-20-79-closure-runbook.md](<plans/2026-11-20-79-closure-runbook.md>) | 22.3 | 2026-11-21 | 79 门禁走查 · 逐条收尾方案（手把手版，2026-11-20） |
 | [2026-11-20-cross-loop-inbox-plan.md](<plans/2026-11-20-cross-loop-inbox-plan.md>) | 10.7 | 2026-11-21 | 三线合流计划：执行资料 × Bingo 评审 × 消息收件箱（2026-11-20） |
 | [2026-11-20-editor-copy-cut-review.md](<plans/2026-11-20-editor-copy-cut-review.md>) | 32.5 | 2026-11-21 | 编辑器文案删改评审稿（2026-11-20） |
 | [2026-11-20-execution-data-agent-mapping.md](<plans/2026-11-20-execution-data-agent-mapping.md>) | 14.7 | 2026-11-21 | 执行资料 × Agent 落地对照表（2026-11-20） |
 | [2026-11-20-publish-remaining-acceptance-plan.md](<plans/2026-11-20-publish-remaining-acceptance-plan.md>) | 16.7 | 2026-11-21 | 右上角发布：剩余验收与并行执行计划 |
-| [2026-11-20-venue-agent-baseline-and-acceptance.md](<plans/2026-11-20-venue-agent-baseline-and-acceptance.md>) | 38.8 | 2026-11-21 | 场地自主规划 · 本轮基线与验收记录 |
 | [s2-playbook-and-decisions.md](<plans/ia-next-prep-2026-11-04/s2-playbook-and-decisions.md>) | 24.0 | 2026-11-21 | S2「Bingo 转审校台」可执行任务书 + 待拍板决策简报（分片 B 第二刀） |
 | [s3-entry-audit.md](<plans/ia-next-prep-2026-11-04/s3-entry-audit.md>) | 36.0 | 2026-11-21 | S3「空间/物料面板化」入口审计 + 施工卡（分片 A，只读前置） |
 | [s4-execution-pack.md](<plans/ia-next-prep-2026-11-04/s4-execution-pack.md>) | 37.5 | 2026-11-21 | S4 清理与回归 — 执行包（分片 C · 第二轮只读前置审计） |
-| [s11-gallery-card.md](<plans/ia-s1-prep-2026-11-04/s11-gallery-card.md>) | 27.2 | 2026-11-21 | S1.1「活动开场画廊」审计 + 施工卡（分片 A） |
 | [s2-review-audit.md](<plans/ia-s1-prep-2026-11-04/s2-review-audit.md>) | 32.0 | 2026-11-21 | S2「Bingo 转审校台」静态链路审计（分片 B） |
 | [s4-cleanup-inventory.md](<plans/ia-s1-prep-2026-11-04/s4-cleanup-inventory.md>) | 25.3 | 2026-11-21 | S4 清理与全量回归 — 盘点清单（分片 C · 只读前置审计） |
 | [2026-11-20-权限体系建设方案.md](<plans/2026-11-20-权限体系建设方案.md>) | 16.5 | 2026-11-20 | 权限体系建设方案：成熟产品对照与分期落地（2026-11-20） |
@@ -165,7 +186,6 @@
 | [2026-11-16-outdoor-agent-progress.md](<plans/2026-11-16-outdoor-agent-progress.md>) | 233.5 | 2026-11-18 | 户外 Agent 强化执行进度 |
 | [2026-11-16-vehicle-entity-contract-118.md](<plans/2026-11-16-vehicle-entity-contract-118.md>) | 39.2 | 2026-11-18 | 车辆实体落盘契约（118） |
 | [2026-11-17-b1-b4-execution-cards.md](<plans/2026-11-17-b1-b4-execution-cards.md>) | 11.2 | 2026-11-18 | B1–B4 执行卡（G2 壳体解耦） |
-| [2026-11-17-c1-generation-run.md](<plans/2026-11-17-c1-generation-run.md>) | 50.0 | 2026-11-18 | C1 真实生成执行记录（2026-11-17） |
 | [2026-11-17-event-producer-bot-gap-plan.md](<plans/2026-11-17-event-producer-bot-gap-plan.md>) | 22.7 | 2026-11-18 | 对照 Event Producer Bot 提示词的能力差距与提升计划（v3） |
 | [2026-11-17-event-profile-p0-contract.md](<plans/2026-11-17-event-profile-p0-contract.md>) | 19.2 | 2026-11-18 | eventProfile P0 契约草案（v2 · 字段表 + 迁移面 + 只读聚合） |
 | [2026-11-18-79-rootcause-and-gaps.md](<plans/2026-11-18-79-rootcause-and-gaps.md>) | 12.4 | 2026-11-18 | 79 根因与可执行缺口（2026-11-18） |
@@ -193,6 +213,7 @@
 | [v340-alignment-audit.md](<plans/ia-next-prep-2026-11-04/v340-alignment-audit.md>) | 1.8 | 2026-11-05 | v3.4.0 与 IA 四角色重划对齐审计 |
 | [index.md](<plans/ia-next-prep-2026-11-04/index.md>) | 9.5 | 2026-11-04 | S2/S3/S4 第二轮并行施工前审 · 总索引（hub） |
 | [index.md](<plans/ia-s1-prep-2026-11-04/index.md>) | 14.1 | 2026-11-04 | IA 重划 S1 前置只读审计 · 总索引（hub） |
+| [2026-12-05-event-zone-recipes-plan.md](<plans/2026-12-05-event-zone-recipes-plan.md>) | 33.5 | 未入库 | 活动分区配方与完整场地自动布局实施计划 |
 
 ## 四、`docs/archive/`（历史，原文不改写）（116 份）
 
@@ -230,7 +251,7 @@
 | [2026-10-27-Agent框架选型.md](<archive/plan/2026-10-27-Agent框架选型.md>) | 4.6 | 2026-11-05 | Agent 框架选型与集成记录（2026-10-27） |
 | [2026-10-28-Aholo集成规划.md](<archive/plan/2026-10-28-Aholo集成规划.md>) | 11.9 | 2026-11-05 | Aholo 集成宏观规划(v1,2026-10-28) |
 | [2026-11-02-空间物料Chat设计.md](<archive/plan/2026-11-02-空间物料Chat设计.md>) | 12.2 | 2026-11-05 | 空间 / 物料 两个 chat 的设计 |
-| [2026-11-04-新手指引重写.md](<archive/plan/2026-11-04-新手指引重写.md>) | 12.1 | 2026-11-05 | 新手指引重写规格（2026-11-04） |
+| [2026-11-04-新手指引重写.md](<archive/plan/2026-11-04-新手指引重写.md>) | 12.7 | 2026-11-30 | 新手指引重写规格（2026-11-04） |
 | [2026-11-04-Agent空间能力.md](<archive/plan/2026-11-04-Agent空间能力.md>) | 25.1 | 2026-11-05 | 03 · Golden Path 第④步设计：Agent 空间操作与「预览—确认—执行」 |
 | [2026-11-04-GoldenPath规格.md](<archive/plan/2026-11-04-GoldenPath规格.md>) | 10.3 | 2026-11-05 | 07 · Golden Path 规格与验收（2026-11-04） |
 | [2026-11-16-handoff-v5-generation.md](<archive/plan/2026-11-16-handoff-v5-generation.md>) | 9.2 | 2026-11-21 | 幕景 V5 生成安全切片交接（2026-11-16） |
@@ -340,8 +361,8 @@
 | [2026-11-18-case06-blocked.md](<evidence/79/06/2026-11-18-case06-blocked.md>) | 0.8 | 2026-11-18 | 6 四类阻塞界面落点 — blocked（2026-11-18 第四轮） |
 | [2026-11-19-case06-not-logged-in.md](<evidence/79/06/2026-11-19-case06-not-logged-in.md>) | 4.3 | 2026-11-19 | 6 用例 · 分支一：未登录（2026-11-19 第六轮） |
 | [2026-11-19-case06-trigger-runbook.md](<evidence/79/06/2026-11-19-case06-trigger-runbook.md>) | 14.5 | 2026-11-19 | 6 用例 · 剩余三类阻塞的可执行触发 runbook（2026-11-19 第六轮） |
-| [2026-11-18-case07-blocked-no-proposal.md](<evidence/79/07/2026-11-18-case07-blocked-no-proposal.md>) | 3.7 | 2026-11-18 | 第四轮走查：3 / 6 / 7 / 8 / 9 blocked 登记（2026-11-18） |
-| [2026-11-18-case07-round5-supplement.md](<evidence/79/07/2026-11-18-case07-round5-supplement.md>) | 5.2 | 2026-11-19 | 7 待预览时说「等等」— 第五轮补充取证（2026-11-18） |
+| [2026-11-18-case07-blocked-no-proposal.md](<evidence/79/07/2026-11-18-case07-blocked-no-proposal.md>) | 3.7 | 2026-11-30 | 第四轮走查：3 / 6 / 7 / 8 / 9 blocked 登记（2026-11-18） |
+| [2026-11-18-case07-round5-supplement.md](<evidence/79/07/2026-11-18-case07-round5-supplement.md>) | 5.2 | 2026-11-30 | 7 待预览时说「等等」— 第五轮补充取证（2026-11-18） |
 | [2026-11-19-case07-08-round6.md](<evidence/79/07/2026-11-19-case07-08-round6.md>) | 6.8 | 2026-11-19 | 7 / 8 用例 · 第六轮真机复验（2026-11-19） |
 | [2026-11-18-case08-blocked.md](<evidence/79/08/2026-11-18-case08-blocked.md>) | 0.9 | 2026-11-18 | 8 应用中刷新 / 双点确认 / 切项目 — blocked（2026-11-18 第四轮） |
 | [2026-11-18-case08-round5-supplement.md](<evidence/79/08/2026-11-18-case08-round5-supplement.md>) | 3.8 | 2026-11-19 | 8 刷新 / 双点确认 / 切项目 — 第五轮补充取证（2026-11-18） |
@@ -351,9 +372,9 @@
 | [2026-11-19-case09-v3.md](<evidence/79/09/2026-11-19-case09-v3.md>) | 2.5 | 2026-11-19 | 9 v3 复跑：手画边界后仍未取得同轮云端写读（2026-11-19） |
 | [2026-11-19-log-correlation-round6.md](<evidence/79/10/2026-11-19-log-correlation-round6.md>) | 6.3 | 2026-11-19 | 10 · 服务端日志关联（第六轮补证，2026-11-19） |
 | [2026-11-19-log-correlation-runbook.md](<evidence/79/10/2026-11-19-log-correlation-runbook.md>) | 11.3 | 2026-11-19 | 10 · 服务端日志关联的可执行方案（2026-11-19） |
-| [2026-11-18-case11-exports.md](<evidence/79/11/2026-11-18-case11-exports.md>) | 5.1 | 2026-11-18 | 11 导出与旧云 Agent Run（真机走查 · 2026-11-18 第四轮） |
+| [2026-11-18-case11-exports.md](<evidence/79/11/2026-11-18-case11-exports.md>) | 5.1 | 2026-11-30 | 11 导出与旧云 Agent Run（真机走查 · 2026-11-18 第四轮） |
 | [2026-11-18-case11-round5-button-matrix.md](<evidence/79/11/2026-11-18-case11-round5-button-matrix.md>) | 1.6 | 2026-11-19 | 11 导出入口矩阵 — 第五轮补充（2026-11-18） |
-| [2026-11-19-case05-11-round6.md](<evidence/79/11/2026-11-19-case05-11-round6.md>) | 4.0 | 2026-11-19 | 5 用例 · 第六轮：离线（CDP 级）+ 11 导出与旧云 Agent Run（2026-11-19） |
+| [2026-11-19-case05-11-round6.md](<evidence/79/11/2026-11-19-case05-11-round6.md>) | 4.0 | 2026-11-30 | 5 用例 · 第六轮：离线（CDP 级）+ 11 导出与旧云 Agent Run（2026-11-19） |
 | [2026-11-19-signoff-checklist.md](<evidence/79/2026-11-19-signoff-checklist.md>) | 15.1 | 2026-11-21 | 79 户外发布门禁 · 第六轮验收与签字清单（2026-11-19） |
 | [2026-11-20-main-baseline-crosscheck.md](<evidence/79/2026-11-20-main-baseline-crosscheck.md>) | 7.3 | 2026-11-21 | 79 台账缺口 × origin/main 现状对照（2026-11-20，只读核对） |
 | [README.md](<evidence/79/README.md>) | 4.8 | 2026-11-19 | 79 发布证据门禁 |
@@ -393,15 +414,15 @@
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [_findings-browser-2026-11-11.md](<research/_findings-browser-2026-11-11.md>) | 20.7 | 2026-11-30 | 浏览器三车道压测发现清单（2026-11-11） |
+| [2026-11-11-全线压测-多代理扫查.md](<research/2026-11-11-全线压测-多代理扫查.md>) | 23.0 | 2026-11-30 | 全线压测 · 多代理扫查汇总（2026-11-11） |
 | [2026-11-11-petitmaker-agent-run-学习.md](<research/2026-11-11-petitmaker-agent-run-学习.md>) | 4.5 | 2026-11-21 | PetitMaker 智能体首跑实测：卡片与交互模式清单（2026-11-11） |
 | [activity-ai-workbench-gallery-2026-11-04.md](<research/ia-2026-11-04/activity-ai-workbench-gallery-2026-11-04.md>) | 24.0 | 2026-11-21 | 分片 A：活动 — AI 主对话工作台 / 开场画廊 竞品调研底稿 |
 | [review-bingo-canvas-annotation-2026-11-04.md](<research/ia-2026-11-04/review-bingo-canvas-annotation-2026-11-04.md>) | 25.9 | 2026-11-21 | 分片 B · 审校 Bingo：画布钉点评审对标调研底稿 |
 | [space-materials-tool-panels-2026-11-04.md](<research/ia-2026-11-04/space-materials-tool-panels-2026-11-04.md>) | 32.8 | 2026-11-21 | 分片 C（空间 / 物料）IA 重划调研：工具面板如何不人格化、生成动作如何收进库面板 |
 | [2026-11-12-户外2D3D对齐-排查与收口.md](<research/2026-11-12-户外2D3D对齐-排查与收口.md>) | 27.3 | 2026-11-13 | 户外 2D/3D 对齐（51）排查与收口记录 |
-| [_findings-browser-2026-11-11.md](<research/_findings-browser-2026-11-11.md>) | 20.8 | 2026-11-11 | 浏览器三车道压测发现清单（2026-11-11） |
 | [_findings-code-2026-11-11.md](<research/_findings-code-2026-11-11.md>) | 17.0 | 2026-11-11 | 代码静态猎手发现清单（2026-11-11 · 车道 4） |
 | [2026-11-10-yuquan-flower-show-photo-index.md](<research/2026-11-10-yuquan-flower-show-photo-index.md>) | 14.1 | 2026-11-11 | 杭州植物园 2026 菊展 · 照片索引与玉泉鱼跃试排依据 |
-| [2026-11-11-全线压测-多代理扫查.md](<research/2026-11-11-全线压测-多代理扫查.md>) | 23.0 | 2026-11-11 | 全线压测 · 多代理扫查汇总（2026-11-11） |
 | [2026-11-11-线上走查-广州45人切片.md](<research/2026-11-11-线上走查-广州45人切片.md>) | 12.1 | 2026-11-11 | 线上走查：广州会议室6 · 45人社区健康讲座切片（2026-11-11） |
 | [2026-11-11-petitmaker-界面模式走查-补充.md](<research/2026-11-11-petitmaker-界面模式走查-补充.md>) | 9.6 | 2026-11-11 | PetitMaker 界面/交互走查 · 补充（2026-11-11 晚） |
 | [2026-11-06-真实场地基准-HallD5.md](<research/2026-11-06-真实场地基准-HallD5.md>) | 13.2 | 2026-11-09 | 真实场地基准：首个端到端测试样本（2026-11-06） |
@@ -415,10 +436,14 @@
 | [README.md](<research/generation/README.md>) | 2.3 | 2026-11-05 | 生成链路调研（2026-11-01） |
 | [scendance-smart-build-p4-2026-11-04.md](<research/generation/scendance-smart-build-p4-2026-11-04.md>) | 19.4 | 2026-11-05 | 智能建造 P4 收尾：生成前可行域探测、读白只承诺可达座位、件/座单位收口（2026-11-04） |
 
-## 七、`docs/` 其余子目录（10 份）
+## 七、`docs/` 其余子目录（14 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [2026-11-30-gate-landing-ticket.md](<contracts/2026-11-30-gate-landing-ticket.md>) | 12.9 | 2026-12-01 | DB / Edge 闸门落地工单（2026-11-30） |
+| [2026-11-30-plan-contract-review-and-cloud-table.md](<contracts/2026-11-30-plan-contract-review-and-cloud-table.md>) | 36.1 | 2026-12-01 | Plan 契约评审 R1–R6 与云端子资源表需求 |
+| [2026-12-01-gate-review-conclusion.md](<contracts/2026-12-01-gate-review-conclusion.md>) | 11.6 | 2026-12-01 | DB / Edge 闸门 G1–G4 review 复核结论（2026-12-01） |
+| [2026-12-01-gate-signoff-board.md](<contracts/2026-12-01-gate-signoff-board.md>) | 9.2 | 2026-12-01 | G1–G4 / R2 / R4 闸门签字板（2026-12-01） |
 | [vitest-baseline-63b11ae1.md](<quality/vitest-baseline-63b11ae1.md>) | 14.3 | 2026-11-18 | 全量 vitest 基线失败台账 · origin/main @ 63b11ae1 |
 | [ATTRIBUTION.md](<oneplan-icons/ATTRIBUTION.md>) | 11.5 | 2026-11-17 | 第三方图标素材清单（OnePlan 物件库快照） |
 | [NAMES.md](<oneplan-icons/NAMES.md>) | 50.1 | 2026-11-17 | OnePlan 物件名 ↔ 图标文件对照表 |
@@ -430,11 +455,12 @@
 | [2026-10-14-DeepSeek-Agent契约.md](<contracts/2026-10-14-DeepSeek-Agent契约.md>) | 3.5 | 2026-11-05 | DeepSeek 场景 Agent |
 | [2026-11-04-Supabase业务契约.md](<contracts/2026-11-04-Supabase业务契约.md>) | 3.5 | 2026-11-05 | Supabase 业务接入契约 |
 
-## 八、`frontend/`（19 份）
+## 八、`frontend/`（27 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
-| [README.md](<../frontend/README.md>) | 15.6 | 2026-11-22 | 幕景 Scendance · 活动场地工作台 |
+| [AGENTS.md](<../frontend/AGENTS.md>) | 3.9 | 2026-11-30 | Frontend ownership |
+| [README.md](<../frontend/README.md>) | 15.6 | 2026-11-30 | 幕景 Scendance · 活动场地工作台 |
 | [README.md](<../frontend/lib/site-intelligence/README.md>) | 11.1 | 2026-11-13 | Site intelligence integration contract (implemented module; Chat… |
 | [README.md](<../frontend/evals/brief/README.md>) | 4.2 | 2026-11-09 | 活动需求离线评测（合成样本） |
 | [agent-eval-baseline.README.md](<../frontend/scripts/agent-eval-baseline.README.md>) | 1.2 | 2026-11-08 | 幕景 Agent 离线基线 |
@@ -445,8 +471,15 @@
 | [ATTRIBUTION.md](<../frontend/public/material-symbols/ATTRIBUTION.md>) | 0.9 | 2026-11-03 | Material Symbols attribution |
 | [README.md](<../frontend/app/fonts/README.md>) | 0.6 | 2026-10-31 | SIL Open Font License 1.1 (summary for vendored files in this fo… |
 | [README.md](<../frontend/components/room-organizer/assets/README.md>) | 0.9 | 2026-10-27 | Assets |
-| [AGENTS.md](<../frontend/AGENTS.md>) | 1.0 | 2026-10-10 | Frontend ownership |
 | [ASSET-SOURCES.md](<../frontend/ASSET-SOURCES.md>) | 1.6 | 2026-10-10 | Frontend model provenance |
+| [ATTRIBUTION.md](<../frontend/.next-banner/icon-park/ATTRIBUTION.md>) | 0.4 | 未入库 | IconPark attribution |
+| [ATTRIBUTION.md](<../frontend/.next-banner/material-symbols/ATTRIBUTION.md>) | 0.9 | 未入库 | Material Symbols attribution |
+| [README.md](<../frontend/.next-banner/showcase/assets/brand/logo-2026/README.md>) | 6.2 | 未入库 | logo-2026 · 「AI 的门」品牌留档 |
+| [README.md](<../frontend/.next-banner/showcase/assets/brand/README.md>) | 6.0 | 未入库 | 幕景品牌资产 · 总索引 |
+| [README.md](<../frontend/.next-banner/showcase/assets/generated/README.md>) | 1.0 | 未入库 | 生成素材存档 |
+| [README.md](<../frontend/.next-banner/showcase/assets/library/README.md>) | 3.0 | 未入库 | 统一模型库 |
+| [README.md](<../frontend/.next-banner/showcase/assets/models/README.md>) | 4.4 | 未入库 | assets/models/ —— 精选 fixture，不是物料库 |
+| [README.md](<../frontend/.next-banner/showcase/assets/scenes/README.md>) | 1.5 | 未入库 | 场景类别建筑图 |
 | [README.md](<../frontend/public/showcase/assets/brand/logo-2026/README.md>) | 6.2 | 未入库 | logo-2026 · 「AI 的门」品牌留档 |
 | [README.md](<../frontend/public/showcase/assets/brand/README.md>) | 6.0 | 未入库 | 幕景品牌资产 · 总索引 |
 | [README.md](<../frontend/public/showcase/assets/generated/README.md>) | 1.0 | 未入库 | 生成素材存档 |
@@ -454,10 +487,11 @@
 | [README.md](<../frontend/public/showcase/assets/models/README.md>) | 4.4 | 未入库 | assets/models/ —— 精选 fixture，不是物料库 |
 | [README.md](<../frontend/public/showcase/assets/scenes/README.md>) | 1.5 | 未入库 | 场景类别建筑图 |
 
-## 九、`tools/`（8 份）
+## 九、`tools/`（9 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [README.md](<../tools/geo/README.md>) | 4.4 | 2026-12-02 | tools/geo · 高德地图基础服务调用层 |
 | [README.md](<../tools/aholo/README.md>) | 13.1 | 2026-11-22 | tools/aholo · Aholo 采集 / 重建 / 上传 / 验收脚本 |
 | [README.md](<../tools/aholo/walkthrough/README.md>) | 1.6 | 2026-11-22 | Aholo 3DGS 场景漫游（实验页） |
 | [README.md](<../tools/replica-geo/README.md>) | 2.1 | 2026-11-22 | replica-geo · 案例配准与重描流程 |
@@ -467,15 +501,15 @@
 | [README.md](<../tools/catalog/README.md>) | 3.7 | 2026-10-10 | tools/catalog |
 | [README.md](<../tools/floorplan/README.md>) | 6.2 | 2026-10-10 | tools/floorplan |
 
-## 十、其他模块（24 份）
+## 十、其他模块（23 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [README.md](<../data/agent-corpus/README.md>) | 4.8 | 2026-12-01 | Agent 底座语料（agent-corpus） |
+| [outdoor-boundary-close-fix-2026-11-18.md](<../deliverables/outdoor-boundary-close-fix-2026-11-18.md>) | 9.7 | 2026-11-30 | 用地红线无法闭合 · 修复说明（2026-11-18） |
 | [3d-expert.agent.md](<../.github/agents/3d-expert.agent.md>) | 6.1 | 2026-11-22 | --- |
 | [README.md](<../assets/brand/README.md>) | 6.0 | 2026-11-22 | 幕景品牌资产 · 总索引 |
-| [README.md](<../data/agent-corpus/README.md>) | 4.1 | 2026-11-21 | Agent 底座语料（agent-corpus） |
 | [63-飞书版-Agent合格度与断点.md](<../deliverables/63-飞书版-Agent合格度与断点.md>) | 11.0 | 2026-11-21 | 什么样的 AI Agent 才算合格？ |
-| [outdoor-boundary-close-fix-2026-11-18.md](<../deliverables/outdoor-boundary-close-fix-2026-11-18.md>) | 9.8 | 2026-11-20 | 用地红线无法闭合 · 修复说明（2026-11-18） |
 | [outdoor-map-editing-fix-acceptance-2026-11-20.md](<../deliverables/outdoor-map-editing-fix-acceptance-2026-11-20.md>) | 27.7 | 2026-11-20 | 户外地图编辑交互修复 · 独立验收（2026-11-20） |
 | [outdoor-map-editing-interaction-audit-2026-11-20.md](<../deliverables/outdoor-map-editing-interaction-audit-2026-11-20.md>) | 31.3 | 2026-11-20 | 户外规划 · 地图编辑交互审计 |
 | [pr-wip-outdoor-tests.md](<../deliverables/pr-wip-outdoor-tests.md>) | 3.4 | 2026-11-20 | WIP：户外方案 v1–v8 快照（279 例测试未过） |
@@ -494,35 +528,48 @@
 | [README.md](<../assets/library/README.md>) | 3.0 | 2026-10-10 | 统一模型库 |
 | [README.md](<../assets/scenes/README.md>) | 1.5 | 2026-10-10 | 场景类别建筑图 |
 | [reconstruction-development.md](<../supabase/ops/reconstruction-development.md>) | 6.6 | 2026-10-10 | Reconstruction development runbook |
-| [README.md](<../learning-library/oneplan-siteplans/README.md>) | 5.6 | 未入库 | OnePlan 经典案例学习库（Site plans we love） |
 
 ## 十一、仓库根（9 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
-| [HANDOFF.md](<../HANDOFF.md>) | 534.1 | 2026-11-23 | HANDOFF.md — Scendance2026 跨会话交接 |
+| [HANDOFF.md](<../HANDOFF.md>) | 679.0 | 2026-12-04 | HANDOFF.md — Scendance2026 跨会话交接 |
+| [MEMORY.md](<../MEMORY.md>) | 3.8 | 2026-12-04 | Project memory |
+| [CHANGELOG.md](<../CHANGELOG.md>) | 284.7 | 2026-12-01 | 更新记录 |
 | [AGENTS.md](<../AGENTS.md>) | 9.4 | 2026-11-22 | 幕景 Scendance · 项目规范（AI 与人共同必读） |
 | [BACKEND.md](<../BACKEND.md>) | 2.3 | 2026-11-22 | 场景规划 Agent 后端 |
-| [CHANGELOG.md](<../CHANGELOG.md>) | 279.1 | 2026-11-22 | 更新记录 |
 | [ASSET-SOURCES.md](<../ASSET-SOURCES.md>) | 7.7 | 2026-11-21 | 3D asset sources |
-| [MEMORY.md](<../MEMORY.md>) | 2.8 | 2026-11-21 | Project memory |
 | [SUPABASE-EGRESS-AUDIT.md](<../SUPABASE-EGRESS-AUDIT.md>) | 2.6 | 2026-11-20 | Supabase 出网清单（只读审计，2026-11-20） |
 | [README.md](<../README.md>) | 7.7 | 2026-11-19 | 幕景 Scendance |
 | [CONTRIBUTING.md](<../CONTRIBUTING.md>) | 2.3 | 2026-11-18 | 贡献与自动化约定 |
 
-## 十二、agent 草稿（未入库）（1 份）
+## 十二、agent 草稿（未入库）（15 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
 | [SKILL.md](<../.agents/skills/aholo-reality-skill/SKILL.md>) | 8.1 | 未入库 | Aholo Reality |
+| [README.md](<../.agents/skills/building-footprint-seg/README.md>) | 3.9 | 未入库 | building-footprint-seg |
+| [RENDER-DEPLOY.md](<../.agents/skills/building-footprint-seg/RENDER-DEPLOY.md>) | 7.7 | 未入库 | building-footprint-seg 公网部署说明（Render） |
+| [SKILL.md](<../.agents/skills/building-footprint-seg/SKILL.md>) | 8.3 | 未入库 | 影像建筑轮廓提取 |
+| [README.md](<../.agents/skills/place-aoi-backfill/README.md>) | 6.7 | 未入库 | place-aoi-backfill |
+| [RENDER-DEPLOY.md](<../.agents/skills/place-aoi-backfill/RENDER-DEPLOY.md>) | 11.1 | 未入库 | place-aoi-backfill 公网部署说明（Render） |
+| [SKILL.md](<../.agents/skills/place-aoi-backfill/SKILL.md>) | 4.1 | 未入库 | 地点 AOI 补库 |
+| [2026-11-24.md](<../.memsearch/memory/2026-11-24.md>) | 3.6 | 未入库 | 2026-11-24 |
+| [2026-11-26.md](<../.memsearch/memory/2026-11-26.md>) | 8.2 | 未入库 | 2026-11-26 |
+| [2026-11-27.md](<../.memsearch/memory/2026-11-27.md>) | 10.6 | 未入库 | 2026-11-27 |
+| [2026-11-28.md](<../.memsearch/memory/2026-11-28.md>) | 21.1 | 未入库 | 2026-11-28 |
+| [2026-11-29.md](<../.memsearch/memory/2026-11-29.md>) | 6.3 | 未入库 | 2026-11-29 |
+| [2026-11-30.md](<../.memsearch/memory/2026-11-30.md>) | 25.6 | 未入库 | 2026-11-30 |
+| [2026-12-01.md](<../.memsearch/memory/2026-12-01.md>) | 1.2 | 未入库 | 2026-12-01 |
+| [office_action-call_00_SFP4osWW.md](<../.zwork/runs/d30b8403/office_action-call_00_SFP4osWW.md>) | 174.7 | 未入库 | content[0].type: text |
 
 ## 十三、自动体检（每次生成重算）
 
-1. **编号占用**：`docs/` 根 53 份编号文档，占用 01–66；缺号 14 个（08/10/17/18/20/30/31/34/35/38/51/52/53/54）。
+1. **编号占用**：`docs/` 根 55 份编号文档，占用 01–68；缺号 14 个（08/10/17/18/20/30/31/34/35/38/51/52/53/54）。
 2. **重号**：46 号 2 份（`46-Agent运行卫生上线手册-20261116.md` / `46-虚拟场地纸面模式规格-20261117.md`）。
 3. **`docs/plans/` 命名**：9 份无日期前缀（文件名看不出新旧，只能看本表的时间列）。
-4. **未入库**：26 份 md 没有 git 记录（含 agent 草稿）；这些只在本机，别处 checkout 拿不到。
-5. **体量最大**：`HANDOFF.md` 534.1 KB、`CHANGELOG.md` 279.1 KB、`docs/plans/2026-11-16-outdoor-agent-progress.md` 233.5 KB、`docs/plans/2026-11-13-delivery-frontend.md` 152.0 KB、`docs/plans/2026-11-21-indoor-decommission-goal.md` 119.2 KB、`docs/plans/2026-11-19-huajia-material-bom.md` 94.7 KB。
+4. **未入库**：49 份 md 没有 git 记录（含 agent 草稿）；这些只在本机，别处 checkout 拿不到。
+5. **体量最大**：`HANDOFF.md` 679.0 KB、`CHANGELOG.md` 284.7 KB、`docs/plans/2026-11-16-outdoor-agent-progress.md` 233.5 KB、`.zwork/runs/d30b8403/office_action-call_00_SFP4osWW.md` 174.7 KB、`docs/plans/2026-11-13-delivery-frontend.md` 152.0 KB、`docs/plans/2026-11-21-indoor-decommission-goal.md` 149.9 KB。
 
 ## 生成口径
 

@@ -27,6 +27,9 @@ export const BASEMAP_NATIVE_MAX_ZOOM = {
   'amap-satellite': 18,
   'amap-streets': 18,
   'amap-streets-labels': 18,
+  // 2026-12-05：白模 = 高德 style 9，夜间 = 同源 7+8 反相；两档都跟高德其余档同上限。
+  'amap-blank': 18,
+  'amap-night': 18,
   'esri-satellite': 19,
   vec: 18,
   img: 18,

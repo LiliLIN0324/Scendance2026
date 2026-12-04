@@ -1148,98 +1148,6 @@ export function drawBranchAnchor(
   ctx.restore();
 }
 
-/**
- * 2026-11-16 用户：「道路上的 icon 还是没改」——折点上的芯片改成跟属性栏同一套字形。
- *
- * 之前每个折点画的是 OnePlan 贴纸（pedestrian-access / vehicle-access / load-zone）：
- * 那套图自带 PED / VEH / LZ 英文小字与自己的图案，跟属性栏那三颗线性图标
- * （行人 / 货车 / 包裹）不是一套语言，看着像两个产品。这里改成自绘：
- * - 圆片底色 = 动线类型色（与属性栏选中态、图例同源）
- * - 字形 = 同一份 24 单位设计稿（行人 / 货车 / 包裹），白色 1.5 px 外环 + 白色描边
- * - 不画任何文字（2026-11-15 已要求「文字不要显示」）
- */
-export type RouteKindGlyph = 'pedestrian' | 'vehicle' | 'service';
-
-export function drawRouteKindChip(
-  c: PlanCanvasContext,
-  px: { x: number; y: number },
-  kind: RouteKindGlyph,
-  opts: { color: string; diameter?: number; alpha?: number },
-): void {
-  const { ctx } = c;
-  const d = opts.diameter ?? 15;
-  ctx.save();
-  ctx.globalAlpha = opts.alpha ?? 1;
-  // 圆片：底色是动线类型色，外圈白环（深底图上也能压出来）。
-  ctx.beginPath();
-  ctx.arc(px.x, px.y, d / 2 - 0.75, 0, Math.PI * 2);
-  ctx.fillStyle = opts.color;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // 字形：设计稿按 24×24 单位写（与 lucide 同口径），缩放到约 62% 直径。
-  const unit = (d * 0.62) / 24;
-  const gx = (x: number) => px.x + (x - 12) * unit;
-  const gy = (y: number) => px.y + (y - 12) * unit;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.97)';
-  ctx.lineWidth = Math.max(1.1, d * 0.095);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  if (kind === 'pedestrian') {
-    // 行人：头 + 躯干 + 双臂 + 双腿（同 PersonStanding 的骨架）。
-    ctx.beginPath();
-    ctx.arc(gx(12), gy(5.4), 2.5 * unit, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(gx(12), gy(8));
-    ctx.lineTo(gx(12), gy(13.4));
-    ctx.moveTo(gx(6.2), gy(8.6));
-    ctx.lineTo(gx(12), gy(10.8));
-    ctx.lineTo(gx(17.8), gy(8.6));
-    ctx.moveTo(gx(8.6), gy(20.6));
-    ctx.lineTo(gx(12), gy(13.4));
-    ctx.lineTo(gx(15.4), gy(20.6));
-    ctx.stroke();
-  } else if (kind === 'vehicle') {
-    // 车辆：车厢 + 车头 + 两只轮子（同 Truck 的骨架）。
-    ctx.beginPath();
-    ctx.moveTo(gx(3), gy(7));
-    ctx.lineTo(gx(13.6), gy(7));
-    ctx.lineTo(gx(13.6), gy(16));
-    ctx.lineTo(gx(3), gy(16));
-    ctx.closePath();
-    ctx.moveTo(gx(13.6), gy(10.6));
-    ctx.lineTo(gx(17.4), gy(10.6));
-    ctx.lineTo(gx(20.6), gy(13.6));
-    ctx.lineTo(gx(20.6), gy(16));
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(gx(7.2), gy(18.4), 1.7 * unit, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(gx(16.6), gy(18.4), 1.7 * unit, 0, Math.PI * 2);
-    ctx.stroke();
-  } else {
-    // 后勤：立体包裹（同 Package 的骨架：六边形轮廓 + 顶盖 + 中缝）。
-    ctx.beginPath();
-    ctx.moveTo(gx(12), gy(3.2));
-    ctx.lineTo(gx(20.3), gy(7.7));
-    ctx.lineTo(gx(20.3), gy(16.3));
-    ctx.lineTo(gx(12), gy(20.8));
-    ctx.lineTo(gx(3.7), gy(16.3));
-    ctx.lineTo(gx(3.7), gy(7.7));
-    ctx.closePath();
-    ctx.moveTo(gx(3.7), gy(7.7));
-    ctx.lineTo(gx(12), gy(12.2));
-    ctx.lineTo(gx(20.3), gy(7.7));
-    ctx.moveTo(gx(12), gy(12.2));
-    ctx.lineTo(gx(12), gy(20.8));
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 /** 锁定钮是否被点到（热区比视觉大一圈，好点）。 */
 export function hitScopeLockButton(
   rect: { x: number; y: number; w: number; h: number },
@@ -1352,6 +1260,10 @@ export function drawScopeLockButton(
  * 文字锚点原先走 `zoneLabelPixel`（首两点中点 = 第一条边中点），字正好压在外框线上；
  * 改用与分区同一个 `ringCenterPixel`（面积质心，凹形取最近内部点），与 2026-11-15
  * 「分区名字要写在区域正中心」同一口径。
+ *
+ * 2026-12-05 用户：「室内区域那个分区，不要在上面写上这四个字了，因为太显眼了」——
+ * 去掉未命名建筑的「室内区域」兜底字：灰色足迹本身已经说明这是室内，逐块复写反而盖住底图。
+ * OSM 自带真名的建筑仍写自己的名字。
  */
 export function drawBuildingLayer(
   c: PlanCanvasContext,
@@ -1367,12 +1279,12 @@ export function drawBuildingLayer(
     ctx.lineWidth = 1.5;
     ctx.stroke();
     const label = ringCenterPixel(c, building.points);
-    if (label) {
+    if (label && building.name && building.name !== "室内区域") {
       ctx.font = "11px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "rgba(236,241,246,0.92)";
-      ctx.fillText(building.name || "室内区域", label.x, label.y);
+      ctx.fillText(building.name, label.x, label.y);
     }
   }
 }

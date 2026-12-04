@@ -2,6 +2,7 @@
 import { samePlanContent } from '../lib/outdoor-project-store';
 import { computeSmartZoneLayout, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
 import SmartZoneControls from './smart-zone-controls';
+import { isSmartZoneMaterialChoice } from '../lib/smart-zone-material';
 import {
   commitPlanHistory,
   PLAN_HISTORY_LIMIT,
@@ -114,7 +115,6 @@ import {
   drawBoundaryLayer,
   boundaryHaloToneFor,
   drawBranchAnchor,
-  drawRouteKindChip,
   findRouteBranchAnchor,
   drawMapEditHighlight,
   drawBuildingLayer,
@@ -3258,7 +3258,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const old = previous.zones.find(item => item.id === zone.id);
       const rule = rules[zone.id];
       if (!old || !rule || samePlanContent(old.polygon, zone.polygon)) continue;
-      const base = samePlanContent(next.facilities, previous.facilities) ? previous : next;
+      // 缓存只复用单一区域的纯几何预览；组合提案必须使用最新通道、建筑、边界和其他分区。
+      const withoutThisGeometry = { ...next, zones: next.zones.map(item =>
+        item.id === zone.id ? { ...item, polygon: old.polygon } : item) };
+      const base = samePlanContent(withoutThisGeometry, previous) ? previous : next;
       const result = smartZoneResult(base, zone.id, zone.polygon, rule);
       next = { ...next, facilities: result.plan.facilities };
       rules = { ...rules, [zone.id]: result.rule };
@@ -4190,18 +4193,26 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           if (review.routeIds.includes(route.id)) drawMapEditHighlight(layer, route.points, 'route');
         }
       }
-      // H4-b：动线类型贴纸（线型/箭头/选中白描边仍由 drawRouteLayer 负责）。
-      // 2026-11-15 用户指令：「把 icon 放在每个节点上，文字不要显示，icon 和线条同色」。
-      // 所以每个折点都是一枚与线同色的类型芯片；原来「中间一枚芯片 + 其余黑点」的混排取消——
-      // 芯片本身就是节点手柄（可拖、点一下删、拖到相邻就被吸住），不再另画黑点。
-      // 2026-11-16 用户：「道路上的 icon 还是没改」——每个折点不再画 OnePlan 贴纸
-      // （那套图自带 PED / VEH / LZ 英文小字），改成与属性栏同源的自绘芯片：
-      // 底色 = 动线类型色，字形 = 行人 / 货车 / 包裹，白环 + 白描边，不写文字。
-      for (const route of drawnRoutes) {
-        const chipColor = route.color ?? PLANNING_ROUTE_KIND_COLORS[route.kind];
-        for (const pt of route.points) {
+      // 2026-12-05 用户：「车行 / 人行 / 后勤路线上的 icon 有点不好看，把这个图标去掉」。
+      // 折点不再画类型芯片（行人 / 货车 / 包裹）：线型与箭头已经说明动线类型，
+      // 一屏几十枚芯片反而盖住底图。只在选中的那条动线上留小圆点当节点手柄
+      // （可拖、点一下删、拖到相邻被吸住），未选中的动线保持干净。
+      const selectedRouteForDots = selectedRouteRef.current
+        ? drawnRoutes.find(r => r.id === selectedRouteRef.current) ?? null
+        : null;
+      if (selectedRouteForDots) {
+        const dotColor = selectedRouteForDots.color ?? PLANNING_ROUTE_KIND_COLORS[selectedRouteForDots.kind];
+        for (const pt of selectedRouteForDots.points) {
           const p = planPointToPixel(pt, viewport);
-          drawRouteKindChip({ ctx: planCtx, viewport }, p, route.kind, { color: chipColor, diameter: 15, alpha: 0.97 });
+          planCtx.save();
+          planCtx.beginPath();
+          planCtx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+          planCtx.fillStyle = dotColor;
+          planCtx.fill();
+          planCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          planCtx.lineWidth = 1.2;
+          planCtx.stroke();
+          planCtx.restore();
         }
       }
       // 2026-11-15 用户指令「路线和分区一样」：悬停/被吸住的手柄提示还留着——
@@ -10028,9 +10039,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       smartZoneHistoryRef.current.set(stripped, smartZoneSnapshotRules(snapshot));
       return stripped;
     };
+    smartZoneHistoryRef.current.set(next, smartZoneRulesRef.current);
+    const sameEditorSnapshot = (a: SitePlanData, b: SitePlanData) => samePlanContent(a, b)
+      && samePlanContent(smartZoneSnapshotRules(a), smartZoneSnapshotRules(b));
     adoptHistoryStacks({
-      past: prunePlanHistoryStack(historyRef.current, next, strip),
-      future: prunePlanHistoryStack(redoRef.current, next, strip),
+      past: prunePlanHistoryStack(historyRef.current, next, strip, sameEditorSnapshot),
+      future: prunePlanHistoryStack(redoRef.current, next, strip, sameEditorSnapshot),
     });
   }
 
@@ -13076,8 +13090,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     ? smartZoneResult(plan, selectedSmartZone.id, selectedSmartZone.polygon, selectedSmartRule).stats : null;
   // 真实目录与现有实例作为样例；不构造不存在的模型或云端资产。
   const smartZoneChoices = useMemo(() => {
-    const templates = libraryAll.filter(entry => /chair|table|booth|tent|座椅|椅子|桌|摊位/.test(`${entry.slug} ${entry.nameZh}`))
-      .slice(0, 60).map(entry => libraryFacilityTemplate(entry));
+    const templates = libraryAll.map(libraryFacilityTemplate).filter(isSmartZoneMaterialChoice).slice(0, 60);
     const choices: PlanFacility[] = templates.map(template => ({
       id: crypto.randomUUID(), templateId: template.templateId, name: template.name,
       position: { x: 0, y: 0 }, rotationDeg: 0,
@@ -15033,7 +15046,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                       </button>
                     </div>
                     {/* 2026-11-16 用户：「类型也就几个类型，再说一遍，我讨厌下拉选取」——
-                        下拉换成三颗图标直选，颜色用动线类型色（与画布芯片同源）。 */}
+                        下拉换成三颗图标直选，颜色用动线类型色（与画布线色同源）。 */}
                     <div style={{ ...zoneRowStyle, gap: PLANNING_SPACING.xs }}>
                       <span style={{ flex: '0 0 auto', fontSize: PLANNING_TYPOGRAPHY.row }}>类型</span>
                       <div

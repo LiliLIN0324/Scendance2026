@@ -13,6 +13,14 @@ function build(event = '讲座', guests = 45, ring = boundary, nodes = [south], 
   return buildZoneEventProposal({ boundary: ring, nodes, brief: { event, guests }, existingRoutes: routes }, () => `event-${++n}`);
 }
 describe('户外活动逻辑/几何守卫', () => {
+  it('只追问缺失事实，不在追问位置塞入预设活动或人数', () => {
+    expect(outdoorEventIssue(null, null)).toBe('先说你想办什么活动。');
+    expect(outdoorEventIssue(null, 36)).toBe('先说你想办什么活动。');
+    for (const template of outdoorEventTemplates) {
+      expect(outdoorEventIssue(template.label, null)).toBe('这场活动预计多少人？');
+      expect(outdoorEventIssue(template.label, 36)).toBeNull();
+    }
+  });
   it('45人讲座：45把椅子，舞台在前、签到在入场侧，中央3m通道不被占用', () => {
     const p = build(); expect(p).not.toBeNull();
     expect(p!.facilities.filter(f => f.templateId.includes('chair'))).toHaveLength(45);
@@ -53,7 +61,7 @@ describe('户外活动逻辑/几何守卫', () => {
     expect(build('讲座', 250)).toBeNull();
     // 未知类型：没有现成模板 ≠ 不能做——issue 为空，走通用需求路径，不套假模板。
     expect(outdoorEventIssue('烟花燃放', 45)).toBeNull();
-    expect(outdoorEventIssue('讲座', null)).toContain('人数');
+    expect(outdoorEventIssue('讲座', null)).toBe('这场活动预计多少人？');
   });
   it('沿岸类（钓鱼）人数可空、不进模板注册表，模板生成器不硬套市集网格', () => {
     expect(isShorelineEvent('钓鱼比赛')).toBe(true);
@@ -110,7 +118,7 @@ it('translated ENU anchors do not turn an 80x70m site into a different scale',()
 
 /**
  * D1 模板注册表：识别正则/参数表/摆法以注册表条目为唯一来源，
- * 「目前支持」话术与示例说法从注册表动态生成；注册新模板接线自动跟上，空注册表给统一话术。
+ * 「目前支持」话术从注册表动态生成；注册新模板接线自动跟上，空注册表给统一话术。
  */
 describe('D1 模板注册表',()=>{
  /** 测试注入的最小模板：只验证注册表接线（识别/话术/派发），不承载真实几何。
@@ -118,7 +126,7 @@ describe('D1 模板注册表',()=>{
   * 改用注册表里不存在的类型，避免与真实条目抢 first-match。 */
  function stubTemplate(): OutdoorEventTemplate {
   return {
-   id:'registry-stub', label:'测试活动甲', match:/测试活动甲/u, example:'50 人测试活动甲', note:'测试活动甲', aisleWidth:3,
+   id:'registry-stub', label:'测试活动甲', match:/测试活动甲/u, note:'测试活动甲', aisleWidth:3,
    measure:()=>({ width:22, depth:40, mainHeight:20, aisleEndY:30 }),
    zones:ctx=>({ main:ctx.zone('reserved','测试区',1,7,ctx.width-2,ctx.layout.mainHeight), stage:null }),
    fill:ctx=>(ctx.place('booth-2x2','仪式亭',4,10,2,2,ctx.main)?1:null),
@@ -132,7 +140,7 @@ describe('D1 模板注册表',()=>{
    expect(supportedOutdoorEvent('80 人市集')?.id).toBe('market');
    expect(supportedOutdoorEvent('45 人讲座')?.id).toBe('lecture');
    expect(outdoorEventIssue('测试活动甲',30)).toBeNull();
-   expect(outdoorEventIssue(null,null)).toContain('测试活动甲');
+   expect(outdoorEventIssue(null,null)).toBe('先说你想办什么活动。');
    expect(outdoorEventTemplatesSummary()).toContain('测试活动甲');
    const p=build('测试活动甲',30);
    expect(p).not.toBeNull();
@@ -147,7 +155,7 @@ describe('D1 模板注册表',()=>{
   try{
    expect(supportedOutdoorEvent('80 人市集')).toBeNull();
    expect(outdoorEventTemplatesSummary()).not.toContain('市集');
-   expect(outdoorEventIssue(null,null)).toBe('先说活动类型，或沿岸类的「钓鱼比赛」。');
+   expect(outdoorEventIssue(null,null)).toBe('先说你想办什么活动。');
   }finally{
    outdoorEventTemplates.push(...saved);
   }
@@ -247,9 +255,9 @@ describe('D2 模板扩展（八类新活动模板）',()=>{
   for(const label of ['相亲/社交市集','市集','发布会','讲座','婚礼','演出/音乐会','美食节','车展','运动会','展览']){
    expect(summary).toContain(label);
   }
-  expect(outdoorEventIssue('美食节',null)).toContain('人数');
-  expect(outdoorEventIssue('车展',null)).toContain('人数');
-  expect(outdoorEventIssue('相亲会',null)).toContain('人数');
+  expect(outdoorEventIssue('美食节',null)).toBe('这场活动预计多少人？');
+  expect(outdoorEventIssue('车展',null)).toBe('这场活动预计多少人？');
+  expect(outdoorEventIssue('相亲会',null)).toBe('这场活动预计多少人？');
  });
 });
 /**

@@ -154,3 +154,25 @@ describe('智能分区控件', () => {
     expect(screen.queryByTestId('smart-zone-limited')).toBeNull();
   });
 });
+
+it('宴会桌不误选portable设施，观众席不误选旋转飞椅', () => {
+  const input = props();
+  const toilet = { ...table, id: crypto.randomUUID(), templateId: 'oneplan:scale-fg:portable-toilet', name: '便携厕所' };
+  const ride = { ...chair, id: crypto.randomUUID(), templateId: 'oneplan:scale-fg:chair-o-planes', name: '旋转飞椅' };
+  render(<SmartZoneControls {...input} choices={[toilet, ride, chair, table]} />);
+  const select = screen.getByRole('combobox', { name: '排布物料' }) as HTMLSelectElement;
+  expect(select.value).toBe(chair.id);
+  fireEvent.click(screen.getByRole('button', { name: '宴会桌' }));
+  expect(select.value).toBe(table.id);
+});
+
+it('当前模式无匹配物料时先明确选择，不把第一件自动当成桌椅', () => {
+  const input = props();
+  const toilet = { ...table, id: crypto.randomUUID(), templateId: 'oneplan:scale-fg:portable-toilet', name: '便携厕所' };
+  render(<SmartZoneControls {...input} choices={[toilet]} />);
+  const select = screen.getByRole('combobox', { name: '排布物料' }) as HTMLSelectElement;
+  expect(select.value).toBe('');
+  expect((screen.getByRole('button', { name: '启用自动排布' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '启用自动排布' }));
+  expect(input.onApply).not.toHaveBeenCalled();
+});

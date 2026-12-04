@@ -24,6 +24,8 @@ export function SourceThumb({ id }: { id: MapSourceId }) {
     osm: { bg: '#EAF3E4', road: '#FFFFFF', block: '#D8E8D0', mode: 'street' },
     'carto-light': { bg: '#F3F1EC', road: '#FFFFFF', block: '#E3DFD5', mode: 'street' },
     'amap-streets-labels': { bg: '#EDF3EE', road: '#FFFFFF', block: '#DCEAE6', mode: 'street' },
+    'amap-blank': { bg: '#F7F5F2', road: '#E7E3DC', block: '#EFECE6', mode: 'street' },
+    'amap-night': { bg: '#14181F', road: '#4A5262', block: '#1E242E', mode: 'dark' },
     'esri-satellite': { bg: '#4E6B55', road: '#7C8F6B', block: '#3E5A46', mode: 'satellite' },
     vec: { bg: '#EAF0F6', road: '#D4DCE6', block: '#DDE7F0', mode: 'vector' },
     img: { bg: '#4E6B55', road: '#6B805E', block: '#3E5A46', mode: 'satellite' },

@@ -603,13 +603,18 @@ describe('route / node / worker drawing (H2-d)', () => {
     expect(darkWorker.cap.fills).toContain(planLabelInk('dark').fill);
   });
 
-  it('names the building footprint 「室内区域」, not 「室内 · 禁区」', () => {
-    // 2026-12-02 用户：「这个生成的室内不要写室内禁区，他和我的分区里面的室内区域完全是一个概念」。
-    // 禁排是排布引擎的判据，不是这块地在这张图上的名字；图上只留分区语义那一个词。
+  it('draws no text on unnamed indoor footprints (no 「室内区域」 fallback)', () => {
+    // 2026-12-05 用户：「室内区域那个分区，不要在上面写上这四个字了，因为太显眼了」——
+    // 灰色足迹本身已经说明是室内，不再逐块复写兜底字。
     const building = { id: 'building:0', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }] };
     const unnamed = makeCtx();
     drawBuildingLayer({ ctx: unnamed.ctx, viewport: view } as PlanCanvasContext, [building]);
-    expect(unnamed.cap.texts).toEqual(['室内区域']);
+    expect(unnamed.cap.texts).toEqual([]);
+
+    // 遗留数据里名字就是「室内区域」的也不写（同一句话不能换个来源又冒出来）。
+    const legacy = makeCtx();
+    drawBuildingLayer({ ctx: legacy.ctx, viewport: view } as PlanCanvasContext, [{ ...building, name: '室内区域' }]);
+    expect(legacy.cap.texts).toEqual([]);
 
     // OSM 带真名时照用真名，不改场地既有信息。
     const named = makeCtx();
@@ -620,12 +625,12 @@ describe('route / node / worker drawing (H2-d)', () => {
   it('centers the building label inside the footprint instead of on its outline', () => {
     // 2026-12-04 用户：「这个生成的室内区域应该放在正中，而不是边线上」。
     // 旧锚点是 `zoneLabelPixel`（首两点中点 = 第一条边的中点），字正好压在外框线上。
-    const building = { id: 'building:0', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }] };
+    const building = { id: 'building:0', name: '国大城市广场', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }] };
     const { ctx, cap } = makeCtx();
     drawBuildingLayer({ ctx, viewport: view } as PlanCanvasContext, [building]);
     expect(cap.textAt).toHaveLength(1);
     const at = cap.textAt[0]!;
-    expect(at.text).toBe('室内区域');
+    expect(at.text).toBe('国大城市广场');
     // 矩形：落笔点就是形心（像素）。
     const center = planPointToPixel({ x: 10, y: 5 }, view);
     expect(at.x).toBeCloseTo(center.x, 3);
@@ -640,6 +645,7 @@ describe('route / node / worker drawing (H2-d)', () => {
     // 凹形建筑的形心可能落在多边形外（U 形两张腿之间的空当），要求仍在内部取点。
     const u = {
       id: 'building:1',
+      name: '国大城市广场',
       points: [
         { x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 10 }, { x: 8, y: 10 },
         { x: 8, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 10 }, { x: 0, y: 10 },

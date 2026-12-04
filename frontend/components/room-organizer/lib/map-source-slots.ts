@@ -66,6 +66,9 @@ const ROLE_OF_SOURCE: Record<MapSourceId, MapSlotRole> = {
   vec: 'streets',
   'carto-light': 'tone',
   'carto-dark': 'tone',
+  // 2026-12-05 用户：白模与夜间都进「单色/视觉」槽，可置顶替掉 Carto。
+  'amap-blank': 'tone',
+  'amap-night': 'tone',
 };
 
 export function slotRoleForSource(source: MapSourceId): MapSlotRole {
