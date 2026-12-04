@@ -129,6 +129,8 @@ P4 验收
 - **分享 / 导出通路在位**：分享弹窗四标签（分享 / 发布 / 案例 / 导出）；分享面板三开关（落钉意见 / 可切图层 / 可切底图）+「送出评审链接」+ Bingo 入口；导出四格式按钮在位——PNG 效果图、CSV 物料清单、GeoJSON 场地范围、PDF 演示稿。CSV / GeoJSON 动作均派发，回执文案「已交给画布导出 · 未保存版本 · 含未保存修改；这条链路没有完成回执，没看到文件就重试」；派发过程无未捕获异常（除上述 ws 404）。
 - **3D 接管空态走查**：切 3D 后画布接管，空态提示「还没有用地红线：切回 2D 画一圈，这里就会立起你的场地」，按钮簇显示「当前 3D · 切回 2D 平面」，未崩、无业务未捕获异常；本地无点云 / 模型样本，3D 实体与出图留样本窗口复验。切 3D 一条单次 500，54329 业务 REST 终态全 ok，未定位到后端端点，疑懒加载样本资产 / dev 按需编译，同线上 R2 GLB 中止口径，挂生产 build 复验。
 - **未完成 / 仍挂账**：未放件落盘保存、未出 PNG/PDF 成图、未送出评审链接生成云端快照；文件真实落盘与成图需干净窗口 + lease grant + 浏览器下载回执 + realtime/DB + 模型/点云样本复核。ws 404 与 CORS 为本地联调环境口径，不计业务 JS error；生产 build 单挂载是否同样双持锁待生产 build 复验。
+- **后端基线复核（12-04）**：全量串行 **2 failed / 1986 passed / 6 skipped（1994）**。`agent-events` 2 例夹具对齐 `plan:null` 转绿（详见 §7.4 订正）；剩 corpus 2 例为本机 untracked 资料盘残留，干净检出转绿，不删用户资料。根 `tsc --noEmit` 0；无台账外新增断言红。
+- **前端定向复核（12-04，无生产码改动）**：F4/F2 地基 `site-plan-store` + `plan-version-view` 23 绿；`agent-panel` 426 绿 / 41 skip / 1 例全量红（休息区 deferred 预览），定向单跑 **2902ms 转绿**，定性高负载墙钟/时序抖动，非断言红；`use-outdoor-agent-workflow` 154 绿 / 2 skip；`creative-studio` 320 绿 / 48 skip。无台账外新增真红；前端 `tsc --noEmit` 0。W 桶直渲染套件装配夹具仍挂干净窗口 + Node26 逐套件补，本轮不硬补。
 
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
@@ -288,9 +290,9 @@ P4 验收
 
 - 修复前全量 35 failed / 1954 passed；串行复跑拆分两组：并行墙钟 / DB 冷启动 / init hook 超时簇（`config`、`hunyuan-config`、`asset-upload` beforeAll、`agent-guard-readiness`、`merged-library`、`pay-subscription`）串行复绿；稳定断言红 8 例。
 - **runner failed 4 例（已修，夹具白名单漂移）**：`agent-seating-tool`、`local-bailian-trial`、`local-chat-agent-loop`、`local-lux3d-agent-synthetic`，堆栈 `fetchJson` ← `executeAgentRun`，provider 围栏回 503。探针抓到 denied 工具为 `update_plan`：39a0990b 给生产 runner 加的全局任务清单工具（执行分支只 `observePlan`，不碰户外草稿，室内/户外流都可调用），本地 trial provider 夹具白名单 `scripts/local-chat-trial-provider.ts` `trialAgentTools` 未同步收录，55 行工具名围栏拒绝。修法：夹具白名单补 `update_plan`；未改生产 runner / 契约 / 共享 zod。补后 5 文件 48 例全绿，未知工具 `unknown_write` 仍 503 护栏在位。`search_web`/`fetch_page`/`search_places` 受 env ready 门控，本地 trial 环境默认关闭、不进 offered，白名单不含属设计一致，非缺口。
-- **`agent-events` 2 例（沿用 #196 DB/G2 闸门挂账）**：PGlite 基座回读事件形状 / nextCursor 深度相等不符，依赖 `database()` 持久化基座；测试与生产 `agent-events.ts` 本轮、并行线均未改动。非解耦代码缺陷，待 DB 迁移 / 基座扩展就位后复核。
-- **corpus 素材簇 2 例（本地 untracked 资料包残留，干净检出不红）**：`agent-corpus-cases`（VN-01 白马湖B馆 2 份 csv 标 `inRepo=false` 却在本机磁盘存在，`present` 计数 2 ≠ 0）、`agent-corpus-venue-layouts`（5 份来源标未入库，本机落盘致 `missing=0` ≠ 5，sha256 与台账一致）。来源目录 `deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/` 整目录 untracked（mtime 2026-11-18，从未 `git add`），台账标注与 git 跟踪状态一致；测试按磁盘存在性判定，本机有残留才红，干净检出文件全缺即走 missing 分支转绿。不删用户资料、不改台账标注，随资料包正式入库时按实际文件数一起核对。
-- 修复后串行全量：**3 failed 文件 / 4 failed / 1991 passed / 6 skipped（2001）**，剩余 4 例全部落在上述已挂账三簇，无台账外新增断言红。
+- **`agent-events` 2 例（2026-12-04 已转绿，夹具形状对齐）**：初判沿用 #196「PGlite 基座回读缺 `plan` 字段，待 DB 迁移/基座扩展」。12-04 复核方向订正：`20261202120000_agent_plan_frames.sql`（提交 39a0990b，已在 origin/main）让 list 每行 `jsonb_build_object` 固定展开 `plan` 键，非 plan 帧回读 `plan:null`；前端 zod（`agent-run-events.ts:28/46`，注释「迁移后 list 会给每一行都带 plan 键，必须容许」）与前端测试已对齐，仅后端 `tests/agent-events.test.ts` 两处 `toEqual` 期望对象漏 `plan:null`。修法：期望对象补 `plan:null`，未改迁移 SQL / Edge 契约 / shared zod / 生产 runner。补后套件 12/12 绿；根 tsc 0。
+- **corpus 素材簇 2 例（本地 untracked 资料包残留，干净检出不红；12-04 仍挂账）**：`agent-corpus-cases`（VN-01 白马湖B馆 2 份 csv 标 `inRepo=false` 却在本机磁盘存在，`present` 计数 2 ≠ 0）、`agent-corpus-venue-layouts`（5 份来源标未入库，本机落盘致 `missing=0` ≠ 5，sha256 与台账一致）。来源目录 `deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/` 整目录 untracked（mtime 2026-11-18，从未 `git add`），台账标注与 git 跟踪状态一致；测试按磁盘存在性判定，本机有残留才红，干净检出文件全缺即走 missing 分支转绿。不删用户资料、不改台账标注，随资料包正式入库时按实际文件数一起核对。
+- 2026-12-04 串行全量复核：**2 failed 文件 / 2 failed / 1986 passed / 6 skipped（1994）**，剩余 2 例全部落在 corpus 资料残留簇，无台账外新增断言红。
 
 ### 7.5 F4 版本化 plan store 摸底（2026-12-02，只读现状，未动生产码）
 

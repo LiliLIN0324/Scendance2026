@@ -27,7 +27,7 @@ describe('bounded agent execution observations',()=>{
   await f.backend.agentEvents!(owner,'append',{projectId,id,claim,event:finished});
   const api=createApi(f.backend,()=>undefined);
   const res=await api(new Request(`https://local.test/projects/${projectId}/agent-runs/${id}/events?after=0`,{headers:{authorization:`Bearer ${owner}`}}));
-  expect(res.status).toBe(200);expect(await res.json()).toEqual({events:[{seq:1,kind:'tool',...started,argsSummary:null,durationMs:null,round:null,thought:null},{seq:2,kind:'tool',...finished,argsSummary:null,durationMs:null,round:null,thought:null}],nextCursor:2,mayBeIncomplete:true});
+  expect(res.status).toBe(200);expect(await res.json()).toEqual({events:[{seq:1,kind:'tool',...started,argsSummary:null,durationMs:null,round:null,thought:null,plan:null},{seq:2,kind:'tool',...finished,argsSummary:null,durationMs:null,round:null,thought:null,plan:null}],nextCursor:2,mayBeIncomplete:true});
   const empty=await f.backend.agentEvents!(owner,'list',{projectId,id,after:2});expect(empty).toEqual({events:[],nextCursor:2,mayBeIncomplete:true});
   const denied=await api(new Request(`https://local.test/projects/${projectId}/agent-runs/${id}/events?after=0`,{headers:{authorization:`Bearer ${editor}`}}));expect(denied.status).toBe(404);
   const malformed=await api(new Request(`https://local.test/projects/${projectId}/agent-runs/${id}/events?after=1&after=2`,{headers:{authorization:`Bearer ${owner}`}}));expect(malformed.status).toBe(422);
@@ -50,8 +50,8 @@ describe('bounded agent execution observations',()=>{
   await expect(f.backend.agentEvents!(owner,'append',{projectId,id,claim,event:{...base,PRIVATE:'x'}})).rejects.toBeTruthy();
   const listed=await f.backend.agentEvents!(owner,'list',{projectId,id,after:0});
   expect(listed.events).toEqual([
-   {seq:1,kind:'tool',...base,argsSummary:within,durationMs:0,round:null,thought:null},
-   {seq:2,kind:'tool',...base,argsSummary:null,durationMs:300000,round:null,thought:null},
+   {seq:1,kind:'tool',...base,argsSummary:within,durationMs:0,round:null,thought:null,plan:null},
+   {seq:2,kind:'tool',...base,argsSummary:null,durationMs:300000,round:null,thought:null,plan:null},
   ]);
   await f.backend.agent!(owner,'cancel',{projectId,id});
  });
