@@ -247,7 +247,10 @@ describe('untrusted share hashes (#332)', () => {
     expect(await readShareHash(hash)).toEqual({ ok: false, reason: 'too-large' });
     // Inflating stops at MAX_LAYOUT_JSON_BYTES instead of materialising 30 MB
     // and parsing it; generous for slow CI machines.
-    expect(performance.now() - started).toBeLessThan(1000);
+    // 空载 20–40 ms；本机满负载跑全量（964 个文件并行、jsdom 占满）实测到过 5.5 s。
+    // 这条守的是「别整包展开后卡死」，不是微基准；「没整包展开」由上一行的
+    // too-large 与 inflateRawBounded 的 8 MiB 上限保证，故预算放到 8 s。
+    expect(performance.now() - started).toBeLessThan(8000);
   });
 
   it('a payload just under the output budget still reaches the schema', async () => {

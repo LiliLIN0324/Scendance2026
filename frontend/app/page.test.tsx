@@ -205,7 +205,7 @@ describe('workspace entry and draft round trips', () => {
     expect(createObjectURL).toHaveBeenCalledOnce();
     rendered.unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:kept-reference');
-  }, 15000);
+  }, 45000);
 
   // 旧「按这份细表生成预览」入口已下线；待确认提案的新路径不在本用例覆盖范围。
   it.skip('keeps a pending real proposal available for confirmation without regenerating it', async () => {
@@ -247,7 +247,7 @@ it('opens the outdoor planning directly at cold root — no "找场地" detour',
   await screen.findByRole('button', { name: '打开 Bingo Agent' });
   expect(navigation.replace).not.toHaveBeenCalled();
   expect(screen.queryByLabelText('密码')).toBeNull();
-}, 15000);
+}, 45000);
 
 it('keeps the root workspace when there is a recent local draft', async () => {
   localStorage.setItem('scendance-editor-local-v1', JSON.stringify({ floors: [{ items: [{ id: 'kept' }] }] }));
@@ -304,4 +304,4 @@ it('切换活动不重载文档：只换工作台当前项目与 URL', async () 
   });
   expect(window.location.search).toBe('?project=replica-abc&mode=outdoor');
   expect(navigation.replace).not.toHaveBeenCalled();
-}, 15000);
+}, 45000);

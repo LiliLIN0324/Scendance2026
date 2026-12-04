@@ -3951,7 +3951,7 @@ describe('T-VENUE-FEEL 只改尺寸的手感', () => {
     // 场地和物料都需确认后才写入。
     expect(onApply).not.toHaveBeenCalled();
     expect(screen.getByText(/场地将从 .* 改为 .*确认前不会修改场地/)).toBeTruthy();
-  }, 25000);
+  }, 60000);
 
   it('shows removed objects and dimensions in the candidate before applying once', async () => {
     const onApply = vi.fn(), onPreview = vi.fn();
@@ -3970,7 +3970,7 @@ describe('T-VENUE-FEEL 只改尺寸的手感', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认布置' }));
     await waitFor(() => expect(onApply).toHaveBeenCalledOnce());
     expect((onApply.mock.calls[0]![0] as RoomLayout).width).toBe(6);
-  }, 25000);
+  }, 60000);
 
   it('rejects a size-only change that would delete existing furniture', async () => {
     const onApply = vi.fn();
@@ -4013,7 +4013,7 @@ describe('T-VENUE-FEEL 只改尺寸的手感', () => {
     expect(onApply).not.toHaveBeenCalled();
     expect(screen.queryByText(/这版将移除 1 个已有区域标注/)).toBeNull();
     expect(onPreview.mock.calls.at(-1)?.[0].floors[0].zones).toContainEqual(zone);
-  }, 25000);
+  }, 60000);
 
   it('shows rest area geometry and the example bench before confirmation', async () => {
     const onApply = vi.fn();
@@ -4023,7 +4023,7 @@ describe('T-VENUE-FEEL 只改尺寸的手感', () => {
     expect(onApply).not.toHaveBeenCalled();
     expect(screen.getByText(/休息区（待核验）：\d+\.\d m²，中心坐标/)).toBeTruthy();
     expect(screen.getByText(/示意长椅 1.4 × 0.4 m.*通行和消防条件待核验/)).toBeTruthy();
-  }, 25000);
+  }, 60000);
 });
 
 describe('T-PLAN 按图纸估跟住说过的面积', () => {
@@ -4050,7 +4050,7 @@ describe('T-PLAN 按图纸估跟住说过的面积', () => {
     const dims = line.textContent?.match(/估的 ([\d.]+) × ([\d.]+) m/);
     expect(Number(dims?.[1]) * Number(dims?.[2])).toBeGreaterThan(12 * 8);
     vi.unstubAllGlobals();
-  }, 25000);
+  }, 60000);
 
   it('报出 100 米上限，并把被拒的尺寸从简报里收回——画布没变，简报就不能跟着变', async () => {
     const onApply = vi.fn();
@@ -4060,7 +4060,7 @@ describe('T-PLAN 按图纸估跟住说过的面积', () => {
     expect(onApply).not.toHaveBeenCalled();
     await waitFor(() => expect(within(screen.getByLabelText('活动简报')).getByText(/室内 · 12 × 8 m/)).toBeTruthy());
     expect(screen.getByLabelText('活动简报').textContent).not.toContain('200 × 150');
-  }, 25000);
+  }, 60000);
 });
 
 describe('T-ATTACH 图纸照片先进输入框', () => {
@@ -4086,7 +4086,7 @@ describe('T-ATTACH 图纸照片先进输入框', () => {
     expect(screen.queryByRole('button', { name: /移除附件/ })).toBeNull();
     await waitFor(() => expect(screen.queryByRole('button', { name: '发送' })).toBeNull());
     vi.unstubAllGlobals();
-  }, 25000);
+  }, 60000);
 
   it('最多 10 张：第 11 张不加进来，并说清原因', async () => {
     vi.stubGlobal('Image', class {
@@ -4105,7 +4105,7 @@ describe('T-ATTACH 图纸照片先进输入框', () => {
     await waitFor(() => expect(screen.queryAllByRole('button', { name: /移除附件/ })).toHaveLength(10));
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  }, 25000);
+  }, 60000);
 
   it('截图粘进输入框：挂成待发附件，不把文件名写进正文', async () => {
     vi.stubGlobal('Image', class {
@@ -4124,7 +4124,7 @@ describe('T-ATTACH 图纸照片先进输入框', () => {
     expect(screen.getByRole('button', { name: /移除附件/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: '发送' })).toBeTruthy();
     vi.unstubAllGlobals();
-  }, 25000);
+  }, 60000);
 
   it('纯文字粘贴不被截下，仍走浏览器默认行为', async () => {
     render(<LocalHarness initial={makeLayout({ width: 12, height: 8 })} onApply={vi.fn()}/>);
@@ -4160,7 +4160,7 @@ describe('T-ATTACH 发出去的截图留在对话里', () => {
     await waitFor(() => expect(document.querySelectorAll('.ap-feed .ap-user img.ap-msg-image')).toHaveLength(1));
     expect(document.querySelector('.ap-feed .ap-user')?.textContent ?? '').not.toContain('📎');
     vi.unstubAllGlobals();
-  }, 25000);
+  }, 60000);
 });
 
 describe('活动在左侧工作台（S1 后默认脸）', () => {

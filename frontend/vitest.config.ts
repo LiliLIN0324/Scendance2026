@@ -24,8 +24,11 @@ export default defineConfig({
     include: ['app/**/*.test.{ts,tsx}', 'components/**/*.test.{ts,tsx}', 'lib/**/*.test.{ts,tsx}'],
     // 真实 GLB 解码 / GLTF 重载与卫星贴图用例单跑就要 3–8 秒；并行 worker
     // 下 5 秒默认值会产生假超时。放宽上限，不改任何断言。
-    testTimeout: 20_000,
-    hookTimeout: 20_000,
+    // 2026-12-04：本机 964 个文件并行跑全量时，纯 fs 扫描类用例（brand-tokens
+    // 走 app/components/lib 全树）实测也会越过 20 s，而单跑 1–2 s。超时只挡
+    // "真的卡死"，语义由断言负责，故上限放到 90 s；判定真红一律以定向单跑为准。
+    testTimeout: 90_000,
+    hookTimeout: 60_000,
     // Node 20: undici 8 (via jsdom 30) needs worker_threads.markAsUncloneable.
     execArgv: ['--require', './polyfill-mark-as-uncloneable.cjs'],
   },
