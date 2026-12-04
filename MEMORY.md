@@ -35,3 +35,13 @@
 - 2026-11-21 的回潮链（防再犯）：`a836087e`（00:06）删掉 composer 常驻灰字并留反向断言；
   `2ef2a645`（14:31）在同一位置换一句话加回「我会出错…」，旧断言钉的是原句所以没拦住。
   结论：常驻提示按**位置**断言；`docs/50` 的 I6 已标「用户否决，不落码」，不得照文档再加。
+
+## `.git` 瘦身与 `.next*` 忽略规则（2026-12-04 用户确认，已收口）
+
+- 本机 `.git` 从 4,088 MB 清理到 430.6 MB，主线历史未改写，`HEAD` 仍为 `4e4c1d96`：
+  先 `git prune --expire=now` 清掉 2026-11-26 一次 `git add` 遗留的悬空 ZIP（OSM 建筑数据打包，约 3.26 GB）；
+  `git gc` 合并 pack；经用户确认删除 9 个 `refs/codex/turn-diffs/*` 快照（不可恢复）后再 `git gc --prune=now`。
+- `.gitignore` 第 18 行由 `frontend/.next-*/` 改为 `frontend/.next*/`（commit `4e4c1d96`，已推 `origin/main`）。
+  原写法匹配不到 `frontend/.next.e2e-old`，codex checkpoint 因此把约 1.4 GB webpack 缓存快照进对象库。
+- **这条规则是刻意改的，不要再改回 `.next-*/`，也不要为「兼容旧写法」加回窄规则。**
+  构建缓存一律不入库；以后确需再清 `.git`，先只读盘点体积构成并报告，再由用户确认删除范围，不擅自 prune 或删 refs。
