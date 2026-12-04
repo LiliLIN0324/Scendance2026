@@ -2,6 +2,7 @@
 import { samePlanContent } from '../lib/outdoor-project-store';
 import { computeSmartZoneLayout, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
 import SmartZoneControls from './smart-zone-controls';
+import { isSmartZoneMaterialChoice } from '../lib/smart-zone-material';
 import {
   commitPlanHistory,
   PLAN_HISTORY_LIMIT,
@@ -3258,7 +3259,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const old = previous.zones.find(item => item.id === zone.id);
       const rule = rules[zone.id];
       if (!old || !rule || samePlanContent(old.polygon, zone.polygon)) continue;
-      const base = samePlanContent(next.facilities, previous.facilities) ? previous : next;
+      // 缓存只复用单一区域的纯几何预览；组合提案必须使用最新通道、建筑、边界和其他分区。
+      const withoutThisGeometry = { ...next, zones: next.zones.map(item =>
+        item.id === zone.id ? { ...item, polygon: old.polygon } : item) };
+      const base = samePlanContent(withoutThisGeometry, previous) ? previous : next;
       const result = smartZoneResult(base, zone.id, zone.polygon, rule);
       next = { ...next, facilities: result.plan.facilities };
       rules = { ...rules, [zone.id]: result.rule };
@@ -10028,9 +10032,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       smartZoneHistoryRef.current.set(stripped, smartZoneSnapshotRules(snapshot));
       return stripped;
     };
+    smartZoneHistoryRef.current.set(next, smartZoneRulesRef.current);
+    const sameEditorSnapshot = (a: SitePlanData, b: SitePlanData) => samePlanContent(a, b)
+      && samePlanContent(smartZoneSnapshotRules(a), smartZoneSnapshotRules(b));
     adoptHistoryStacks({
-      past: prunePlanHistoryStack(historyRef.current, next, strip),
-      future: prunePlanHistoryStack(redoRef.current, next, strip),
+      past: prunePlanHistoryStack(historyRef.current, next, strip, sameEditorSnapshot),
+      future: prunePlanHistoryStack(redoRef.current, next, strip, sameEditorSnapshot),
     });
   }
 
@@ -13076,8 +13083,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     ? smartZoneResult(plan, selectedSmartZone.id, selectedSmartZone.polygon, selectedSmartRule).stats : null;
   // 真实目录与现有实例作为样例；不构造不存在的模型或云端资产。
   const smartZoneChoices = useMemo(() => {
-    const templates = libraryAll.filter(entry => /chair|table|booth|tent|座椅|椅子|桌|摊位/.test(`${entry.slug} ${entry.nameZh}`))
-      .slice(0, 60).map(entry => libraryFacilityTemplate(entry));
+    const templates = libraryAll.map(libraryFacilityTemplate).filter(isSmartZoneMaterialChoice).slice(0, 60);
     const choices: PlanFacility[] = templates.map(template => ({
       id: crypto.randomUUID(), templateId: template.templateId, name: template.name,
       position: { x: 0, y: 0 }, rotationDeg: 0,
