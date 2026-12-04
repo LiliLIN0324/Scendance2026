@@ -1,6 +1,6 @@
 import { beforeAll,afterAll,beforeEach,describe,it,expect,vi } from 'vitest';
 import { database,owner,scene,chair,session } from './fixtures.ts';
-import { chatRequest,chatUsageProvider,generateProposal,hunyuan } from '../supabase/functions/_shared/providers.ts';
+import { chatRequest,chatUsageProvider,generateProposal,hunyuan,openaiNextModel,resolveOpenAINextBase } from '../supabase/functions/_shared/providers.ts';
 import { processGeneration } from '../supabase/functions/_shared/worker.ts';
 import { packGltf } from '../supabase/functions/_shared/models.ts';
 import { tetrahedron } from './model-fixture.ts';
@@ -201,5 +201,34 @@ describe('worker recovery against PostgreSQL queue',()=>{
     const j=await create();const network=async(url:unknown)=>String(url).endsWith('/submit')?response({JobId:'bad-model'}):String(url).endsWith('/query')?response({Status:'DONE',ResultFile3Ds:[{Type:'GLB',Url:'https://a.myqcloud.com/bad.glb'}]}):new Response(new Uint8Array(100));
     await processGeneration(f.backend,env,network);await f.db.query('update scene_private.generation_jobs set next_poll_at=now() where id=$1',[j.id]);await processGeneration(f.backend,env,network);
     const result=await f.jobs(owner,'jobs.get',{id:j.id});expect(result.state).toBe('rejected');expect(result.asset_id).toBeNull();
+  });
+});
+
+describe('OpenAI Next model and base URL guard rails',()=>{
+  const envFrom=(values:Record<string,string|undefined>):Env=>key=>values[key];
+
+  it('openaiNextModel 缺省回落默认模型，配置值去首尾空白',()=>{
+    expect(openaiNextModel(envFrom({}))).toBe('deepseek-v4.1-flash');
+    expect(openaiNextModel(envFrom({ OPENAI_NEXT_MODEL: '  my-model  ' }))).toBe('my-model');
+  });
+
+  it('resolveOpenAINextBase 缺省与合法白名单 host 归一到 origin+/v1',()=>{
+    expect(resolveOpenAINextBase(envFrom({}))).toBe('https://api.openai-next.com/v1');
+    expect(resolveOpenAINextBase(envFrom({ OPENAI_NEXT_BASE_URL: 'https://api.openai-next.com/v1/' }))).toBe('https://api.openai-next.com/v1');
+    expect(resolveOpenAINextBase(envFrom({ OPENAI_NEXT_BASE_URL: 'https://us.api.openai-next.com/v1' }))).toBe('https://us.api.openai-next.com/v1');
+  });
+
+  it.each([
+    ['http 协议', 'http://api.openai-next.com/v1'],
+    ['带账号密码', 'https://user:pass@api.openai-next.com/v1'],
+    ['带查询串', 'https://api.openai-next.com/v1?q=1'],
+    ['带片段', 'https://api.openai-next.com/v1#h'],
+    ['非白名单 host', 'https://evil.com/v1'],
+    ['非 /v1 路径', 'https://api.openai-next.com/chat'],
+    ['不可解析', 'not a url'],
+  ])('拒绝 %s 的上游地址', (_label, raw) => {
+    expect(() => resolveOpenAINextBase(envFrom({ OPENAI_NEXT_BASE_URL: raw }))).toThrow(
+      expect.objectContaining({ code: 'MODEL_PROVIDER_URL_INVALID', status: 503 }),
+    );
   });
 });

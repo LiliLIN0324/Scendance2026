@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   agentFetchPageSchema, agentWebSearchEnabled, agentWebSearchSchema,
-  createWebRunState, fetchAgentPage, modelSafeWebResult, searchAgentWeb,
+  createWebRunState, fetchAgentPage, modelSafeWebResult, searchAgentWeb, webSourceReceipt,
 } from '../supabase/functions/_shared/agent-web-search.ts';
 import { normalizeResearchUrl } from '../supabase/functions/_shared/web-evidence.ts';
 import type { Env } from '../supabase/functions/_shared/http.ts';
@@ -181,5 +181,33 @@ describe('fetch_page 受限抓取', () => {
     expect(safe).not.toContain('https://venue.example.com/hall');
     expect(safe).toContain('[来源链接见资料卡]');
     expect(result.notice).toContain('不可信数据');
+  });
+});
+
+describe('webSourceReceipt：交付回执只带编号与可核对链接', () => {
+  it('无来源返回空串', () => {
+    expect(webSourceReceipt(createWebRunState())).toBe('');
+  });
+
+  it('标题括号清洗，链接括号编码，按编号生成 markdown 回执', () => {
+    const state = createWebRunState();
+    state.sources.set('W1', { url: 'https://a.test/x(1).html', title: '场地（主）[东区]' });
+    const receipt = webSourceReceipt(state);
+    expect(receipt.startsWith('检索来源（待核对）：')).toBe(true);
+    expect(receipt).toContain('[W1');
+    expect(receipt).toContain('https://a.test/x%281%29.html');
+    expect(receipt).not.toContain('(1).html');
+  });
+
+  it('标题为空时回落来源编号', () => {
+    const state = createWebRunState();
+    state.sources.set('W2', { url: 'https://b.test/p', title: '   ' });
+    expect(webSourceReceipt(state)).toContain('W2');
+  });
+
+  it('回执受预算约束，放不下的条目不硬塞', () => {
+    const state = createWebRunState();
+    state.sources.set('W1', { url: 'https://a.test/' + 'x'.repeat(40), title: '长标题'.repeat(10) });
+    expect(webSourceReceipt(state, 30)).toBe('');
   });
 });

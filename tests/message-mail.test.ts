@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { escapeMailHtml, mailTeamMessage, messageMailDigest } from '../supabase/functions/_shared/message-mail.ts';
+import { escapeMailHtml, mailTeamMessage, messageMailConfigured, messageMailDigest } from '../supabase/functions/_shared/message-mail.ts';
 
 const studioId = '50000000-0000-4000-8000-000000000001';
 const configured = { MESSAGE_MAIL_API_KEY: 'test-key', MESSAGE_MAIL_FROM: '幕景 <noreply@example.com>' };
@@ -96,5 +96,18 @@ describe('message mail', () => {
     expect(digest.html).not.toContain('<script>');
     expect(digest.html).toContain('&lt;script&gt;');
     expect(digest.text).toContain('登录幕景回复：https://app.example.com');
+  });
+});
+
+describe('messageMailConfigured：两项凭据都非空才视为配齐', () => {
+  it('全缺、缺其一或纯空白都返回 false，链路整体跳过不报错', () => {
+    expect(messageMailConfigured(env({}))).toBe(false);
+    expect(messageMailConfigured(env({ MESSAGE_MAIL_API_KEY: 'key' }))).toBe(false);
+    expect(messageMailConfigured(env({ MESSAGE_MAIL_FROM: '幕景 <a@b.test>' }))).toBe(false);
+    expect(messageMailConfigured(env({ MESSAGE_MAIL_API_KEY: '   ', MESSAGE_MAIL_FROM: '  ' }))).toBe(false);
+  });
+
+  it('两项配齐（含首尾空白）返回 true', () => {
+    expect(messageMailConfigured(env({ MESSAGE_MAIL_API_KEY: '  key  ', MESSAGE_MAIL_FROM: '  幕景 <a@b.test>  ' }))).toBe(true);
   });
 });

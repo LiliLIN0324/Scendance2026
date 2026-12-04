@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agentPlanFromItems,
   agentRoundThought,
   agentThoughtMaxChars,
   agentThoughtText,
@@ -44,5 +45,54 @@ describe('agentRoundThought：轮次帧组装，可见文本优先，工具名�
       thought: '本轮准备调用工具：get_scene。',
     });
     expect(agentRoundThought(1, undefined, [])).toBeNull();
+  });
+});
+
+describe('agentPlanFromItems：清单归一化，非法项丢弃、按 id 去重、超上限截断', () => {
+  it('非数组或空数组返回 null，调用方据此不发帧', () => {
+    expect(agentPlanFromItems(null)).toBeNull();
+    expect(agentPlanFromItems(undefined)).toBeNull();
+    expect(agentPlanFromItems('not-an-array')).toBeNull();
+    expect(agentPlanFromItems({})).toBeNull();
+    expect(agentPlanFromItems([])).toBeNull();
+  });
+
+  it('丢弃非法状态、空标签的项，只保留可核对的合法条目', () => {
+    const out = agentPlanFromItems([
+      { id: 'a', label: '舞台搭建', status: 'doing' },
+      { id: 'b', label: '   ', status: 'pending' },
+      { id: 'c', label: '找物料', status: 'maybe' },
+      { id: 'd', label: 123, status: 'done' },
+    ]);
+    expect(out).toEqual({ items: [{ id: 'a', label: '舞台搭建', status: 'doing' }] });
+  });
+
+  it('同一 id 只保留首次出现，缺 id 时按已入列次序兜底 p1/p3', () => {
+    const out = agentPlanFromItems([
+      { label: '签到台布置', status: 'pending' },
+      { id: 'a', label: '重复条目', status: 'done' },
+      { id: 'a', label: '重复条目二', status: 'done' },
+      { label: '观众席摆放', status: 'doing' },
+    ]);
+    expect(out).toEqual({
+      items: [
+        { id: 'p1', label: '签到台布置', status: 'pending' },
+        { id: 'a', label: '重复条目', status: 'done' },
+        { id: 'p3', label: '观众席摆放', status: 'doing' },
+      ],
+    });
+  });
+
+  it('合法条目超过上限时截断到 agentPlanMaxItems', () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      id: `item-${i}`,
+      label: `步骤 ${i}`,
+      status: 'pending',
+    }));
+    const out = agentPlanFromItems(items);
+    expect(out).not.toBeNull();
+    expect(out!.items).toHaveLength(8);
+    expect(out!.items[0].id).toBe('item-0');
+    expect(out!.items[7].id).toBe('item-7');
   });
 });
