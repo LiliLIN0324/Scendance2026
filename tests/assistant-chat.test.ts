@@ -157,8 +157,8 @@ describe('provider failure diagnostic redaction (no live model)',()=>{
  const secret='PRIVATE_RESPONSE_OR_PROMPT_MARKER';
  it.each([
   ['http',()=>new Response(secret,{status:429}),{slot:'custom',reason:'http_error',httpStatus:429}],
-  ['JSON',()=>new Response(secret),{slot:'custom',reason:'invalid_json'}],
-  ['shape',()=>Response.json({error:secret}),{slot:'custom',reason:'invalid_shape'}],
+  ['JSON',()=>new Response(secret),{slot:'custom',reason:'invalid_json',stage:'response_envelope'}],
+  ['shape',()=>Response.json({error:secret}),{slot:'custom',reason:'invalid_shape',stage:'response_envelope'}],
   ['provider business code',()=>Response.json({base_resp:{status_code:1005,status_msg:secret}}),{slot:'custom',reason:'provider_status',providerCode:1005}],
   ['truncated',()=>response(secret,'length'),{slot:'custom',reason:'output_truncated',finishReason:'length'}],
   ['untrusted finish reason',()=>response(secret,secret),{slot:'custom',reason:'finish_reason',finishReason:'unknown'}],

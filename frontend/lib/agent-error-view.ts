@@ -7,6 +7,7 @@ export type AgentErrorStatus =
   | 'invalid'
   | 'unavailable'
   | 'timeout'
+  | 'invalid_output'
   | 'provider_error'
   | 'quota_exhausted';
 
@@ -51,6 +52,8 @@ export function agentErrorView(status: string | null | undefined): AgentErrorVie
         stamp: '响应超时',
         tone: 'warn',
       };
+    case 'invalid_output':
+      return { message: '模型返回的格式不符合要求，方案未修改', stamp: '返回格式错误', tone: 'warn' };
     case 'provider_error':
       return {
         message: '服务商未返回可用结果；本次结果未知，可能仍在处理或计费。',

@@ -74,11 +74,11 @@ async function readProviderStream(url:string,init:RequestInit,fetcher:Fetcher,ti
 /** One read-only provider attempt. No tools, retries, search, scene or requirement writes. */
 export async function answerAssistantChat(input:{message:unknown;history:unknown;enabled:boolean;env:Env;fetcher:Fetcher;responseMode?:'outdoor_v1'|undefined;includeThought?:true|undefined;signal?:AbortSignal;timeoutMs?:number;provider?:ChatProviderId;model?:string|null|undefined;onDelta?:(text:string)=>void;images?:string[]|undefined;rebuiltScenes?:z.infer<typeof assistantChatRequestSchema>['rebuiltScenes']}):Promise<AssistantChatResult>{
  // Never log raw errors, bodies, prompts, endpoints, headers, model names or configuration.
- // One categorical event per slot attempt; response contract and fail-closed behavior stay unchanged.
- const diagnose=(slot:ChatProviderId,reason:'cancelled'|'provider_status'|'output_truncated'|'finish_reason'|'empty_answer'|'answer_too_long'|'unsupported_output'|'timeout'|'http_error'|'invalid_json'|'response_too_large'|'invalid_shape'|'transport_error'|'configuration_error'|'slot_skipped'|'quota_exhausted',fields:{httpStatus?:number;providerCode?:number;finishReason?:'length'|'content_filter'|'tool_calls'|'function_call'|'unknown'}={})=>{
+ // Keep diagnostics categorical; no provider response or validation issue paths are logged.
+ const diagnose=(slot:ChatProviderId,reason:'cancelled'|'provider_status'|'output_truncated'|'finish_reason'|'empty_answer'|'answer_too_long'|'unsupported_output'|'timeout'|'http_error'|'invalid_json'|'response_too_large'|'invalid_shape'|'transport_error'|'configuration_error'|'slot_skipped'|'quota_exhausted',fields:{stage?:'stream_event'|'response_envelope'|'body_json'|'outdoor_schema';httpStatus?:number;providerCode?:number;finishReason?:'length'|'content_filter'|'tool_calls'|'function_call'|'unknown'}={})=>{
   try{console.warn('assistant_chat_failure',{slot,reason,...fields});}catch{/* observability cannot alter request outcome */}
  };
- const fail=(status:'disabled'|'invalid'|'unavailable'|'timeout'|'provider_error'|'quota_exhausted'):AssistantChatResult=>({status,answer:null});
+ const fail=(status:'disabled'|'invalid'|'unavailable'|'timeout'|'provider_error'|'quota_exhausted'|'invalid_output'):AssistantChatResult=>({status,answer:null});
  if(!input.enabled)return fail('disabled');
  const parsed=assistantChatRequestSchema.safeParse({message:input.message,history:input.history,responseMode:input.responseMode,includeThought:input.includeThought,images:input.images,rebuiltScenes:input.rebuiltScenes});
  if(!parsed.success||privateOrLink(parsed.data.message)||parsed.data.history.some(item=>privateOrLink(item.text)))return fail('invalid');
@@ -143,6 +143,18 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
     : ASSISTANT_CHAT_PROMPT;
    const legacySlot=slot==='tokendance'||slot==='deepseek';
    const {url,init}=chatRequest(viewEnv,{messages:[{role:'system',content:systemPrompt},{role:'user',content:parsed.data.images?.length?[{type:'text' as const,text:context},...parsed.data.images.map(url=>({type:'image_url' as const,image_url:{url}}))]:context}],...tokenLimit,...structured,...(input.onDelta?{stream:true}:{})},{purpose:'brief',...(legacySlot?{legacySlot:true}:{})});
+   // Both transports accept exactly one JSON object, optionally enclosed in a
+   // Markdown code fence. Never repair business fields or extract JSON from prose.
+   const validateOutdoor=(answer:string):AssistantChatResult=>{
+    const fenced=answer.match(/^`{3}(?:json)?\s*([\s\S]*?)\s*`{3}$/);
+    let value:unknown;
+    try{value=JSON.parse(fenced?fenced[1]!:answer);}catch{
+     diagnose(slot,'invalid_shape',{stage:'body_json'});return fail('invalid_output');
+    }
+    const checked=outdoorTurnSchema.safeParse(value);
+    if(!checked.success){diagnose(slot,'invalid_shape',{stage:'outdoor_schema'});return fail('invalid_output');}
+    return {status:'ok',answer:outdoorAnswer(checked.data,includeThought)};
+   };
    const operation=(async():Promise<AssistantChatResult>=>{
     try{
      // Streaming first: the caller receives visible content deltas as they arrive.
@@ -169,10 +181,7 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
       if(answer.length>3000){diagnose(slot,'answer_too_long');return fail('provider_error');}
       if(/<\/?think>/i.test(answer)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(answer)){diagnose(slot,'unsupported_output');return fail('provider_error');}
       if(parsed.data.responseMode==='outdoor_v1'){
-       const json=answer.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g,'');
-       let value:unknown;try{value=JSON.parse(json);}catch{diagnose(slot,'invalid_shape');return fail('provider_error');}
-       const checked=outdoorTurnSchema.safeParse(value);if(!checked.success){diagnose(slot,'invalid_shape');return fail('provider_error');}
-       return {status:'ok',answer:outdoorAnswer(checked.data,includeThought)};
+       return validateOutdoor(answer);
       }
       return {status:'ok',answer};
      }
@@ -198,9 +207,7 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
      const toolOutput=(choice.message.tool_calls!==undefined&&choice.message.tool_calls!==null)||(choice.message.function_call!==undefined&&choice.message.function_call!==null);
      if(/<\/?think>/i.test(answer)||toolOutput||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(answer)){diagnose(slot,'unsupported_output');return fail('provider_error');}
      if(parsed.data.responseMode==='outdoor_v1'){
-      let value:unknown;try{value=JSON.parse(answer);}catch{diagnose(slot,'invalid_shape');return fail('provider_error');}
-      const checked=outdoorTurnSchema.safeParse(value);if(!checked.success){diagnose(slot,'invalid_shape');return fail('provider_error');}
-      return {status:'ok',answer:outdoorAnswer(checked.data,includeThought)};
+      return validateOutdoor(answer);
      }
      return {status:'ok',answer};
     }catch(error){
@@ -215,9 +222,9 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
       // Strip upstream body before recording only the bounded HTTP status.
       const parsed=z.object({status:z.number().int().min(400).max(599)}).safeParse(error.details);
       diagnose(slot,'http_error',parsed.success?{httpStatus:parsed.data.status}:{});
-     }else if(error instanceof ApiError&&error.code==='PROVIDER_INVALID_JSON')diagnose(slot,'invalid_json');
+     }else if(error instanceof ApiError&&error.code==='PROVIDER_INVALID_JSON')diagnose(slot,'invalid_json',{stage:input.onDelta?'stream_event':'response_envelope'});
      else if(error instanceof ApiError&&error.code==='FILE_TOO_LARGE')diagnose(slot,'response_too_large');
-     else if(error instanceof z.ZodError)diagnose(slot,'invalid_shape');
+     else if(error instanceof z.ZodError)diagnose(slot,'invalid_shape',{stage:'response_envelope'});
      else diagnose(slot,'transport_error');
      return fail('provider_error');
     }

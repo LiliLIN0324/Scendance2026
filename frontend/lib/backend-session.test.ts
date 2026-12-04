@@ -167,6 +167,21 @@ afterEach(() => {
 });
 
 describe('conversation function routing',()=>{
+  it.each([200,404,405,502])('does not resend outdoor requests after a non-SSE HTTP %s response',async status=>{
+    vi.stubEnv('NEXT_PUBLIC_CONVERSATION_API_ENABLED','1');
+    const controller=session();queue(auth);await controller.signIn('test@example.com','password-test-only');
+    mockFetch.mockClear();queue({error:'fixture'},status);
+    await expect(controller.assistantChatStream('只改观众区',[],undefined,()=>{},'tokendance',null,'outdoor_v1')).rejects.toBeInstanceOf(SceneApiError);
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(request(0).url).toBe(`${base}/functions/v1/conversation-api/assistant/chat/stream`);
+  });
+  it.each(['invalid_output','provider_error','timeout','quota_exhausted'] as const)('preserves the done status %s without another request',async status=>{
+    vi.stubEnv('NEXT_PUBLIC_CONVERSATION_API_ENABLED','1');
+    const controller=session();queue(auth);await controller.signIn('test@example.com','password-test-only');mockFetch.mockClear();
+    mockFetch.mockResolvedValueOnce(new Response(`event: done\ndata: ${JSON.stringify({status,answer:null})}\n\n`,{headers:{'Content-Type':'text/event-stream'}}));
+    expect(await controller.assistantChatStream('只改观众区',[],undefined,()=>{},'tokendance',null,'outdoor_v1')).toEqual({status,answer:null});
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
   it('sends conversation fields only to conversation-api when the flag is on',async()=>{
     vi.stubEnv('NEXT_PUBLIC_CONVERSATION_API_ENABLED','1');
     const controller=session();queue(auth);await controller.signIn('test@example.com','password-test-only');

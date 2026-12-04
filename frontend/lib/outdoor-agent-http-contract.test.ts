@@ -10,7 +10,7 @@ import {startLocalServer,testAccounts,testPublicKey} from '../../tests/local-ser
 import {understandOutdoorTurn} from '../components/room-organizer/lib/outdoor-agent-understanding';
 import {createStarterOutdoorPlan} from '../components/room-organizer/lib/outdoor-project-store';
 import {emptyOutdoorFlow,planVersion} from '../components/room-organizer/lib/outdoor-agent-contract';
-const config:Record<string,string>={CONVERSATION_API_ENABLED:'1',AGENT_CHAT_PROFILE:'minimax',AGENT_CHAT_BASE_URL:'https://api.minimax.io/v1',AGENT_CHAT_KEY:'fixture-only',AGENT_CHAT_MODEL:'MiniMax-M3.1-Flash',BAILIAN_PRODUCT_ENABLED:'1'};
+const config:Record<string,string>={CONVERSATION_API_ENABLED:'1',AGENT_CHAT_PROFILE:'minimax',AGENT_CHAT_BASE_URL:'https://api.minimax.io/v1',AGENT_CHAT_KEY:'fixture-only',AGENT_CHAT_MODEL:'MiniMax-M3.1-Flash',BAILIAN_PRODUCT_ENABLED:'1',TOKENDANCE_API_KEY:'fixture-only'};
 describe('real frontend builder → dedicated handler → outdoor parser',()=>{
  let server:Awaited<ReturnType<typeof startLocalServer>>,session:BackendSession;
  let artifactHandler:((request:Request)=>Promise<Response>)|undefined;const wire:Array<Record<string,unknown>>=[];
@@ -19,7 +19,8 @@ describe('real frontend builder → dedicated handler → outdoor parser',()=>{
   const body=JSON.parse(String(init?.body));requests.push(body);
   const structured=body.messages[0].content.includes('OUTDOOR_AGENT_RESPONSE_V1');
   const message=JSON.parse(body.messages[1].content).message;
-  const content=structured&&!bad?JSON.stringify(message.includes('IN77')?{action:'search',query:'IN77',reply:'先搜索候选，活动范围待确认。',references:[],facts:{}}:{action:'ask',reply:'我可以协助核对活动场地和分区，确认后才应用。',references:[],facts:{}}):'我可以协助规划户外活动。';
+  const content=structured&&!bad?JSON.stringify(message.includes('只改观众区')?{action:'zones',reply:'请核对观众区。',facts:{zones:[{name:'观众区',purpose:'audience',environment:'outdoor',evidence:'只改观众区'}]}}:message.includes('IN77')?{action:'search',query:'IN77',reply:'先搜索候选，活动范围待确认。',references:[],facts:{}}:{action:'ask',reply:'我可以协助核对活动场地和分区，确认后才应用。',references:[],facts:{}}):'我可以协助规划户外活动。';
+  if(body.stream)return new Response(`data: ${JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`,{headers:{'Content-Type':'text/event-stream'}});
   return Response.json({choices:[{finish_reason:'stop',message:{content,tool_calls:null,function_call:null}}]});
  });
  beforeAll(async()=>{vi.stubEnv('NEXT_PUBLIC_CONVERSATION_API_ENABLED','1');server=await startLocalServer(0,provider,{env:k=>config[k],dedicatedConversation:true,...(process.env.SCENDANCE_CANONICAL_CONVERSATION_ARTIFACT?{conversationHandler:async(request:Request)=>{wire.push(await request.clone().json());if(!artifactHandler)throw new Error('artifact not initialized');return artifactHandler(request);}}:{})});
@@ -44,5 +45,19 @@ describe('real frontend builder → dedicated handler → outdoor parser',()=>{
   expect(provider).toHaveBeenCalledOnce();if(artifactHandler)expect(wire[0]?.responseMode).toBeUndefined();
  });
  it('ordinary chat remains prose and does not require action JSON',async()=>{expect(await session.assistantChat('你好',[])).toEqual({status:'ok',answer:'我可以协助规划户外活动。'});});
- it('typed mode rejects unstructured prose instead of inventing an action',async()=>{bad=true;await expect(turn('先搜IN77')).rejects.toThrow('当前Agent理解不可用（provider_error）');bad=false;});
+ it.each([false,true])('pinned Tokendance over real local HTTP, stream=%s: valid result is checkable, invalid result cannot mutate the input',async stream=>{
+  // Synthetic model responses through the real session, HTTP handler and parser.
+  const plan=createStarterOutdoorPlan();
+  plan.boundary=[{x:0,y:0},{x:40,y:0},{x:40,y:40},{x:0,y:40}];
+  plan.zones=['观众区','服务区'].map((name,index)=>({id:`zone-${index}`,name,semantic:'reserved' as const,environment:'unknown' as const,polygon:[{x:2+index*15,y:2},{x:12+index*15,y:2},{x:12+index*15,y:12}],notes:''}));
+  const before=structuredClone(plan);
+  const state={...emptyOutdoorFlow('isolated-test'),confirmedBoundary:JSON.stringify({anchor:plan.anchor,boundary:plan.boundary})};
+  const run=()=>understandOutdoorTurn({message:'标为室外，用于观演，只改观众区',state,plan,selected:['zone-0'],map:{version:planVersion(plan),status:'unavailable',text:'没有地图证据',featureIds:[],unknowns:[]},controller:session,signal:new AbortController().signal,provider:'tokendance',...(stream?{onThought:()=>{}}:{})});
+  expect(await run()).toMatchObject({action:'zones',facts:{zones:[{name:'观众区',purpose:'audience',environment:'outdoor'}]}});
+  expect(provider).toHaveBeenCalledOnce();expect(plan).toEqual(before);
+  provider.mockClear();bad=true;
+  try{await expect(run()).rejects.toMatchObject({status:'invalid_output'});expect(provider).toHaveBeenCalledOnce();expect(plan).toEqual(before);}
+  finally{bad=false;}
+ });
+ it('typed mode rejects unstructured prose instead of inventing an action',async()=>{bad=true;await expect(turn('先搜IN77')).rejects.toThrow('当前Agent理解不可用（invalid_output）');bad=false;});
 });

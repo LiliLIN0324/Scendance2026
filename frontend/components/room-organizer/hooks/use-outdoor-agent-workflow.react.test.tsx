@@ -238,6 +238,24 @@ it("户外问答跟随面板所选 provider 与 model 透传到对话请求", as
   expect(chatMeta.model).toBe("tk-another");
 });
 
+it.each(['invalid_output','provider_error','timeout','quota_exhausted'] as const)('户外失败 %s：保留已有分区和原请求，只在手动重试时再次理解',async status=>{
+  await confirmScope();
+  plan={...plan,zones:[{id:'11111111-1111-4111-8111-111111111111',name:'观众区',purpose:'audience',semantic:'reserved',environment:'unknown',polygon:[{x:2,y:2},{x:20,y:2},{x:20,y:20},{x:2,y:20}],notes:''}]};
+  const before=structuredClone(plan);apply.mockClear();understand.mockClear();
+  const message='把观众区标为室外，用于观演，只改这个分区';
+  understand.mockResolvedValue({status,answer:null});
+  await act(async()=>{await flow.handle(message);});
+  expect(understand).toHaveBeenCalledOnce();expect(plan).toEqual(before);expect(apply).not.toHaveBeenCalled();
+  expect(bridge.applyZoneProposal).not.toHaveBeenCalled();
+  const card=host.querySelector('.ap-error-card');expect(card).not.toBeNull();
+  expect(card!.textContent).toContain('重试这次请求');
+  expect(card!.textContent?.includes('模型返回的格式不符合要求，方案未修改')).toBe(status==='invalid_output');
+  expect(card!.textContent).not.toContain('未扣费');
+  await act(async()=>{await flow.retryLastRequest();});
+  expect(understand).toHaveBeenCalledTimes(2);expect(understand.mock.calls[1]![0]).toBe(message);
+  expect(plan).toEqual(before);expect(apply).not.toHaveBeenCalled();
+});
+
 it('确认范围时自动抓场地信息：建筑随红线一起写入，过程里点名道路与建筑',async()=>{
   // 2026-12-01 用户指令「红线一旦确定，就自动去抓场地的信息」。
   const building=[{x:10,y:10},{x:20,y:10},{x:20,y:20},{x:10,y:20}];

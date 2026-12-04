@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { agentErrorView } from './agent-error-view';
 
 describe('agentErrorView 四档归类', () => {
+  it('只在后端确认输出格式错误时显示格式卡，保留旧响应口径', () => {
+    expect(agentErrorView('invalid_output')).toEqual({message:'模型返回的格式不符合要求，方案未修改',stamp:'返回格式错误',tone:'warn'});
+    for(const status of ['provider_error','timeout','quota_exhausted','invalid',undefined]) {
+      expect(agentErrorView(status).stamp).not.toBe('返回格式错误');
+    }
+  });
   it('invalid 说明请求校验失败，不把上下文或版本问题归咎用户输入', () => {
     const view = agentErrorView('invalid');
     expect(view.stamp).toBe('请求未通过校验');

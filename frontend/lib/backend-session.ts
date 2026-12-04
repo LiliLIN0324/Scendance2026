@@ -1938,7 +1938,7 @@ export class BackendSession {
   /**
    * 流式问答：边生成边把可见内容交给调用方，完成时返回与 assistantChat 同样的结果。
    *
-   * 旧部署没有流式路由时（404/405/非 SSE）退回一次性请求，不把「不支持流」当成问答失败。
+   * 普通问答兼容旧部署；户外请求不自动重发，非 SSE 也可能已触发模型调用。
    * 取消只会停掉这一条请求；不会把已生成的部分当成完整答案。
    */
   async assistantChatStream(message:string, history:Array<{role:'user'|'assistant';text:string}>, signal:AbortSignal|undefined, onDelta:(text:string)=>void, provider?:ChatProviderId, model?:string|null, responseMode?:'outdoor_v1', images?:string[], trace?:{turnKey:string;sessionId:string;turnIndex:number;projectId?:string}):Promise<AssistantChatResult> {
@@ -1953,7 +1953,7 @@ export class BackendSession {
       return assistantChatResponseSchema.parse(result);
     }catch(error){
       dispatch();
-      if(error instanceof SceneApiError&&(error.status===404||error.status===405||error.code==='STREAM_UNAVAILABLE'||error.code==='NON_JSON_RESPONSE')){
+      if(!responseMode&&error instanceof SceneApiError&&(error.status===404||error.status===405||error.code==='STREAM_UNAVAILABLE'||error.code==='NON_JSON_RESPONSE')){
         return this.assistantChat(message,history,signal,responseMode,provider,model,responseMode?true:undefined,images,trace);
       }
       throw error;
