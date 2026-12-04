@@ -22,6 +22,9 @@ export const ArrowLeft = makeSolidIcon('arrow_back');
 export const ArrowLeftRight = makeSolidIcon('swap_horiz');
 export const ArrowRight = makeSolidIcon('arrow_forward');
 export const ArrowUp = makeSolidIcon('arrow_upward');
+// 2026-12-05：`swap_vert` 未登记（无字形、无 fill SVG），而 `ArrowUpDown` 在 app|components|lib 下
+// 零引用，暂无用户可见影响。已登记名里没有语义等价的竖向交换（`swap_horiz` 是横向），
+// 所以不改名、只留注释；图标登记护栏测试会钉住「它仍零引用」，一旦被用立刻红。
 export const ArrowUpDown = makeSolidIcon('swap_vert');
 export const ArrowUpRight = makeSolidIcon('north_east');
 export const BookOpen = makeSolidIcon('menu_book');
@@ -66,7 +69,10 @@ export const Lock = makeSolidIcon('lock');
 export const LockKeyhole = makeSolidIcon('lock_person');
 export const Map = makeSolidIcon('map');
 export const MapPin = makeSolidIcon('location_on');
-export const Pin = makeSolidIcon('push_pin');
+// 2026-12-05：`push_pin` 既不在码点表（可变字体没 subset 这个字形）也没有官方 fill SVG，
+// 会静默渲染成空白——会话历史面板的「置顶」图钉与置顶按钮因此一直空着。改用已登记的
+// `location_on`（同样是图钉形），置顶语义不变；`Pin` 与 `MapPin` 共用这一枚字形。
+export const Pin = makeSolidIcon('location_on');
 export const Maximize2 = makeSolidIcon('fullscreen');
 export const MessageCirclePlus = makeSolidIcon('add_comment');
 export const MessageSquare = makeSolidIcon('chat');

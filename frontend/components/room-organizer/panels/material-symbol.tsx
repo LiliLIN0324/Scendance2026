@@ -30,6 +30,9 @@ const MATERIAL_SYMBOL_FILLED_SVG_ASSETS = new Set([
   // 2026-11-15 户外四簇：统一走官方 rounded fill SVG，避开可变字体缺字形。
   'explore', 'center_focus_strong', 'footprint', 'view_compact', 'view_in_ar',
   'visibility', 'near_me', 'straighten', 'edit_note', 'person', 'map', 'upload',
+  // 2026-12-05：`3d_rotation-fill.svg` 早就在 public/material-symbols/rounded/ 里，却漏登记，
+  // 分享查看器「45°」按钮因此一直空白（第十七批图标清点时发现）。补进来即恢复原图标。
+  '3d_rotation',
 ]);
 
 /** Bundled Google Material Symbols Rounded variable glyphs with one shared visual grade. */
@@ -42,10 +45,11 @@ export function MaterialSymbol({ name, size = 20, className, style: customStyle,
   const opticalSize = Math.max(20, Math.min(48, size));
   const codePoint = MATERIAL_SYMBOL_CODEPOINTS[name];
   // 2026-11-12：码点表没有的名字会**静默渲染成空白**（户外右轨的 square_foot / expand_more
-  // 就这样空过）。开发态留一条告警，避免再出现「按钮没图标」却查不到原因。
+  // 就这样空过）。开发态留一条**错误**级日志：本地走查按 console error 计数，空白图标会直接
+  // 把闸打红，不会再出现「按钮没图标」却查不到原因。生产态仍然静默（不改变线上行为）。
   if (!codePoint && !ICON_PARK_LOUPE_PATHS[name] && !MATERIAL_SYMBOL_FILLED_SVG_ASSETS.has(name)
     && typeof console !== 'undefined' && process.env.NODE_ENV !== 'production') {
-    console.warn(`[MaterialSymbol] 未登记的图标名：${name}`);
+    console.error(`[MaterialSymbol] 未登记的图标名：${name}`);
   }
   const loupePaths = ICON_PARK_LOUPE_PATHS[name];
   const renderedSvgSize = size * 0.78;

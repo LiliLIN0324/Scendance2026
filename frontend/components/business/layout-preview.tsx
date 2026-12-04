@@ -322,7 +322,7 @@ export function LayoutPreview({ layout, assetUrls, name, initialView = 'iso' }: 
   return <div className="sc-preview-shell" ref={hostRef} data-share-preview="layout">
     <div className="sc-preview-tools" role="group" aria-label="观察角度与导出">
       {SHARE_VIEW_PRESETS.map(preset => <button key={preset} type="button" aria-label={SHARE_VIEW_LABELS[preset]} title={SHARE_VIEW_LABELS[preset]} onClick={() => apiRef.current?.apply(preset)}>
-        <MaterialSymbol name={preset === 'front' ? 'view_agenda' : preset === 'top' ? 'grid_view' : '3d_rotation'}/>
+        <MaterialSymbol name={preset === 'front' ? 'crop_square' : preset === 'top' ? 'grid_view' : '3d_rotation'}/>
       </button>)}
       <span className="sc-preview-tools-sep" aria-hidden="true"/>
       <button type="button" aria-label="导出三张效果图" title={webglMissing ? '这台设备无法渲染三维效果图' : '导出三张效果图'} disabled={busyExport || webglMissing} onClick={() => { void exportShots(); }}>
