@@ -119,6 +119,17 @@ P4 验收
 - **线上生产闸走查**（`scendance-scene-planner-ewz.pages.dev`，远端 main 基线，不含本机 4 个未推送片）：首页、`/view` 空快照、`/editor` 三页 UI 在位；高德瓦片、图标包、manifest、字体加载 ok；编辑器终态 **JS error 0**，`/view` 空态提示正确不崩。初次加载两条 503 刷新未复现（冷启动/边缘抖动，留生产 build/真机复验）；一条 R2 people GLB `ERR_ABORTED` 为人形样本懒加载中止，未产生未捕获异常；其余仅 woff2 preload 性能 warning。
 - **未做**：未放件/送出链接/出图（写链路 + lease 锁定 + 需登录态与模型样本）；本机 dev 3002 未上线片走查、单次 503 资源 URL 归属、3D 接管与点云样本真机复核待补；闸内装配/接线/退役按前置闸门保留。
 
+### 2026-12-04 · 本机 dev 3002 写链路走查与噪声定性（HEAD `e7e03d50`，ahead 5 / behind 0，未推送）
+
+- **环境前置拉起**：前端 dev（3002）+ 地图代理（3199）先起，本地 scene-api 基座（`127.0.0.1:54329`，`npm run dev:agent`，PGlite + 模型桩）未起时，首屏一条 REST 500；基座起来后该 500 **不复现**，定性为「后端未起」的环境前置，非前端代码故障。
+- **CORS 对齐**：基座 origins 按 `SCENDANCE_DEV_WEB_PORT`（默认 3210）生成白名单，含 3210/3018/3000，不含实际前端端口 3002；登录 `auth/v1/token` 预检无 `Access-Control-Allow-Origin` → fetch `ERR_FAILED`、UI 报「暂时无法连接登录服务」。带 `SCENDANCE_DEV_WEB_PORT=3002` 重启基座后预检 **204 / ACAO=http://localhost:3002**，owner 测试账号（`owner@scendance.test`）登录成功。
+- **登录后 REST 全 ok**：`studios` / `projects` / `assets` / `notices/unread` / `preferences` / `chat/capabilities` / `message-mail-preference` 等 scene-api 终态均 ok；消息红角标、团队成员面板、模型「默认（按服务端配置）」在位。
+- **持续噪声 · ws realtime 404（本地基座能力缺口，非业务 error）**：`ws://127.0.0.1:54329/realtime/v1/websocket` 握手 404。`tests/local-server.ts` 只挂 `/functions/v1/scene-api`、`conversation-api`、`/auth/v1/*`，未实现 realtime websocket 路由；消息走 `notices/unread` 轮询兜底（周期拉取全 ok）。线上由 Supabase realtime 承担，本地桩不补 ws。
+- **lease blocked（dev 多实例写锁竞争，解除需外壳装配核查）**：`navigator.locks.query()` 见 `outdoor-plan:writer:v1:house-scgrok01` 独占 held（另 `source-editor:house-scgrok01` shared ×2），当前实例排队 pending → 渲染「另一个窗口正在编辑这份活动；本窗口暂不保存」。guard 创建/cleanup release 在位（`outdoor-plan-overlay.tsx:703-729`，卸载 `guard.release()`）；双实例并存疑 dev StrictMode 双挂载或 2D/3D 双 overlay，根因定位触及独占 `room-organizer.tsx` 外壳装配，本轮不碰、挂 P1 接线一并核查。
+- **分享 / 导出通路在位**：分享弹窗四标签（分享 / 发布 / 案例 / 导出）；分享面板三开关（落钉意见 / 可切图层 / 可切底图）+「送出评审链接」+ Bingo 入口；导出四格式按钮在位——PNG 效果图、CSV 物料清单、GeoJSON 场地范围、PDF 演示稿。CSV / GeoJSON 动作均派发，回执文案「已交给画布导出 · 未保存版本 · 含未保存修改；这条链路没有完成回执，没看到文件就重试」；派发过程无未捕获异常（除上述 ws 404）。
+- **3D 接管空态走查**：切 3D 后画布接管，空态提示「还没有用地红线：切回 2D 画一圈，这里就会立起你的场地」，按钮簇显示「当前 3D · 切回 2D 平面」，未崩、无业务未捕获异常；本地无点云 / 模型样本，3D 实体与出图留样本窗口复验。切 3D 一条单次 500，54329 业务 REST 终态全 ok，未定位到后端端点，疑懒加载样本资产 / dev 按需编译，同线上 R2 GLB 中止口径，挂生产 build 复验。
+- **未完成 / 仍挂账**：未放件落盘保存、未出 PNG/PDF 成图、未送出评审链接生成云端快照；文件真实落盘与成图需干净窗口 + lease grant + 浏览器下载回执 + realtime/DB + 模型/点云样本复核。ws 404 与 CORS 为本地联调环境口径，不计业务 JS error；生产 build 单挂载是否同样双持锁待生产 build 复验。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
