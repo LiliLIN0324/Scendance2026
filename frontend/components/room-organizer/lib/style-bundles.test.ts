@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildStyleBundleItems,
+  deleteCustomStyle,
   listStyleBundles,
+  loadCustomStyles,
   matchStyleBundleCommand,
   paletteFromPrompt,
   saveCustomStyle,
@@ -53,4 +55,51 @@ describe('style bundles', () => {
     expect(matchStyleBundleCommand('按风格配一套')).toBe('open');
     expect(matchStyleBundleCommand('帮我出方案')).toBeNull();
   });
+
+  it('存盘抛错时如实报失败，不谎报已存', () => {
+    const store = memoryStore();
+    store.setItem = () => {
+      throw new Error('quota');
+    };
+    const saved = saveCustomStyle({ name: '雾蓝发布', prompt: '雾蓝极简发布会', setKey: 'lounge' }, store);
+    expect(saved).toEqual({ ok: false, message: '浏览器存不下这套风格，本机存储可能已满。' });
+    expect(store.getItem(STYLE_CUSTOM_KEY)).toBeNull();
+    expect(listStyleBundles(store).some(bundle => bundle.custom)).toBe(false);
+  });
+
+  it('本机存储整个不可用时也报失败（不谎报已存）', () => {
+    vi.stubGlobal('window', {
+      get localStorage(): Storage {
+        throw new Error('blocked');
+      },
+    });
+    const saved = saveCustomStyle({ name: '雾蓝发布', prompt: '雾蓝极简发布会', setKey: 'lounge' });
+    expect(saved.ok).toBe(false);
+  });
+
+  it('删除：存得下时列表少一条并报已存', () => {
+    const store = memoryStore();
+    const saved = saveCustomStyle({ name: '雾蓝', prompt: '雾蓝色', setKey: 'lounge' }, store);
+    if (!saved.ok) throw new Error('前置保存应当成功');
+    const removed = deleteCustomStyle(saved.bundle.key, store);
+    expect(removed.saved).toBe(true);
+    expect(removed.list).toHaveLength(0);
+    expect(loadCustomStyles(store)).toHaveLength(0);
+  });
+
+  it('删除：存不下时如实报没删掉，风格仍在', () => {
+    const store = memoryStore();
+    const saved = saveCustomStyle({ name: '雾蓝', prompt: '雾蓝色', setKey: 'lounge' }, store);
+    if (!saved.ok) throw new Error('前置保存应当成功');
+    store.setItem = () => {
+      throw new Error('quota');
+    };
+    const removed = deleteCustomStyle(saved.bundle.key, store);
+    expect(removed.saved).toBe(false);
+    expect(loadCustomStyles(store).map(bundle => bundle.name)).toEqual(['雾蓝']);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

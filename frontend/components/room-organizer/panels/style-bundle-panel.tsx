@@ -83,7 +83,11 @@ export function StyleBundlePanel({ disabled = false, paletteOnly = false, note, 
               className="sc-style-remove"
               aria-label={`删除风格 ${bundle.name}`}
               disabled={disabled}
-              onClick={() => { deleteCustomStyle(bundle.key, window.localStorage); setTick(value => value + 1); }}
+              onClick={() => {
+                const removed = deleteCustomStyle(bundle.key, window.localStorage);
+                if (!removed.saved) setFormNote('浏览器存不下这次删除，这条风格还在。');
+                setTick(value => value + 1);
+              }}
             >删除</button>
           </li>)}
         </ul>

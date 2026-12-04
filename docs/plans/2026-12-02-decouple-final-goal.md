@@ -333,6 +333,15 @@ P4 验收
   - **前端 lint warnings 增量仍未定位**：2334 → 2368（+34）。本批复核 `npx eslint app/cases/garden-flower-show`（第二十八 / 二十九批全部 7 个新测试文件所在目录）**0 problem**，所以增量不来自这两批；来源在并行线或其他文件，未逐一定位（lint 只看 warning 计数，不阻塞闸门）。
   - 本批**零改码**，不碰独占五文件与几何基线，不动契约 / DB / 迁移；**仍不推送**——推送闸未达成（真机 3002 写链路 console 0 error 未在干净窗口验过；lease 写锁双实例根因需进独占 `room-organizer.tsx`，未登记 + 未补成套测试前不动）。
 
+- **第三十一批：修两处「静默丢本机数据」的真实缺陷（12-05，改生产码 3 文件 + 护栏 3 文件）**
+  - 选题：把第二十六 / 二十九批记录在案、当时只钉现状没改的两处拿回来修——① 玉泉试排页读不出来的存档会被空列表静默覆盖、提示也看不到；② 风格套存盘失败仍报「存好了」。两处都是**本机存储**层，不碰契约 / DB / 迁移 / 独占五文件 / 几何基线，属于「抓到的真实缺陷修掉」。
+  - **玉泉试排（`app/cases/garden-flower-show/yuquan/yuquan-planner.tsx`）**：原逻辑读档失败时置 `saveProblem`，但紧接着的自动保存成功又把它清掉，于是「浏览器无法保存，可导出清单。」永远看不到，**坏存档同时被 `[]` 覆盖**。现在把「读不出来」与「写不进去」拆成两个状态：`loadProblem`（有存档却读不出内容：坏 JSON、不是数组、某条摊位字段不合法）负责保留原存档——**自动保存在用户真的改动前不写**（用 `booths === initialBooths` 引用判「还没动过」），改动后照常覆盖并清掉提示；`saveProblem`（写盘抛错）不变且优先级更高。新增一句事实句「上次的摊位存档读不出来，原存档先保留；改动后会覆盖。」，**没有 `loadProblem` 时该位置不渲染**（测试钉住）。合法存档路径（读回 / 归一 / 自动写回 / 写盘失败提示）逐条不变。
+  - **风格套（`components/room-organizer/lib/style-bundles.ts` + `panels/style-bundle-panel.tsx`）**：`writeCustomStyles` 原来把存储异常吞掉并照常返回列表，`saveCustomStyle` 因此在**没存上**的情况下返回 `ok: true`（面板显示「收到，我按…来配一套。」并回调 `onPick`）。现在 `writeCustomStyles` 返回 `{ list, saved }`：存储不可用或 `setItem` 抛错都 `saved: false`；`saveCustomStyle` 存不下时返回 `{ ok: false, message: '浏览器存不下这套风格，本机存储可能已满。' }`，面板原有的 `!result.ok` 分支**从不可达变成可达**（走生产路径，不再需要换桩）；`deleteCustomStyle` 同步返回 `{ list, saved }`，面板删除失败时写状态行「浏览器存不下这次删除，这条风格还在。」（列表本来就会从存储重读、那条风格仍在，现在多了原因）。
+  - **护栏增量（3 个文件 / 73 → 83 例，+10）**：`yuquan-planner.test.tsx` 44 → **48**（把「坏 JSON 现状」那条换成 5 条：原存档不被覆盖 + 提示可见、用户改动后才覆盖且提示消失、能解析但不是数组、某条字段不合法、坏存档叠加写盘失败时「存不下」优先）；`style-bundle-panel.test.tsx` 25 → **27**（本机存储写不进去时提交与删除各一条，走生产保存层而非换桩）；`style-bundles.test.ts` 4 → **8**（存盘抛错如实报失败且存储里没有新条目、本机存储整个不可用也报失败、删除存得下 / 存不下两态）。
+  - **刻意没改**：`saveStyleRun` 仍吞存储异常（只丢一条「用过哪套」记录，源码注释已写明取舍），留人定夺；`local-glb-import.tsx` 多文件提示被覆盖、`official-notices.ts` 连续 read 多扣未读这两条仍是只记录。
+  - 验证：定向 **3 文件 / 83 绿**；前端 `tsc --noEmit` **0**；六个改动文件 eslint **0 error**（唯一 1 条 `react-hooks/exhaustive-deps` warning 是 HEAD 既有——`bundles` 的 `tick` 依赖是有意用来强制重读的，`git show HEAD:` 已核对）；前端全量 **1037 files passed / 6 skipped（1043）、13290 passed / 141 skipped（13431）、0 failed / exit 0 / 301.36 s**（`%TEMP%\scd-front-full31.log`），相对第二十九批（1037 / 13280）**文件数不变、+10 tests**，正好等于本批三条护栏增量，无不明来源；`npm run gate` **PASS 4 steps / 185.8 s / exit 0**（静态导出 build 154.2 s、`check-oneplan-artifacts` 扫 3425 产物违规 0、`strip-internal-learning` 无需剥除，`%TEMP%\scd-gate31.log`）。后端与根 `typecheck` 本批未动故未重跑。
+  - 本批改了 3 个生产文件（`yuquan-planner.tsx`、`style-bundles.ts`、`style-bundle-panel.tsx`），都不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review 这三处：行为变化都是「本机存档读不出 / 存不进时不再静默丢数据，并给出一句事实提示」。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎

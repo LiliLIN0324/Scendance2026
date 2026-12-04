@@ -232,18 +232,19 @@ export function loadCustomStyles(storage?: StorageLike): StyleBundle[] {
   }
 }
 
-function writeCustomStyles(list: readonly StyleBundle[], storage?: StorageLike): StyleBundle[] {
+function writeCustomStyles(list: readonly StyleBundle[], storage?: StorageLike): { list: StyleBundle[]; saved: boolean } {
   const next = list.filter(item => item.custom).slice(0, MAX_CUSTOM_STYLES);
   const store = readStorage(storage);
-  if (!store) return [...next];
+  if (!store) return { list: [...next], saved: false };
   try {
     store.setItem(STYLE_CUSTOM_KEY, JSON.stringify(next.map(({ key, name, prompt, note, setKey, swatches, colors }) => ({
       key, name, prompt, note, setKey, swatches, colors, custom: true,
     }))));
+    return { list: [...next], saved: true };
   } catch {
-    // 存不下只丢自定义列表，不影响当场放置。
+    // 存不下就如实报失败：调用方不能当它存上了。
+    return { list: [...next], saved: false };
   }
-  return [...next];
 }
 
 /** 内置 + 自存，自存在前方便找自己的。 */
@@ -281,11 +282,12 @@ export function saveCustomStyle(input: {
     colors: palette.colors,
     custom: true,
   };
-  writeCustomStyles([bundle, ...existing.filter(item => item.key !== bundle.key)], storage);
+  const written = writeCustomStyles([bundle, ...existing.filter(item => item.key !== bundle.key)], storage);
+  if (!written.saved) return { ok: false, message: '浏览器存不下这套风格，本机存储可能已满。' };
   return { ok: true, bundle };
 }
 
-export function deleteCustomStyle(key: string, storage?: StorageLike): StyleBundle[] {
+export function deleteCustomStyle(key: string, storage?: StorageLike): { list: StyleBundle[]; saved: boolean } {
   return writeCustomStyles(loadCustomStyles(storage).filter(item => item.key !== key), storage);
 }
 

@@ -132,14 +132,57 @@ describe('首屏与存档', () => {
     expect(selection()?.textContent).toContain('图上中心 X 1.0 / Y 112.0 米');
   });
 
-  it('存档是坏 JSON：读不出来，随后被自动保存覆盖成空列表（现状）', () => {
+  it('存档是坏 JSON：读不出来，原存档不被覆盖，并提示改动后会覆盖', () => {
     mem.setItem(STORAGE, '{oops');
     const { boothGroups } = view();
     expect(boothGroups()).toHaveLength(0);
-    expect(mem.getItem(STORAGE)).toBe('[]');
-    // 读档失败会置 saveProblem，但紧接着的自动保存成功又把它清掉，
-    // 所以「浏览器无法保存，可导出清单。」这条提示实际看不到——现状记录，见台账。
+    // 读不出来的存档先留着，别拿空列表盖掉它（那是丢用户数据）。
+    expect(mem.getItem(STORAGE)).toBe('{oops');
+    expect(screen.getByText('上次的摊位存档读不出来，原存档先保留；改动后会覆盖。')).toBeTruthy();
     expect(screen.queryByText('浏览器无法保存，可导出清单。')).toBeNull();
+    expect(screen.queryByText('自动保存在此浏览器')).toBeNull();
+  });
+
+  it('存档是坏 JSON：用户真的改动后才覆盖原存档，提示随之消失', () => {
+    mem.setItem(STORAGE, '{oops');
+    const { svg, typeButtons, boothGroups } = view();
+    fireEvent.click(typeButtons()[0]);
+    fireEvent.pointerDown(svg, pointer({ clientX: 30.2, clientY: 40.4 }));
+    expect(boothGroups()).toHaveLength(1);
+    const stored = JSON.parse(mem.getItem(STORAGE) as string) as Booth[];
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.id).toBe(1);
+    expect(screen.queryByText('上次的摊位存档读不出来，原存档先保留；改动后会覆盖。')).toBeNull();
+    expect(screen.getByText('自动保存在此浏览器')).toBeTruthy();
+  });
+
+  it('存档能解析但不是数组：同样先保留原存档并提示', () => {
+    mem.setItem(STORAGE, '{"a":1}');
+    const { boothGroups } = view();
+    expect(boothGroups()).toHaveLength(0);
+    expect(mem.getItem(STORAGE)).toBe('{"a":1}');
+    expect(screen.getByText('上次的摊位存档读不出来，原存档先保留；改动后会覆盖。')).toBeTruthy();
+  });
+
+  it('存档里某条摊位字段不合法：同样先保留原存档并提示', () => {
+    const raw = JSON.stringify([{ id: 1, type: 'nope', x: 10, y: 10, rotated: false }]);
+    mem.setItem(STORAGE, raw);
+    const { boothGroups } = view();
+    expect(boothGroups()).toHaveLength(0);
+    expect(mem.getItem(STORAGE)).toBe(raw);
+    expect(screen.getByText('上次的摊位存档读不出来，原存档先保留；改动后会覆盖。')).toBeTruthy();
+  });
+
+  it('坏存档 + 写盘也失败：提示存不下优先，原存档仍在', () => {
+    mem.setItem(STORAGE, '{oops');
+    mem.setItem = () => {
+      throw new Error('quota');
+    };
+    const { svg, typeButtons } = view();
+    fireEvent.click(typeButtons()[0]);
+    fireEvent.pointerDown(svg, pointer({ clientX: 30, clientY: 40 }));
+    expect(screen.getByText('浏览器无法保存，可导出清单。')).toBeTruthy();
+    expect(mem.getItem(STORAGE)).toBe('{oops');
   });
 
   it('改动后自动写回本机存档', () => {

@@ -284,4 +284,28 @@ describe('StyleBundlePanel paletteOnly 配色预览模式', () => {
     fireEvent.click(submit);
     expect(container.querySelector('.sc-style-note')?.textContent).toBe('收到，我按「雾蓝色」来配一套。');
   });
+
+  it('本机存储写不进去：状态行说明存不下，输入保留、不回调、不进自存区', () => {
+    mem.setItem = () => {
+      throw new Error('quota');
+    };
+    const { container, textarea, submit, onPick } = view();
+    fireEvent.change(textarea, { target: { value: '雾蓝色安静克制' } });
+    fireEvent.click(submit);
+    expect(container.querySelector('.sc-style-note')?.textContent).toBe('浏览器存不下这套风格，本机存储可能已满。');
+    expect(textarea.value).toBe('雾蓝色安静克制');
+    expect(onPick).not.toHaveBeenCalled();
+    expect(container.querySelector('ul[aria-label="自存风格"]')).toBeNull();
+  });
+
+  it('删除时本机存储写不进去：状态行说明没删掉，这条风格仍在列表里', () => {
+    saveCustomStyle({ name: '雾蓝', prompt: '雾蓝色', setKey: 'lounge' }, mem);
+    mem.setItem = () => {
+      throw new Error('quota');
+    };
+    const { container, customButtons } = view();
+    fireEvent.click(container.querySelector('.sc-style-remove') as HTMLButtonElement);
+    expect(container.querySelector('.sc-style-note')?.textContent).toBe('浏览器存不下这次删除，这条风格还在。');
+    expect(customButtons()).toHaveLength(1);
+  });
 });

@@ -28,6 +28,7 @@ export function YuquanPlanner() {
   const [activePoint, setActivePoint] = useState('01');
   const [ready, setReady] = useState(false);
   const [saveProblem, setSaveProblem] = useState(false);
+  const [loadProblem, setLoadProblem] = useState(false);
   const [zoom, setZoom] = useState<Point | null>(null);
   const [marks, setMarks] = useState<Mark[]>([]);
   const [draft, setDraft] = useState<Omit<Mark, 'id'> | null>(null);
@@ -42,11 +43,14 @@ export function YuquanPlanner() {
 
   useEffect(() => {
     try {
-      const restored = readBooths(window.localStorage.getItem(STORAGE));
+      const raw = window.localStorage.getItem(STORAGE);
+      const restored = readBooths(raw);
       setBooths(restored);
       setSelected(restored[0]?.id ?? null);
+      // 有存档却读不出内容（坏 JSON 或字段不对）：先别拿空列表盖掉它。
+      if (raw !== null && restored === initialBooths) setLoadProblem(true);
     } catch {
-      setSaveProblem(true);
+      setLoadProblem(true);
     } finally {
       setReady(true);
     }
@@ -54,13 +58,16 @@ export function YuquanPlanner() {
 
   useEffect(() => {
     if (!ready) return;
+    // 读不出来的存档在用户真的改动前保持原样，不写空列表覆盖。
+    if (loadProblem && booths === initialBooths) return;
     try {
       window.localStorage.setItem(STORAGE, JSON.stringify(booths));
       setSaveProblem(false);
+      setLoadProblem(false);
     } catch {
       setSaveProblem(true);
     }
-  }, [booths, ready]);
+  }, [booths, ready, loadProblem]);
 
   function updateBooth(id: number, update: (booth: Booth) => Booth) {
     setBooths(current => current.map(booth => booth.id === id ? update(booth) : booth));
@@ -228,7 +235,7 @@ export function YuquanPlanner() {
                   <button type="button" onClick={() => { setBooths(current => current.filter(booth => booth.id !== active.id)); setSelected(null); }}>移除</button>
                 </div>
               </div>}
-              <div className={styles.exports}><span>{saveProblem ? '浏览器无法保存，可导出清单。' : '自动保存在此浏览器'}</span><button type="button" disabled={!booths.length} onClick={exportCsv}>导出摊位表</button></div>
+              <div className={styles.exports}><span>{saveProblem ? '浏览器无法保存，可导出清单。' : loadProblem ? '上次的摊位存档读不出来，原存档先保留；改动后会覆盖。' : '自动保存在此浏览器'}</span><button type="button" disabled={!booths.length} onClick={exportCsv}>导出摊位表</button></div>
             </div>
           </section>
           <section className={styles.card} aria-labelledby="yuquan-layers">
