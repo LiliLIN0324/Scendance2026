@@ -30,6 +30,7 @@ export function createStudioAgentFixture(
     setActiveProvider() {},
     activeModel: null,
     setActiveModel() {},
+    refreshChatProviders: async () => {},
     generate: async () => {},
     busy: false,
     run: null,

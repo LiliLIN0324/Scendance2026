@@ -88,7 +88,8 @@ const studioMock = vi.hoisted(() => ({
   setActiveProvider: vi.fn(),
   activeModel: null as string | null,
   setActiveModel: vi.fn(),
-  controller: { briefExtract: vi.fn(), briefConversation: vi.fn(), assistantChat: vi.fn() },
+  refreshChatProviders: vi.fn(async () => {}),
+  controller: { briefExtract: vi.fn(), briefConversation: vi.fn(), assistantChat: vi.fn(), getCustomChatProvider: vi.fn(async () => ({ configured: false, provider: null })), saveCustomChatProvider: vi.fn(async () => ({ configured: true, provider: null })), deleteCustomChatProvider: vi.fn(async () => ({ configured: false, provider: null })) },
   applyRecoveryReview: null as null | { status: 'base_matches' | 'candidate_matches' | 'unknown'; message: string },
   reviewingApplyRecovery: false,
   reviewApplyRecovery: vi.fn(async () => {}),
@@ -631,29 +632,79 @@ describe('请求级模型槽位控件（活动脸小景）', () => {
     studioMock.setActiveModel.mockClear();
   });
 
-  it('活动脸在输入条旁渲染两级菜单，已配置可点、未配置置灰，点选模型写入状态', () => {
+  it('只列已接入来源；多型号进入二级页，点选型号写入状态', () => {
     studioMock.chatProviders = providerFixture();
     studioMock.activeProvider = 'default';
     render(ui(makeLayout()));
     const menu = screen.getByRole('radiogroup', { name: '模型选择' });
-    const flash = within(menu).getByRole('radio', { name: /Flash/ }) as HTMLButtonElement;
+    expect(within(menu).queryByText('未接入')).toBeNull();
+    expect(within(menu).queryByRole('radio', { name: /百炼 Qwen/ })).toBeNull();
+    const tokendance = within(menu).getByRole('radio', { name: /Tokendance 网关/ });
+    expect(within(menu).queryByRole('radio', { name: /^网关 Flash/ })).toBeNull();
+    fireEvent.click(tokendance);
+    const flash = within(menu).getByRole('radio', { name: /^网关 Flash/ }) as HTMLButtonElement;
     expect(flash.disabled).toBe(false);
-    const bailian = within(menu).getByRole('radio', { name: /百炼 Qwen/ }) as HTMLButtonElement;
-    expect(bailian.disabled).toBe(true);
     fireEvent.click(flash);
     expect(studioMock.setActiveProvider).toHaveBeenCalledWith('tokendance');
     expect(studioMock.setActiveModel).toHaveBeenCalledWith(null);
   });
 
-  it('点选非默认型号把对应 model 写入会话状态', () => {
+  it('二级页点选非默认型号把对应 model 写入会话状态', () => {
     studioMock.chatProviders = providerFixture();
     studioMock.activeProvider = 'default';
     render(ui(makeLayout()));
     const menu = screen.getByRole('radiogroup', { name: '模型选择' });
+    fireEvent.click(within(menu).getByRole('radio', { name: /Tokendance 网关/ }));
     const another = within(menu).getByRole('radio', { name: /Another/ }) as HTMLButtonElement;
     fireEvent.click(another);
     expect(studioMock.setActiveProvider).toHaveBeenCalledWith('tokendance');
     expect(studioMock.setActiveModel).toHaveBeenCalledWith('tk-another');
+  });
+
+  it('按内置 / API 接入分组，平台默认可一键切回', () => {
+    studioMock.chatProviders = providerFixture();
+    studioMock.activeProvider = 'tokendance';
+    studioMock.activeModel = 'tk-another';
+    render(ui(makeLayout()));
+    const menu = screen.getByRole('radiogroup', { name: '模型选择' });
+    expect(within(menu).getByText('内置')).toBeTruthy();
+    expect(within(menu).getByText('API 接入')).toBeTruthy();
+    const activeSource = within(menu).getByRole('radio', { name: /Tokendance 网关/ });
+    expect(activeSource.getAttribute('aria-checked')).toBe('true');
+    const builtin = within(menu).getByRole('radio', { name: /平台默认/ });
+    expect(builtin.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(builtin);
+    expect(studioMock.setActiveProvider).toHaveBeenCalledWith('default');
+    expect(studioMock.setActiveModel).toHaveBeenCalledWith(null);
+  });
+
+  it('二级页可返回来源列表', () => {
+    studioMock.chatProviders = providerFixture();
+    render(ui(makeLayout()));
+    const menu = screen.getByRole('radiogroup', { name: '模型选择' });
+    fireEvent.click(within(menu).getByRole('radio', { name: /Tokendance 网关/ }));
+    fireEvent.click(within(menu).getByRole('button', { name: '返回模型列表' }));
+    expect(within(menu).getByRole('radio', { name: /Tokendance 网关/ })).toBeTruthy();
+    expect(within(menu).queryByRole('radio', { name: /^网关 Flash/ })).toBeNull();
+  });
+
+  it('接入新模型打开服务端表单，保存后刷新能力并选中 custom', async () => {
+    studioMock.chatProviders = providerFixture();
+    studioMock.controller.getCustomChatProvider.mockResolvedValueOnce({ configured: false, provider: null });
+    render(ui(makeLayout()));
+    const menu = screen.getByRole('radiogroup', { name: '模型选择' });
+    fireEvent.click(within(menu).getByRole('button', { name: /接入新模型/ }));
+    const dialog = await screen.findByRole('dialog', { name: '接入新模型' });
+    fireEvent.change(within(dialog).getByLabelText('Base URL'), { target: { value: 'https://api.example.com/v1' } });
+    fireEvent.change(within(dialog).getByLabelText('模型 ID'), { target: { value: 'gpt-test' } });
+    fireEvent.change(within(dialog).getByLabelText('API Key'), { target: { value: 'sk-test-secret-value' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(studioMock.controller.saveCustomChatProvider).toHaveBeenCalledWith({
+      baseUrl: 'https://api.example.com/v1', model: 'gpt-test', apiKey: 'sk-test-secret-value',
+    }));
+    await waitFor(() => expect(studioMock.refreshChatProviders).toHaveBeenCalled());
+    expect(studioMock.setActiveProvider).toHaveBeenCalledWith('custom');
+    expect(studioMock.setActiveModel).toHaveBeenCalledWith(null);
   });
 
   it('Bingo 审校台不渲染模型槽位控件', () => {

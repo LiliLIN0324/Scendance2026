@@ -1347,6 +1347,11 @@ export function drawScopeLockButton(
  * 2026-12-02 用户：「这个生成的室内不要写室内禁区，他和我的分区里面的室内区域完全是一个概念」——
  * 图上的默认字用分区语义同一个词「室内区域」（site-plan 的 indoor 口径），不再另起「禁区」叫法；
  * 禁排只是排布引擎的判据，不是这块地在这张图上的名字。
+ *
+ * 2026-12-04 用户：「这个生成的室内区域应该放在正中，而不是边线上」——
+ * 文字锚点原先走 `zoneLabelPixel`（首两点中点 = 第一条边中点），字正好压在外框线上；
+ * 改用与分区同一个 `ringCenterPixel`（面积质心，凹形取最近内部点），与 2026-11-15
+ * 「分区名字要写在区域正中心」同一口径。
  */
 export function drawBuildingLayer(
   c: PlanCanvasContext,
@@ -1361,7 +1366,7 @@ export function drawBuildingLayer(
     ctx.strokeStyle = "rgba(232,238,244,0.75)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    const label = zoneLabelPixel(c, building.points);
+    const label = ringCenterPixel(c, building.points);
     if (label) {
       ctx.font = "11px system-ui, sans-serif";
       ctx.textAlign = "center";

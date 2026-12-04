@@ -12,7 +12,7 @@ import { downloadOutdoorPlanDraft } from '../lib/outdoor-plan-handoff';
  * 开关由左轨「户外规划」钮 toggle；活动名/保存态归主产品原位（左栏活动卡/左轨 foot）。
  */
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import OutdoorPlanCanvas, {
   type CanvasBasemapSource,
   type OutdoorPlanCanvasHandle,
@@ -66,6 +66,7 @@ import {
   type OutdoorSaveResult,
 } from '@/components/room-organizer/lib/outdoor-project-store';
 import { createOutdoorPlanSession, samePlanContent } from '@/components/room-organizer/lib/outdoor-plan-session';
+import { parseSmartZoneState, type SmartZoneState } from '../lib/smart-zone-layout';
 import { createOutdoorWriteGuard } from '@/components/room-organizer/lib/outdoor-write-guard';
 import { adoptIdenticalPlanConflict, pushOutdoorPlan, forcePushOutdoorPlan, pullOutdoorPlan } from '@/components/room-organizer/lib/outdoor-plan-sync';
 import { failCloudSync, failLocalSave, finishCloudSync, noteLocalSave, reportConflict, startCloudSync } from '@/components/room-organizer/lib/save-status';
@@ -74,6 +75,13 @@ import { OutdoorSyncBanner, type OutdoorSyncConflict } from './outdoor-sync-bann
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import type { DisplayUnit } from '../lib/types';
 import type { PlanSceneObject } from '@/components/room-organizer/lib/plan-item-bridge';
+
+/** 智能分区规则仅存本机：云调用前移除信封里的本机元数据。 */
+function recordForCloud(record: OutdoorProjectRecord): OutdoorProjectRecord {
+  const cloudRecord = { ...record };
+  delete cloudRecord.smartZones;
+  return cloudRecord;
+}
 
 /** 图源循环顺序（左下「图层」入口选图源）。方格内为示意地图画面（非真实瓦片预览）。 */
 const SOURCE_CYCLE: { id: CanvasBasemapSource; label: string; featured?: boolean }[] = [
@@ -490,6 +498,10 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   // 初始读已存的图源偏好；早先这里硬编码 'osm'，mount 后写回偏好时会把用户选过的源冲掉。
   const [source, setSource] = useState<CanvasBasemapSource>(() => readPlanGroundSource());
   const [plan, setPlan] = useState<SitePlanData | null>(null);
+  const [smartZones, setSmartZones] = useState<SmartZoneState>({});
+  const smartZonesRef = useRef<SmartZoneState>({});
+  const activeSlotRef = useRef(slotId);
+  activeSlotRef.current = slotId;
   const [loadedSlotId, setLoadedSlotId] = useState<string | null>(null);
   const defaultOverview = plan?.anchor?.source === 'preset'
     && plan.anchor.lng === DEFAULT_OUTDOOR_PLAN_ANCHOR.lng
@@ -671,6 +683,9 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     // 2026-12-02：存量项目里换场遗留的旧建筑随载入清掉（只留与当前红线有面积交集的）。
     // 真丢了就与盘上那版不同，下面不会标记 persisted，走一次常规落盘——下次打开不再出现。
     const loaded = repairOffVenueBuildings(footprintPlan);
+    const loadedSmartZones = parseSmartZoneState(record?.smartZones, loaded);
+    smartZonesRef.current = loadedSmartZones;
+    setSmartZones(loadedSmartZones);
     setLoadedSlotId(slotId);
     // 2026-11-20（B6/F9）：本会话的云端版本基线只在这里建立一次；之后只随本会话成功回执
     // 或用户明确「用服务器那版」推进，绝不从共享记录里借另一个窗口刚写进去的版本号。
@@ -678,7 +693,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     session.hydrate(record);
     // 打开时盘上已经就是这份内容 → 不写盘、不推云端（F9：打开不该把版本 +1）。
     // 只有规整（宽高比 / 锚点回填）真改了内容，或本来就还没有记录，才需要落一次。
-    if (record?.plan && samePlanContent(record.plan, loaded)) session.markPersisted(loaded);
+    if (record?.plan && samePlanContent(record.plan, loaded)) session.markPersisted(loaded, loadedSmartZones);
     sessionRef.current = session;
     if (record) { setSavedAt(savedAtLabel(record.updatedAt)); setSaveState('saved'); }
     if (!loaded.anchor && !anchorRef.current) {
@@ -718,7 +733,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       // 租约到手或明确不可用后，补存等待期间的编辑或尚未同步的本机版本。
       const current = planRef.current;
       const session = sessionRef.current;
-      if (current && session && !session.isPersisted(current)) flushRef.current?.();
+      if (current && session && !session.isPersisted(current, smartZonesRef.current)) flushRef.current?.();
       else catchUpRef.current();
     });
     return () => {
@@ -752,6 +767,15 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   const viewModeRef=useRef<'2d'|'3d'>(view??'2d');viewModeRef.current=view??'2d';
   const planRef = useRef<SitePlanData | null>(plan);
   planRef.current = plan;
+  const onCanvasPlanChange = useCallback((next: SitePlanData, nextSmartZones?: SmartZoneState) => {
+    // 旧画布的异步回调不能把规则或几何写到刚切换的新活动。
+    if (activeSlotRef.current !== slotId || loadedSlotId !== slotId) return;
+    const rules = parseSmartZoneState(nextSmartZones ?? smartZonesRef.current, next);
+    planRef.current = next;
+    smartZonesRef.current = rules;
+    setPlan(next);
+    setSmartZones(rules);
+  }, [slotId, loadedSlotId]);
   // V-2d/V-3c：把「应用流线/应用区域」的画布入口与当前 plan 读取口注册给 chat agent——
   // 气泡确认后 provider 调这里；plan 经 ref 每帧取最新，注册一次终身有效。
   useEffect(() => {
@@ -858,9 +882,9 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       const session = sessionRef.current;
       // 排到队首时再用本会话已确认的版本号。重叠推送若都带着入队时的旧号，
       // 后一次会把前一次的成功回执看成「另一台设备」。
-      const pushed = session
+      const pushed = recordForCloud(session
         ? session.buildRecord({ projectId: slotId, plan: current, name: record.name, unsyncedPlan: true })
-        : record;
+        : record);
       const seq = startCloudSync(saveScope);
       const outcome = await pushOutdoorPlan(controller ?? null, pushed, current);
       // 让「本机已存」那一帧先渲染出去（macrotask 边界）再结算云端状态——
@@ -935,7 +959,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       const guard = writeGuardRef.current;
       // 重试也必须用本会话的版本基线；写租约在别的窗口手里时一律不推（那就是一次未经授权的覆盖）。
       if (staleLocalRef.current || !session || !guard || guard.projectId !== slotId || !guard.canPush()) return;
-      runCloudPush(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true }), current);
+      runCloudPush(recordForCloud(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true })), current);
     }, CLOUD_RETRY_MS);
   }, [slotId, activityName, runCloudPush]);
   scheduleCloudRetryRef.current = scheduleCloudRetry;
@@ -958,11 +982,15 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       failLocalSave(saveScope, message);
       return { ok: false, reason: 'blocked' };
     }
+    const rules = smartZonesRef.current;
+    const planChanged = !session.isPersisted(current);
     const record = session.buildRecord({
       projectId: slotId,
       plan: current,
+      smartZones: rules,
       name: activityName,
-      unsyncedPlan: true,
+      // 仅规则变化不制造云端待同步；物理方案尚未确认时保留原标记。
+      unsyncedPlan: planChanged || readOutdoorProjectRecord(slotId)?.unsyncedPlan === true,
     });
     const result = saveOutdoorProjectRecord(record, undefined, !activityScopedPlan);
     if (!result.ok) {
@@ -973,10 +1001,11 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       failLocalSave(saveScope, message);
       return result;
     }
-    session.markPersisted(current);
+    session.markPersisted(current, rules);
     setLocalSaveFailure(null);
     setSavedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
     setSaveState('saved');
+    if (!planChanged) return result;
     // C05：本机落盘记入统一状态机（待同步 +1）；「已保存」只代表本机，云端结算在 runCloudPush。
     noteLocalSave(saveScope);
     if (options?.localOnly) return result;
@@ -985,10 +1014,21 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     // 并隔 60s 自动重试（不再只等下一次编辑）；真正需要用户决定的只有版本冲突。
     if (syncConflictRef.current) return result;
     if (Date.now() < cloudRetryAtRef.current) { scheduleCloudRetry(); return result; }
-    runCloudPush(record, current);
+    runCloudPush(recordForCloud(record), current);
     return result;
   }, [slotId, saveScope, activityName, activityScopedPlan, runCloudPush, scheduleCloudRetry]);
   flushRef.current = flushSave;
+  // 布局阶段先补存，再让 passive cleanup 释放租约或载入新活动。
+  // 在 layout effect 更新回调，切槽的 cleanup 仍拿到旧槽最后一次渲染的回调。
+  const exitFlushRef = useRef({ slotId, flush: flushSave });
+  useLayoutEffect(() => { exitFlushRef.current = { slotId, flush: flushSave }; });
+  useLayoutEffect(() => () => {
+    const outgoing = exitFlushRef.current;
+    if (outgoing.slotId !== slotId || pendingSaveRef.current === null) return;
+    window.clearTimeout(pendingSaveRef.current);
+    pendingSaveRef.current = null;
+    outgoing.flush({ localOnly: true });
+  }, [slotId]);
 
   /** 冲突二选一「用我这版」：明确覆盖服务器（revision 仍 +1）。 */
   const useMyVersion = useCallback(() => {
@@ -998,8 +1038,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     if (!current || !session || staleLocalRef.current || !guard || guard.projectId !== slotId || !guard.canPush()) return;
     setSyncBusy(true);
     const seq = startCloudSync(saveScope);
-    const record = session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true });
-    void forcePushOutdoorPlan(controller ?? null, record, current).then(outcome => {
+    const record = session.buildRecord({ projectId: slotId, plan: current, smartZones: smartZonesRef.current, name: activityName, unsyncedPlan: true });
+    void forcePushOutdoorPlan(controller ?? null, recordForCloud(record), current).then(outcome => {
       if (writeGuardRef.current !== guard || !guard.canWrite() || staleLocalRef.current) return;
       setSyncBusy(false);
       if (outcome.status !== 'saved') {
@@ -1010,18 +1050,21 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       }
       // force 回执是本会话自己的成功：推进基线；盘上只改版本指针（不拿旧快照盖 plan）。
       session.confirmSaved(outcome);
-      const written = session.isPersisted(current)
+      const latest = planRef.current ?? current;
+      const latestRules = smartZonesRef.current;
+      const newerPlan = !samePlanContent(current, latest);
+      const written = session.isPersisted(latest, latestRules)
         ? patchOutdoorProjectRemote(slotId, {
           remoteActivityId: outcome.remoteActivityId,
           remoteRevision: outcome.remoteRevision,
-          unsyncedPlan: false,
+          unsyncedPlan: newerPlan,
         })
         : saveOutdoorProjectRecord(
-          session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: false }),
+          session.buildRecord({ projectId: slotId, plan: latest, smartZones: latestRules, name: activityName, unsyncedPlan: newerPlan }),
           undefined,
           !activityScopedPlan,
         );
-      if (written.ok) session.markPersisted(current);
+      if (written.ok) session.markPersisted(latest, latestRules);
       else setLocalSaveFailure(localSaveFailureMessage(written.reason));
       syncConflictRef.current = null;
       setSyncConflict(null);
@@ -1029,8 +1072,11 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       setSaveState('cloud-saved');
       setCloudInfo({ revision: outcome.remoteRevision, confirmedAt: Date.now() });
       finishCloudSync(saveScope, seq, { revision: outcome.remoteRevision });
+      if (newerPlan && written.ok) runCloudPush(recordForCloud(session.buildRecord({
+        projectId: slotId, plan: latest, name: activityName, unsyncedPlan: true,
+      })), latest);
     });
-  }, [slotId, saveScope, activityName, activityScopedPlan, controller]);
+  }, [slotId, saveScope, activityName, activityScopedPlan, controller, runCloudPush]);
 
   /** 冲突二选一「用服务器那版」：读回来盖掉本机这版。 */
   const useServerVersion = useCallback(() => {
@@ -1048,7 +1094,12 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       // 画布跟着 `plan` prop 走（outdoor-plan-canvas 里 `planRef.current = plan`），
       // 所以整份换成服务器那版只需换 state，不用逐项合。
       // 2026-12-02：服务器那版同样做一次建筑自检——存量项目里换场遗留的旧建筑不能借这次换成换回来。
-      setPlan(repairOffVenueBuildings(remote.plan));
+      const remotePlan = repairOffVenueBuildings(remote.plan);
+      const rules = parseSmartZoneState(smartZonesRef.current, remotePlan);
+      planRef.current = remotePlan;
+      smartZonesRef.current = rules;
+      setPlan(remotePlan);
+      setSmartZones(rules);
       setPlacePin(null);
       setPlaceArea(null);
       // 用户明确接受了远端版本：这才允许推进本会话的基线（冲突本身不算授权）。
@@ -1056,11 +1107,12 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
         session.acceptRemote({ remoteActivityId: session.remoteActivityId(), remoteRevision: remote.revision });
         const written = saveOutdoorProjectRecord(session.buildRecord({
           projectId: slotId,
-          plan: remote.plan,
+          plan: remotePlan,
+          smartZones: rules,
           name: remote.name || undefined,
           unsyncedPlan: false,
         }), undefined, !activityScopedPlan);
-        if (written.ok) session.markPersisted(remote.plan);
+        if (written.ok) session.markPersisted(remotePlan, rules);
         else setLocalSaveFailure(localSaveFailureMessage(written.reason));
       }
       syncConflictRef.current = null;
@@ -1074,7 +1126,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
   useEffect(() => {
     if (plan == null) return;
     // F9：盘上已经就是这份内容（刚打开 / 刚存完）→ 不写盘、不推云端。
-    if (sessionRef.current?.isPersisted(plan)) return;
+    if (loadedSlotId !== slotId || sessionRef.current?.isPersisted(plan, smartZones)) return;
     setSaveState('saving');
     const timer = window.setTimeout(() => {
       pendingSaveRef.current = null;
@@ -1082,7 +1134,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     }, AUTOSAVE_DEBOUNCE_MS);
     pendingSaveRef.current = timer;
     return () => { window.clearTimeout(timer); };
-  }, [plan, flushSave]);
+  }, [plan, smartZones, loadedSlotId, slotId, flushSave]);
   // B1：关页/刷新/切后台时补一次 flush。
   // 原先只在卸载时补一次，而关标签页/刷新不保证有卸载时机（移动端通常直接 pagehide）。
   useEffect(() => {
@@ -1113,7 +1165,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
     if (staleLocalRef.current || !session?.shouldCatchUpPush() || !current || syncConflictRef.current ||
         !guard || guard.projectId !== slotId || !guard.canPush()) return;
     catchUpPushedRef.current = slotId;
-    runCloudPush(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true }), current);
+    runCloudPush(recordForCloud(session.buildRecord({ projectId: slotId, plan: current, name: activityName, unsyncedPlan: true })), current);
   };
   useEffect(() => {
     const timer = window.setTimeout(() => catchUpRef.current(), 0);
@@ -1303,12 +1355,13 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
             generationProjectId={slotId}
             ref={canvasApiRef}
             plan={plan}
+            smartZones={smartZones}
             source={source}
             // 2026-11-11 用户拍板：户外默认有地理锚点（起步计划自带预置锚点、旧草稿一次性回填），
             // 默认铺真地图；「隐藏底图」钮把纸面平面底（P4-b）变成用户显式选择的形态，
             // 业务图层在两种形态下照常叠加。
             base={geoHidden ? 'floor' : 'map'}
-            onPlanChange={setPlan}
+            onPlanChange={onCanvasPlanChange}
             {...(planEditor ? { planEditor } : {})}
             onVenueBoundaryApplied={agent?.manualOutdoorVenueApplied}
             onVenueBoundaryCanceled={agent?.manualOutdoorVenueCanceled}

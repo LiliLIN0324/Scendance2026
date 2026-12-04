@@ -107,6 +107,14 @@ export const THEME_DARK_LEDGER: LedgerEntry[] = [
       '在线 / 忙碌状态色点。docs/plans/2026-11-19-editor-appearance-mode.md「遗留跟进」已登记为待人工复核的状态色，不是漏改；复核结论出来前不动。',
   },
   {
+    file: 'frontend/components/room-organizer/panels/agent-panel.css',
+    selector: '.ap-custom-actions button.ap-custom-save',
+    prop: 'color',
+    literal: '#12161A',
+    reason:
+      '自定义接入表单的保存键：实心绿底（var(--green)）深浅两档都不变，深字直接压在绿底上属于反色板内部；换成 --wk-ink 会在暗色档变成浅字压绿底。',
+  },
+  {
     file: 'frontend/components/room-organizer/panels/review-pin-layer.css',
     selector: '.sc-review-pins > button',
     prop: 'border',

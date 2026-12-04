@@ -18,6 +18,8 @@
 
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import type { OutdoorProjectRecord } from './outdoor-project-store';
+import { samePlanContent } from './outdoor-project-store';
+import { parseSmartZoneState, type SmartZoneState } from './smart-zone-layout';
 
 /** 内容判等放在存储层（打开项目不写盘、回执不盖新版都要用），这里转出去方便调用方一处引入。 */
 export { samePlanContent } from './outdoor-project-store';
@@ -45,6 +47,7 @@ export interface OutdoorPlanSession {
   buildRecord(input: {
     projectId: string;
     plan: SitePlanData;
+    smartZones?: SmartZoneState | undefined;
     name?: string | null | undefined;
     unsyncedPlan?: boolean | undefined;
     /** 只改名字时保留盘上的创建时间戳；缺省用会话基线。 */
@@ -60,9 +63,9 @@ export interface OutdoorPlanSession {
    */
   noteConflict(remoteRevision: number): void;
   /** 盘上/本会话刚写下的那一版是不是就是这份内容（F9 用）。 */
-  isPersisted(plan: SitePlanData): boolean;
+  isPersisted(plan: SitePlanData, smartZones?: SmartZoneState): boolean;
   /** 本会话刚把这份内容写进了本机记录。 */
-  markPersisted(plan: SitePlanData): void;
+  markPersisted(plan: SitePlanData, smartZones?: SmartZoneState): void;
 }
 
 export function createOutdoorPlanSession(now: () => number = Date.now): OutdoorPlanSession {
@@ -70,7 +73,8 @@ export function createOutdoorPlanSession(now: () => number = Date.now): OutdoorP
   let remoteActivityId: string | undefined;
   let createdAt: string | null = null;
   let name: string | null = null;
-  let persistedJson: string | null = null;
+  let persistedPlan: SitePlanData | null = null;
+  let persistedSmartZones: SmartZoneState = {};
   let catchUpPush = false;
 
   return {
@@ -79,7 +83,8 @@ export function createOutdoorPlanSession(now: () => number = Date.now): OutdoorP
       remoteActivityId = record?.remoteActivityId?.trim() || undefined;
       createdAt = record?.createdAt ?? null;
       name = record?.name?.trim() || null;
-      persistedJson = record?.plan ? JSON.stringify(record.plan) : null;
+      persistedPlan = record?.plan ? JSON.parse(JSON.stringify(record.plan)) as SitePlanData : null;
+      persistedSmartZones = record?.plan ? parseSmartZoneState(record.smartZones, record.plan) : {};
       catchUpPush = record?.unsyncedPlan === true;
     },
     shouldCatchUpPush() {
@@ -97,7 +102,12 @@ export function createOutdoorPlanSession(now: () => number = Date.now): OutdoorP
     remoteActivityId() {
       return remoteActivityId;
     },
-    buildRecord({ projectId, plan, name: nextName, unsyncedPlan, createdAt: nextCreatedAt }) {
+    buildRecord(input) {
+      const { projectId, plan, name: nextName, unsyncedPlan, createdAt: nextCreatedAt } = input;
+      const smartZones = parseSmartZoneState(
+        Object.hasOwn(input, 'smartZones') ? input.smartZones : persistedSmartZones,
+        plan,
+      );
       const record: OutdoorProjectRecord = {
         v: 1,
         projectId,
@@ -105,6 +115,7 @@ export function createOutdoorPlanSession(now: () => number = Date.now): OutdoorP
         createdAt: nextCreatedAt ?? createdAt ?? new Date(now()).toISOString(),
         updatedAt: new Date(now()).toISOString(),
         plan,
+        ...(Object.keys(smartZones).length ? { smartZones } : {}),
         ...(remoteActivityId ? { remoteActivityId } : {}),
         ...(typeof remoteRevision === 'number' ? { remoteRevision } : {}),
         ...(unsyncedPlan === undefined ? {} : { unsyncedPlan }),
@@ -125,11 +136,13 @@ export function createOutdoorPlanSession(now: () => number = Date.now): OutdoorP
       // 故意不写 remoteRevision：拿到远端版本号不等于本会话的改动已经并进去了。
       // 「用我这版」会带 force 覆盖并拿到新回执；「用服务器那版」走 acceptRemote。
     },
-    isPersisted(plan) {
-      return persistedJson !== null && JSON.stringify(plan) === persistedJson;
+    isPersisted(plan, smartZones) {
+      return persistedPlan !== null && samePlanContent(plan, persistedPlan)
+        && (arguments.length < 2 || samePlanContent(parseSmartZoneState(smartZones, plan), persistedSmartZones));
     },
-    markPersisted(plan) {
-      persistedJson = JSON.stringify(plan);
+    markPersisted(plan, smartZones) {
+      persistedPlan = JSON.parse(JSON.stringify(plan)) as SitePlanData;
+      persistedSmartZones = parseSmartZoneState(arguments.length < 2 ? persistedSmartZones : smartZones, plan);
     },
   };
 }

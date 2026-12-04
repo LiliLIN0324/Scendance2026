@@ -1,7 +1,7 @@
 import {OUTDOOR_AGENT_SYSTEM_PROMPT,OUTDOOR_THOUGHT_PROMPT,OUTDOOR_VISION_PROMPT,outdoorTurnSchema,type OutdoorTurn} from './outdoor-agent-response-contract.ts';
 import {z} from 'zod';
 import {ApiError} from './domain.ts';
-import {chatProfile,chatRequest,resolveOpenAINextBase} from './providers.ts';
+import {chatProfile,chatRequest} from './providers.ts';
 import {CHAT_PROVIDER_IDS,chatProviderConfigured,chatProviderView,resolveActiveProvider,type ChatProviderId} from './chat-provider.ts';
 import {fetchJson,isUpstreamQuotaExhausted,readBounded,type Env,type Fetcher} from './http.ts';
 import {assistantChatRequestSchema,type AssistantChatResult} from './assistant-chat-contract.ts';
@@ -84,35 +84,27 @@ export async function answerAssistantChat(input:{message:unknown;history:unknown
  if(!parsed.success||privateOrLink(parsed.data.message)||parsed.data.history.some(item=>privateOrLink(item.text)))return fail('invalid');
  const timeoutMs=input.timeoutMs??25000;
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>110000)return fail('invalid');
- // 2026-11-14 起：OpenAI Next 作为默认均衡槽时不静默串到 MiniMax/网关等其它槽位。
+ // 2026-11-14 起：显式选择槽位时不静默串到其它槽位。
  // conversation-api / scene-api 在客户端未选槽时会传入 provider:'default'，这与未传等价，
  // 需先解析为实际活动槽，不能把 'default' 当成可再串试 MiniMax 的字面槽位。
- // 显式选择的非 default 槽位同样不跨槽重试。未配置 OpenAI Next 时，保留原配额兜底链。
- // timeout / invalid 从不兜底。
+ // 显式选择的非 default 槽位同样不跨槽重试。
+ // 2026-12-04：OpenAI Next 槽位下线，不再作为 brief 默认槽。
  const requested=input.provider;
  const pinned=requested!==undefined&&requested!=='default';
  // 产品 opt-in（BAILIAN_PRODUCT_ENABLED='1'）锁定 bailian 槽：配置不全或失败直接
  // unavailable，不回退 MiniMax/自定义/网关/DeepSeek。与 api.ts brief 链同口径。
- // openai-next 作为既定默认均衡槽时仍优先；产品锁定只作用于非 openai-next 场景。
  const productOptIn=input.env('BAILIAN_PRODUCT_ENABLED')==='1';
- const openaiNextDefault=!pinned&&chatProviderConfigured(input.env,'openai-next');
- const first:ChatProviderId=pinned?requested:(openaiNextDefault?'openai-next':productOptIn?'bailian':(resolveActiveProvider(input.env,'brief')??'default'));
- const locked=pinned||openaiNextDefault||productOptIn;
- const rest=locked?[]:CHAT_PROVIDER_IDS.filter(id=>id!=='default'&&id!==first&&id!=='openai-next'&&chatProviderConfigured(input.env,id));
+ const first:ChatProviderId=pinned?requested:productOptIn?'bailian':(resolveActiveProvider(input.env,'brief')??'default');
+ const locked=pinned||productOptIn;
+ const rest=locked?[]:CHAT_PROVIDER_IDS.filter(id=>id!=='default'&&id!==first&&chatProviderConfigured(input.env,id));
  const candidates=[first,...rest];
  if(input.signal?.aborted){diagnose(first,'cancelled');return fail('provider_error');}
  const attemptOnSlot=async(slot:ChatProviderId,viewEnv:Env):Promise<AssistantChatResult>=>{
   const productSelector=viewEnv('BAILIAN_PRODUCT_ENABLED');
   if(productSelector && productSelector!=='0' && productSelector!=='1'){diagnose(slot,'configuration_error');return fail('unavailable');}
   const product=productSelector==='1';
-  const openaiNextKey=viewEnv('OPENAI_NEXT_API_KEY')?.trim();
-  if(openaiNextKey){
-   try{resolveOpenAINextBase(viewEnv);}catch{diagnose(slot,'configuration_error');return fail('unavailable');}
-  }
   const base=viewEnv(product?'BAILIAN_PRODUCT_BASE_URL':'AGENT_CHAT_BASE_URL'),key=viewEnv(product?'BAILIAN_PRODUCT_KEY':'AGENT_CHAT_KEY'),model=viewEnv(product?'BAILIAN_PRODUCT_MODEL':'AGENT_CHAT_MODEL');
-  if(openaiNextKey){
-   // Isolated OpenAI Next view already cleared MiniMax/custom keys. Skip those checks.
-  }else if(base||key||model){
+  if(base||key||model){
    if(!base?.trim()||!key?.trim()||!model?.trim()){diagnose(slot,'configuration_error');return fail('unavailable');}
    let url:URL;try{url=new URL(base);}catch{diagnose(slot,'configuration_error');return fail('unavailable');}
    const local=url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname);

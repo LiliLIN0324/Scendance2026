@@ -743,6 +743,8 @@ export interface BuildVehicleInput {
   /** 挂载的动线 id（最多 20 条，契约上限）。 */
   routeIds?: readonly string[] | undefined;
   color?: string;
+  /** 车头朝向（度，plan 数学角）；不传 = 未指定，挂动线取切线、否则正放。 */
+  rotationDeg?: number | undefined;
   notes?: string;
   id?: string;
 }
@@ -780,11 +782,16 @@ export function buildVehicle(
     issues.push({ code: 'out-of-boundary', message: '车辆落在用地红线之外。', at: input.position });
   }
   const routeIds = (input.routeIds ?? []).slice(0, 20);
+  // 2026-12-04：朝向是可选键——不传就不落键，旧形态不变；传了归一化到 [0,360)。
+  const rotationDeg = typeof input.rotationDeg === 'number' && Number.isFinite(input.rotationDeg)
+    ? ((input.rotationDeg % 360) + 360) % 360
+    : undefined;
   const vehicle: PlanVehicle = {
     id: input.id ?? crypto.randomUUID(),
     type: input.type,
     count: input.count,
     position: { x: input.position.x, y: input.position.y },
+    ...(rotationDeg !== undefined ? { rotationDeg } : {}),
     ...(zoneId !== undefined ? { zoneId } : {}),
     ...(input.modelSlug ? { modelSlug: input.modelSlug } : {}),
     ...(routeIds.length > 0 ? { routeIds: [...routeIds] } : {}),

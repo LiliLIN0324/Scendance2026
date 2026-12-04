@@ -274,10 +274,10 @@ export function createPlanVehicleEntitiesLayer(baseY: number): PlanVehicleEntiti
             0,
             -(vehicle.position.y - frame.cy) - slot.offsetY,
           );
-          // 无路线 = 停放/待命：盒体正放；有路线（即使零长未巡游）取切线朝向。
+          // 无路线 = 停放/待命：盒体按车头朝向放（2026-12-04 停车排布）；有路线取切线朝向。
           root.rotation.y = route
             ? planHeadingToThreeY(polylineTangentRad(route.points, 0))
-            : 0;
+            : (vehicle.rotationDeg !== undefined ? planHeadingToThreeY((vehicle.rotationDeg * Math.PI) / 180) : 0);
         }
 
         root.name = `plan-vehicle-entity-${vehicle.id}`;

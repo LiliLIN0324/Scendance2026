@@ -38,7 +38,7 @@ describe('conversationTurnPayload：RPC 投影，可选字段空值省略', () =
   it('可选字段齐备时全部投影', () => {
     const turn = baseTurn({
       assistantText: '已加 2 把椅子',
-      provider: 'openai-next',
+      provider: 'tokendance',
       model: 'gpt-x',
       toolSummary: [{ tool: 'place-search', outcome: 'success' }],
       errorCode: 'SEATING_SHORTFALL',
@@ -48,7 +48,7 @@ describe('conversationTurnPayload：RPC 投影，可选字段空值省略', () =
     });
     const payload = conversationTurnPayload(turn);
     expect(payload.assistantText).toBe('已加 2 把椅子');
-    expect(payload.provider).toBe('openai-next');
+    expect(payload.provider).toBe('tokendance');
     expect(payload.model).toBe('gpt-x');
     expect(payload.toolSummary).toEqual([{ tool: 'place-search', outcome: 'success' }]);
     expect(payload.errorCode).toBe('SEATING_SHORTFALL');

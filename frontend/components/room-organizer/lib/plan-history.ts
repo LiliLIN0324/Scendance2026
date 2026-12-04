@@ -92,7 +92,7 @@ export function redoPlanHistory<T>(
 
 /**
  * 只把当前快照记进 future（past 原样不动）：用于「回填一份调用方自己保存的快照」，
- * 例如画布一键收进分区后，撤销收进要能重做回收进后的坐标。
+ * 回填后要能重做回原样的坐标。
  * 与 `undoPlanHistory` 的区别是 past 不弹栈——回填的那份快照不在 past 里。
  */
 export function pushPlanHistoryFuture<T>(

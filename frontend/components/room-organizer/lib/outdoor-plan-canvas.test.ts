@@ -261,6 +261,8 @@ interface CtxCapture {
   texts: string[];
   /** 文字描边（白底气）：用来锁「名字有描边才读得出来」。 */
   haloTexts: string[];
+  /** 每次 `fillText` 的落笔点：用来锁「字写在区域正中，不压在框线上」。 */
+  textAt: { text: string; x: number; y: number }[];
   strokes: string[];
   fills: string[];
   /** 圆弧（`arc:x,y,r`）：用来锁「人员点位到底画的是圆点还是只有芯片」。 */
@@ -274,7 +276,7 @@ interface CtxCapture {
 }
 
 function makeCtx(): { ctx: CanvasRenderingContext2D; cap: CtxCapture } {
-  const cap: CtxCapture = { rects: [], dash: [], texts: [], haloTexts: [], strokes: [], fills: [], arcs: [], ellipses: [], rectPaths: [], widths: [] };
+  const cap: CtxCapture = { rects: [], dash: [], texts: [], haloTexts: [], textAt: [], strokes: [], fills: [], arcs: [], ellipses: [], rectPaths: [], widths: [] };
   const ctx = {
     save: () => {},
     restore: () => {},
@@ -293,7 +295,10 @@ function makeCtx(): { ctx: CanvasRenderingContext2D; cap: CtxCapture } {
     setLineDash: (d: number[]) => cap.dash.push([...d]),
     strokeRect: (x: number, y: number, w: number, h: number) => cap.rects.push(`stroke:${x},${y},${w},${h}`),
     fillRect: (x: number, y: number, w: number, h: number) => cap.rects.push(`fill:${x},${y},${w},${h}`),
-    fillText: (t: string) => cap.texts.push(t),
+    fillText: (t: string, x: number, y: number) => {
+      cap.texts.push(t);
+      cap.textAt.push({ text: t, x, y });
+    },
     strokeText: (t: string) => cap.haloTexts.push(t),
   } as unknown as CanvasRenderingContext2D;
   Object.defineProperty(ctx, 'strokeStyle', { set: (v: string) => cap.strokes.push(v), get: () => '' });
@@ -610,6 +615,51 @@ describe('route / node / worker drawing (H2-d)', () => {
     const named = makeCtx();
     drawBuildingLayer({ ctx: named.ctx, viewport: view } as PlanCanvasContext, [{ ...building, name: '国大城市广场' }]);
     expect(named.cap.texts).toEqual(['国大城市广场']);
+  });
+
+  it('centers the building label inside the footprint instead of on its outline', () => {
+    // 2026-12-04 用户：「这个生成的室内区域应该放在正中，而不是边线上」。
+    // 旧锚点是 `zoneLabelPixel`（首两点中点 = 第一条边的中点），字正好压在外框线上。
+    const building = { id: 'building:0', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }] };
+    const { ctx, cap } = makeCtx();
+    drawBuildingLayer({ ctx, viewport: view } as PlanCanvasContext, [building]);
+    expect(cap.textAt).toHaveLength(1);
+    const at = cap.textAt[0]!;
+    expect(at.text).toBe('室内区域');
+    // 矩形：落笔点就是形心（像素）。
+    const center = planPointToPixel({ x: 10, y: 5 }, view);
+    expect(at.x).toBeCloseTo(center.x, 3);
+    expect(at.y).toBeCloseTo(center.y, 3);
+    // 首边中点仍在外框线上：与形心差半个短边（5 m），不可能被算成「正中」。
+    const firstEdge = planPointToPixel({ x: 10, y: 0 }, view);
+    const offsetM = Math.hypot(at.x - firstEdge.x, at.y - firstEdge.y) * planMetersPerPixel(view);
+    expect(offsetM).toBeCloseTo(5, 1);
+  });
+
+  it('keeps the building label inside a concave footprint (U 形不会落在空当里)', () => {
+    // 凹形建筑的形心可能落在多边形外（U 形两张腿之间的空当），要求仍在内部取点。
+    const u = {
+      id: 'building:1',
+      points: [
+        { x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 10 }, { x: 8, y: 10 },
+        { x: 8, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 10 }, { x: 0, y: 10 },
+      ],
+    };
+    const { ctx, cap } = makeCtx();
+    drawBuildingLayer({ ctx, viewport: view } as PlanCanvasContext, [u]);
+    expect(cap.textAt).toHaveLength(1);
+    const at = cap.textAt[0]!;
+    const px = u.points.map(point => planPointToPixel(point, view));
+    const inside = (() => {
+      let hit = false;
+      for (let i = 0, j = px.length - 1; i < px.length; j = i++) {
+        const a = px[i]!;
+        const b = px[j]!;
+        if ((a.y > at.y) !== (b.y > at.y) && at.x < ((b.x - a.x) * (at.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+      }
+      return hit;
+    })();
+    expect(inside).toBe(true);
   });
 
   it('writes only the headcount on the map (岗位名已由图标表达) and halos the selected one', () => {

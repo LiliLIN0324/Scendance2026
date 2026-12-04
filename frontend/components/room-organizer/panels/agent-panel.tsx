@@ -35,7 +35,7 @@ import { AgentSupervisionPicker } from './agent-supervision-picker';
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUp, Check, ChevronDown, Clock, Download, FileImage, HelpCircle, Loader2, Lock, Map as MapIcon, Maximize2, MessageCirclePlus, Minimize2, RotateCw, Sparkles, Square, TriangleAlert, X } from '@/components/solid-icons';
+import { ArrowUp, Check, ChevronDown, ChevronRight, Clock, Download, FileImage, HelpCircle, Loader2, Lock, Map as MapIcon, Maximize2, MessageCirclePlus, Minimize2, Plus, RotateCw, Sparkles, Square, TriangleAlert, X } from '@/components/solid-icons';
 import { modelEnabled, resolveBriefTurn } from '../../../lib/agent-resolver';
 import { conversationProjectId, conversationTurnKey, recordConversationTurn, type ConversationTraceTransport } from '../lib/conversation-recorder';
 import { turnHadServerCall } from '@/lib/conversation-turn-activity';
@@ -4569,9 +4569,28 @@ export function AgentPanel({ onClose, headerAvatarRef, headerAvatarVisible = tru
   const activeProviderSlot = providerSlots?.find(p => p.id === activeProviderId) ?? null;
   const activeModelId = studio?.activeModel ?? null;
   const activeModelOption = activeProviderSlot?.models?.find(option => option.model === activeModelId) ?? null;
-  const summaryLabel = activeModelOption ? `${activeProviderSlot?.label ?? ''} · ${activeModelOption.label}` : (activeProviderSlot?.label ?? '默认');
+  // 模型来源只有两类：我们内置的平台通道，以及已接入的第三方 API。
+  const builtinSlot = providerSlots?.find(slot => slot.id === 'default') ?? null;
+  // 选择器只列真正可用的来源；未接入的槽位不在这里占一行死按钮。
+  const apiSlots = providerSlots?.filter(slot => slot.id !== 'default' && slot.configured) ?? [];
+  const providerTitle = activeProviderId === 'default' ? '内置' : (activeProviderSlot?.label ?? '模型');
+  const summaryLabel = activeProviderSlot
+    ? `${providerTitle} · ${activeModelOption?.label ?? activeProviderSlot.model ?? '默认'}`
+    : providerTitle;
   // 模型槽位浮层：堆栈矮卡里面板自身 overflow:hidden 会裁掉上弹菜单，因此挂到 body 层定位。
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
+  // 多型号来源不把型号平铺在根菜单里：点来源进入二级页，避免供应方名和型号挤成两层。
+  const [providerModelSlot, setProviderModelSlot] = useState<string | null>(null);
+  const [customDialogOpen, setCustomDialogOpen] = useState(false);
+  const [customMeta, setCustomMeta] = useState<{ label: string; baseUrl: string; model: string } | null>(null);
+  const [customLabel, setCustomLabel] = useState('');
+  const [customBaseUrl, setCustomBaseUrl] = useState('');
+  const [customModel, setCustomModel] = useState('');
+  const [customApiKey, setCustomApiKey] = useState('');
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const customDialogRef = useRef<HTMLDivElement>(null);
+  const modelMenuSlot = providerModelSlot ? apiSlots.find(slot => slot.id === providerModelSlot) ?? null : null;
   const providerAnchorRef = useRef<HTMLButtonElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
   const assistantSessions = useAssistantSessions(agent.assertSessionWrite, agent.sessionScope);
@@ -4605,7 +4624,7 @@ export function AgentPanel({ onClose, headerAvatarRef, headerAvatarVisible = tru
     if (!providerMenuOpen) return {};
     const anchor = providerAnchorRef.current?.getBoundingClientRect();
     if (!anchor || (anchor.width === 0 && anchor.height === 0)) return {};
-    const menuW = 266; const gap = 6; const estH = 232;
+    const menuW = 280; const gap = 6; const estH = 320;
     const left = Math.max(8, Math.min(anchor.left, window.innerWidth - menuW - 8));
     const above = anchor.top - gap >= estH || anchor.bottom + estH > window.innerHeight - 8;
     return {
@@ -4616,6 +4635,9 @@ export function AgentPanel({ onClose, headerAvatarRef, headerAvatarVisible = tru
     };
   }, [providerMenuOpen]);
   // 点击浮层外部 / Esc / 滚动或缩放时收起。
+  useEffect(() => {
+    if (!providerMenuOpen) { setProviderModelSlot(null); return; }
+  }, [providerMenuOpen]);
   useEffect(() => {
     if (!providerMenuOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -4636,6 +4658,83 @@ export function AgentPanel({ onClose, headerAvatarRef, headerAvatarVisible = tru
       window.removeEventListener('scroll', onDismiss, true);
     };
   }, [providerMenuOpen]);
+  useDialogFocus(customDialogOpen, customDialogRef, {
+    trap: true,
+    onEscape: () => { if (!customBusy) setCustomDialogOpen(false); },
+  });
+  const customFailure = (error: unknown): string => {
+    const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+    if (code === 'CUSTOM_PROVIDER_URL_INVALID') return 'Base URL 必须是公网 HTTPS 地址，且不能带账号、查询串或片段。';
+    if (code === 'CUSTOM_PROVIDER_KEY_REQUIRED') return '首次接入需要填写 API Key。';
+    if (code === 'CUSTOM_PROVIDER_ENCRYPTION_NOT_CONFIGURED') return '服务端还没配置密钥加密，暂时不能保存。';
+    if (code === 'CUSTOM_PROVIDER_UNAVAILABLE') return '服务端还没部署自定义接入。';
+    return '保存失败，请检查地址、模型 ID 和密钥。';
+  };
+  const openCustomProvider = async () => {
+    setCustomDialogOpen(true);
+    setCustomError(null);
+    setCustomBusy(true);
+    try {
+      const result = await studio?.controller.getCustomChatProvider();
+      const provider = result?.provider ?? null;
+      setCustomMeta(provider ? { label: provider.label, baseUrl: provider.baseUrl, model: provider.model } : null);
+      setCustomLabel(provider?.label ?? '');
+      setCustomBaseUrl(provider?.baseUrl ?? '');
+      setCustomModel(provider?.model ?? '');
+      setCustomApiKey('');
+    } catch {
+      setCustomError('读取当前接入失败，请稍后重试。');
+    } finally {
+      setCustomBusy(false);
+    }
+  };
+  const saveCustomProvider = async () => {
+    if (!studio) return;
+    if (!customBaseUrl.trim() || !customModel.trim()) {
+      setCustomError('Base URL 和模型 ID 都要填。');
+      return;
+    }
+    if (!customMeta && !customApiKey.trim()) {
+      setCustomError('首次接入需要填写 API Key。');
+      return;
+    }
+    setCustomBusy(true);
+    setCustomError(null);
+    try {
+      await studio.controller.saveCustomChatProvider({
+        ...(customLabel.trim() ? { label: customLabel.trim() } : {}),
+        baseUrl: customBaseUrl.trim(),
+        model: customModel.trim(),
+        ...(customApiKey.trim() ? { apiKey: customApiKey.trim() } : {}),
+      });
+      await studio.refreshChatProviders();
+      studio.setActiveProvider('custom');
+      studio.setActiveModel(null);
+      setCustomDialogOpen(false);
+    } catch (error) {
+      setCustomError(customFailure(error));
+    } finally {
+      setCustomBusy(false);
+    }
+  };
+  const removeCustomProvider = async () => {
+    if (!studio || !customMeta) return;
+    setCustomBusy(true);
+    setCustomError(null);
+    try {
+      await studio.controller.deleteCustomChatProvider();
+      await studio.refreshChatProviders();
+      if (studio.activeProvider === 'custom') {
+        studio.setActiveProvider('default');
+        studio.setActiveModel(null);
+      }
+      setCustomDialogOpen(false);
+    } catch (error) {
+      setCustomError(customFailure(error));
+    } finally {
+      setCustomBusy(false);
+    }
+  };
   const draft=draftState.key===draftKey ? draftState.value : volatileComposerDrafts.get(draftKey)??'';
 // 2026-11-21 docs/50 I1-lite：户外任务运行中的排队发送（PetitMaker「为下一步添加备注」同款体验）。
 const [outdoorSendQueue, setOutdoorSendQueue] = useState<string[]>([]);
@@ -5346,59 +5445,162 @@ useEffect(() => {
                   aria-label="模型选择"
                   style={providerMenuStyle}
                 >
-                  {providerSlots.map(slot => {
-                    const activeProvider = activeProviderId === slot.id;
-                    const disabled = !slot.configured || !!studio?.busy;
-                    const models = slot.models ?? [];
-                    if (!models.length) {
-                      return (
+                  {modelMenuSlot ? (
+                    <div className="ap-provider-group ap-provider-submenu">
+                      <div className="ap-provider-subhead">
                         <button
-                          key={slot.id}
                           type="button"
-                          role="radio"
-                          aria-checked={activeProvider}
-                          disabled={disabled}
-                          onClick={() => {
-                            studio?.setActiveProvider(slot.id);
-                            studio?.setActiveModel(null);
-                            setProviderMenuOpen(false);
-                          }}
+                          className="ap-provider-back"
+                          aria-label="返回模型列表"
+                          onClick={() => setProviderModelSlot(null)}
                         >
-                          <span className="ap-provider-label">{slot.label}{!slot.agentTools && <small>仅对话/摘要</small>}</span>
-                          <span className="ap-provider-model">{slot.configured ? slot.model : '未配置'}</span>
+                          <ChevronDown size={14} aria-hidden="true"/>
                         </button>
-                      );
-                    }
-                    return (
-                      <div key={slot.id} className="ap-provider-group">
-                        <div className="ap-provider-group-label">{slot.label}{!slot.agentTools && <small>仅对话/摘要</small>}</div>
-                        {models.map(option => {
-                          const active = activeProvider && (activeModelId === option.model || (option.default && activeModelId === null));
-                          return (
-                            <button
-                              key={option.model}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              disabled={disabled}
-                              onClick={() => {
-                                studio?.setActiveProvider(slot.id);
-                                studio?.setActiveModel(option.default ? null : option.model);
-                                setProviderMenuOpen(false);
-                              }}
-                            >
-                              <span className="ap-provider-label">{option.label}</span>
-                              <span className="ap-provider-model">{option.default ? '默认' : option.model}</span>
-                            </button>
-                          );
-                        })}
+                        <span className="ap-provider-subhead-label">{modelMenuSlot.label}</span>
+                        {!modelMenuSlot.agentTools && <small>仅对话</small>}
                       </div>
-                    );
-                  })}
+                      {(modelMenuSlot.models?.length ? modelMenuSlot.models : [{ model: modelMenuSlot.model, label: modelMenuSlot.model, default: true }]).map(option => {
+                        const active = activeProviderId === modelMenuSlot.id && (activeModelId === option.model || (option.default && activeModelId === null));
+                        return (
+                          <button
+                            key={option.model}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            disabled={!!studio?.busy}
+                            className="ap-provider-row"
+                            onClick={() => {
+                              studio?.setActiveProvider(modelMenuSlot.id);
+                              studio?.setActiveModel(option.default ? null : option.model);
+                              setProviderMenuOpen(false);
+                            }}
+                          >
+                            <span className="ap-provider-label">{option.label}</span>
+                            <span className="ap-provider-model">{option.default ? '默认' : option.model}</span>
+                            <span className="ap-provider-tail">
+                              {active ? <Check size={14} className="ap-provider-check" aria-hidden="true"/> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <>
+                  {builtinSlot && (
+                    <div className="ap-provider-group">
+                      <div className="ap-provider-group-label"><span>内置</span></div>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={activeProviderId === 'default'}
+                        disabled={!!studio?.busy}
+                        className="ap-provider-row"
+                        onClick={() => {
+                          studio?.setActiveProvider('default');
+                          studio?.setActiveModel(null);
+                          setProviderMenuOpen(false);
+                        }}
+                      >
+                        <span className="ap-provider-label">平台默认</span>
+                        <span className="ap-provider-model">{builtinSlot.model}</span>
+                        <span className="ap-provider-tail">
+                          {activeProviderId === 'default' ? <Check size={14} className="ap-provider-check" aria-hidden="true"/> : null}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                  {apiSlots.length > 0 && (
+                    <div className="ap-provider-group">
+                      <div className="ap-provider-group-label"><span>API 接入</span></div>
+                      {apiSlots.map(slot => {
+                        const models = slot.models?.length ? slot.models : [{ model: slot.model, label: slot.model, default: true }];
+                        const single = models.length === 1;
+                        const active = activeProviderId === slot.id;
+                        const currentLabel = active && activeModelOption
+                          ? activeModelOption.label
+                          : (models.find(option => option.default)?.label ?? slot.model);
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            disabled={!!studio?.busy}
+                            className={`ap-provider-row${single ? '' : ' has-more'}`}
+                            onClick={() => {
+                              if (!single) { setProviderModelSlot(slot.id); return; }
+                              studio?.setActiveProvider(slot.id);
+                              studio?.setActiveModel(null);
+                              setProviderMenuOpen(false);
+                            }}
+                          >
+                            <span className="ap-provider-label">{slot.label}{!slot.agentTools && <small>仅对话</small>}</span>
+                            <span className="ap-provider-model">{single ? slot.model : currentLabel}</span>
+                            <span className="ap-provider-tail">
+                              {active ? <Check size={14} className="ap-provider-check" aria-hidden="true"/> : null}
+                              {!single ? <ChevronRight size={12} className="ap-provider-more" aria-hidden="true"/> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="ap-provider-group ap-provider-custom-group">
+                    <button
+                      type="button"
+                      className="ap-provider-add"
+                      onClick={() => { setProviderMenuOpen(false); void openCustomProvider(); }}
+                    >
+                      <Plus size={14} aria-hidden="true"/>
+                      <span>接入新模型</span>
+                    </button>
+                  </div>
+                    </>
+                  )}
                 </div>,
                 document.body,
               )}
             </div>
+            {customDialogOpen && createPortal(
+              <div
+                className="ap-custom-backdrop"
+                onMouseDown={event => { if (event.target === event.currentTarget && !customBusy) setCustomDialogOpen(false); }}
+              >
+                <div ref={customDialogRef} className="ap-custom-dialog" role="dialog" aria-modal="true" aria-labelledby="ap-custom-title">
+                  <div className="ap-custom-head">
+                    <h2 id="ap-custom-title">接入新模型</h2>
+                    <button type="button" className="ap-custom-close" aria-label="关闭" disabled={customBusy} onClick={() => setCustomDialogOpen(false)}>
+                      <X size={16} aria-hidden="true"/>
+                    </button>
+                  </div>
+                  <p className="ap-custom-note">兼容 OpenAI Chat Completions。密钥只提交到服务端，不会回显。</p>
+                  <form onSubmit={event => { event.preventDefault(); event.stopPropagation(); void saveCustomProvider(); }}>
+                    <label className="ap-custom-field">
+                      <span>名称（可选）</span>
+                      <input value={customLabel} onChange={event => setCustomLabel(event.target.value)} placeholder="例如：OpenAI 官方" maxLength={40} autoComplete="off" />
+                    </label>
+                    <label className="ap-custom-field">
+                      <span>Base URL</span>
+                      <input value={customBaseUrl} onChange={event => setCustomBaseUrl(event.target.value)} placeholder="https://api.openai.com/v1" inputMode="url" autoComplete="off" required />
+                    </label>
+                    <label className="ap-custom-field">
+                      <span>模型 ID</span>
+                      <input value={customModel} onChange={event => setCustomModel(event.target.value)} placeholder="gpt-4.1-mini" maxLength={120} autoComplete="off" required />
+                    </label>
+                    <label className="ap-custom-field">
+                      <span>API Key</span>
+                      <input value={customApiKey} onChange={event => setCustomApiKey(event.target.value)} placeholder={customMeta ? '已保存，留空则不修改' : 'sk-...'} type="password" autoComplete="new-password" required={!customMeta} />
+                    </label>
+                    {customError && <p className="ap-custom-error" role="alert">{customError}</p>}
+                    <div className="ap-custom-actions">
+                      {customMeta && <button type="button" className="ap-custom-remove" disabled={customBusy} onClick={() => void removeCustomProvider()}>移除接入</button>}
+                      <button type="button" className="ap-custom-cancel" disabled={customBusy} onClick={() => setCustomDialogOpen(false)}>取消</button>
+                      <button type="submit" className="ap-custom-save" disabled={customBusy}>{customBusy ? '保存中…' : '保存'}</button>
+                    </div>
+                  </form>
+                </div>
+              </div>, document.body,
+            )}
             {/* 户外任务进行中：发送位变成中止钮，请求的取消入口从任务卡挪到这里。 */}
             {agent.outdoorWorkflow.busy || agent.outdoorWorkflow.simulating ? (
               <button

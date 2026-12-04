@@ -329,6 +329,12 @@ export const planVehicleSchema = z.strictObject({
   position: planPointSchema,
   routeIds: z.array(z.uuid()).max(20).optional(),
   modelSlug: z.string().min(1).max(160).optional(),
+  /**
+   * 2026-12-04 用户「车辆也要能排停车位」：车头朝向（度，plan 数学角：0 = +x 东，逆时针为正，
+   * 与设施 `rotationDeg` 同一口径）。缺省 = 未指定：挂动线时取切线朝向，否则正放。
+   * 可选字段，旧快照不带照常解析。
+   */
+  rotationDeg: z.number().min(0).lt(360).optional(),
   zoneId: z.uuid().optional(),
   levelId: z.uuid().optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).transform(s => s.toLowerCase()).optional(),

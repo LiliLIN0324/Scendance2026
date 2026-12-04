@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { vehicleMarkerSpecs } from './vehicle-markers';
+import { buildVehicle } from './site-plan-routes';
 import type { PlanRoute, PlanVehicle, SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 
 const vehicle = (patch: Partial<PlanVehicle> = {}): PlanVehicle => ({
@@ -83,5 +84,43 @@ describe('vehicle-marker-specs（车辆 2D 标记规格）', () => {
   it('未登记车型跳过，不回落到别的车型', () => {
     const specs = vehicleMarkerSpecs(plan([vehicle({ type: 'spaceship' as never })]));
     expect(specs).toEqual([]);
+  });
+
+  // 2026-12-04 用户「车辆也要能排停车位」：车头朝向落库后，2D 标记要跟着转。
+  it('无路线时朝向取实体 rotationDeg（度 → 弧度，plan 数学角）', () => {
+    const east = vehicleMarkerSpecs(plan([vehicle({ rotationDeg: 0 })]));
+    expect(east[0]!.headingRad).toBeCloseTo(0, 9);
+    const north = vehicleMarkerSpecs(plan([vehicle({ rotationDeg: 90 })]));
+    expect(north[0]!.headingRad).toBeCloseTo(Math.PI / 2, 9);
+    const southWest = vehicleMarkerSpecs(plan([vehicle({ rotationDeg: 225 })]));
+    expect(southWest[0]!.headingRad).toBeCloseTo((Math.PI * 5) / 4, 9);
+  });
+
+  it('挂了动线时以切线为准，不被手设的 rotationDeg 覆盖', () => {
+    const routes = [{
+      id: '77777777-7777-4777-8777-777777777777',
+      kind: 'vehicle',
+      name: '',
+      points: [{ x: 0, y: 0 }, { x: 50, y: 0 }],
+      oneWay: false,
+      notes: '',
+    }] as unknown as PlanRoute[];
+    const specs = vehicleMarkerSpecs(plan([vehicle({ rotationDeg: 90, routeIds: [routes[0]!.id] })], routes));
+    expect(specs[0]!.headingRad).toBeCloseTo(0, 9);
+  });
+
+  // 2026-12-04 契约：rotationDeg 是可选项——不传就不落键（旧形态不变），传了归一化到 [0,360)。
+  it('buildVehicle 透传 rotationDeg，并按 [0,360) 归一化', () => {
+    const plain = buildVehicle({ type: 'coach', count: 1, position: { x: 0, y: 0 } }, []);
+    expect(plain.ok).toBe(true);
+    expect(plain.ok && 'rotationDeg' in plain.value).toBe(false);
+
+    const turned = buildVehicle({ type: 'coach', count: 1, position: { x: 0, y: 0 }, rotationDeg: -30 }, []);
+    expect(turned.ok).toBe(true);
+    expect(turned.ok && turned.value.rotationDeg).toBeCloseTo(330, 9);
+
+    // 落库后的朝向要能直接画出来：330° = -30°，指向东南偏东。
+    const specs = vehicleMarkerSpecs({ vehicles: turned.ok ? [turned.value] : [] } as unknown as SitePlanData);
+    expect(specs[0]!.headingRad).toBeCloseTo((Math.PI * 330) / 180, 6);
   });
 });

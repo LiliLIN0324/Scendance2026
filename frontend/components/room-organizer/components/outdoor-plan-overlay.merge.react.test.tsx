@@ -21,6 +21,7 @@ import {
 } from "../lib/plan-basemap-source";
 import { readMapSlots, resetMapSlotsCacheForTest } from "../lib/map-source-slots";
 import { buildScotiabankReplicaPlan } from "../lib/replica-cases";
+import { defaultSmartZoneConfig, type SmartZoneState } from "../lib/smart-zone-layout";
 type CanvasProps = ComponentProps<
   typeof import("./outdoor-plan-canvas").default
 >;
@@ -133,6 +134,112 @@ afterEach(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "locks");
 });
+
+const SMART_ZONE_ID = "10000000-0000-4000-8000-000000000001";
+function smartFixture() {
+  const plan: SitePlanData = { ...createStarterOutdoorPlan(), zones: [{
+    id: SMART_ZONE_ID, semantic: "audience", name: "观众区", notes: "", polygon: [
+      { x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 6 }, { x: 0, y: 6 },
+    ],
+  }] };
+  const smartZones: SmartZoneState = { [SMART_ZONE_ID]: {
+    config: defaultSmartZoneConfig("seating"), managed: {},
+    prototype: { id: "20000000-0000-4000-8000-000000000001", templateId: "oneplan:scale:chair",
+      name: "椅子", position: { x: 1, y: 1 }, rotationDeg: 0, size: { width: 0.5, depth: 0.5 }, notes: "" },
+  } };
+  return { plan, smartZones };
+}
+function storeSmartFixture(projectId: string) {
+  const fixture = smartFixture();
+  saveOutdoorProjectRecord({ v: 1, projectId, name: "智能活动", createdAt: "2026-12-04T00:00:00.000Z",
+    updatedAt: "2026-12-04T00:00:00.000Z", ...fixture });
+  return fixture;
+}
+
+it("恢复零物料智能分区；仅改规则也落盘，且不制造云端写入", async () => {
+  const projectId = "smart-rule-only";
+  const { plan, smartZones } = storeSmartFixture(projectId);
+  const saveOutdoorPlan = vi.fn();
+  const controller = { saveOutdoorPlan } as unknown as BackendSession;
+  const view = render(<Overlay projectId={projectId} controller={controller} />);
+  expect(state.canvas?.smartZones).toEqual(smartZones);
+  const changed = { [SMART_ZONE_ID]: { ...smartZones[SMART_ZONE_ID],
+    config: { ...smartZones[SMART_ZONE_ID].config, gapM: 0.8 } } };
+  act(() => state.canvas!.onPlanChange!(plan, changed));
+  await waitFor(() => expect(readOutdoorProjectRecord(projectId)?.smartZones).toEqual(changed));
+  expect(saveOutdoorPlan).not.toHaveBeenCalled();
+  expect(readOutdoorProjectRecord(projectId)?.unsyncedPlan).toBe(false);
+  view.unmount();
+  render(<Overlay projectId={projectId} controller={controller} />);
+  expect(state.canvas?.smartZones).toEqual(changed);
+});
+
+it("pagehide 将规则与几何一起补存，关闭智能排布不会刷新复活", () => {
+  const projectId = "smart-pagehide";
+  const { plan } = storeSmartFixture(projectId);
+  const view = render(<Overlay projectId={projectId} />);
+  act(() => state.canvas!.onPlanChange!(plan, {}));
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  expect(readOutdoorProjectRecord(projectId)?.smartZones).toBeUndefined();
+  expect(readOutdoorProjectRecord(projectId)?.plan).toEqual(plan);
+  view.unmount();
+  render(<Overlay projectId={projectId} />);
+  expect(state.canvas?.smartZones).toEqual({});
+});
+
+it("切换活动隔离规则，前一个画布的旧回调不能覆盖新活动", () => {
+  const { plan, smartZones } = storeSmartFixture("smart-first");
+  const view = render(<Overlay projectId="smart-first" />);
+  const oldChange = state.canvas!.onPlanChange!;
+  const next = { ...plan, zones: plan.zones.map(zone => ({ ...zone, name: "第二活动" })) };
+  saveOutdoorProjectRecord({ v: 1, projectId: "smart-second", name: "第二活动",
+    createdAt: "2026-12-04T00:00:00.000Z", updatedAt: "2026-12-04T00:00:00.000Z", plan: next });
+  view.rerender(<Overlay projectId="smart-second" />);
+  expect(state.canvas?.smartZones).toEqual({});
+  act(() => oldChange(plan, smartZones));
+  expect(state.canvas?.plan.zones[0].name).toBe("第二活动");
+  expect(state.canvas?.smartZones).toEqual({});
+  expect(readOutdoorProjectRecord("smart-second")?.smartZones).toBeUndefined();
+});
+
+it("防抖未到时卸载或切活动，旧活动规则先落盘且不写入新槽", () => {
+  const { plan, smartZones } = storeSmartFixture("smart-exit");
+  const changed = { [SMART_ZONE_ID]: { ...smartZones[SMART_ZONE_ID],
+    config: { ...smartZones[SMART_ZONE_ID].config, gapM: 0.8 } } };
+  const view = render(<Overlay projectId="smart-exit" />);
+  act(() => state.canvas!.onPlanChange!(plan, changed));
+  view.unmount();
+  expect(readOutdoorProjectRecord("smart-exit")?.smartZones).toEqual(changed);
+
+  const switchView = render(<Overlay projectId="smart-exit" />);
+  act(() => state.canvas!.onPlanChange!(plan, {}));
+  switchView.rerender(<Overlay projectId="smart-new-slot" seedPlan={createStarterOutdoorPlan()} />);
+  expect(readOutdoorProjectRecord("smart-exit")?.smartZones).toBeUndefined();
+  expect(state.canvas?.smartZones).toEqual({});
+});
+
+it("旧云端回执不覆盖在途时修改的规则；云端参数没有本机规则", async () => {
+  const projectId = "smart-cloud-receipt";
+  const { plan, smartZones } = storeSmartFixture(projectId);
+  let settle!: (value: object) => void;
+  const saveOutdoorPlan = vi.fn((_input: unknown) => new Promise<object>(resolve => { settle = resolve; }));
+  render(<Overlay projectId={projectId} controller={{ saveOutdoorPlan } as unknown as BackendSession} />);
+  const edited = { ...plan, zones: plan.zones.map(zone => ({ ...zone, name: "更新名称" })) };
+  act(() => state.canvas!.onPlanChange!(edited, smartZones));
+  await waitFor(() => expect(saveOutdoorPlan).toHaveBeenCalledOnce());
+  expect(saveOutdoorPlan.mock.calls[0]?.[0]).not.toHaveProperty("smartZones");
+  expect(saveOutdoorPlan.mock.calls[0]?.[0]).toHaveProperty("plan", edited);
+  const changed = { [SMART_ZONE_ID]: { ...smartZones[SMART_ZONE_ID],
+    config: { ...smartZones[SMART_ZONE_ID].config, gapM: 0.8 } } };
+  act(() => state.canvas!.onPlanChange!(edited, changed));
+  await waitFor(() => expect(readOutdoorProjectRecord(projectId)?.smartZones).toEqual(changed));
+  expect(saveOutdoorPlan).toHaveBeenCalledOnce();
+  await act(async () => { settle({ conflict: false, activityId: "remote-smart", revision: 7 }); });
+  await waitFor(() => expect(readOutdoorProjectRecord(projectId)?.remoteRevision).toBe(7));
+  expect(readOutdoorProjectRecord(projectId)?.smartZones).toEqual(changed);
+  expect(readOutdoorProjectRecord(projectId)?.plan).toEqual(edited);
+});
+
 it("等待租约时不保存，交接时发现另一窗口修改则不覆盖", async () => {
   const projectId = "lock-handoff";
   const initial = createStarterOutdoorPlan();

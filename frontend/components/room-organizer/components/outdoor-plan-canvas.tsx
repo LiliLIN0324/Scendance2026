@@ -1,10 +1,11 @@
 'use client';
 import { samePlanContent } from '../lib/outdoor-project-store';
+import { computeSmartZoneLayout, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
+import SmartZoneControls from './smart-zone-controls';
 import {
   commitPlanHistory,
   PLAN_HISTORY_LIMIT,
   prunePlanHistoryStack,
-  pushPlanHistoryFuture,
   redoPlanHistory,
   undoPlanHistory,
   type PlanHistoryStacks,
@@ -17,7 +18,17 @@ import type { OutdoorEvidenceHighlight } from '../lib/outdoor-map-context';
 import type { OutdoorMapEditHighlight } from '../lib/outdoor-agent-contract';
 import { anchorMovedMeters, boundaryAtNewAnchor, canReanchorOutdoorPlan, carriesOldFrameEntities, clearPlanBoundary, planForPickedVenue } from '../lib/outdoor-plan-protection';
 import { CAR_ROW_LABEL, PLAN_VEHICLE_ROW_LABEL, VEHICLE_TYPES } from '../lib/vehicle-types';
-import { vehicleLabelOf } from '../lib/vehicle-entities';
+import { vehicleCarrierFor, vehicleLabelOf } from '../lib/vehicle-entities';
+import { vehicleFollowerProfileFor } from '../lib/vehicle-follower-profile';
+import { vehicleRunSlots, type VehicleFootprint } from '../lib/vehicle-parking-layout';
+import { edgeStalls, pointInRing, type StallSize } from '../lib/vehicle-parking-lot';
+import {
+  autoParkingLayout,
+  parkingLayoutFits,
+  shiftParkingLayout,
+  type AutoParkingResult,
+  type ParkingStall,
+} from '../lib/parking-auto-layout';
 
 import type { BackendSession } from '@/lib/backend-session';
 import { resolveProjectScope } from '@/lib/project-scope';
@@ -230,7 +241,6 @@ import {
   appendRingDraftVertex,
   isRingCloseHit,
 } from '../lib/outdoor-draft-ring';
-import { findZoneBoundsOverflow, zoneOverflowReason, type ZoneBoundsOverflow } from '../lib/plan-zone-bounds';
 // 2026-11-18 用户「分区和外面的用地红线也要能缩放」：整体缩放几何（锚点=对角，Shift=等比）。
 import {
   RING_SCALE_HANDLE_HIT_PX,
@@ -267,6 +277,14 @@ import {
   type PlanRect,
 } from '../lib/site-plan-facilities';
 import { resolveFacilityTemplate } from '../lib/plan-facility-catalog';
+import {
+  FACILITY_RUN_MAX_COPIES,
+  layoutRingRun,
+  layoutRunFromAnchor,
+  nearestRingEdgeAngleDeg,
+  normalizeRotationDeg,
+  type FacilityRunSlot,
+} from '../lib/facility-run-layout';
 import { facilityOverlapPairs } from '../lib/plan-facility-overlap';
 import { clearPlanFacilityDrag, consumePlanFacilityDrag, getPlanFacilityDrag, setPlanFacilityDrag } from '../lib/plan-facility-drag';
 import { consumePlanCatalogDrag, getPlanCatalogDrag, PLAN_CATALOG_DRAG_MIME, PLAN_CATALOG_TEXT_PREFIX, readPlanCatalogDrag, type PlanCatalogDrag } from '../lib/plan-catalog-drag';
@@ -538,7 +556,9 @@ export interface OutdoorPlanCanvasProps {
   onVisibilityChange?: (next: LayerVisibility) => void;
   onViewChange?: (next: View) => void;
   /** H2-b：编辑提交回调（边界更新/顶点移动/新增分区/分区样式）。不传则只读浏览。 */
-  onPlanChange?: (plan: SitePlanData) => void;
+  onPlanChange?: (plan: SitePlanData, smartZones?: SmartZoneState) => void;
+  /** 本机编辑规则，独立于 SitePlanData；与布置一起保存和撤销。 */
+  smartZones?: SmartZoneState;
   /** 本方案的网格、吸附、通道。写入 plan.editor，不单留在组件状态。 */
   planEditor?: import('../../../../supabase/functions/_shared/plan-editor').PlanEditorSettings;
   onVenueBoundaryApplied?: ((anchor: NonNullable<SitePlanData['anchor']>) => void) | undefined;
@@ -1275,6 +1295,90 @@ function drawVehicleMarkers(
   ctx.restore();
 }
 
+/**
+ * 2026-12-04 用户「TestFit 那种在场地里面做动态调整」：
+ * 预览直接画在画布上——车位（蓝虚线）、车道（灰实线边）、接入车道（橙），拖动时跟着手走，
+ * 落库前用户看到的就是最终结果。
+ */
+function drawParkingDraft(
+  { ctx, viewport }: { ctx: CanvasRenderingContext2D; viewport: PlanViewport },
+  layout: AutoParkingResult,
+  stallSize: { widthM: number; depthM: number },
+): void {
+  const toPx = (p: { x: number; y: number }) => planPointToPixel(p, viewport);
+  const quad = (points: { x: number; y: number }[]) => {
+    ctx.beginPath();
+    points.forEach((point, index) => {
+      const px = toPx(point);
+      if (index === 0) ctx.moveTo(px.x, px.y);
+      else ctx.lineTo(px.x, px.y);
+    });
+    ctx.closePath();
+  };
+  ctx.save();
+  for (const lane of layout.aisles) {
+    const dx = lane.to.x - lane.from.x;
+    const dy = lane.to.y - lane.from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * (lane.widthM / 2);
+    const ny = (dx / len) * (lane.widthM / 2);
+    quad([
+      { x: lane.from.x + nx, y: lane.from.y + ny },
+      { x: lane.to.x + nx, y: lane.to.y + ny },
+      { x: lane.to.x - nx, y: lane.to.y - ny },
+      { x: lane.from.x - nx, y: lane.from.y - ny },
+    ]);
+    ctx.fillStyle = 'rgba(120,132,148,0.14)';
+    ctx.fill();
+  }
+  if (layout.driveway) {
+    const drive = layout.driveway;
+    const dx = drive.to.x - drive.from.x;
+    const dy = drive.to.y - drive.from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * (drive.widthM / 2);
+    const ny = (dx / len) * (drive.widthM / 2);
+    quad([
+      { x: drive.from.x + nx, y: drive.from.y + ny },
+      { x: drive.to.x + nx, y: drive.to.y + ny },
+      { x: drive.to.x - nx, y: drive.to.y - ny },
+      { x: drive.from.x - nx, y: drive.from.y - ny },
+    ]);
+    ctx.fillStyle = 'rgba(245,158,11,0.16)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(217,119,6,0.75)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  const halfW = stallSize.widthM / 2;
+  const halfL = stallSize.depthM / 2;
+  for (const stall of layout.stalls) {
+    const rad = (stall.rotationDeg * Math.PI) / 180;
+    const ax = Math.cos(rad);
+    const ay = Math.sin(rad);
+    const corners = [
+      [halfL, halfW], [halfL, -halfW], [-halfL, -halfW], [-halfL, halfW],
+    ].map(([along, across]) => toPx({
+      x: stall.position.x + along! * ax - across! * ay,
+      y: stall.position.y + along! * ay + across! * ax,
+    }));
+    ctx.beginPath();
+    corners.forEach((corner, index) => {
+      if (index === 0) ctx.moveTo(corner.x, corner.y);
+      else ctx.lineTo(corner.x, corner.y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(47,111,208,0.10)';
+    ctx.fill();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(47,111,208,0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
 function drawScaleAttribution(ctx: CanvasRenderingContext2D, viewport: PlanViewport, cssW: number, cssH: number, source: CanvasBasemapSource | null) {
   const mPerPx = planMetersPerPixel(viewport);
   if (!Number.isFinite(mPerPx) || mPerPx <= 0) return;
@@ -1448,6 +1552,9 @@ export interface OutdoorPlanCanvasHandle {
   redo(): void;
   /** 撤销/重做可用态（工具排按钮 disabled 用）。 */
   canUndo(): boolean;
+  /** 本机智能分区规则；共用图层权限、整步撤销与排布引擎。 */
+  setSmartZoneRule(zoneId: string, rule: SmartZoneRule | null): boolean;
+  getSmartZones(): SmartZoneState;
   canRedo(): boolean;
   /** P2-k：飞到某个经纬度（可带 zoom）；只动视图，不改 plan/anchor。 */
   focusLngLat(lng: number, lat: number, zoom?: number): void;
@@ -1692,6 +1799,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   onVisibilityChange,
   onViewChange,
   onPlanChange,
+  smartZones,
   planEditor,
   onVenueBoundaryApplied,
   onVenueBoundaryCanceled,
@@ -1775,6 +1883,51 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   });
   const sourceRef = useRef<CanvasBasemapSource>(source);
   const planRef = useRef<SitePlanData>(plan);
+  const [smartZoneRules, setSmartZoneRules] = useState<SmartZoneState>(smartZones ?? {});
+  const smartZoneRulesRef = useRef<SmartZoneState>(smartZones ?? {});
+  // 历史仍用原有 plan 栈；元数据随每份快照引用存取，规则-only 编辑也复制一份 plan 入栈。
+  const smartZoneHistoryRef = useRef(new WeakMap<SitePlanData, SmartZoneState>());
+  const smartZoneCacheRef = useRef<{
+    base: SitePlanData; zoneId: string; polygonKey: string; rule: SmartZoneRule;
+    result: ReturnType<typeof computeSmartZoneLayout>;
+  } | null>(null);
+  const [smartZoneLiveStats, setSmartZoneLiveStats] = useState<{
+    zoneId: string; count: number; preserved: number; outside: number; limited: boolean;
+  } | null>(null);
+  useEffect(() => {
+    const next = smartZones ?? {};
+    smartZoneRulesRef.current = next;
+    setSmartZoneRules(next);
+    smartZoneCacheRef.current = null;
+  }, [smartZones, generationProjectId]);
+
+  function smartZoneResult(base: SitePlanData, zoneId: string, polygon: PlanPoint[], rule: SmartZoneRule) {
+    const polygonKey = JSON.stringify(polygon);
+    const cache = smartZoneCacheRef.current;
+    if (cache?.base === base && cache.zoneId === zoneId && cache.polygonKey === polygonKey && cache.rule === rule) return cache.result;
+    const result = computeSmartZoneLayout(base, zoneId, polygon, rule);
+    smartZoneCacheRef.current = { base, zoneId, polygonKey, rule, result };
+    return result;
+  }
+
+  function smartZonePreview() {
+    const preview = zoneDragPreviewRef.current;
+    const rule = preview && smartZoneRulesRef.current[preview.zoneId];
+    if (!preview || !rule || layerBlockedReason('facility')) return null;
+    const zone = planRef.current.zones.find(item => item.id === preview.zoneId);
+    if (!zone || zonePolygonIssue(zone, preview.polygon, planRef.current)) return null;
+    return smartZoneResult(planRef.current, zone.id, preview.polygon, rule);
+  }
+
+  function smartZoneSnapshotRules(snapshot: SitePlanData): SmartZoneState {
+    return smartZoneHistoryRef.current.get(snapshot) ?? {};
+  }
+
+  function adoptSmartZoneRules(next: SmartZoneState) {
+    smartZoneRulesRef.current = next;
+    setSmartZoneRules(next);
+    smartZoneCacheRef.current = null;
+  }
   // 2026-11-11 图层（Level = 独立设计方案，非楼层）：活动层 id 同时进 state（面板渲染）与 ref（draw/命中读取）。
   const [activeLevelId, setActiveLevelId] = useState<string>(() => planLevels(plan)[0]!.id);
   const activeLevelIdRef = useRef<string>(activeLevelId);
@@ -1881,6 +2034,36 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   const doorSnapRef = useRef<DoorSnap | null>(null);
   /** 2026-11-16 落位前旋转：R / Shift+R 每次 ±15°，2D 与 3D draft 共用同一个角度。 */
   const facilityRotationRef = useRef(0);
+  /**
+   * 2026-12-04 用户「车辆也要能排停车位」：布车模式的车头朝向。
+   * 与设施同一套键（R / Shift+R）与同一个角度输入框，落位时写进 `PlanVehicle.rotationDeg`。
+   */
+  const vehicleRotationRef = useRef(0);
+  /** 与上面两个 ref 同步的展示值：属性卡要重渲染才看得到角度变化（ref 改了不触发渲染）。 */
+  const [pendingFacilityRotation, setPendingFacilityRotationState] = useState(0);
+  const [pendingVehicleRotation, setPendingVehicleRotationState] = useState(0);
+  /** 布人/布车落位后「再排几件」用的默认件数与件距（属性卡里改）。 */
+  const [layoutCount, setLayoutCount] = useState(3);
+  const [layoutGap, setLayoutGap] = useState(0.6);
+  /** 人员成排方向（度）：点位没有朝向字段，方向只在排布时用，不落库。 */
+  const [layoutAngle, setLayoutAngle] = useState(0);
+  /** 2026-12-04 用户「车头垂直对齐排布轴时才是标准停车位」：车辆排布是否垂直。 */
+  const [vehiclePerpendicular, setVehiclePerpendicular] = useState(false);
+  /** 2026-12-04 TestFit 口径：车位角 90/60/45，四周退缩距离（米）。 */
+  const [vehicleParkAngle, setVehicleParkAngle] = useState<90 | 60 | 45>(90);
+  const [vehicleSetbackM, setVehicleSetbackM] = useState(0);
+  /**
+   * 2026-12-04 用户「TestFit 那种在场地里面做动态调整」：
+   * 排布先以草稿形式画在画布上（不落库），拖到合适的偏移再「应用」。
+   */
+  const [parkingDraft, setParkingDraft] = useState<{
+    vehicleId: string; angleDeg: 90 | 60 | 45; setbackM: number; du: number; dv: number;
+  } | null>(null);
+  const [parkingDraftCount, setParkingDraftCount] = useState(0);
+  const parkingDraftRef = useRef<AutoParkingResult | null>(null);
+  const parkingBaseRef = useRef<AutoParkingResult | null>(null);
+  const parkingStallSizeRef = useRef<{ widthM: number; depthM: number } | null>(null);
+  const parkingDragRef = useRef<{ start: PlanPoint; du: number; dv: number } | null>(null);
   /** 拖放刚落的 250ms 内不因 dragleave 清幽灵，否则连放第二件会丢预览。 */
   const facilityDropAtRef = useRef(0);
   /** 2026-11-16 物料卡拖放：记录「当前动态模板对应的物料 slug」，落位时写 modelOverride。 */
@@ -1904,6 +2087,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   const nodeKindRef = useRef<PlanNode['kind']>('both');
   const nodeGhostRef = useRef<PlanPoint | null>(null);
   const workerGhostRef = useRef<PlanPoint | null>(null);
+  /** 2026-12-04 布车模式指针落点：只用于「对齐边」取最近的那条边，不画幽灵框（车模是占位盒，画了反而像已落位）。 */
+  const vehicleGhostRef = useRef<PlanPoint | null>(null);
   const [basemapVisible, setBasemapVisible] = useState(true);
   const basemapVisibleRef = useRef(true);
   // 2026-11-12 用户「地图加载时页面灰扑扑」：底图补瓦片期间在画布顶部给一枚轻提示。
@@ -2182,11 +2367,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   const [zoneSemantic, setZoneSemantic] = useState<PlanningZoneSemantic>('audience');
   const [editMessage, setEditMessage] = useState<string | null>(null);
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
-  /** 2026-11-15：边界/范围提交后的分区越界清单（提示条 + 一键收进）。 */
-  const [zoneOverflow, setZoneOverflow] = useState<ZoneBoundsOverflow[]>([]);
-  const [zoneUndoAvailable, setZoneUndoAvailable] = useState(false);
-  /** 一键收进前的整份 plan（原坐标），供提示条上的「撤销」恢复。 */
-  const zoneUndoRef = useRef<SitePlanData | null>(null);
+  /**
+   * 2026-12-04 用户否决「分区越界」胶囊：越界不再在画布上常驻提示，也不提供一键收进/撤销。
+   * 停车区这类本来就该落在红线外的分区属于周边信息，越界事实只留在「问题」页签里列一条。
+   */
   const [issues, setIssues] = useState<PlanZoneIssue[]>([]);
   /**
    * 2026-11-15 用户指令：分区重叠不阻编辑，只在画布上常驻报错，挪开就自动消失。
@@ -2293,6 +2477,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   const [repeatGapY, setRepeatGapY] = useState(1);
   /** 阵列碰撞安全间距（米）：候选副本占地向外留的空隙，0 为纯占地相交。 */
   const [repeatGapMargin, setRepeatGapMargin] = useState(0);
+  /** 2026-12-04 成排：沿当前角度再排几件、件与件净距（米）。 */
+  const [runCount, setRunCount] = useState(3);
+  const [runGap, setRunGap] = useState(0);
   // 阵列预览真值走 ref：draw 闭包依赖 sceneObjects、读不到最新 state，参数与卡片模式都由 ref 取。
   // state 仅用于面板渲染；输入变更时同步 ref 并触发一次 draw。
   const repeatParamsRef = useRef({ cols: 2, rows: 1, gapX: 1, gapY: 1, margin: 0, cardMode: 'props' as 'props' | 'repeat' });
@@ -2658,6 +2845,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     facilityCatalogRef.current = null;
     armedCatalogRef.current = null;
     facilityRotationRef.current = 0;
+    vehicleRotationRef.current = 0;
+    setPendingFacilityRotationState(0);
+    setPendingVehicleRotationState(0);
     setFacilityTemplateId(null);
     routeDraftRef.current = [];
     routeExtendRef.current = null;
@@ -2841,17 +3031,75 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   /**
+   * 2026-12-04 用户「车辆也要能排停车位」：待旋转的对象不止设施。
+   * 返回当前该改哪一份角度，没有待放对象就 null。
+   */
+  function pendingRotationRef(): { ref: { current: number }; label: string } | null {
+    if (modeRef.current === 'facility' && facilityTemplateRef.current) {
+      return { ref: facilityRotationRef, label: '设施' };
+    }
+    if (modeRef.current === 'vehicle') return { ref: vehicleRotationRef, label: '车辆' };
+    return null;
+  }
+
+  /**
    * 2026-11-16 落位前旋转（2D/3D 同一键）：R +15°，Shift+R −15°，Esc 取消。
    * 只改“还没放下的那一个”的角度；已落位的设施仍走选中手柄。
+   * 2026-12-04 补车辆：布车模式同一个键改车头朝向。
    */
   function rotatePendingFacility(deltaDeg: number): boolean {
-    if (modeRef.current !== 'facility' || !facilityTemplateRef.current) return false;
-    const next = ((facilityRotationRef.current + deltaDeg) % 360 + 360) % 360;
-    facilityRotationRef.current = next;
+    const target = pendingRotationRef();
+    if (!target) return false;
+    const next = ((target.ref.current + deltaDeg) % 360 + 360) % 360;
+    target.ref.current = next;
+    if (target.ref === vehicleRotationRef) setPendingVehicleRotationState(next);
+    else setPendingFacilityRotationState(next);
     setEditMessage(`待放置已旋转 ${Math.round(next)}°。R / Shift+R 调整，Esc 取消。`);
     draw();
     notifyPlanDraftChanged();
     return true;
+  }
+
+  /**
+   * 2026-12-04 用户「旋转只能 15° 15° 加」：浮条上的角度可以直接填。
+   * 保留 R / ±15° 的粗调，精确值走这个入口；只改还没落下的那一个。
+   */
+  function setPendingFacilityRotation(deg: number): boolean {
+    const target = pendingRotationRef();
+    if (!target || !Number.isFinite(deg)) return false;
+    const next = normalizeRotationDeg(deg);
+    target.ref.current = next;
+    if (target.ref === vehicleRotationRef) setPendingVehicleRotationState(next);
+    else setPendingFacilityRotationState(next);
+    setEditMessage(`待放置已转到 ${Math.round(next * 10) / 10}°。`);
+    draw();
+    notifyPlanDraftChanged();
+    return true;
+  }
+
+  /**
+   * 2026-12-04 「对齐边」：把待放置物件的朝向转到离指针最近的场地红线 / 分区边的方向。
+   * 围栏、展板、签到处都靠这一下对齐场地走向，不再靠手数 15°。
+   * 2026-12-04 布车模式也吃这一下：停车的车头往往就是贴边摆的。
+   */
+  function alignPendingFacilityToEdge(): boolean {
+    const target = pendingRotationRef();
+    if (!target) return false;
+    const point = modeRef.current === 'vehicle'
+      ? vehicleGhostRef.current
+      : (ghostPointRef.current ?? pendingFacilityGhost()?.position ?? workerGhostRef.current ?? null);
+    if (!point) {
+      setEditMessage('先把指针移到场地上，再点「对齐边」。');
+      return false;
+    }
+    const rings = [...planRef.current.zones.map(zone => zone.polygon), planRef.current.boundary]
+      .filter(ring => ring.length >= 3);
+    const angle = nearestRingEdgeAngleDeg(rings, point, Number.POSITIVE_INFINITY);
+    if (angle === null) {
+      setEditMessage('附近没有可对齐的边（红线或分区边）。');
+      return false;
+    }
+    return setPendingFacilityRotation(angle);
   }
 
   // 2026-11-15 测量直进：只切换距离/面积，清空当前草稿，不强切绘制模式；是否进入收点由调用方 setMode('measure') 决定。
@@ -2974,7 +3222,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   function adoptPlan(next: SitePlanData) {
     if (next === planRef.current) return;
     planRef.current = next;
-    onPlanChange?.(next);
+    onPlanChange?.(next, smartZoneRulesRef.current);
   }
 
   function planWithEditor(current: SitePlanData, editor: OutdoorPlanCanvasProps['planEditor']): SitePlanData {
@@ -3000,19 +3248,39 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   /** 编辑提交：undo 栈推入旧快照（上限 UNDO_LIMIT），再同步 ref 与父级。 */
-  function commitPlan(next: SitePlanData, allowDefaultBoundaryLock = false, allowVenueSwitchLocks = false) {
+  function commitPlan(next: SitePlanData, allowDefaultBoundaryLock = false, allowVenueSwitchLocks = false,
+    nextRules: SmartZoneState = smartZoneRulesRef.current) {
+    const previous = planRef.current;
+    const previousRules = smartZoneRulesRef.current;
+    let rules: SmartZoneState = Object.fromEntries(Object.entries(nextRules).filter(([id]) => next.zones.some(zone => zone.id === id)));
+    // 所有分区几何写入口统一联动，含顶点插删、角柄、整区移动和外部提案。
+    for (const zone of next.zones) {
+      const old = previous.zones.find(item => item.id === zone.id);
+      const rule = rules[zone.id];
+      if (!old || !rule || samePlanContent(old.polygon, zone.polygon)) continue;
+      const base = samePlanContent(next.facilities, previous.facilities) ? previous : next;
+      const result = smartZoneResult(base, zone.id, zone.polygon, rule);
+      next = { ...next, facilities: result.plan.facilities };
+      rules = { ...rules, [zone.id]: result.rule };
+    }
+    const rulesChanged = !samePlanContent(rules, previousRules);
     // 2026-11-20 审计 F1：内容相等就不压历史。对齐/分布已经在位、把同一个数字再输一遍、
     // 拖了一圈又拖回原位，都不应该占掉 30 步撤销里的一格。
-    if (samePlanContent(next, planRef.current)) return false;
+    if (samePlanContent(next, planRef.current) && !rulesChanged) return false;
     if (refusePlanWrite(next, allowDefaultBoundaryLock, allowVenueSwitchLocks)) return false;
     // 旧快照入 past、redo 作废（新编辑分叉历史，与编辑器通例一致）。
     // 合并键去重仍在 mergeCommitRef（见 commitPlanMerged），不进地基。
     // 这里关掉地基的「栈顶 vs 上一版」去重：画布已在上面用 next-vs-current 把关，
-    // 而一键收进撤销会把 planRef 回填成 past 栈顶的那一份引用，此时用户再编辑仍必须
+    // 而 undo/redo 回填的快照可能正是 past 栈顶那份引用，此时用户再编辑仍必须
     // 能把它压进栈（否则再按撤销会跳到更早一步，少一格）。
-    adoptHistoryStacks(commitPlanHistory(historyStacks(), planRef.current, UNDO_LIMIT, () => false));
+    smartZoneHistoryRef.current.set(previous, previousRules);
+    // 即使物料数为零，规则变化也有独立的可撤销快照。
+    if (next === previous) next = { ...next };
+    adoptHistoryStacks(commitPlanHistory(historyStacks(), previous, UNDO_LIMIT, () => false));
+    smartZoneHistoryRef.current.set(next, rules);
     planRef.current = next;
-    onPlanChangeRef.current?.(next);
+    adoptSmartZoneRules(rules);
+    onPlanChangeRef.current?.(next, rules);
     return true;
   }
 
@@ -3029,8 +3297,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     if (previous && previous.key === mergeKey && now - previous.at < PLAN_COMMIT_MERGE_MS) {
       mergeCommitRef.current = { key: mergeKey, at: now };
       if (samePlanContent(next, planRef.current) || refusePlanWrite(next)) return;
+      smartZoneHistoryRef.current.set(next, smartZoneRulesRef.current);
       planRef.current = next;
-      onPlanChangeRef.current?.(next);
+      onPlanChangeRef.current?.(next, smartZoneRulesRef.current);
       return;
     }
     commitPlan(next);
@@ -3047,6 +3316,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
 
   /** 撤销（Ctrl+Z / 面板按钮）：弹出栈顶恢复；选中实体可能随撤销消失，全清选中。 */
   function undoPlan() {
+    smartZoneHistoryRef.current.set(planRef.current, smartZoneRulesRef.current);
     const step = undoPlanHistory(historyStacks(), planRef.current, UNDO_LIMIT);
     if (step.snapshot === undefined) return;
     adoptHistoryStacks(step.history);
@@ -3055,13 +3325,16 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     selectNode(null);
     selectWorker(null);
     planRef.current = step.snapshot;
-    onPlanChange?.(step.snapshot);
+    const rules = smartZoneSnapshotRules(step.snapshot);
+    adoptSmartZoneRules(rules);
+    onPlanChangeRef.current?.(step.snapshot, rules);
     setEditMessage('已撤销上一步。');
     draw();
   }
 
   /** P2-g 重做：把刚撤销的快照放回去（不新增历史项，避免与 undo 打乒乓）。 */
   function redoPlan() {
+    smartZoneHistoryRef.current.set(planRef.current, smartZoneRulesRef.current);
     const step = redoPlanHistory(historyStacks(), planRef.current, UNDO_LIMIT);
     if (step.snapshot === undefined) return;
     adoptHistoryStacks(step.history);
@@ -3070,7 +3343,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     selectNode(null);
     selectWorker(null);
     planRef.current = step.snapshot;
-    onPlanChange?.(step.snapshot);
+    const rules = smartZoneSnapshotRules(step.snapshot);
+    adoptSmartZoneRules(rules);
+    onPlanChangeRef.current?.(step.snapshot, rules);
     setEditMessage('已重做。');
     draw();
   }
@@ -3255,75 +3530,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     }
   }
 
-  /**
-   * 边界/设计范围一变，就把全案分区重判一遍（2026-11-15 用户指令）。
-   *
-   * 为什么必须在这里做：分区是先画的、边界是后改的，提交边界时没人复验，
-   * 早期分区就静静留在外面。这里同时记一份「改动前」快照，供一键收进后撤销回原坐标。
-   */
-  function reviewZonesAfterBoundsChange(next: SitePlanData, previous: SitePlanData): ZoneBoundsOverflow[] {
-    const overflow = findZoneBoundsOverflow({
-      boundary: next.boundary,
-      designScope: next.designScope ?? [],
-      zones: next.zones,
-    });
-    setZoneOverflow(overflow);
-    if (overflow.length > 0) {
-      zoneUndoRef.current = previous;
-      setZoneUndoAvailable(true);
-    }
-    return overflow;
-  }
-
-  function overflowSuffix(overflow: ZoneBoundsOverflow[]): string {
-    return overflow.length > 0 ? ` 有 ${overflow.length} 个分区越界，可一键收进。` : '';
-  }
-
-  /** 一键收进：把能自动摆回的分区按建议坐标提交（平移优先，其次保形收缩）。 */
-  function pullOverflowZonesIntoBounds() {
-    const current = planRef.current;
-    const suggestions = new Map(
-      zoneOverflow.filter(item => item.pulled !== null).map(item => [item.zoneId, item.pulled!] as const),
-    );
-    if (suggestions.size === 0) {
-      setEditMessage('这些分区收不进红线，先确认红线或手动拖。');
-      return;
-    }
-    const next: SitePlanData = {
-      ...current,
-      zones: current.zones.map(zone =>
-        suggestions.has(zone.id) ? { ...zone, polygon: suggestions.get(zone.id)!.map(p => ({ x: p.x, y: p.y })) } : zone,
-      ),
-    };
-    zoneUndoRef.current = current;
-    setZoneUndoAvailable(true);
-    commitPlan(next);
-    const still = findZoneBoundsOverflow({ boundary: next.boundary, designScope: next.designScope ?? [], zones: next.zones });
-    setZoneOverflow(still);
-    setEditMessage(
-      still.length > 0
-        ? `已收进 ${suggestions.size} 个分区。还有 ${still.length} 个放不下，请手动调整或先扩大红线。`
-        : `已把 ${suggestions.size} 个分区收进红线，可以撤销。`,
-    );
-    draw();
-  }
-
-  /** 撤销一键收进：直接回填快照（与 undoPlan 同口径，把当前状态塞进 redo 栈）。 */
-  function undoZonePull() {
-    const snapshot = zoneUndoRef.current;
-    if (!snapshot) return;
-    adoptHistoryStacks(pushPlanHistoryFuture(historyStacks(), planRef.current, UNDO_LIMIT));
-    planRef.current = snapshot;
-    onPlanChange?.(snapshot);
-    zoneUndoRef.current = null;
-    setZoneUndoAvailable(false);
-    setZoneOverflow(
-      findZoneBoundsOverflow({ boundary: snapshot.boundary, designScope: snapshot.designScope ?? [], zones: snapshot.zones }),
-    );
-    setEditMessage('已恢复收进前的坐标。');
-    draw();
-  }
-
   // P2-g：undo/redo 可用态上报（室内工具排撤销/重做钮的 disabled 与点击都走这里）。
   useEffect(() => {
   onHistoryChange?.({ canUndo: historyCount > 0, canRedo: redoCount > 0 });
@@ -3404,10 +3610,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     setConflictIssues(conflictIssuesRef.current);
     conflictClustersRef.current = groupConflictIssues(conflictIssuesRef.current);
     setConflictClusters(conflictClustersRef.current);
-    // 2026-11-15：越界提示条跟真实 plan 同步（拖分区、撤销、外部提案都算），与问题清单同口径按当前层算。
-    setZoneOverflow(
-      findZoneBoundsOverflow({ boundary: view.boundary, designScope: view.designScope ?? [], zones: view.zones }),
-    );
     // 选中实体被外层删掉时静默取消选中，避免面板悬挂引用。
     if (selectedFacilityRef.current && !plan.facilities.some(f => f.id === selectedFacilityRef.current)) {
       selectedFacilityRef.current = null;
@@ -3485,6 +3687,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }, []);
 
   const draw = useCallback(() => {
+    // 即便 2D 舞台被 3D 隐藏，拖动回执仍读取同一份实时排布。
+    const smartPreview = smartZonePreview();
+    const previewZoneId = zoneDragPreviewRef.current?.zoneId;
+    const liveStats = smartPreview && previewZoneId ? { zoneId: previewZoneId, ...smartPreview.stats } : null;
+    setSmartZoneLiveStats(previous => samePlanContent(previous, liveStats) ? previous : liveStats);
     const stage = stageRef.current;
     const baseCanvas = baseCanvasRef.current;
     const planCanvas = planCanvasRef.current;
@@ -3514,7 +3721,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const v = viewRef.current;
     // 2026-11-17：境外案例用高德/天地图只会是灰图或白底——按场地中心换全球卫星源，
     // 境内原样返回。当帧的瓦片、上限、文字明暗、署名全跟这个 `activeSource` 走。
-    const current = viewPlan();
+    const current = smartPreview ? filterPlanByLevel(smartPreview.plan, activeLevelIdRef.current) : viewPlan();
     const requestedSource = sourceRef.current;
     const activeSource = sourceForLocation(
       requestedSource,
@@ -3965,6 +4172,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     // 2026-11-16 #118 方案 B：车辆实体（只读标记，与 3D plan-vehicle-entities 同源规格）。
     // 放在业务层之后、动线之前：车压住分区/设施底图，但不盖动线与节点手柄。
     drawVehicleMarkers({ ctx: planCtx, viewport }, filterPlanByLevel(plan, activeLevelIdRef.current));
+    // 2026-12-04 停车草稿：预览直接画在场上（拖动中跟着手走），按「应用」才落库。
+    if (parkingDraftRef.current && parkingStallSizeRef.current) {
+      drawParkingDraft({ ctx: planCtx, viewport }, parkingDraftRef.current, parkingStallSizeRef.current);
+    }
     if (isLayerVisible(vis, 'route')) {
       drawRouteLayer(
         { ctx: planCtx, viewport },
@@ -4879,6 +5090,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       }
       // 2026-11-18：角柄缩放拖到一半按 Esc = 放弃这一次缩放（预览清掉，已提交的形状一点没动）。
       // 2026-11-28：挂起态下中途按 Esc 只退回本次缩放的起点（挂起环），不清掉整个挂起调整。
+      if (dragZoneVertexRef.current || dragZoneMoveRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelStageDragSessions();
+        setEditMessage('已取消分区调整，原布置保留。');
+        draw();
+        return;
+      }
       if (zoneScaleRef.current || boundaryScaleRef.current) {
         event.preventDefault();
         event.stopPropagation();
@@ -5335,6 +5554,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     undo: () => undoPlan(),
     redo: () => redoPlan(),
     canUndo: () => historyRef.current.length > 0,
+    setSmartZoneRule: (zoneId, rule) => setSmartZoneRule(zoneId, rule),
+    getSmartZones: () => smartZoneRulesRef.current,
     canRedo: () => redoRef.current.length > 0,
     // 2026-11-16 罗盘拖转 2D：与 3D orbitByDelta 同口径（正增量 = 针顺时针 = bearing 减）。
     orbitByDelta: (deltaRad: number) => {
@@ -5695,7 +5916,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       return pointerConsumedRef.current;
     },
     getEditVisuals: () => {
-      let next = planRef.current;
+      let next = smartZonePreview()?.plan ?? planRef.current;
       const zonePreview = zoneDragPreviewRef.current;
       if (zonePreview) {
         next = {
@@ -6460,9 +6681,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       clearBoundaryDeleteArm();
       if (!scopeLockedRef.current) toggleScopeLock();
       focusDesignScope(initialScope);
-      const boundaryOverflow = reviewZonesAfterBoundsChange(nextBoundaryPlan, current);
       const sweepNote = picked.replaced && picked.cleared > 0 ? `已换场地：原场地的 ${picked.cleared} 项内容已清空，可撤销。` : '';
-      setEditMessage(`${sweepNote}红线已更新（约 ${Math.round(check.areaM2)} m²），设计范围已按场地四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m 自动生成。红线和范围已锁定，需要调整时点锁解锁。${overflowSuffix(boundaryOverflow)}`);
+      setEditMessage(`${sweepNote}红线已更新（约 ${Math.round(check.areaM2)} m²），设计范围已按场地四边外扩 ${DEFAULT_SCOPE_MARGIN_M} m 自动生成。红线和范围已锁定，需要调整时点锁解锁。`);
       return;
     }
     // 2026-11-15：圈设计范围——闭合即整圈替换；只校验几何有效性（面积/自交），
@@ -6476,10 +6696,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const nextScopePlan: SitePlanData = { ...current, designScope: draftPoints.map(p => ({ x: p.x, y: p.y })) };
       commitPlan(nextScopePlan);
       setMode('view');
-      const scopeOverflow = reviewZonesAfterBoundsChange(nextScopePlan, current);
-      setEditMessage(
-        `设计范围已更新（约 ${Math.round(check.areaM2)} m²）：框外压暗，流线可以走在场地外这一圈里。${overflowSuffix(scopeOverflow)}`,
-      );
+      setEditMessage(`设计范围已更新（约 ${Math.round(check.areaM2)} m²）：框外压暗，流线可以走在场地外这一圈里。`);
       return;
     }
     if (modeRef.current === 'zone') {
@@ -6794,6 +7011,26 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   /** 分区多边形改完要守住三条：形状合法、仍在场地边界内、不与别的分区重叠。 */
+  function setSmartZoneRule(zoneId: string, rule: SmartZoneRule | null): boolean {
+    if (refuseEntityWrite('zone') || refuseEntityWrite('facility')) return false;
+    const current = planRef.current;
+    const zone = current.zones.find(item => item.id === zoneId);
+    if (!zone) return false;
+    const rules = { ...smartZoneRulesRef.current };
+    if (!rule) {
+      delete rules[zoneId];
+      if (!commitPlan(current, false, false, rules)) return false;
+      setEditMessage('已转为手动，现有物料保留。');
+    } else {
+      const result = smartZoneResult(current, zoneId, zone.polygon, rule);
+      rules[zoneId] = result.rule;
+      if (!commitPlan(result.plan, false, false, rules)) return false;
+      setEditMessage(`「${zone.name}」已排布 ${result.stats.count} 件${result.stats.preserved ? `，保留 ${result.stats.preserved} 件手动或锁定物料` : ''}。`);
+    }
+    draw();
+    return true;
+  }
+
   function zonePolygonIssue(zone: PlanZone, polygon: PlanPoint[], current: SitePlanData): PlanEditIssue | null {
     // 2026-11-15 用户指令：重叠不再挡住提交（重叠只上常驻提示，挪开即消失）；
     // 自交/退化/越界仍然硬拦，因为那些是「立刻就不成立」的形状。
@@ -8485,6 +8722,373 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     draw();
   }
 
+  /**
+   * 2026-12-04 用户「只能一件一件摆放」：沿原件当前角度成排。
+   * 原件不动，新增件按「宽 + 间距」往外接、同向；角度先在属性卡里精确设好再排。
+   * 一条 undo；每件按落点重算分区归属，越界照旧不拦、只报数（问题清单也记）。
+   */
+  function applyFacilityRun(fac: PlanFacility, count: number, gapM: number) {
+    if (refuseEntityWrite('facility')) return;
+    const slots = layoutRunFromAnchor(
+      { position: fac.position, rotationDeg: fac.rotationDeg, width: fac.size.width },
+      count,
+      gapM,
+    );
+    if (slots.length === 0) {
+      setEditMessage('这件物件没有可用宽度或件数，排不出来。');
+      return;
+    }
+    const baseName = fac.name.replace(/ \d+$/, '');
+    const copies: PlanFacility[] = slots.map((slot, index) => ({
+      ...fac,
+      id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-run${index}`,
+      name: `${baseName} ${index + 2}`,
+      position: slot.position,
+      rotationDeg: slot.rotationDeg,
+      zoneId: inferZoneIdAt(slot.position, planRef.current.zones),
+    }));
+    if (!commitPlan({ ...planRef.current, facilities: [...planRef.current.facilities, ...copies] })) return;
+    const outOfBounds = copies.filter(copy =>
+      facilityPlacementIssues(facilityFootprintRing(copy), planRef.current.boundary).length > 0).length;
+    setEditMessage(
+      `沿 ${Math.round(fac.rotationDeg)}° 排了 ${copies.length} 件${gapM > 0 ? `（件距 ${gapM} m）` : ''}`
+      + `${outOfBounds > 0 ? `；${outOfBounds} 件出了红线，问题清单已记` : ''}。`,
+    );
+    draw();
+  }
+
+  /**
+   * 2026-12-04 用户「围栏就是围着区域绕一圈」：沿分区多边形（没有分区就用红线）逐边铺满。
+   * 每件宽度按边长摊平，首尾接上、拐角闭合；宽度被夹住的件数如实报出，不假装围严。
+   */
+  function applyFacilityRing(fac: PlanFacility, ring: readonly PlanPoint[], label: string) {
+    if (refuseEntityWrite('facility')) return;
+    const result = layoutRingRun(ring, fac.size.width, 0);
+    if (result.slots.length === 0) {
+      setEditMessage(`「${label}」的边不足 3 段或太短，围不起来。`);
+      return;
+    }
+    const baseName = fac.name.replace(/ \d+$/, '');
+    const copies: PlanFacility[] = result.slots.map((slot: FacilityRunSlot, index) => ({
+      ...fac,
+      id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-ring${index}`,
+      name: `${baseName} ${index + 2}`,
+      position: slot.position,
+      rotationDeg: slot.rotationDeg,
+      size: { ...fac.size, width: Math.min(100, Math.max(0.05, slot.width)) },
+      zoneId: inferZoneIdAt(slot.position, planRef.current.zones),
+    }));
+    if (!commitPlan({ ...planRef.current, facilities: [...planRef.current.facilities, ...copies] })) return;
+    const outOfBounds = copies.filter(copy =>
+      facilityPlacementIssues(facilityFootprintRing(copy), planRef.current.boundary).length > 0).length;
+    setEditMessage(
+      `沿「${label}」围了 ${copies.length} 件`
+      + `${result.clampedCount > 0 ? `；${result.clampedCount} 件宽度被上下限夹住，拐角处要单独核` : ''}`
+      + `${outOfBounds > 0 ? `；${outOfBounds} 件出了红线，问题清单已记` : ''}。`,
+    );
+    draw();
+  }
+
+  /**
+   * 2026-12-04 用户「车辆也可以加、人员也可以加」：围合目标对三类实体同一口径——
+   * 先看它归哪个分区，分区没多边形（或没归属）就退回用地红线。
+   */
+  function ringTargetAt(position: PlanPoint, zoneId: string | undefined) {
+    const id = zoneId || inferZoneIdAt(position, planRef.current.zones);
+    const zone = id ? planRef.current.zones.find(item => item.id === id) ?? null : null;
+    if (zone && zone.polygon.length >= 3) {
+      return {
+        text: '沿分区围一圈',
+        label: zone.name,
+        title: `沿「${zone.name}」连一圈：每边按件宽摊平，拐角闭合`,
+        ring: zone.polygon,
+      };
+    }
+    if (planRef.current.boundary.length >= 3) {
+      return { text: '沿红线围一圈', label: '红线', title: '沿用地红线连一圈：每边按件宽摊平，拐角闭合', ring: planRef.current.boundary };
+    }
+    return null;
+  }
+
+  /** 车长/车宽取占位模型的车身尺寸（与 2D 标记 / 3D 车模同源）；垂直排布按车宽占位。 */
+  function vehicleBodySizeM(type: PlanVehicle['type']): VehicleFootprint {
+    const carrier = vehicleCarrierFor(type);
+    return carrier
+      ? { lengthM: vehicleFollowerProfileFor(carrier).bodyLengthM, widthM: vehicleFollowerProfileFor(carrier).bodyWidthM }
+      : { lengthM: 6, widthM: 2 };
+  }
+
+  /**
+   * 2026-12-04：车位尺寸与车道宽按车型推——小型车 2.5×5.3 + 6 m 车道，
+   * 大巴 3.0×12 + 12 m 车道。车身只决定下限，车位宽至少留 2.5 m 开门。
+   */
+  function vehicleStallSpec(type: PlanVehicle['type']): { stall: StallSize; aisleM: number } {
+    const { lengthM, widthM } = vehicleBodySizeM(type);
+    return {
+      stall: { widthM: Math.max(2.5, Math.round((widthM + 0.6) * 10) / 10), depthM: Math.round((lengthM + 0.5) * 10) / 10 },
+      aisleM: lengthM <= 6.5 ? 6 : 12,
+    };
+  }
+
+  /** 这台车该在哪块区域里停：先看归属分区，没有就退回红线。 */
+  function vehicleParkingArea(vehicle: PlanVehicle): { ring: readonly PlanPoint[]; label: string } | null {
+    const zoneId = vehicle.zoneId || inferZoneIdAt(vehicle.position, planRef.current.zones);
+    const zone = zoneId ? planRef.current.zones.find(item => item.id === zoneId) ?? null : null;
+    if (zone && zone.polygon.length >= 3) return { ring: zone.polygon, label: zone.name };
+    if (planRef.current.boundary.length >= 3) return { ring: planRef.current.boundary, label: '红线' };
+    return null;
+  }
+
+  /** 区域里现有的出入口节点（取第一个）；没有就不拉接入车道。 */
+  function vehicleEntrance(vehicle: PlanVehicle): PlanPoint | null {
+    const area = vehicleParkingArea(vehicle);
+    if (!area) return null;
+    const node = (planRef.current.nodes ?? []).find(item => pointInRing(item.position, area.ring));
+    return node ? node.position : null;
+  }
+
+  /** 区域里离这台车最近的一条边（贴边停车用）。 */
+  function nearestEdgeOfRing(
+    ring: readonly PlanPoint[],
+    point: PlanPoint,
+  ): { from: PlanPoint; to: PlanPoint } | null {
+    let best: { from: PlanPoint; to: PlanPoint; d: number } | null = null;
+    for (let i = 0; i < ring.length; i += 1) {
+      const from = ring[i]!;
+      const to = ring[(i + 1) % ring.length]!;
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / len2));
+      const d = Math.hypot(point.x - (from.x + dx * t), point.y - (from.y + dy * t));
+      if (!best || d < best.d) best = { from, to, d };
+    }
+    return best ? { from: best.from, to: best.to } : null;
+  }
+
+  function newEntityId(tag: string): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${tag}`;
+  }
+
+  /**
+   * 2026-12-04 「车辆也要能排停车位」：沿车头朝向再排几台。
+   * 每台是独立实体、`count = 1`——停车排要能单独挑一辆挪走，不是一整排捆成一个点。
+   * `perpendicular` = 标准停车位摆法：车头垂直于排布轴，沿轴按车宽占位。
+   */
+  function applyVehicleRun(vehicle: PlanVehicle, count: number, gapM: number, perpendicular: boolean) {
+    if (refuseEntityWrite('vehicle')) return;
+    const slots = vehicleRunSlots(
+      { position: vehicle.position, rotationDeg: vehicle.rotationDeg ?? 0, footprint: vehicleBodySizeM(vehicle.type) },
+      count,
+      gapM,
+      perpendicular,
+    );
+    if (slots.length === 0) {
+      setEditMessage('这台车没有可用车长或件数，排不出来。');
+      return;
+    }
+    const copies: PlanVehicle[] = slots.map((slot, index) => {
+      const zoneId = inferZoneIdAt(slot.position, planRef.current.zones);
+      return {
+        ...vehicle,
+        id: newEntityId(`vrun${index}`),
+        count: 1,
+        position: slot.position,
+        rotationDeg: slot.rotationDeg,
+        notes: vehicle.notes ?? '',
+        ...(zoneId !== undefined ? { zoneId } : {}),
+      };
+    });
+    if (!commitPlan({ ...planRef.current, vehicles: [...(planRef.current.vehicles ?? []), ...copies] })) return;
+    setEditMessage(
+      `${perpendicular ? '垂直' : '顺'}排了 ${copies.length} 台`
+      + `（车头 ${Math.round(vehicle.rotationDeg ?? 0)}${perpendicular ? '° 的垂线' : '°'}，一条撤销）。`,
+    );
+    draw();
+  }
+
+  /**
+   * 2026-12-04 用户纠正「车不是沿分区围一圈」：**贴边停车**——沿最近的一条边停一排，车头朝内侧。
+   * 原来那台车被这一排取代（同一条撤销），不在排头多叠一台。
+   */
+  function applyVehicleEdgeParking(vehicle: PlanVehicle) {
+    if (refuseEntityWrite('vehicle')) return;
+    const area = vehicleParkingArea(vehicle);
+    if (!area) {
+      setEditMessage('先把场地红线画出来，或把车放进一个分区，再贴边停车。');
+      return;
+    }
+    const edge = nearestEdgeOfRing(area.ring, vehicle.position);
+    if (!edge) {
+      setEditMessage('这块区域没有可用的边。');
+      return;
+    }
+    const { stall } = vehicleStallSpec(vehicle.type);
+    const slots = edgeStalls(edge.from, edge.to, area.ring, stall);
+    if (slots.length === 0) {
+      setEditMessage(`「${area.label}」这条边排不下一整排车位。`);
+      return;
+    }
+    const copies: PlanVehicle[] = slots.map((slot, index) => {
+      const zoneId = inferZoneIdAt(slot.position, planRef.current.zones);
+      return {
+        ...vehicle,
+        id: newEntityId(`vedge${index}`),
+        count: 1,
+        position: slot.position,
+        rotationDeg: slot.rotationDeg,
+        notes: vehicle.notes ?? '',
+        ...(zoneId !== undefined ? { zoneId } : {}),
+      };
+    });
+    if (!commitPlan({
+      ...planRef.current,
+      vehicles: [...(planRef.current.vehicles ?? []).filter(item => item.id !== vehicle.id), ...copies],
+    })) return;
+    selectVehicle(copies[0]!.id);
+    setEditMessage(`沿「${area.label}」的边停了 ${copies.length} 个车位（车头朝内，一条撤销）。`);
+    draw();
+  }
+
+  /** 把一片预览车位一次性落库（一条撤销），原来的单台车被取代。 */
+  function commitParkingStalls(vehicle: PlanVehicle, stalls: readonly ParkingStall[], note: string) {
+    if (refuseEntityWrite('vehicle')) return;
+    if (stalls.length === 0) {
+      setEditMessage('这片区域排不下车位。');
+      return;
+    }
+    const copies: PlanVehicle[] = stalls.map((slot, index) => {
+      const zoneId = inferZoneIdAt(slot.position, planRef.current.zones);
+      return {
+        ...vehicle,
+        id: newEntityId(`vlot${index}`),
+        count: 1,
+        position: slot.position,
+        rotationDeg: slot.rotationDeg,
+        notes: vehicle.notes ?? '',
+        ...(zoneId !== undefined ? { zoneId } : {}),
+      };
+    });
+    if (!commitPlan({
+      ...planRef.current,
+      vehicles: [...(planRef.current.vehicles ?? []).filter(item => item.id !== vehicle.id), ...copies],
+    })) return;
+    setParkingDraft(null);
+    parkingDraftRef.current = null;
+    parkingBaseRef.current = null;
+    setParkingDraftCount(0);
+    selectVehicle(copies[0]!.id);
+    setEditMessage(note);
+    draw();
+  }
+
+  /** 预览 → 应用：用拖动后的位置落库（画布上看到什么就落什么）。 */
+  function applyParkingDraft() {
+    const layout = parkingDraftRef.current;
+    if (!parkingDraft || !layout) return;
+    const vehicle = (planRef.current.vehicles ?? []).find(item => item.id === parkingDraft.vehicleId);
+    if (!vehicle) return;
+    const parts = [
+      `${layout.angleDeg}° 车位`,
+      layout.singleRow ? '单排贴边' : `${layout.bands} 对双排`,
+      layout.driveway ? '已接入出入口' : '',
+      `共 ${layout.stalls.length} 个`,
+    ].filter(Boolean);
+    commitParkingStalls(vehicle, layout.stalls, `${parts.join('，')}，一条撤销。`);
+  }
+
+  /**
+   * 2026-12-04 用户「TestFit 那种在场地里面做动态调整」：
+   * 草稿只画不存；角度 / 退缩 / 拖动偏移一变就重算重画，按「应用」才落库。
+   */
+  useEffect(() => {
+    if (!parkingDraft) {
+      if (parkingDraftRef.current) {
+        parkingDraftRef.current = null;
+        parkingBaseRef.current = null;
+        setParkingDraftCount(0);
+        draw();
+      }
+      return;
+    }
+    if (parkingDraft.vehicleId !== selectedVehicleId) {
+      setParkingDraft(null);
+      return;
+    }
+    const vehicle = (planRef.current.vehicles ?? []).find(item => item.id === parkingDraft.vehicleId);
+    const area = vehicle ? vehicleParkingArea(vehicle) : null;
+    if (!vehicle || !area) {
+      setParkingDraft(null);
+      setEditMessage('这台车不在任何分区 / 红线里，排不了。');
+      return;
+    }
+    const spec = vehicleStallSpec(vehicle.type);
+    const base = autoParkingLayout({
+      area: area.ring,
+      stall: spec.stall,
+      aisleM: spec.aisleM,
+      angleDeg: parkingDraft.angleDeg,
+      setbackM: parkingDraft.setbackM,
+      entrance: vehicleEntrance(vehicle),
+    });
+    parkingBaseRef.current = base;
+    parkingStallSizeRef.current = spec.stall;
+    parkingDraftRef.current = shiftParkingLayout(base, parkingDraft.du, parkingDraft.dv);
+    setParkingDraftCount(parkingDraftRef.current.stalls.length);
+    draw();
+    // draw 不能进依赖：它按 ref 读状态，进依赖会每次重渲染就重跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parkingDraft, plan, selectedVehicleId]);
+
+  /**
+   * 2026-12-04 人员成排：点位本身没有朝向，方向只在排布时用（不落库）。
+   * 每个点位保留原岗位人数——「检票员 ×2」是一个岗位点，不拆成两个人点。
+   */
+  function applyWorkerRun(worker: PlanWorker, count: number, gapM: number, angleDeg: number) {
+    if (refuseEntityWrite('worker')) return;
+    const step = Math.max(0.3, Number.isFinite(gapM) ? gapM : 0.3);
+    const theta = (normalizeRotationDeg(angleDeg) * Math.PI) / 180;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    const total = Math.max(1, Math.min(FACILITY_RUN_MAX_COPIES - 1, Math.floor(Number.isFinite(count) ? count : 1)));
+    const copies: PlanWorker[] = [];
+    for (let i = 1; i <= total; i += 1) {
+      const position = { x: worker.position.x + i * step * cos, y: worker.position.y + i * step * sin };
+      const zoneId = inferZoneIdAt(position, planRef.current.zones);
+      copies.push({
+        ...worker,
+        id: newEntityId(`wrun${i}`),
+        position,
+        ...(zoneId !== undefined ? { zoneId } : {}),
+      });
+    }
+    if (!commitPlan({ ...planRef.current, workers: [...planRef.current.workers, ...copies] })) return;
+    setEditMessage(`沿 ${Math.round(normalizeRotationDeg(angleDeg))}° 布了 ${copies.length} 个点位（点位间距 ${step} m，一条撤销）。`);
+    draw();
+  }
+
+  /** 沿分区 / 红线把岗位点围一圈：按约 1 m 一个点位摊开，拐角闭合。 */
+  function applyWorkerRing(worker: PlanWorker, ring: readonly PlanPoint[], label: string) {
+    if (refuseEntityWrite('worker')) return;
+    const result = layoutRingRun(ring, 1, 0);
+    if (result.slots.length === 0) {
+      setEditMessage(`「${label}」的边不足 3 段或太短，围不起来。`);
+      return;
+    }
+    const copies: PlanWorker[] = result.slots.map((slot, index) => {
+      const zoneId = inferZoneIdAt(slot.position, planRef.current.zones);
+      return {
+        ...worker,
+        id: newEntityId(`wring${index}`),
+        position: slot.position,
+        ...(zoneId !== undefined ? { zoneId } : {}),
+      };
+    });
+    if (!commitPlan({ ...planRef.current, workers: [...planRef.current.workers, ...copies] })) return;
+    setEditMessage(`沿「${label}」布了 ${copies.length} 个岗位点。`);
+    draw();
+  }
+
   function duplicateFacility(id: string) {
     if (refuseEntityWrite('facility')) return;
     const facility = planRef.current.facilities.find(f => f.id === id);
@@ -9118,8 +9722,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   function placeVehicleAt(pt: PlanPoint) {
     const current = planRef.current;
     const view = viewPlan();
+    const rotationDeg = vehicleRotationRef.current;
     const result = buildVehicle(
-      { type: vehicleTypeRef.current, count: vehicleCountRef.current, position: pt },
+      { type: vehicleTypeRef.current, count: vehicleCountRef.current, position: pt, rotationDeg },
       view.boundary,
       view.zones,
     );
@@ -9251,7 +9856,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
    * 模型 slug 只能取**该车型登记表里那几条**——不借近似车型（12m 大巴按 7.5m 箱货
    * 会算小落客区与转弯半径）。台数按契约上限 99 收。
    */
-  function updateVehicle(id: string, patch: Partial<Pick<PlanVehicle, 'type' | 'count' | 'zoneId' | 'modelSlug'>>) {
+  function updateVehicle(id: string, patch: Partial<Pick<PlanVehicle, 'type' | 'count' | 'zoneId' | 'modelSlug' | 'rotationDeg'>>) {
     if (refuseEntityWrite('vehicle')) return;
     const current = planRef.current;
     if (patch.count !== undefined && (!Number.isInteger(patch.count) || patch.count < 1 || patch.count > 99)) return;
@@ -9418,8 +10023,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
    */
   function dropSessionMeasurementsFromHistory(ids: readonly string[], next: SitePlanData): void {
     if (ids.length === 0) return;
-    const strip = (snapshot: SitePlanData) => planWithMeasurements(snapshot,
-      (snapshot.measurements ?? []).filter(item => !ids.includes(item.id)));
+    const strip = (snapshot: SitePlanData) => {
+      const stripped = planWithMeasurements(snapshot, (snapshot.measurements ?? []).filter(item => !ids.includes(item.id)));
+      smartZoneHistoryRef.current.set(stripped, smartZoneSnapshotRules(snapshot));
+      return stripped;
+    };
     adoptHistoryStacks({
       past: prunePlanHistoryStack(historyRef.current, next, strip),
       future: prunePlanHistoryStack(redoRef.current, next, strip),
@@ -10103,6 +10711,16 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     // 2026-11-20 审计 K6：按下即捕获指针。此后指针移出画布（掠过右侧属性卡/左栏）
     // 画布仍持续收到 move/up，物件跟着手走，松手才落位——不再是「拖出画布＝取消」。
     captureStagePointer(event);
+    // 2026-12-04 停车预览：在整片车位上按下 = 拖这片，不选中、不平移地图。
+    if (parkingDraft && parkingDraftRef.current) {
+      const draftHit = eventPlanPoint(event);
+      if (draftHit && pointInRing(draftHit.pt, parkingDraftRef.current.usable)) {
+        parkingDragRef.current = { start: draftHit.pt, du: parkingDraft.du, dv: parkingDraft.dv };
+        pointerConsumedRef.current = true;
+        downPxRef.current = null;
+        return;
+      }
+    }
     const activeMode = modeRef.current;
     const hit = eventPlanPoint(event);
     if (hit && (activeMode === 'view' || activeMode === 'select') && !viewHitSelectable(hit)) {
@@ -10603,6 +11221,25 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     // 2026-11-30 触屏捏合期间不做任何命中测试/悬停：只更新缩放与两指平移。
     if (pinchRef.current) {
       updatePinchGesture(event);
+      return;
+    }
+    // 2026-12-04 拖动整片车位：沿排向 / 垂直排向分解位移，四角出退缩线就不接这一下。
+    if (parkingDragRef.current && parkingDraft) {
+      const hit = eventPlanPoint(event);
+      const base = parkingBaseRef.current;
+      const size = parkingStallSizeRef.current;
+      if (hit && base && size) {
+        const drag = parkingDragRef.current;
+        const rad = (base.rowAngleDeg * Math.PI) / 180;
+        const dx = hit.pt.x - drag.start.x;
+        const dy = hit.pt.y - drag.start.y;
+        const du = drag.du + dx * Math.cos(rad) + dy * Math.sin(rad);
+        const dv = drag.dv - dx * Math.sin(rad) + dy * Math.cos(rad);
+        const candidate = shiftParkingLayout(base, du, dv);
+        if (parkingLayoutFits(candidate.stalls, base.usable, size)) {
+          setParkingDraft(prev => (prev ? { ...prev, du, dv } : prev));
+        }
+      }
       return;
     }
     // 2026-11-16 用户「按住 Alt 在原来的点上添加线」：Alt 按着时，鼠标下的已有点亮一枚「+」，
@@ -11346,6 +11983,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         draw();
       }
     }
+    if (activeMode === 'vehicle') {
+      const hit = eventPlanPoint(event);
+      if (!hit) return;
+      const ghost = vehicleGhostRef.current;
+      if (!ghost || ghost.x !== hit.pt.x || ghost.y !== hit.pt.y) vehicleGhostRef.current = hit.pt;
+    }
     // 2026-11-11 用户指令：形状模式指针跟踪 + 拖拽实时预览（rect 对角 / line 两端 / circle 半径）。
     if (activeMode === 'shape') {
       const hit = eventPlanPoint(event);
@@ -11369,6 +12012,13 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   function handleStagePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    // 2026-12-04 停车草稿拖动收尾：偏移已进 state，松手不再落成选中/删点。
+    if (parkingDragRef.current) {
+      parkingDragRef.current = null;
+      downPxRef.current = null;
+      pointerConsumedRef.current = true;
+      return;
+    }
     // 2026-11-30 触屏捏合收尾：抬手只结算指针账本，不落成「点一下选中 / 点折点删点」。
     // 账本清空才结束手势：一根手指先抬起、另一根还按着时，捏合仍在进行中。
     if (event.pointerType === 'touch') touchPointersRef.current.delete(event.pointerId);
@@ -11470,8 +12120,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const nextScopePlan: SitePlanData = { ...previousScopePlan, designScope: ring.map(point => ({ x: point.x, y: point.y })) };
       commitPlan(nextScopePlan);
       setMode('view');
-      const dragOverflow = reviewZonesAfterBoundsChange(nextScopePlan, previousScopePlan);
-      setEditMessage(`设计范围已设为矩形（约 ${Math.round(area)} m²），框外压暗。${overflowSuffix(dragOverflow)}`);
+      setEditMessage(`设计范围已设为矩形（约 ${Math.round(area)} m²），框外压暗。`);
       draw();
       return;
     }
@@ -11496,11 +12145,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const previousResizePlan = planRef.current;
       const nextResizePlan: SitePlanData = { ...previousResizePlan, designScope: ring.map(point => ({ x: point.x, y: point.y })) };
       commitPlan(nextResizePlan);
-      const resizeOverflow = reviewZonesAfterBoundsChange(nextResizePlan, previousResizePlan);
       setEditMessage(
         resizedEdge
-          ? `设计范围${scopeEdgeLabel(resizedEdge)}边已移到新位置（约 ${Math.round(scopeAreaM2(ring))} m²），对边与另外两个方向没动。${overflowSuffix(resizeOverflow)}`
-          : `设计范围已调整为矩形（约 ${Math.round(scopeAreaM2(ring))} m²）。${overflowSuffix(resizeOverflow)}`,
+          ? `设计范围${scopeEdgeLabel(resizedEdge)}边已移到新位置（约 ${Math.round(scopeAreaM2(ring))} m²），对边与另外两个方向没动。`
+          : `设计范围已调整为矩形（约 ${Math.round(scopeAreaM2(ring))} m²）。`,
       );
       draw();
       return;
@@ -12422,6 +13070,21 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   const readOnly = !onPlanChange;
   // 2026-11-11 图层：面板统计/清单/选中全部以当前层视图为准（boundary/levels 等共享字段原样在）。
   const levelView = filterPlanByLevel(plan, activeLevelId);
+  const selectedSmartZone = levelView.zones.find(zone => zone.id === selectedZoneId);
+  const selectedSmartRule = selectedZoneId ? smartZoneRules[selectedZoneId] : undefined;
+  const selectedSmartStats = selectedSmartZone && selectedSmartRule
+    ? smartZoneResult(plan, selectedSmartZone.id, selectedSmartZone.polygon, selectedSmartRule).stats : null;
+  // 真实目录与现有实例作为样例；不构造不存在的模型或云端资产。
+  const smartZoneChoices = useMemo(() => {
+    const templates = libraryAll.filter(entry => /chair|table|booth|tent|座椅|椅子|桌|摊位/.test(`${entry.slug} ${entry.nameZh}`))
+      .slice(0, 60).map(entry => libraryFacilityTemplate(entry));
+    const choices: PlanFacility[] = templates.map(template => ({
+      id: crypto.randomUUID(), templateId: template.templateId, name: template.name,
+      position: { x: 0, y: 0 }, rotationDeg: 0,
+      size: { width: template.width, depth: template.depth }, notes: '',
+    }));
+    return [...levelView.facilities, ...choices];
+  }, [libraryAll, plan.facilities, activeLevelId]);
   const levelList = planLevels(plan);
   const activeLevelIndex = Math.max(0, levelList.findIndex(level => level.id === activeLevelId));
   const activeLevelName = levelList[activeLevelIndex]?.name ?? '图层 1';
@@ -12431,11 +13094,51 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     ? evaluateRepeatPreview(selectedFacility, repeatCols, repeatRows, repeatGapX, repeatGapY, plan.facilities, plan.boundary, repeatGapMargin)
     : null;
   const repeatBlocked = !repeatPreview || repeatPreview.invalidCount > 0 || repeatPreview.overLimit;
+  /**
+   * 2026-12-04 围合目标：优先选中件的所属分区（没写归属就按落点找），没有分区就退到红线。
+   * 只给能真正围起来的（环 ≥ 3 点），否则按钮置灰，不弹假入口。
+   */
+  const facilityRingTarget = selectedFacility
+    ? (() => {
+        const zoneId = selectedFacility.zoneId || inferZoneIdAt(selectedFacility.position, plan.zones);
+        const zone = zoneId ? plan.zones.find(item => item.id === zoneId) ?? null : null;
+        if (zone && zone.polygon.length >= 3) {
+          return {
+            text: '沿分区围一圈',
+            label: zone.name,
+            title: `沿「${zone.name}」连一圈：每边按件宽摊平，拐角闭合`,
+            ring: zone.polygon,
+          };
+        }
+        if (plan.boundary.length >= 3) {
+          return { text: '沿红线围一圈', label: '红线', title: '沿用地红线连一圈：每边按件宽摊平，拐角闭合', ring: plan.boundary };
+        }
+        return null;
+      })()
+    : null;
   const selectedRoute = selectedRouteId ? plan.routes.find(r => r.id === selectedRouteId) ?? null : null;
   const selectedNode = selectedNodeId ? plan.nodes.find(n => n.id === selectedNodeId) ?? null : null;
   const selectedWorker = selectedWorkerId ? plan.workers.find(w => w.id === selectedWorkerId) ?? null : null;
   /** 2026-11-17 #118 补录入 UI：当前选中的车辆（独立集合）。 */
   const selectedVehicle = selectedVehicleId ? (plan.vehicles ?? []).find(v => v.id === selectedVehicleId) ?? null : null;
+  // 2026-12-04：车辆的围合目标下线（用户纠正「车不是沿分区围一圈」），人员仍按分区/红线围岗位。
+  const workerRingTarget = selectedWorker ? ringTargetAt(selectedWorker.position, selectedWorker.zoneId) : null;
+  // 2026-12-04：卡片里先算一遍，直接把「能停多少个」摆出来，点了才落车。
+  const vehicleParkPreview = selectedVehicle
+    ? (() => {
+        const area = vehicleParkingArea(selectedVehicle);
+        if (!area) return null;
+        const spec = vehicleStallSpec(selectedVehicle.type);
+        return autoParkingLayout({
+          area: area.ring,
+          stall: spec.stall,
+          aisleM: spec.aisleM,
+          angleDeg: vehicleParkAngle,
+          setbackM: vehicleSetbackM,
+          entrance: vehicleEntrance(selectedVehicle),
+        });
+      })()
+    : null;
   /** 该车型在物料库里登记的模型（只有登记过的才能选；没有就是「待补模型」）。 */
   const selectedVehicleModelSlugs = selectedVehicle ? (VEHICLE_TYPES.find(item => item.id === selectedVehicle.type)?.modelSlugs ?? []) : [];
   // 固定角色选项：可选 22 人；与当前岗位同类的排前，其余在后。
@@ -12948,8 +13651,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     : null;
   /* 2026-11-12 OnePlan Bench 卡同款控件样式：白底发丝线盒式输入、单位内嵌、28px 图标钮。 */
   const benchIconButtonStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, flex: '0 0 auto', padding: 0, background: 'none', border: 'none', borderRadius: PLANNING_RADIUS.sm, cursor: 'pointer', color: PLANNING_SURFACE.panelText };
-  /** 2026-11-20 审计 K5：放置浮条上的 ±15° 小按钮（与浮条同一套白底细边）。 */
-  const placementRotateButtonStyle: React.CSSProperties = { padding: '0 5px', height: 18, borderRadius: PLANNING_RADIUS.sm, border: `1px solid ${PLANNING_SURFACE.panelBorder}`, background: PLANNING_SURFACE.panelBg, color: PLANNING_SURFACE.panelText, font: 'inherit', fontWeight: 600, cursor: 'pointer', lineHeight: 1 };
+  /* 2026-12-04：放置浮条上的 ±15° 小按钮样式随浮条一起下线（角度控件已进属性卡）。 */
   /* 2026-11-15 视觉统一（以用户提供的 Figma 属性面板为参照）：
      ① 分区标题 = 12px/600 + 上方发丝线（Figma 的 Position / Layout / Fill… 靠这条线分节）；
      ② 输入框 = 浅灰填充块，无描边（Figma #F5F5F5），不再是白底细边；
@@ -12971,7 +13673,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   /* 2026-11-12 室内多选胶囊移植（panels/viewport.tsx SelectionChip 同款观感）：
      组选浮层锚在组包围盒顶边中点上方（view state 驱动跟随平移缩放），拖组会话中隐藏。
      成组/存为组合不搬——SitePlan 契约没有 groups/组合概念。 */
-  const chipButtonStyle: React.CSSProperties = { border: '1px solid', borderRadius: 999, background: 'transparent', color: 'inherit', fontWeight: 700, fontSize: PLANNING_TYPOGRAPHY.hint, padding: '1px 8px', cursor: 'pointer', whiteSpace: 'nowrap' };
+  // 2026-12-04 用户否决「分区越界」胶囊后，胶囊内小按钮的样式（原 chipButtonStyle）已无消费方，随胶囊一起删除。
   /** 组选工具条已并入右侧属性卡（facility-group-panel），画布不再算锚点。 */
   const BenchRepeatIcon = planningIcon('layout-grid');
   const BenchPlusIcon = planningIcon('plus');
@@ -13187,6 +13889,19 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         ×
                       </button>
                     </div>
+                    <SmartZoneControls
+                      key={`${generationProjectId ?? 'local'}:${zone.id}`}
+                      zoneName={zone.name}
+                      {...(smartZoneRules[zone.id] ? { rule: smartZoneRules[zone.id] } : {})}
+                      choices={smartZoneChoices}
+                      disabled={!onPlanChange || !!layerBlockedReason('zone') || !!layerBlockedReason('facility')}
+                      count={smartZoneLiveStats?.zoneId === zone.id ? smartZoneLiveStats.count : levelView.facilities.filter(item => item.zoneId === zone.id).length}
+                      preserved={smartZoneLiveStats?.zoneId === zone.id ? smartZoneLiveStats.preserved : selectedSmartStats?.preserved ?? 0}
+                      outside={smartZoneLiveStats?.zoneId === zone.id ? smartZoneLiveStats.outside : levelView.facilities.filter(item => item.zoneId === zone.id && facilityPlacementIssues(facilityFootprintRing(item), zone.polygon).length > 0).length}
+                      limited={smartZoneLiveStats?.zoneId === zone.id ? smartZoneLiveStats.limited : selectedSmartStats?.limited ?? false}
+                      onApply={rule => setSmartZoneRule(zone.id, rule)}
+                      onDisable={() => setSmartZoneRule(zone.id, null)}
+                    />
                     <label style={zoneRowStyle} title="这条分区服务哪场活动，填了就显示在图上。">
                       事件
                       <ZoneEventInput key={`${resolveProjectScope(generationProjectId)}:${zone.id}`} name={zone.name}
@@ -13241,6 +13956,112 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                     </div>
                   </div>
                 ))}
+
+                {/*
+                  2026-12-04 用户「放置参数应该收在属性卡里，在还没放的时候就这里」：
+                  画布上的浮动条取消，属性卡多一个「待放置」形态：名称/尺寸/角度，落位后是同一张卡。
+                */}
+                {!readOnly && (mode === 'facility' || mode === 'vehicle' || mode === 'worker') && (() => {
+                  const isFacility = mode === 'facility';
+                  const isVehicle = mode === 'vehicle';
+                  const template = isFacility ? resolvePendingTemplate() : null;
+                  if (isFacility && !facilityTemplateId) return null;
+                  const title = isFacility
+                    ? (template?.name ?? '设施')
+                    : isVehicle
+                      ? `${VEHICLE_TYPES.find(item => item.id === vehicleType)?.name ?? '车辆'} ×${vehicleCountRef.current}`
+                      : `${workerRole} ×${workerCountRef.current}`;
+                  const rotation = isVehicle ? pendingVehicleRotation : pendingFacilityRotation;
+                  return (
+                    <div data-testid="plan-pending-card" role="region" aria-label={`待放置：${title}`}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{
+                          flex: '0 0 auto', padding: '1px 6px', borderRadius: 999,
+                          background: 'rgba(31,107,58,0.10)', color: '#1F6B3A',
+                          fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: 700,
+                        }}>待放置</span>
+                        <strong title={title} style={{
+                          flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700,
+                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        }}>{planCanvasLabel(title, 18)}</strong>
+                        <button
+                          type="button"
+                          data-testid="plan-placement-cancel"
+                          aria-keyshortcuts="Escape"
+                          title="取消这次放置（Esc / 右键同效）"
+                          onClick={cancelPlacement}
+                          style={{ ...benchPanelButtonStyle, flex: '0 0 auto' }}
+                        >
+                          取消放置
+                        </button>
+                      </div>
+                      {isFacility && template && (
+                        <div style={benchSectionTitleStyle}>尺寸</div>
+                      )}
+                      {isFacility && template && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <span style={{ ...benchUnitBoxStyle, flex: '1 1 0', opacity: 0.75 }}>
+                            <span style={benchUnitLabelStyle}>W</span>{template.width.toFixed(2)}<i style={benchUnitSuffixStyle}>m</i>
+                          </span>
+                          <span style={{ ...benchUnitBoxStyle, flex: '1 1 0', opacity: 0.75 }}>
+                            <span style={benchUnitLabelStyle}>L</span>{template.depth.toFixed(2)}<i style={benchUnitSuffixStyle}>m</i>
+                          </span>
+                        </div>
+                      )}
+                      {(isFacility || isVehicle) && (
+                        <>
+                          <div style={benchSectionTitleStyle}>角度</div>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              data-testid="plan-placement-rotate-left"
+                              aria-label="待放置物件左转 15 度"
+                              aria-keyshortcuts="Shift+R"
+                              title="左转 15°（Shift+R 同效）"
+                              onClick={() => rotatePendingFacility(-15)}
+                              style={{ ...benchPanelButtonStyle, flex: '0 0 auto' }}
+                            >−15°</button>
+                            <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="可直接填任意角度">
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                max={359.9}
+                                step={1}
+                                data-testid="plan-placement-angle"
+                                aria-label="待放置物件角度（度）"
+                                value={Math.round(rotation * 10) / 10}
+                                onChange={event => setPendingFacilityRotation(Number(event.target.value))}
+                                style={benchUnitInputStyle}
+                              />
+                              <span style={benchUnitSuffixStyle}>°</span>
+                            </label>
+                            <button
+                              type="button"
+                              data-testid="plan-placement-rotate-right"
+                              aria-label="待放置物件右转 15 度"
+                              aria-keyshortcuts="R"
+                              title="右转 15°（R 同效）"
+                              onClick={() => rotatePendingFacility(15)}
+                              style={{ ...benchPanelButtonStyle, flex: '0 0 auto' }}
+                            >+15°</button>
+                            <button
+                              type="button"
+                              data-testid="plan-placement-align-edge"
+                              aria-label="与最近的场地或分区边对齐"
+                              title="转到最近的红线 / 分区边方向"
+                              onClick={() => alignPendingFacilityToEdge()}
+                              style={{ ...benchPanelButtonStyle, flex: '0 0 auto' }}
+                            >对齐边</button>
+                          </div>
+                        </>
+                      )}
+                      <div style={{ marginTop: 6, fontSize: PLANNING_TYPOGRAPHY.hint, opacity: 0.66 }}>
+                        点地图落一件 · Esc 取消
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {selectedFacility && multiSelectedFacilityIds.length < 2 && (
                   facilityCardMode === 'repeat' ? (
@@ -13664,6 +14485,92 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                           />
                           <span style={benchUnitSuffixStyle}>m</span>
                         </label>
+                      </div>
+                      {/* 2026-12-04 用户「只能一件一件摆」「围栏应该绕区域一圈」：
+                          精确角度、沿角度成排、沿分区/红线围合，都是一条 undo。 */}
+                      <div style={benchSectionTitleStyle}>排布</div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <label style={{ ...benchUnitBoxStyle, flex: '0 0 auto' }} title="精确角度（度）">
+                          <span style={benchUnitLabelStyle}>角度</span>
+                          <input
+                            aria-label="选中设施角度（度）"
+                            data-testid="facility-angle-input"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            max={359.9}
+                            step={1}
+                            value={Math.round(selectedFacility.rotationDeg * 10) / 10}
+                            onChange={event => {
+                              const value = Number(event.target.value);
+                              if (Number.isFinite(value)) updateFacility(selectedFacility.id, { rotationDeg: value });
+                            }}
+                            style={benchUnitInputStyle}
+                          />
+                          <span style={benchUnitSuffixStyle}>°</span>
+                        </label>
+                        <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="沿该角度再接几件（不含这一件）">
+                          <span style={benchUnitLabelStyle}>件数</span>
+                          <input
+                            aria-label="成排件数"
+                            data-testid="facility-run-count"
+                            type="number"
+                            min={1}
+                            max={FACILITY_RUN_MAX_COPIES - 1}
+                            step={1}
+                            value={runCount}
+                            onChange={event => {
+                              const value = Math.floor(Number(event.target.value));
+                              if (Number.isFinite(value)) setRunCount(Math.max(1, Math.min(FACILITY_RUN_MAX_COPIES - 1, value)));
+                            }}
+                            style={benchUnitInputStyle}
+                          />
+                        </label>
+                        <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="件与件的净距（米）">
+                          <span style={benchUnitLabelStyle}>件距</span>
+                          <input
+                            aria-label="成排件距（米）"
+                            data-testid="facility-run-gap"
+                            type="number"
+                            min={0}
+                            max={50}
+                            step={0.5}
+                            value={runGap}
+                            onChange={event => {
+                              const value = Number(event.target.value);
+                              if (Number.isFinite(value)) setRunGap(Math.max(0, Math.min(50, value)));
+                            }}
+                            style={benchUnitInputStyle}
+                          />
+                          <span style={benchUnitSuffixStyle}>m</span>
+                        </label>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, marginTop: PLANNING_SPACING.xs }}>
+                        <button
+                          type="button"
+                          data-testid="facility-run-apply"
+                          title={`从这一件沿 ${Math.round(selectedFacility.rotationDeg)}° 往外接 ${runCount} 件`}
+                          onClick={() => applyFacilityRun(selectedFacility, runCount, runGap)}
+                          style={{ ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center' }}
+                        >
+                          沿角度排 {runCount} 件
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="facility-ring-apply"
+                          disabled={!facilityRingTarget}
+                          title={facilityRingTarget?.title ?? '当前没有可围的分区或红线'}
+                          onClick={() => {
+                            if (facilityRingTarget) applyFacilityRing(selectedFacility, facilityRingTarget.ring, facilityRingTarget.label);
+                          }}
+                          style={{
+                            ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center',
+                            opacity: facilityRingTarget ? 1 : 0.5,
+                            cursor: facilityRingTarget ? 'pointer' : 'not-allowed',
+                          }}
+                        >
+                          {facilityRingTarget?.text ?? '围一圈'}
+                        </button>
                       </div>
                       {facilityIsTable(selectedFacility) && (
                         <>
@@ -14439,6 +15346,91 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         </optgroup>}
                       </select>
                     </label>
+                    {/* 2026-12-04 用户「人员也可以加」：岗位点成排 / 沿分区围一圈。
+                        点位没有朝向字段，所以只给方向不给「角度」——方向只在排布时用，不落库。 */}
+                    <div style={benchSectionTitleStyle}>排布</div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <label style={{ ...benchUnitBoxStyle, flex: '0 0 auto' }} title="成排方向（度）">
+                        <span style={benchUnitLabelStyle}>方向</span>
+                        <input
+                          aria-label="人员成排方向（度）"
+                          data-testid="worker-run-angle"
+                          type="number"
+                          min={0}
+                          max={359.9}
+                          step={5}
+                          value={layoutAngle}
+                          onChange={event => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value)) setLayoutAngle(Math.max(0, Math.min(359.9, value)));
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                        <span style={benchUnitSuffixStyle}>°</span>
+                      </label>
+                      <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="再布几个点位（不含这一个）">
+                        <span style={benchUnitLabelStyle}>个数</span>
+                        <input
+                          aria-label="人员成排个数"
+                          data-testid="worker-run-count"
+                          type="number"
+                          min={1}
+                          max={FACILITY_RUN_MAX_COPIES - 1}
+                          step={1}
+                          value={layoutCount}
+                          onChange={event => {
+                            const value = Math.floor(Number(event.target.value));
+                            if (Number.isFinite(value)) setLayoutCount(Math.max(1, Math.min(FACILITY_RUN_MAX_COPIES - 1, value)));
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                      </label>
+                      <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="点位与点位的间距（米）">
+                        <span style={benchUnitLabelStyle}>间距</span>
+                        <input
+                          aria-label="人员点位间距（米）"
+                          data-testid="worker-run-gap"
+                          type="number"
+                          min={0.3}
+                          max={20}
+                          step={0.1}
+                          value={layoutGap}
+                          onChange={event => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value)) setLayoutGap(Math.max(0.3, Math.min(20, value)));
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                        <span style={benchUnitSuffixStyle}>m</span>
+                      </label>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginTop: PLANNING_SPACING.xs }}>
+                      <button
+                        type="button"
+                        data-testid="worker-run-apply"
+                        title={`从这个点位沿 ${layoutAngle}° 再布 ${layoutCount} 个`}
+                        onClick={() => applyWorkerRun(selectedWorker, layoutCount, layoutGap, layoutAngle)}
+                        style={{ ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center' }}
+                      >
+                        排 {layoutCount} 个
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="worker-ring-apply"
+                        disabled={!workerRingTarget}
+                        title={workerRingTarget?.title ?? '当前没有可围的分区或红线'}
+                        onClick={() => {
+                          if (workerRingTarget) applyWorkerRing(selectedWorker, workerRingTarget.ring, workerRingTarget.label);
+                        }}
+                        style={{
+                          ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center',
+                          opacity: workerRingTarget ? 1 : 0.5,
+                          cursor: workerRingTarget ? 'pointer' : 'not-allowed',
+                        }}
+                      >
+                        {workerRingTarget?.text ?? '围一圈'}
+                      </button>
+                    </div>
                     <div style={{ display: 'flex', gap: PLANNING_SPACING.xs, marginTop: PLANNING_SPACING.xs }}>
                       <button
                         type="button"
@@ -14505,6 +15497,228 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         {selectedVehicleModelSlugs.map(slug => <option key={slug} value={slug}>{slug}</option>)}
                       </select>
                     </label>
+                    {/* 2026-12-04 「车辆也要能排停车位」：车头朝向可填、可对齐边，再沿这个方向成排。 */}
+                    <div style={benchSectionTitleStyle}>角度</div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="车头朝向（度，0 = 向东）">
+                        <span style={benchUnitLabelStyle}>朝向</span>
+                        <input
+                          aria-label="选中车辆朝向（度）"
+                          data-testid="vehicle-angle-input"
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={359.9}
+                          step={1}
+                          value={Math.round((selectedVehicle.rotationDeg ?? 0) * 10) / 10}
+                          onChange={event => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value)) updateVehicle(selectedVehicle.id, { rotationDeg: Math.max(0, Math.min(359.9, value)) });
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                        <span style={benchUnitSuffixStyle}>°</span>
+                      </label>
+                      <button
+                        type="button"
+                        data-testid="vehicle-align-edge"
+                        title="转到最近的红线 / 分区边方向"
+                        onClick={() => {
+                          const angle = nearestRingEdgeAngleDeg(
+                            [planRef.current.boundary, ...planRef.current.zones.map(zone => zone.polygon)],
+                            selectedVehicle.position,
+                            Number.POSITIVE_INFINITY,
+                          );
+                          if (angle === null) {
+                            setEditMessage('附近没有可对齐的边（红线或分区边）。');
+                            return;
+                          }
+                          updateVehicle(selectedVehicle.id, { rotationDeg: Math.round(angle * 10) / 10 });
+                        }}
+                        style={{ ...benchPanelButtonStyle, flex: '0 0 auto' }}
+                      >
+                        对齐边
+                      </button>
+                    </div>
+                    {/* 2026-12-04 用户「车辆也可以加」：沿朝向成排 / 沿分区围一圈，每台独立实体（count=1）。 */}
+                    <div style={benchSectionTitleStyle}>排布</div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="再排几台（不含这一台）">
+                        <span style={benchUnitLabelStyle}>台数</span>
+                        <input
+                          aria-label="车辆成排台数"
+                          data-testid="vehicle-run-count"
+                          type="number"
+                          min={1}
+                          max={FACILITY_RUN_MAX_COPIES - 1}
+                          step={1}
+                          value={layoutCount}
+                          onChange={event => {
+                            const value = Math.floor(Number(event.target.value));
+                            if (Number.isFinite(value)) setLayoutCount(Math.max(1, Math.min(FACILITY_RUN_MAX_COPIES - 1, value)));
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                      </label>
+                      <label style={{ ...benchUnitBoxStyle, flex: '1 1 0', minWidth: 0 }} title="车与车的净距（米）">
+                        <span style={benchUnitLabelStyle}>车距</span>
+                        <input
+                          aria-label="车辆成排车距（米）"
+                          data-testid="vehicle-run-gap"
+                          type="number"
+                          min={0}
+                          max={30}
+                          step={0.5}
+                          value={layoutGap}
+                          onChange={event => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value)) setLayoutGap(Math.max(0, Math.min(30, value)));
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                        <span style={benchUnitSuffixStyle}>m</span>
+                      </label>
+                    </div>
+                    {/* 2026-12-04 用户「车头垂直对齐排布轴时才是标准停车位」：顺排 / 垂直排两档。 */}
+                    <div style={{ display: 'flex', gap: 6, marginTop: PLANNING_SPACING.xs }} role="group" aria-label="车辆排布方向">
+                      {([[false, '顺排'], [true, '垂直']] as const).map(([perpendicular, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          data-testid={perpendicular ? 'vehicle-run-perpendicular' : 'vehicle-run-parallel'}
+                          aria-pressed={vehiclePerpendicular === perpendicular}
+                          title={perpendicular
+                            ? '车头垂直于排布轴（标准停车位）'
+                            : '车头沿排布轴（沿路排队）'}
+                          onClick={() => setVehiclePerpendicular(perpendicular)}
+                          style={{
+                            ...benchPanelButtonStyle, flex: '1 1 0',
+                            opacity: vehiclePerpendicular === perpendicular ? 1 : 0.55,
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginTop: PLANNING_SPACING.xs }}>
+                      <button
+                        type="button"
+                        data-testid="vehicle-run-apply"
+                        title={`从这一台沿 ${Math.round(selectedVehicle.rotationDeg ?? 0)}° 往外排 ${layoutCount} 台`}
+                        onClick={() => applyVehicleRun(selectedVehicle, layoutCount, layoutGap, vehiclePerpendicular)}
+                        style={{ ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center' }}
+                      >
+                        排 {layoutCount} 台
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="vehicle-edge-park"
+                        title="沿离这台车最近的边停一排，车头朝内"
+                        onClick={() => applyVehicleEdgeParking(selectedVehicle)}
+                        style={{ ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center' }}
+                      >
+                        贴边一排
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginTop: PLANNING_SPACING.xs }} role="group" aria-label="车位角">
+                      {([[90, '垂直'], [60, '60°'], [45, '45°']] as const).map(([deg, label]) => (
+                        <button
+                          key={deg}
+                          type="button"
+                          data-testid={`vehicle-park-angle-${deg}`}
+                          aria-pressed={vehicleParkAngle === deg}
+                          title={`车位与车道成 ${deg}°（斜列斜三角区会被裁掉）`}
+                          onClick={() => {
+                            setVehicleParkAngle(deg);
+                            setParkingDraft(prev => (prev ? { ...prev, angleDeg: deg } : prev));
+                          }}
+                          style={{ ...benchPanelButtonStyle, flex: '1 1 0', opacity: vehicleParkAngle === deg ? 1 : 0.55 }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: PLANNING_SPACING.xs }}>
+                      <label style={{ ...benchUnitBoxStyle, flex: '0 0 88px', minWidth: 0 }} title="车位离分区 / 红线的后退距离">
+                        <span style={benchUnitLabelStyle}>退缩</span>
+                        <input
+                          aria-label="停车退缩距离（米）"
+                          data-testid="vehicle-park-setback"
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={20}
+                          step={0.5}
+                          value={vehicleSetbackM}
+                          onChange={event => {
+                            const value = Number(event.target.value);
+                            if (Number.isFinite(value)) {
+                              const next = Math.max(0, Math.min(20, value));
+                              setVehicleSetbackM(next);
+                              setParkingDraft(prev => (prev ? { ...prev, setbackM: next } : prev));
+                            }
+                          }}
+                          style={benchUnitInputStyle}
+                        />
+                        <span style={benchUnitSuffixStyle}>m</span>
+                      </label>
+                      <span
+                        data-testid="vehicle-park-preview"
+                        style={{ flex: '1 1 0', minWidth: 0, fontSize: 11, color: PLANNING_SURFACE.panelText, opacity: 0.62 }}
+                      >
+                        {vehicleParkPreview
+                          ? vehicleParkPreview.stalls.length > 0
+                            ? `${vehicleParkPreview.stalls.length} 个车位`
+                              + `${vehicleParkPreview.singleRow ? ' · 单排' : ` · ${vehicleParkPreview.bands} 对`}`
+                              + `${vehicleParkPreview.dropped > 0 ? ` · 压掉 ${vehicleParkPreview.dropped}` : ''}`
+                            : '排不下'
+                          : '无区域'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginTop: PLANNING_SPACING.xs }}>
+                      {parkingDraft && parkingDraft.vehicleId === selectedVehicle.id ? (
+                        <>
+                          <button
+                            type="button"
+                            data-testid="vehicle-draft-apply"
+                            title="按画布上现在的位置落库（一条撤销）"
+                            onClick={applyParkingDraft}
+                            style={{ ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center' }}
+                          >
+                            应用 {parkingDraftCount} 个
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="vehicle-draft-cancel"
+                            onClick={() => setParkingDraft(null)}
+                            style={{ ...benchPanelButtonStyle, flex: '0 0 auto', justifyContent: 'center' }}
+                          >
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="vehicle-lot-fill"
+                          title="在画布上生成整片车位，拖动调整后再应用"
+                          onClick={() => setParkingDraft({
+                            vehicleId: selectedVehicle.id,
+                            angleDeg: vehicleParkAngle,
+                            setbackM: vehicleSetbackM,
+                            du: 0,
+                            dv: 0,
+                          })}
+                          style={{ ...benchPanelButtonStyle, flex: '1 1 0', justifyContent: 'center' }}
+                        >
+                          自动排布
+                        </button>
+                      )}
+                    </div>
+                    {parkingDraft && parkingDraft.vehicleId === selectedVehicle.id && (
+                      <div style={{ marginTop: 4, fontSize: 11, color: PLANNING_SURFACE.panelText, opacity: 0.62 }}>
+                        拖场上车位整体挪位；改角度 / 退缩即时重排
+                      </div>
+                    )}
                     <div style={{ display: 'flex', gap: PLANNING_SPACING.xs, marginTop: PLANNING_SPACING.xs }}>
                       <button
                         type="button"
@@ -14587,25 +15801,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     );
   })() : null;
 
-  /**
-   * 2026-11-19 放置模式浮条（用户反馈「没看到取消放置」）：
-   * 户外点物料卡后原先只有一句「Esc 结束」文案，没有任何可点的取消入口；生成物料的名称
-   * 又是一整段商品描述，幽灵标签直接把画布压成一行。浮条把「正在放置」做成常驻状态：
-   * 短名、真实尺寸、当前角度和「取消放置」都在，和 Esc / 右键同走 cancelPlacement()。
-   */
-  const placementBar = !readOnly && mode === 'facility' && facilityTemplateId
-    ? (() => {
-        const payload = armedCatalogRef.current;
-        const template = facilityTemplateObjRef.current ?? resolveFacilityTemplate(facilityTemplateId);
-        if (!template) return null;
-        return {
-          name: (payload?.name || template.name || '物料').trim(),
-          width: payload?.width ?? template.width,
-          depth: payload?.depth ?? template.depth,
-          rotationDeg: Math.round(facilityRotationRef.current),
-        };
-      })()
-    : null;
 
   // 2026-11-23 边界顶点 DOM 透明热区层：只作自动化/测试可按引用命中的锚点，视觉顶点仍由
   // canvas 绘制；命中/拖拽/提交全走既有 nearestBoundaryVertexIndex → moveRingVertex → checkBoundaryRing。
@@ -14858,10 +16053,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       {measureRulerCard}
       {/* 2026-12-02 用户截图实拍：顶中「暂未取得真实范围，可在地图上手画」压在「底图加载中…」上，
           两行字互相盖住。根因是每枚胶囊各自 absolute + top 硬偏移：底图胶囊钉在 14，范围胶囊住在
-          覆盖层里也钉在 14，两者互不知道（越界胶囊先前靠 `basemapLoading ? 54 : 14` 让位，范围胶囊
-          不在这一套里）。现在顶中状态统一排成一条竖列，先后由列决定；覆盖层的范围胶囊作为
+          覆盖层里也钉在 14，两者互不知道。现在顶中状态统一排成一条竖列，先后由列决定；覆盖层的范围胶囊作为
           topCenterSlot 进这一列。窄屏 `.pc-top-chip` 的 `top: 132px !important` 留在列容器上，整列一起下移。 */}
-      {(basemapLoading || topCenterSlot || zoneOverflow.length > 0 || zoneUndoAvailable || overlapNotices.length > 0) && (
+      {(basemapLoading || topCenterSlot || overlapNotices.length > 0) && (
         <div
           className="pc-top-chip"
           data-testid="outdoor-top-chips"
@@ -14889,58 +16083,6 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
             </div>
           )}
           {topCenterSlot}
-          {/* 2026-11-15 用户指令：边界/范围改小后，把越界分区摆到明面上，并给「一键收进 + 撤销」。
-              挂舞台层而不是面板里：用户此刻在画布上，提示就在画布上；mousedown 拦截避免误触平移。 */}
-          {(zoneOverflow.length > 0 || zoneUndoAvailable) && (
-            <div
-              data-testid="zone-out-of-bounds-chip"
-              style={{ pointerEvents: 'auto', maxWidth: '100%' }}
-              onMouseDown={event => event.stopPropagation()}
-              onPointerDown={event => event.stopPropagation()}
-              onDoubleClick={event => event.stopPropagation()}
-            >
-              <div
-                className="pc-glass pc-glass--dark"
-                role="status"
-                aria-live="polite"
-                style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: 8, borderRadius: 999, fontSize: PLANNING_TYPOGRAPHY.row, color: PLANNING_SURFACE.warnText, maxWidth: 620 }}
-              >
-                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor', flex: '0 0 auto' }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {zoneOverflow.length > 0 ? (
-                    <>
-                      {zoneOverflow.length} 个分区越界：{zoneOverflow.slice(0, 2).map(item => `${item.zoneName}（${zoneOverflowReason(item)}）`).join('、')}
-                      {zoneOverflow.length > 2 ? ' 等' : ''}
-                    </>
-                  ) : (
-                    '分区已收进红线，原坐标已保留'
-                  )}
-                </span>
-                {zoneOverflow.length > 0 && (
-                  <button
-                    type="button"
-                    data-testid="zone-pull-into-bounds"
-                    title="把能自动摆回的分区收进红线（先平移，放不下再保形收缩）"
-                    style={chipButtonStyle}
-                    onClick={pullOverflowZonesIntoBounds}
-                  >
-                    一键收进红线
-                  </button>
-                )}
-                {zoneUndoAvailable && (
-                  <button
-                    type="button"
-                    data-testid="zone-pull-undo"
-                    title="恢复收进前的原坐标"
-                    style={chipButtonStyle}
-                    onClick={undoZonePull}
-                  >
-                    撤销
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
           {/* 2026-11-15 用户指令：分区重叠不影响继续编辑，只在画布上挂一条常驻报错；
               挪开就自动消失（不弹模态、不拦鼠标、不挡拖拽）。 */}
           {overlapNotices.length > 0 && (
@@ -15332,100 +16474,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         );
       })()}
 
-      {/* 放置态常驻浮条：名称/尺寸/角度 + 可点的「取消放置」（Esc 同源）。 */}
-      {placementBar && (
-        <div
-          data-testid="plan-placement-bar"
-          role="group"
-          aria-label={`正在放置：${placementBar.name}`}
-          onPointerDown={event => event.stopPropagation()}
-          onPointerUp={event => event.stopPropagation()}
-          onPointerMove={event => event.stopPropagation()}
-          onMouseDown={event => event.stopPropagation()}
-          onMouseUp={event => event.stopPropagation()}
-          onClick={event => event.stopPropagation()}
-          onDoubleClick={event => event.stopPropagation()}
-          onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
-          style={{
-            position: 'absolute', top: 64, right: 84,
-            zIndex: 5, display: 'flex', flexDirection: 'column', gap: 3,
-            width: 'min(560px, 46vw)', maxWidth: 'calc(100% - 24px)',
-            padding: '8px 10px 8px 12px', pointerEvents: 'auto',
-            background: 'rgba(255,255,255,0.97)', border: `1px solid ${PLANNING_SURFACE.panelBorder}`,
-            borderRadius: PLANNING_RADIUS.md, color: PLANNING_SURFACE.panelText,
-            boxShadow: '0 10px 28px rgba(20,20,22,0.18)', backdropFilter: 'blur(8px)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto',
-              padding: '2px 7px', borderRadius: 999, background: 'rgba(31,107,58,0.10)',
-              color: '#1F6B3A', fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: 700, letterSpacing: 0.2,
-            }}>放置中</span>
-            <strong title={placementBar.name} style={{ flex: 1, minWidth: 0, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {planCanvasLabel(placementBar.name, 20)}
-            </strong>
-            <button
-              type="button"
-              data-testid="plan-placement-cancel"
-              aria-keyshortcuts="Escape"
-              aria-label="取消放置，返回浏览"
-              title="取消这次放置（Esc / 右键同效）"
-              onClick={cancelPlacement}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6, flex: '0 0 auto', padding: '5px 10px',
-                borderRadius: PLANNING_RADIUS.sm, border: `1px solid ${PLANNING_SURFACE.panelBorder}`,
-                background: PLANNING_SURFACE.panelBg, color: PLANNING_SURFACE.panelText,
-                fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
-              }}
-            >
-              取消放置
-              <kbd style={{ font: 'inherit', opacity: 0.55, padding: '0 3px', border: `1px solid ${PLANNING_SURFACE.panelBorder}`, borderRadius: 3 }}>Esc</kbd>
-            </button>
-          </div>
-          {/* 第二行单独放操作提示：窄画布上让提示换行，不再把名称和按钮挤出浮条。 */}
-          <div style={{
-            display: 'flex', flexWrap: 'wrap', columnGap: 6, rowGap: 2, paddingLeft: 2,
-            fontSize: PLANNING_TYPOGRAPHY.hint, opacity: 0.66, lineHeight: 1.5,
-          }}>
-            <span>{formatPlanObjectSize(placementBar.width, placementBar.depth)}</span>
-            <span aria-hidden>·</span>
-            {/* 2026-11-20 审计 K5：落位前朝向原来只能靠 R / Shift+R，触屏和不知道快捷键的人改不了。 */}
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <button
-                type="button"
-                data-testid="plan-placement-rotate-left"
-                aria-label="待放置物件左转 15 度"
-                aria-keyshortcuts="Shift+R"
-                title="左转 15°（Shift+R 同效）"
-                onClick={() => rotatePendingFacility(-15)}
-                style={placementRotateButtonStyle}
-              >
-                −15°
-              </button>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>当前 {placementBar.rotationDeg}°</span>
-              <button
-                type="button"
-                data-testid="plan-placement-rotate-right"
-                aria-label="待放置物件右转 15 度"
-                aria-keyshortcuts="R"
-                title="右转 15°（R 同效）"
-                onClick={() => rotatePendingFacility(15)}
-                style={placementRotateButtonStyle}
-              >
-                +15°
-              </button>
-            </span>
-            <span aria-hidden>·</span>
-            <span>点击地图落位</span>
-            <span aria-hidden>·</span>
-            <span>Esc / 右键取消</span>
-          </div>
-        </div>
-      )}
       {/* 2026-11-11 顶部工具条并入左栏图层卡（OnePlan 手风琴分组，用户拍板）。
-          卡片收起或切到物件库页签时用这枚小 chip 提示当前模式，点击或 Esc 回浏览。 */}
-      {!readOnly && mode !== 'view' && !placementBar && (
+          卡片收起或切到物件库页签时用这枚小 chip 提示当前模式，点击或 Esc 回浏览。
+          2026-12-04：放置参数搬进属性卡后，这枚 chip 在放置态也保留——属性面板收起时它是唯一的可点取消。 */}
+      {!readOnly && mode !== 'view' && (
         <button
           type="button"
           data-testid="outdoor-mode-chip"

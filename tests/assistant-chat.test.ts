@@ -41,15 +41,6 @@ describe('只读活动聊天',()=>{
   expect(fetcher).toHaveBeenCalledOnce();
   expect(fetcher.mock.calls[0]![0]).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions');
  });
- it('prefers the configured openai-next slot over the product opt-in slot when both are present',async()=>{
-  // 并存优先级：openai-next 为既定默认均衡槽时优先；产品锁定只作用于非 openai-next 场景。
-  const config:Record<string,string>={...values,OPENAI_NEXT_API_KEY:'openai-next-fixture',AGENT_CHAT_PROFILE:'minimax',BAILIAN_PRODUCT_ENABLED:'1',BAILIAN_PRODUCT_BASE_URL:'https://dashscope.aliyuncs.com/compatible-mode/v1',BAILIAN_PRODUCT_KEY:'new-fixture',BAILIAN_PRODUCT_MODEL:'qwen-example'};
-  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response('你好，已按开放平台槽回应。'));
-  const result=await answerAssistantChat({...input,enabled:true,env:key=>config[key],fetcher});
-  expect(result.status).toBe('ok');
-  expect(fetcher).toHaveBeenCalledOnce();
-  expect(fetcher.mock.calls[0]![0]).toBe('https://api.openai-next.com/v1/chat/completions');
- });
  it('requires authentication and remains disabled without making requests',async()=>{
   const fetcher=vi.fn<typeof fetch>();const api=createApi(backend,()=>undefined,fetcher);
   expect((await api(request(input,false))).status).toBe(401);
@@ -124,24 +115,6 @@ describe('只读活动聊天',()=>{
   const fetcher=vi.fn<typeof fetch>().mockImplementation(()=>new Promise(()=>{}));const controller=new AbortController();
   const result=answerAssistantChat({...input,enabled:true,env,fetcher,signal:controller.signal,timeoutMs:1000});controller.abort();
   expect(await result).toEqual({status:'provider_error',answer:null});expect(fetcher).toHaveBeenCalledOnce();
- });
- it('defaults to OpenAI Next and does not silently fall through to MiniMax',async()=>{
-  const config:Record<string,string>={...values,OPENAI_NEXT_API_KEY:'onk-fixture',OPENAI_NEXT_MODEL:'deepseek-v4.1-flash',AGENT_CHAT_PROFILE:'minimax',AGENT_CHAT_MODEL:'MiniMax-M3.1-Flash'};
-  const warning=vi.spyOn(console,'warn').mockImplementation(()=>{});
-  try{
-   for(const provider of [undefined,'default'] as const){
-    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('quota',{status:429}));
-    expect((await answerAssistantChat({...input,enabled:true,env:key=>config[key],fetcher,provider}))).toEqual({status:'provider_error',answer:null});
-    expect(fetcher).toHaveBeenCalledOnce();
-    expect(String(fetcher.mock.calls[0]![0])).toBe('https://api.openai-next.com/v1/chat/completions');
-    const sent=JSON.parse(String(fetcher.mock.calls[0]![1]?.body));
-    expect(sent).toMatchObject({model:'deepseek-v4.1-flash',thinking:{type:'disabled'},max_tokens:1024});
-    expect(sent.reasoning_split).toBeUndefined();
-    expect(sent.max_completion_tokens).toBeUndefined();
-    expect(warning).toHaveBeenCalledWith('assistant_chat_failure',expect.objectContaining({slot:'openai-next',reason:'http_error',httpStatus:429}));
-    warning.mockClear();
-   }
-  }finally{warning.mockRestore();}
  });
  it('uses existing MiniMax profile without sending tools and does not send when already cancelled',async()=>{
   const config={...values,AGENT_CHAT_PROFILE:'minimax',AGENT_CHAT_MODEL:'MiniMax-M3.1-Flash'};

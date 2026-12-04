@@ -19,6 +19,7 @@ import {
   type SitePlanData,
 } from '../../../../supabase/functions/_shared/site-plan';
 import { purgeWestLakePlanGround } from './west-lake-basemap';
+import { parseSmartZoneState, type SmartZoneState } from './smart-zone-layout';
 
 /** 最小存储面：测试用 Map mock 即可满足。 */
 export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -32,6 +33,8 @@ export interface OutdoorProjectRecord {
   updatedAt: string;
   /** 本机最新规划数据；null = 尚未落盘（新项目起步由上层工厂生成）。 */
   plan: SitePlanData | null;
+  /** 本机智能分区规则，与几何同信封保存；不属于 SitePlanData 或云端协议。 */
+  smartZones?: SmartZoneState;
   /** 2026-11-17：后端发号的活动 id（跨设备身份）。未同步时为空。 */
   remoteActivityId?: string;
   /** 本机已同步到的后端版本号；后端 revision 不匹配即冲突，不静默覆盖。 */
@@ -135,7 +138,11 @@ export function readOutdoorProjectRecord(projectId: string, storage?: KeyValueSt
         // 正源侧也剥西湖底图：只剥 layout 缓存的话，下次按正源同步会把图补回来。
         plan = verified.success ? purgeWestLakePlanGround(verified.data).plan : null;
       }
-      return { ...record, plan };
+      const smartZones = plan ? parseSmartZoneState(record.smartZones, plan) : undefined;
+      const restored = { ...record, plan };
+      if (smartZones && Object.keys(smartZones).length > 0) restored.smartZones = smartZones;
+      else delete restored.smartZones;
+      return restored;
     }
     return null;
   } catch {
@@ -161,6 +168,10 @@ export function saveOutdoorProjectRecord(record: OutdoorProjectRecord, storage?:
     const verified = sitePlanDataSchema.parse(record.plan);
     record = { ...record, plan: verified };
   }
+  const smartZones = record.plan ? parseSmartZoneState(record.smartZones, record.plan) : undefined;
+  record = { ...record };
+  if (smartZones && Object.keys(smartZones).length > 0) record.smartZones = smartZones;
+  else delete record.smartZones;
   const store = storage ?? safeDefaultStorage();
   if (!store) return { ok: false, reason: 'unavailable' }; // 存储不可用：编辑仍可用，但必须如实上报没落盘。
   try {

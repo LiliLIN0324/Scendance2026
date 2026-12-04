@@ -80,6 +80,7 @@ export async function database(dataDir?: string, options?:{excludeMigrations?:re
     originalSceneReview:call('original_scene_review_rpc'),
     // 与 backend.ts 同口径：私信邮件提醒的读写走独立 RPC。
     mailPreference:call('message_mail_rpc'),
+    customProvider:call('custom_provider_rpc'),
     agent:(actor,action,data)=>(['note','take_notes','checkpoint','finish'].includes(action)?guardedAgent:rawAgent)(actor,action,data),
     agentGuardReady:guardedAgent,agentEvents:call('agent_run_events_rpc'),conversation:call('conversation_rpc'),
     user:async token=>{if([owner,editor,outsider].includes(token))return token;throw new ApiError('UNAUTHENTICATED',401);},

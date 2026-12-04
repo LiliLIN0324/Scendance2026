@@ -26,23 +26,52 @@ function mount() {
   return { ref, commit };
 }
 
-it('放置浮条上的 ±15° 按钮改的就是落位角度', () => {
+// 2026-12-04：角度从只读文字改成可填的输入框（用户「旋转只能 15° 15° 加」），
+// 断言随之改钉输入框的真实值，比断言文案更严格。
+const angleValue = () => (screen.getByTestId('plan-placement-angle') as HTMLInputElement).value;
+
+// 2026-12-04 用户「应该收束到属性卡里面」：浮条取消，参数进属性卡的「待放置」形态。
+it('待放置参数在属性卡里，不在画布浮条上', () => {
   mount();
-  const bar = screen.getByTestId('plan-placement-bar');
-  expect(bar.textContent).toContain('当前 0°');
-  fireEvent.click(screen.getByTestId('plan-placement-rotate-right'));
-  expect(screen.getByTestId('plan-placement-bar').textContent).toContain('当前 15°');
-  fireEvent.click(screen.getByTestId('plan-placement-rotate-right'));
-  expect(screen.getByTestId('plan-placement-bar').textContent).toContain('当前 30°');
-  fireEvent.click(screen.getByTestId('plan-placement-rotate-left'));
-  expect(screen.getByTestId('plan-placement-bar').textContent).toContain('当前 15°');
+  const card = screen.getByTestId('plan-pending-card');
+  expect(card.textContent).toContain('待放置');
+  expect(card.textContent).toContain('帐篷');
+  // 旧浮条必须彻底下线（同一句不再出现第二次，也不留第二个取消口）。
+  expect(screen.queryByTestId('plan-placement-bar')).toBeNull();
+  expect(screen.getAllByTestId('plan-placement-cancel')).toHaveLength(1);
 });
 
-it('放置浮条的取消钮回到浏览态，不写方案', () => {
+it('属性卡里的 ±15° 按钮改的就是落位角度', () => {
+  mount();
+  expect(angleValue()).toBe('0');
+  fireEvent.click(screen.getByTestId('plan-placement-rotate-right'));
+  expect(angleValue()).toBe('15');
+  fireEvent.click(screen.getByTestId('plan-placement-rotate-right'));
+  expect(angleValue()).toBe('30');
+  fireEvent.click(screen.getByTestId('plan-placement-rotate-left'));
+  expect(angleValue()).toBe('15');
+});
+
+it('角度可以直接填任意度数，不再被 15° 卡住', () => {
+  mount();
+  fireEvent.change(screen.getByTestId('plan-placement-angle'), { target: { value: '37.5' } });
+  expect(angleValue()).toBe('37.5');
+  fireEvent.change(screen.getByTestId('plan-placement-angle'), { target: { value: '211' } });
+  expect(angleValue()).toBe('211');
+});
+
+it('没有场地边时不假装对齐：浮条「对齐边」不报成功、角度不变', () => {
+  mount();
+  fireEvent.change(screen.getByTestId('plan-placement-angle'), { target: { value: '37' } });
+  fireEvent.click(screen.getByTestId('plan-placement-align-edge'));
+  expect(angleValue()).toBe('37');
+});
+
+it('属性卡里的取消钮回到浏览态，不写方案', () => {
   const { ref, commit } = mount();
   fireEvent.click(screen.getByTestId('plan-placement-cancel'));
   expect(ref.current!.getMode()).toBe('view');
-  expect(screen.queryByTestId('plan-placement-bar')).toBeNull();
+  expect(screen.queryByTestId('plan-pending-card')).toBeNull();
   expect(commit).not.toHaveBeenCalled();
 });
 
@@ -76,6 +105,19 @@ it('3D 右键桥在浏览态把设施菜单打开到命中的物件上', () => {
     ref.current!.pointerFromPlan('contextmenu', { px: { x: 120, y: 120 }, pt: { x: 4, y: 4 } }, { button: 2 });
   });
   expect(ref.current!.getSelectedIds()).toContain('22222222-2222-4222-8222-222222222222');
+});
+
+it('布车也用同一张待放置卡，角度控件与设施同一套', () => {
+  const ref = createRef<OutdoorPlanCanvasHandle>();
+  const commit = vi.fn();
+  render(<Canvas ref={ref} plan={createStarterOutdoorPlan()} onPlanChange={commit} />);
+  act(() => { ref.current!.setMode('vehicle'); });
+  expect(screen.queryByTestId('plan-placement-bar')).toBeNull();
+  expect(screen.getByTestId('plan-pending-card').textContent).toContain('待放置');
+  fireEvent.click(screen.getByTestId('plan-placement-rotate-right'));
+  expect(angleValue()).toBe('15');
+  fireEvent.change(screen.getByTestId('plan-placement-angle'), { target: { value: '90' } });
+  expect(angleValue()).toBe('90');
 });
 
 it('Ctrl+Y 与 Ctrl+Shift+Z 一样能重做', () => {

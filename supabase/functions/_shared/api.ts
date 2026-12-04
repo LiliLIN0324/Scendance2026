@@ -20,6 +20,7 @@ import { assetRecord, importPublicModel, normalizedAssetDimensions, recommendati
 import { MAX_GLB_BYTES, repairGlb, validateModel } from './models.ts';
 import { chatModelName, chatProfile, chatRequest, generateProposal } from './providers.ts';
 import { chatCapabilities, chatProviderConfigured, chatProviderView, type ChatProviderId } from './chat-provider.ts';
+import { customProviderInputSchema, customProviderView, deleteUserCustomProvider, getCustomProviderMetadata, mergeCustomProviderCapability, readUserCustomProvider, saveUserCustomProvider } from './custom-provider.ts';
 import { briefExtractRequestSchema, briefConversationRequestSchema, parseBriefConversation, parseModelBrief, BRIEF_CONVERSATION_PROMPT, BRIEF_EXTRACT_PROMPT, BRIEF_PROVIDER_TIMEOUT_MS } from './brief-extract-contract.ts';
 import { parseBriefModelJson } from './brief-model-json.ts';
 import { assistantChatRequestSchema } from './assistant-chat-contract.ts';
@@ -217,7 +218,20 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
       if(path.startsWith('/cloud/')) {
         return await handleCloudRequest(request,{backend,env,path,method,respond});
       }
-      if(path==='/chat/capabilities' && method==='GET') return respond(chatCapabilities(env,(view,purpose)=>chatModelName(view,{purpose})));
+      if(path==='/chat/capabilities' && method==='GET') {
+        const capabilities=chatCapabilities(env,(view,purpose)=>chatModelName(view,{purpose}));
+        // 该端点历史上是匿名可读的；只有带有效 Bearer 时才追加用户端点，
+        // 避免为了一个菜单把公开能力清单改成必须登录。
+        const bearer=request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+        if(bearer){
+          try{
+            const capabilityActor=await backend.user(bearer);
+            const provider=await getCustomProviderMetadata(backend,capabilityActor);
+            capabilities.providers=mergeCustomProviderCapability(capabilities.providers,provider);
+          }catch{/* 未登录/迁移未部署时仍返回内置能力 */}
+        }
+        return respond(capabilities);
+      }
       if(path==='/share/read' && method==='POST') {
         const input=z.strictObject({token:z.string().regex(/^[a-f0-9]{64}$/)}).parse(await json());
         const tokenHash=await sha256(input.token);
@@ -232,6 +246,22 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
       const token=request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
       if(!token) throw new ApiError('UNAUTHENTICATED',401);
       const actor=await backend.user(token);
+      if(path==='/chat/custom-provider'){
+        if(method==='GET'){
+          const provider=await getCustomProviderMetadata(backend,actor);
+          return respond({configured:!!provider,provider});
+        }
+        if(method==='PUT'||method==='POST'){
+          const input=customProviderInputSchema.parse(await json());
+          const provider=await saveUserCustomProvider(backend,env,actor,input);
+          return respond({configured:true,provider});
+        }
+        if(method==='DELETE'){
+          await deleteUserCustomProvider(backend,actor);
+          return respond({configured:false,provider:null});
+        }
+        throw new ApiError('METHOD_NOT_ALLOWED',405);
+      }
       // 流式问答：同样的守卫与契约，只是把可见内容边生成边发。
       // 只转发 delta.content；服务商推理 delta 在服务端丢弃，不进入事件流。
       if(path==='/assistant/chat/stream' && method==='POST') {
@@ -242,12 +272,14 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         if(!input.success)return streamResponse(async emit=>{emit('done',{status:'invalid',answer:null});});
         const traceStart=Date.now();
         return streamResponse(async emit=>{
-          const result=await answerAssistantChat({...input.data,enabled:true,env,fetcher,signal:request.signal,provider:input.data.provider??'default',
+          const requested=input.data.provider??'default';
+          const custom=requested==='custom'?await readUserCustomProvider(backend,env,actor):null;
+          const result=await answerAssistantChat({...input.data,enabled:true,env:custom?customProviderView(env,custom):env,fetcher,signal:request.signal,provider:requested,
             onDelta:(text)=>{emit(input.data.includeThought?'thought':'delta',{text});}});
           void traceTurn(backend,env,actor,{
             turnKey:traceKey(input.data.trace),sessionId:input.data.trace?.sessionId??'unknown',turnIndex:input.data.trace?.turnIndex??0,
             ...(input.data.trace?.projectId?{projectId:input.data.trace.projectId}:{}),
-            surface:'assistant',userText:input.data.message,provider:input.data.provider??'default',
+            surface:'assistant',userText:input.data.message,provider:requested,
             ...(result.answer?{assistantText:result.answer}:{}),
             outcome:result.status==='ok'?'answered':'failed',
             ...(result.status==='ok'?{}:{errorCode:result.status}),
@@ -265,11 +297,13 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         const input=assistantChatRequestSchema.safeParse(await json());
         if(!input.success)return respond({status:'invalid',answer:null});
         const traceStart=Date.now();
-        const result=await answerAssistantChat({...input.data,enabled:true,env,fetcher,signal:request.signal,provider:input.data.provider??'default'});
+        const requested=input.data.provider??'default';
+        const custom=requested==='custom'?await readUserCustomProvider(backend,env,actor):null;
+        const result=await answerAssistantChat({...input.data,enabled:true,env:custom?customProviderView(env,custom):env,fetcher,signal:request.signal,provider:requested});
         await traceTurn(backend,env,actor,{
           turnKey:traceKey(input.data.trace),sessionId:input.data.trace?.sessionId??'unknown',turnIndex:input.data.trace?.turnIndex??0,
           ...(input.data.trace?.projectId?{projectId:input.data.trace.projectId}:{}),
-          surface:'assistant',userText:input.data.message,provider:input.data.provider??'default',
+          surface:'assistant',userText:input.data.message,provider:requested,
           ...(result.answer?{assistantText:result.answer}:{}),
           outcome:result.status==='ok'?'answered':'failed',
           ...(result.status==='ok'?{}:{errorCode:result.status}),
@@ -312,14 +346,15 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         let briefModel:string|undefined;
         const emptyConversation={reply:null,unhandled:[],factEvidence:[]} as const;
         if(conversation && env('BRIEF_CONVERSATION_ENABLED')!=='1')return respond({enabled:false,extraction:null,...emptyConversation});
-        // 2026-11-14：OpenAI Next 为默认均衡槽时只打该槽，不静默串 MiniMax/网关。
-        // 2026-11-30（6.5）：brief/摘要用途不再回落到 Tokendance 网关或 DeepSeek 官方端点；
-        // 未配置 OpenAI Next 且未显式选槽时，只尝试 AGENT_CHAT_*（minimax 即 MiniMax），
+        // 2026-11-30（6.5）：brief/摘要用途不再回落到旧 Tokendance 网关或 DeepSeek 官方端点；
+        // 未显式选槽时只尝试 AGENT_CHAT_*（minimax 即 MiniMax），
         // 主力槽配置不齐由 chatRequest fail-closed 抛 INCOMPLETE，不打旧通道。
+        // 2026-12-04：OpenAI Next 槽位下线，不再作为 brief 默认槽。
         // 显式选中已配置槽位：只尝试该槽位，失败如实报该 provider 错误。
         const requestedProvider:ChatProviderId=input.provider??'default';
-        const pinnedProvider=requestedProvider!=='default'&&chatProviderConfigured(env,requestedProvider);
-        const defaultOpenAINext=requestedProvider==='default'&&chatProviderConfigured(env,'openai-next');
+        // 用户自定义端点复用 custom 槽：有用户行时优先于服务端 AGENT_CHAT_*。
+        const customProvider=requestedProvider==='custom'?await readUserCustomProvider(backend,env,actor):null;
+        const pinnedProvider=requestedProvider!=='default'&&(customProvider!==null||chatProviderConfigured(env,requestedProvider));
         // 产品 opt-in（BAILIAN_PRODUCT_ENABLED='1'）即锁定产品槽：配置不全或该槽失败
         // 直接 fail-closed，不再回退旧 AGENT_CHAT/MiniMax、网关或 DeepSeek 官方端点。
         const productOptIn=env('BAILIAN_PRODUCT_ENABLED')==='1';
@@ -329,8 +364,8 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
         const viewEnvFromRecord=(record:Record<string,string>):Env=>(key:string)=>{
           const override=record[key];return override===undefined?env(key):override;
         };
-        const briefViews: Array<{viewEnv:Env, record:Record<string,string>}> = (pinnedProvider||defaultOpenAINext)
-          ? [{viewEnv:chatProviderView(env,pinnedProvider?requestedProvider:'openai-next',pinnedProvider?input.model:undefined), record:{}}]
+        const briefViews: Array<{viewEnv:Env, record:Record<string,string>}> = pinnedProvider
+          ? [{viewEnv:customProvider?customProviderView(env,customProvider):chatProviderView(env,requestedProvider,input.model), record:{}}]
           : chainViews.map(record=>({viewEnv:viewEnvFromRecord(record), record}));
         const briefReasons:string[]=[];
         let briefReply:Response|null=null;
@@ -588,7 +623,10 @@ export function createApi(backend:Backend,env:Env,fetcher:Fetcher=fetch,waitUnti
           }
           const requestedProvider:ChatProviderId=!activity&&'provider' in input?(input.provider??'default'):'default';
           const pinnedModel=!activity&&'model' in input?input.model:undefined;
-          const runEnv=requestedProvider!=='default'&&!chatProviderConfigured(env,requestedProvider)?env:chatProviderView(env,requestedProvider,pinnedModel);
+          const customProvider=requestedProvider==='custom'?await readUserCustomProvider(backend,env,actor):null;
+          const runEnv=customProvider
+            ?customProviderView(env,customProvider)
+            :requestedProvider!=='default'&&!chatProviderConfigured(env,requestedProvider)?env:chatProviderView(env,requestedProvider,pinnedModel);
           const miniMaxPreview=!activity&&chatProfile(runEnv)==='minimax'&&runEnv('MINIMAX_AGENT_TOOLS_ENABLED')==='1'&&runEnv('DEEPSEEK_AGENT_MODE')!=='legacy';
           // Check the configured provider itself before reserving a run. Custom
           // providers and the official fallback do not require a gateway key.

@@ -64,7 +64,11 @@ export function vehicleMarkerSpecs(
     const route = (vehicle.routeIds ?? [])
       .map((id) => routeById.get(id))
       .find((item): item is PlanRoute => item !== undefined);
-    const headingRad = route ? polylineTangentRad(route.points, 0) : 0;
+    // 2026-12-04 用户「车辆也要能排停车位」：没挂动线时用车头朝向（度→弧度，plan 数学角）；
+    // 挂了动线以切线为准——车在跑，朝向跟着路走，不让人手拧一个跟路线打架的角度。
+    const headingRad = route
+      ? polylineTangentRad(route.points, 0)
+      : (vehicle.rotationDeg !== undefined ? (vehicle.rotationDeg * Math.PI) / 180 : 0);
     const modelMissing = vehicleModelSlugOf(vehicle) === null;
     const label = `${vehicleLabelOf(vehicle)} · ${vehicle.count} 台${modelMissing ? '（待补模型）' : ''}`;
     const slots = vehicleEntitySlots(vehicle, profile.bodyWidthM).slice(0, MAX_VEHICLE_INSTANCES);

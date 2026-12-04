@@ -111,15 +111,6 @@ describe('single-call conversation_v1 extraction',()=>{
   expect(fetcher).toHaveBeenCalledOnce();
   expect(fetcher.mock.calls[0]![0]).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions');
  });
- it('prefers the configured openai-next slot over the product opt-in slot when both are present',async()=>{
-  // 并存优先级：openai-next 为既定默认均衡槽时优先；产品锁定只作用于非 openai-next 场景。
-  const config:Record<string,string>={...settings,OPENAI_NEXT_API_KEY:'openai-next-fixture',AGENT_CHAT_PROFILE:'minimax',BAILIAN_PRODUCT_ENABLED:'1',BAILIAN_PRODUCT_BASE_URL:'https://dashscope.aliyuncs.com/compatible-mode/v1',BAILIAN_PRODUCT_KEY:'new-fixture',BAILIAN_PRODUCT_MODEL:'qwen-example'};
-  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(provider(output));
-  const result=await (await createApi(backend,key=>config[key],fetcher)(request(input))).json();
-  expect(result).toMatchObject({enabled:true,...output});
-  expect(fetcher).toHaveBeenCalledOnce();
-  expect(fetcher.mock.calls[0]![0]).toBe('https://api.openai-next.com/v1/chat/completions');
- });
  it('is authenticated, disabled by default, and does not bypass configured guard',async()=>{
   const fetcher=vi.fn<typeof fetch>();const api=createApi(backend,()=>undefined,fetcher);
   expect((await api(request(input,false))).status).toBe(401);

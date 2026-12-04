@@ -21,6 +21,8 @@ export interface Backend {
   agentGuardReady?: Rpc;
   /** Optional bounded observations; absent/unavailable storage never blocks a run. */
   agentEvents?: Rpc;
+  /** 用户级自定义 OpenAI 兼容端点（public.custom_provider_rpc）；迁移未部署时不存在。 */
+  customProvider?: Rpc;
   /** 全链路对话留痕（public.conversation_rpc）；不可用时不影响任何对话。 */
   conversation?: Rpc;
   /** Optional in-memory hook provided only by an explicitly isolated local trial. */
@@ -73,6 +75,7 @@ function buildBackend(env:Env):Backend {
     scene:(actor,action,data)=>(action.startsWith('studios.')?studios:scene)(actor,action,data),cloud:rpc(client,'cloud_storage_rpc'),jobs:rpc(client,'job_rpc'),reconstruction:rpc(client,'reconstruction_rpc'),originalSceneReview:rpc(client,'original_scene_review_rpc'),agent:(actor,action,data)=>(['note','take_notes','checkpoint','finish'].includes(action)?guardedAgent:agent)(actor,action,data),agentGuardReady:guardedAgent,agentEvents:rpc(client,'agent_run_events_rpc'),conversation:rpc(client,'conversation_rpc'),
     notify:(userId,event,payload)=>publishUserSignal(url,serviceKey,userId,event,payload),
     mailPreference:rpc(client,'message_mail_rpc'),
+    customProvider:rpc(client,'custom_provider_rpc'),
     async upload(path,bytes,mime) {
       const {error}=await client.storage.from('scene-assets').upload(path,new Uint8Array(bytes),{contentType:mime,upsert:false});
       // Retry after a worker crash reuses a content-addressed immutable path.

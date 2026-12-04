@@ -246,6 +246,8 @@ interface StudioValue extends LocalProjectBackupActions {
   messages: Message[]; expanded: boolean; setExpanded(value: boolean): void; preview: Preview | null; stale: boolean; expired: boolean;
   jevEnabled: boolean; setJevEnabled(value:boolean):void; run: AgentRun | null; candidates: CandidatePreview[]; selectCandidate(label: 'A'|'B'|'C'):void; cancelRun():Promise<void>; recoverRun():Promise<void>; recoverable:boolean;
   chatProviders: ChatCapabilities | null; activeProvider: ChatProviderId; setActiveProvider(value: ChatProviderId): void; activeModel: string | null; setActiveModel(value: string | null): void;
+  /** 重新拉取能力清单：接入/移除自定义端点后让菜单立即出现或消失。 */
+  refreshChatProviders(): Promise<void>;
   applyPreview(): Promise<void>; discardPreview(): void; discardPreviewForHistoryReview(): boolean;
   candidateRequirementError(base: RoomLayout, candidate: RoomLayout): string | null;
   candidateAnnotationAdvisory(candidate:Preview):string|null;
@@ -263,7 +265,7 @@ export function useCreativeBriefState(): CreativeBriefState | null {
 }
 /** v2.4 AgentPanel：只取出方案需要的那几项（复用现有 AI 生成，不新增算法）。
  *  云端提案现在也要在Bingo栏里「确认布置 / 撤回」，所以把预览与确认这几项一起放出来。 */
-export function useStudioAgent(): Pick<StudioValue, 'generate'|'busy'|'run'|'connection'|'notice'|'controller'|'brief'|'setBrief'|'hasSavedBrief'|'chatProviders'|'activeProvider'|'setActiveProvider'|'activeModel'|'setActiveModel'
+export function useStudioAgent(): Pick<StudioValue, 'generate'|'busy'|'run'|'connection'|'notice'|'controller'|'brief'|'setBrief'|'hasSavedBrief'|'chatProviders'|'activeProvider'|'setActiveProvider'|'activeModel'|'setActiveModel'|'refreshChatProviders'
   |'preview'|'stale'|'expired'|'recoverable'|'selectCandidate'|'applyPreview'|'discardPreview'|'discardPreviewForHistoryReview'|'cancelRun'|'exportActivity'|'exportCloudMaterialDraft'|'cloudMaterialDraftAvailable'|'candidateRequirementError'|'candidateAnnotationAdvisory'|'setCandidateInventory'|'getBoundCandidateInventory'|'getSessionInventory'|'rememberSessionInventory'|'canRememberSessionInventory'|'applyRecovery'|'applyRecoveryReview'|'reviewingApplyRecovery'|'reviewApplyRecovery'|'acknowledgeApplyRecovery'>|null { return useContext(StudioContext); }
 export function useLocalProjectBackup(): LocalProjectBackupActions | null { return useContext(StudioContext); }
 export function useMaterialCheckinState(): MaterialCheckinState { return useStudio().checkins; }
@@ -497,6 +499,10 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
     let alive=true;
     controller.getChatCapabilities().then(value=>{if(alive)setChatProviders(value);}).catch(()=>{if(alive)setChatProviders(null);});
     return()=>{alive=false;};
+  },[controller,cloud.user?.id]);
+  const refreshChatProviders=useCallback(async()=>{
+    if(!cloud.user){setChatProviders(null);return;}
+    try{setChatProviders(await controller.getChatCapabilities());}catch{setChatProviders(null);}
   },[controller,cloud.user?.id]);
   const [run,setRun]=useState<AgentRun|null>(null);
   const [candidates,setCandidates]=useState<CandidatePreview[]>([]);
@@ -2124,7 +2130,7 @@ export function CreativeStudioProvider({ pendingCandidates, reviewContext, sessi
     }finally{materialDraftExportPending.current=false;}
   }
   const checkinView=checkinRecovery.current?{...checkins,ready:false,error:'点验记录回退尚未完成，请先重试恢复或撤销恢复。'}:checkins;
-  const value:StudioValue={setCandidateInventory,getBoundCandidateInventory,getSessionInventory,rememberSessionInventory,canRememberSessionInventory,sourceCoordinator,onDrawingRecheckReader,recheckVenueSources,sourceRecheckNotice,briefExportNotice,exportOriginalBrief,exportBriefDraft,sourceWriteGuard,sourcesRestoring,captureImage,checkins:checkinView,reviewSource,getReviewSource,prepareReview,exportActivity,exportCloudMaterialDraft,captureLocalDraftExport,capturePendingCandidates:pendingCandidates?capturePendingCandidates:undefined,cloudMaterialDraftAvailable:!!cloud.user&&!!cloud.project&&layout.id===cloud.project.id&&!isLocalActivityWorkspace(controller),captureMobility,captureDialogue:captureDialogue?captureGuardedDialogue:undefined,scope:agentScope,controller,layout,getCurrentLayout,onApply,onUpdateItem,onUpdateEventOperations,onUpdateProductionPlan,onSaveAsVariant,onPreview,updateImage,brief,setBrief,briefReady,briefError,hasSavedBrief,retryBrief,prepareBackup,restoreBackup,createFreshActivity,undoRestore,backupPending,canUndoRestore,images,addImages,removeImage,autoGenerateRequest,busy,preparing:preservingPreparation.current,notice,connection,generate,messages,expanded,setExpanded,preview,stale,expired,jevEnabled,setJevEnabled,chatProviders,activeProvider,setActiveProvider,activeModel,setActiveModel,run,candidates,recoverable,recoverRun,cancelRun,candidateRequirementError,candidateAnnotationAdvisory,candidateSeatAdvisory,applyRecovery,applyRecoveryReview,reviewingApplyRecovery,reviewApplyRecovery,acknowledgeApplyRecovery,selectCandidate:label=>{const item=candidates.find(value=>value.label===label);if(item&&!stale){if(item.preview!==previewRef.current){inventoryGeneration.current++;sharedInventory.current?.fence?.release();sharedInventory.current?.continuity?.release();}setTrackedPreview(item.preview);}},applyPreview,discardPreviewForHistoryReview,discardPreview:()=>{setTrackedPreview(null);setCandidates([]);forgetRun();}};
+  const value:StudioValue={setCandidateInventory,getBoundCandidateInventory,getSessionInventory,rememberSessionInventory,canRememberSessionInventory,sourceCoordinator,onDrawingRecheckReader,recheckVenueSources,sourceRecheckNotice,briefExportNotice,exportOriginalBrief,exportBriefDraft,sourceWriteGuard,sourcesRestoring,captureImage,checkins:checkinView,reviewSource,getReviewSource,prepareReview,exportActivity,exportCloudMaterialDraft,captureLocalDraftExport,capturePendingCandidates:pendingCandidates?capturePendingCandidates:undefined,cloudMaterialDraftAvailable:!!cloud.user&&!!cloud.project&&layout.id===cloud.project.id&&!isLocalActivityWorkspace(controller),captureMobility,captureDialogue:captureDialogue?captureGuardedDialogue:undefined,scope:agentScope,controller,layout,getCurrentLayout,onApply,onUpdateItem,onUpdateEventOperations,onUpdateProductionPlan,onSaveAsVariant,onPreview,updateImage,brief,setBrief,briefReady,briefError,hasSavedBrief,retryBrief,prepareBackup,restoreBackup,createFreshActivity,undoRestore,backupPending,canUndoRestore,images,addImages,removeImage,autoGenerateRequest,busy,preparing:preservingPreparation.current,notice,connection,generate,messages,expanded,setExpanded,preview,stale,expired,jevEnabled,setJevEnabled,chatProviders,activeProvider,setActiveProvider,activeModel,setActiveModel,refreshChatProviders,run,candidates,recoverable,recoverRun,cancelRun,candidateRequirementError,candidateAnnotationAdvisory,candidateSeatAdvisory,applyRecovery,applyRecoveryReview,reviewingApplyRecovery,reviewApplyRecovery,acknowledgeApplyRecovery,selectCandidate:label=>{const item=candidates.find(value=>value.label===label);if(item&&!stale){if(item.preview!==previewRef.current){inventoryGeneration.current++;sharedInventory.current?.fence?.release();sharedInventory.current?.continuity?.release();}setTrackedPreview(item.preview);}},applyPreview,discardPreviewForHistoryReview,discardPreview:()=>{setTrackedPreview(null);setCandidates([]);forgetRun();}};
   return <StudioContext.Provider value={value}><UnsavedSourceNotice scope={scope}/>{children}</StudioContext.Provider>;
 }
 

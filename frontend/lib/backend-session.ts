@@ -330,6 +330,10 @@ const chatModelOptionSchema = z.object({ model: z.string(), label: z.string(), d
 const chatProviderCapabilitySchema = z.object({ id: chatProviderSchema, label: z.string(), configured: z.boolean(), agentTools: z.boolean(), model: z.string(), models: z.array(chatModelOptionSchema).default([]) });
 const chatCapabilitiesSchema = z.object({ active: z.object({ agent: chatProviderSchema.nullable(), brief: chatProviderSchema.nullable() }), providers: z.array(chatProviderCapabilitySchema) });
 export type ChatCapabilities = z.infer<typeof chatCapabilitiesSchema>;
+const customProviderMetadataSchema = z.object({ label: z.string(), baseUrl: z.string(), model: z.string(), updatedAt: z.string().nullable() });
+const customProviderResponseSchema = z.object({ configured: z.boolean(), provider: customProviderMetadataSchema.nullable() });
+export type CustomProviderMetadata = z.infer<typeof customProviderMetadataSchema>;
+export interface CustomProviderInput { label?: string; baseUrl: string; apiKey?: string; model: string }
 export type ChatProviderCapability = z.infer<typeof chatProviderCapabilitySchema>;
 export type ChatModelOption = z.infer<typeof chatModelOptionSchema>;
 interface PaidRequest<T> { fingerprint: string; promise?: Promise<T>; result?: T }
@@ -2079,6 +2083,17 @@ export class BackendSession {
   /** 服务端已配置的 chat provider 槽位；不含密钥值，前端只能在 configured 项间选择。 */
   async getChatCapabilities(): Promise<ChatCapabilities> {
     return chatCapabilitiesSchema.parse(await this.businessRequest('/chat/capabilities'));
+  }
+  /** 当前用户的自定义端点元数据；不返回密钥。 */
+  async getCustomChatProvider(): Promise<{ configured: boolean; provider: CustomProviderMetadata | null }> {
+    return customProviderResponseSchema.parse(await this.businessRequest('/chat/custom-provider'));
+  }
+  /** 新增或更新自定义端点；apiKey 省略表示保留已存密钥。 */
+  async saveCustomChatProvider(input: CustomProviderInput): Promise<{ configured: boolean; provider: CustomProviderMetadata | null }> {
+    return customProviderResponseSchema.parse(await this.businessRequest('/chat/custom-provider', 'PUT', input));
+  }
+  async deleteCustomChatProvider(): Promise<{ configured: boolean; provider: CustomProviderMetadata | null }> {
+    return customProviderResponseSchema.parse(await this.businessRequest('/chat/custom-provider', 'DELETE'));
   }
   async uploadGenerationReference(file: File, name?: string): Promise<{ id: string }> {
     this.assertCanvasProjectMatch();
