@@ -124,9 +124,11 @@ describe('read-only main canvas reference source', () => {
     renderHook(() => useReferenceImage(layout), {
       wrapper: ({ children }) => <RoomEditorProvider value={value}>{children}</RoomEditorProvider>,
     });
-    await waitFor(() => expect(listStoredSources).toHaveBeenCalledWith('ctx-slot'));
+    // 等终态而不是等起点：resolveReferenceImage 在 sources 与 form 两个读都 settle 之后才触发，
+    // 全量并发下 waitFor 会抢在 promise 续跑前返回，导致「0 次调用」的假红。
+    await waitFor(() => expect(resolveReferenceImage).toHaveBeenCalledWith(layout, expect.any(Array), expect.any(Object), 'ctx-slot'));
+    expect(listStoredSources).toHaveBeenCalledWith('ctx-slot');
     expect(readSourceForm).toHaveBeenCalledWith('ctx-slot');
     expect(subscribeSourceChanges).toHaveBeenCalledWith('ctx-slot', expect.any(Function));
-    expect(resolveReferenceImage).toHaveBeenCalledWith(layout, expect.any(Array), expect.any(Object), 'ctx-slot');
   });
 });
