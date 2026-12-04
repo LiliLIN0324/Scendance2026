@@ -129,14 +129,18 @@ export function SceneExport({ frames, mode, score, scaleMeters, gateReady }: Sce
     setError('');
     setResult(null);
     try {
-      const [{ GLTFLoader }, { GLTFExporter }, { normalizeGlbRoot }] = await Promise.all([
-        import('three/examples/jsm/loaders/GLTFLoader.js'),
+      // 2026-12-05：这里原本自己 `new GLTFLoader()`，绕过了 glb-loader 的单一入口（#131），
+      // 也就没挂 MeshoptDecoder——用户上传 meshopt 压缩的 GLB（网页资产里最常见的一档）时
+      // 会在解析阶段直接抛错，最后只显示一句「归一化失败，请检查文件是否为有效 GLB。」，把
+      // 「缺解码器」说成「文件坏了」。改走 createGlbLoader()，与资产缓存 / 人物 / 交付场景同源。
+      const [{ createGlbLoader }, { GLTFExporter }, { normalizeGlbRoot }] = await Promise.all([
+        import('@/components/room-organizer/three/glb-loader'),
         import('three/examples/jsm/exporters/GLTFExporter.js'),
         import('@/components/room-organizer/lib/glb-normalize'),
       ]);
       setBusy('正在按 Y-up / 米制 / 底面贴地归一化…');
       const buffer = await target.arrayBuffer();
-      const gltf = await new GLTFLoader().parseAsync(buffer, '');
+      const gltf = await createGlbLoader().parseAsync(buffer, '');
       const normalized = normalizeGlbRoot(gltf.scene);
       setBusy('正在重新打包 GLB…');
       const exported = await new GLTFExporter().parseAsync(normalized.root, { binary: true });
