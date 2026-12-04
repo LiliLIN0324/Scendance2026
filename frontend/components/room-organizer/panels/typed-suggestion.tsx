@@ -19,7 +19,7 @@ export const BANQUET_INPUT_SUGGESTIONS = ['加座，再排一版', '圆桌再小
 
 /**
  * 地图优先：地点还没定时的引导句。只教人把地点说出来，
- * 不给「80 人发布会，室内 12×9」这种无地点的设计句。
+ * 不预填活动类型、人数或场地尺寸。
  */
 export const PLACE_INPUT_SUGGESTIONS = [
   '先找杭州 IN77，核对可用范围',

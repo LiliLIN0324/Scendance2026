@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>停车 · 贴边一排 / 停车场强排</title>
+<style>
+  :root{
+    --ink:#1b1d21; --ink-2:#5b6169; --line:#e3e6ea; --stage:#f1f3f2;
+    --card:#15181b; --card-2:#1c2024; --card-line:#2b3036; --card-ink:#e9ecef; --card-soft:#9aa1a9;
+    --accent:#2f9e63; --car:#2f6fd0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:#f7f8f9;color:var(--ink);font:14px/1.55 "Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1440px;margin:0 auto;padding:26px 28px 34px}
+  h1{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--ink-2);font-size:12.5px;margin:0 0 18px}
+  .layout{display:grid;grid-template-columns:1fr 320px;gap:18px;align-items:start}
+  .stage{position:relative;background:var(--stage);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 12px 34px rgba(18,22,26,.07)}
+  .stage svg{display:block;width:100%;height:auto}
+  .hint{position:absolute;left:14px;bottom:12px;max-width:272px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11px;color:var(--ink-2);line-height:1.55}
+  .hint b{color:var(--ink);font-weight:600}
+  .card{background:var(--card);color:var(--card-ink);border:1px solid #22262b;border-radius:14px;padding:12px 13px 11px;box-shadow:0 16px 36px rgba(12,14,16,.28)}
+  .card + .card{margin-top:12px}
+  .head{display:flex;align-items:center;gap:8px}
+  .name{font-size:14px;font-weight:700}
+  .badge{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;color:#8fe0b0;background:rgba(47,158,99,.16)}
+  .sec{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--card-soft);margin:12px 0 6px;padding-top:9px;border-top:1px solid var(--card-line)}
+  .row{display:flex;gap:6px;align-items:center}
+  .row + .row{margin-top:6px}
+  .field{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;flex:1;min-width:0;background:var(--card-2);border:1px solid transparent;border-radius:7px}
+  .field .k{font-size:10.5px;color:var(--card-soft);flex:0 0 auto}
+  .field b{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+  button{font:inherit;cursor:pointer}
+  .btn{height:30px;flex:1;border-radius:7px;border:1px solid var(--card-line);background:var(--card-2);color:var(--card-ink);font-size:11.5px;font-weight:600}
+  .btn:hover{border-color:#3c424a;background:#23282d}
+  .btn[aria-pressed="true"]{background:#eef1f4;color:#15181b;border-color:#eef1f4}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#34ad6c}
+  .foot{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid var(--card-line);font-size:11px;color:var(--card-soft)}
+  .note{font-size:11.5px;color:var(--ink-2);margin-top:14px;line-height:1.7}
+  .note b{color:var(--ink)}
+  @media (max-width:1080px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>停车 · 贴边一排 / 停车场强排</h1>
+  <p class="sub">车不再绕分区走一圈：要么贴着一条边停一排，要么在给定的停车场区域里按「两排车位 + 一条车道」强排。</p>
+
+  <div class="layout">
+    <div class="stage">
+      <svg id="plan" viewBox="0 0 900 650" role="img" aria-label="停车排布预览"></svg>
+      <div class="hint">
+        <b>强排</b>：沿区域最长边排，两排车头相对、中间一条车道；放不下一整车位的格子直接丢弃，不挪到区域外。<br>
+        <b>贴边</b>：车头朝区域内侧，首尾余量均分。
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="head">
+          <span class="name" id="lotName">停车场 · 观众停车区</span>
+          <span class="badge">分区</span>
+        </div>
+
+        <div class="sec">车位</div>
+        <div class="row" id="sizeRow">
+          <button class="btn" data-size="small" aria-pressed="true">小型 2.5×5.3</button>
+          <button class="btn" data-size="coach" aria-pressed="false">大巴 3.0×12</button>
+        </div>
+        <div class="row">
+          <div class="field"><span class="k">车道</span><b id="aisleText">6.0 m</b></div>
+          <div class="field"><span class="k">排向</span><b id="angleText">跟随最长边</b></div>
+        </div>
+
+        <div class="sec">排</div>
+        <div class="row">
+          <button class="btn primary" id="fill">强排满这块区域</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="edge">沿下边贴一排</button>
+          <button class="btn" id="clear">清空</button>
+        </div>
+
+        <div class="foot">
+          <span id="readout">等待排布</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="head"><span class="name">为什么不是「围一圈」</span></div>
+        <div class="sec">区别</div>
+        <div style="font-size:11.5px;line-height:1.75;color:var(--card-soft)">
+          围一圈是围栏的逻辑：每件沿多边形边铺满、拐角转向。<br>
+          车没有「沿边走」这回事——车要么车头朝里停进车位，要么沿车位排成一行。<br>
+          所以车辆只保留：<b style="color:var(--card-ink)">贴边一排</b> 与 <b style="color:var(--card-ink)">区域强排</b>。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>强排怎么算</b>：把区域转到「排向为 x 轴」的坐标系，纵向切成 车位深 + 车道 + 车位深 的停车带，横向按车位宽铺满；
+    每个车位的四个角都在区域内、且不压边距才保留。剩余宽度不足一格的地方留空。
+  </p>
+</div>
+
+<script>
+(() => {
+  const S = 10.5, CX = 440, CY = 335;
+  const toScreen = p => ({ x: CX + p.x * S, y: CY - p.y * S });
+  const rad = d => (d * Math.PI) / 180;
+  const norm = d => ((d % 360) + 360) % 360;
+  const rotate = (p, deg) => {
+    const t = rad(deg), c = Math.cos(t), s = Math.sin(t);
+    return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+  };
+  const rectRing = (w, h, deg) =>
+    [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => rotate({ x, y }, deg));
+
+  const SITE = rectRing(62, 50, -10);
+  const LOT = rectRing(46, 34, -10);
+
+  const EPS = 1e-9;
+  function pointInRing(pt, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y + EPS) + a.x) inside = !inside;
+    }
+    if (inside) return true;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+      const t = len2 < EPS ? 0 : Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2));
+      if (Math.hypot(pt.x - (a.x + dx * t), pt.y - (a.y + dy * t)) <= 1e-6) return true;
+    }
+    return false;
+  }
+  function distanceToRing(pt, ring) {
+    let best = Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+      const t = len2 < EPS ? 0 : Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2));
+      best = Math.min(best, Math.hypot(pt.x - (a.x + dx * t), pt.y - (a.y + dy * t)));
+    }
+    return best;
+  }
+  function longestEdgeAngle(ring) {
+    let best = { len: 0, angle: 0 };
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len > best.len) best = { len, angle: norm((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI) };
+    }
+    return best.angle;
+  }
+
+  function parkingLot(area, stall, aisleM, marginM = 0.3, maxStalls = 400) {
+    const angle = longestEdgeAngle(area);
+    const local = area.map(p => rotate(p, -angle));
+    const xs = local.map(p => p.x), ys = local.map(p => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const bandDepth = stall.depthM * 2 + aisleM;
+    const bands = Math.max(0, Math.floor((maxY - minY - marginM * 2) / bandDepth));
+    const perRow = Math.max(1, Math.floor((maxX - minX - marginM * 2) / stall.widthM));
+    const rowSpan = perRow * stall.widthM;
+    const startX = minX + (maxX - minX - rowSpan) / 2;
+    const stalls = [];
+    let dropped = 0;
+    const corners = (cx, cy) => [
+      { x: cx - stall.widthM / 2, y: cy - stall.depthM / 2 },
+      { x: cx + stall.widthM / 2, y: cy - stall.depthM / 2 },
+      { x: cx + stall.widthM / 2, y: cy + stall.depthM / 2 },
+      { x: cx - stall.widthM / 2, y: cy + stall.depthM / 2 },
+    ];
+    for (let band = 0; band < bands; band++) {
+      const y0 = minY + marginM + band * bandDepth;
+      const rows = [
+        { cy: y0 + stall.depthM / 2, heading: angle + 90 },
+        { cy: y0 + stall.depthM + aisleM + stall.depthM / 2, heading: angle - 90 },
+      ];
+      for (const row of rows) {
+        for (let i = 0; i < perRow; i++) {
+          if (stalls.length >= maxStalls) return { stalls, bands, dropped, angle };
+          const cx = startX + (i + 0.5) * stall.widthM;
+          const ok = corners(cx, row.cy).every(c => pointInRing(c, local) && distanceToRing(c, local) >= marginM - 1e-9);
+          if (!ok) { dropped++; continue; }
+          stalls.push({ position: rotate({ x: cx, y: row.cy }, angle), rotationDeg: norm(row.heading), stall });
+        }
+      }
+    }
+    return { stalls, bands, dropped, angle };
+  }
+
+  function edgeRow(from, to, area, stall, marginM = 0.3) {
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
+    const ux = dx / len, uy = dy / len;
+    let nx = -uy, ny = ux;
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    if (!pointInRing({ x: mid.x + nx * 0.5, y: mid.y + ny * 0.5 }, area)) { nx = -nx; ny = -ny; }
+    const heading = norm((Math.atan2(ny, nx) * 180) / Math.PI);
+    const count = Math.floor((len - marginM * 2) / stall.widthM);
+    const span = count * stall.widthM;
+    const start = (len - span) / 2;
+    const offset = stall.depthM / 2 + marginM;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const along = start + (i + 0.5) * stall.widthM;
+      out.push({
+        position: { x: from.x + ux * along + nx * offset, y: from.y + uy * along + ny * offset },
+        rotationDeg: heading,
+        stall,
+      });
+    }
+    return out;
+  }
+
+  /* ── 渲染 ─────────────────────────────────────────────── */
+  const svg = document.getElementById('plan');
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (t, a = {}, txt) => {
+    const n = document.createElementNS(ns, t);
+    for (const [k, v] of Object.entries(a)) n.setAttribute(k, v);
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+  const poly = (ring, fill, stroke, dash) => el('polygon', {
+    points: ring.map(p => { const s = toScreen(p); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(' '),
+    fill, stroke, 'stroke-width': 1.6, 'stroke-linejoin': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}),
+  });
+
+  const SIZES = {
+    small: { widthM: 2.5, depthM: 5.3, car: { lengthM: 4.8, widthM: 1.9 } },
+    coach: { widthM: 3.0, depthM: 12, car: { lengthM: 12, widthM: 2.5 } },
+  };
+  const state = { size: 'small', lots: [], edges: [] };
+
+  function stallBox(slot, kind) {
+    const def = SIZES[state.size];
+    const s = toScreen(slot.position);
+    const g = el('g', { transform: `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)}) rotate(${(-slot.rotationDeg).toFixed(2)})` });
+    const W = def.widthM * S, D = def.depthM * S;
+    g.appendChild(el('rect', {
+      x: (-W / 2).toFixed(1), y: (-D / 2).toFixed(1), width: W.toFixed(1), height: D.toFixed(1),
+      rx: 2.5, fill: kind === 'edge' ? 'rgba(47,158,99,.10)' : 'rgba(47,111,208,.06)',
+      stroke: kind === 'edge' ? 'rgba(47,158,99,.55)' : 'rgba(47,111,208,.32)', 'stroke-width': 1,
+    }));
+    const L = def.car.lengthM * S, H = def.car.widthM * S;
+    g.appendChild(el('rect', {
+      x: (-L / 2).toFixed(1), y: (-H / 2).toFixed(1), width: L.toFixed(1), height: H.toFixed(1),
+      rx: 3.5, fill: 'rgba(47,111,208,.18)', stroke: '#2f6fd0', 'stroke-width': 1.3,
+    }));
+    g.appendChild(el('path', {
+      d: `M${(L / 2 - 1).toFixed(1)} 0 l-5.2 -3.4 v6.8 z`, fill: '#2f6fd0', opacity: .85,
+    }));
+    return g;
+  }
+
+  function render() {
+    svg.textContent = '';
+    const defs = el('defs');
+    const pat = el('pattern', { id: 'grid', width: 42, height: 42, patternUnits: 'userSpaceOnUse' });
+    pat.appendChild(el('path', { d: 'M42 0H0V42', fill: 'none', stroke: 'rgba(24,40,32,.06)', 'stroke-width': 1 }));
+    defs.appendChild(pat);
+    svg.appendChild(defs);
+    svg.appendChild(el('rect', { x: 0, y: 0, width: 900, height: 650, fill: 'url(#grid)' }));
+
+    svg.appendChild(poly(SITE, 'rgba(216,60,60,.03)', '#d24b4b', '7 5'));
+    svg.appendChild(poly(LOT, 'rgba(63,143,99,.12)', '#3f8f63'));
+
+    // 标签放到区域上方，不压在车位上。
+    const top = LOT.map(toScreen).reduce((a, b) => (b.y < a.y ? b : a));
+    svg.appendChild(el('text', {
+      x: top.x + 6, y: top.y - 10, 'text-anchor': 'start', fill: '#2f6b4c',
+      'font-size': 12, 'font-weight': 600, 'letter-spacing': .4,
+    }, '停车场 · 观众停车区'));
+
+    state.lots.forEach(slot => svg.appendChild(stallBox(slot, 'lot')));
+    state.edges.forEach(slot => svg.appendChild(stallBox(slot, 'edge')));
+  }
+
+  /* ── 交互 ─────────────────────────────────────────────── */
+  const fillBtn = document.getElementById('fill');
+  const edgeBtn = document.getElementById('edge');
+  const readout = document.getElementById('readout');
+  const aisleText = document.getElementById('aisleText');
+  const angleText = document.getElementById('angleText');
+
+  function aisleFor() { return state.size === 'small' ? 6 : 12; }
+
+  function syncSize() {
+    document.querySelectorAll('[data-size]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.size === state.size));
+    });
+    aisleText.textContent = `${aisleFor().toFixed(1)} m`;
+  }
+
+  fillBtn.addEventListener('click', () => {
+    const def = SIZES[state.size];
+    const result = parkingLot(LOT, { widthM: def.widthM, depthM: def.depthM }, aisleFor());
+    state.lots = result.stalls;
+    angleText.textContent = `${Math.round(result.angle)}°（最长边）`;
+    readout.textContent = `${result.stalls.length} 个车位 · ${result.bands} 条停车带`
+      + (result.dropped > 0 ? ` · ${result.dropped} 处放不下已丢弃` : '');
+    render();
+  });
+
+  edgeBtn.addEventListener('click', () => {
+    const def = SIZES[state.size];
+    // 沿红线南侧那条边贴一排（下标 0 → 1）。
+    state.edges = edgeRow(SITE[0], SITE[1], SITE, { widthM: def.widthM, depthM: def.depthM });
+    readout.textContent = `贴边 ${state.edges.length} 个（车头朝内）`;
+    render();
+  });
+
+  document.getElementById('clear').addEventListener('click', () => {
+    state.lots = []; state.edges = []; readout.textContent = '等待排布'; render();
+  });
+
+  document.querySelectorAll('[data-size]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.size = btn.dataset.size;
+      syncSize();
+      if (state.lots.length) fillBtn.click();
+      if (state.edges.length) edgeBtn.click();
+      render();
+    });
+  });
+
+  syncSize();
+  fillBtn.click();
+})();
+</script>
+</body>
+</html>

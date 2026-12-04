@@ -20,8 +20,6 @@ export const NON_IMAGE_MESSAGE = '下一期支持自动识别，现在可以先�
 
 export const GEN_STEPS = ['读场地', '定舞台位置', '摆桌椅', '放绿植', '检查重叠'] as const;
 
-export const EVENT_TYPES = ['发布会', '展览', '沙龙', '市集'] as const;
-export const HEADCOUNTS = [30, 80, 150, 300] as const;
 /** 对话解析与左栏表单共用一个上限，避免「右栏认 80、左栏只收 40」。 */
 export const HEADCOUNT_MAX = 10000;
 
@@ -34,9 +32,6 @@ export function isDemoBackend(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   return /^mock/i.test(key) || /^https?:\/\/(localhost|127\.0\.0\.1)(:|[/]|$)/.test(url);
 }
-
-export interface AgentAnswers { event: string; headcount: number; }
-export const DEFAULT_ANSWERS: AgentAnswers = { event: '发布会', headcount: 80 };
 
 /** 全角数字 / 标点转半角，去空白。 */
 export function normalizeDimInput(raw: string): string {

@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>放置 · 收进属性卡（预置态）</title>
+<style>
+  :root{
+    --paper:#fff; --plane:#f4f5f6; --hair:#e5e6e9; --hair-strong:#d3d5da;
+    --ink:#151518; --ink-soft:#3e4249; --muted:#737880;
+    --green:#1F6B3A;
+    --card:#17181b; --card-hair:#2a2c31; --card-field:#232428; --card-ink:#eceef1; --card-muted:#9aa0a8;
+    --shadow:0 12px 34px rgba(20,20,22,.10);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:34px 30px 46px;background:#e9ebee;color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  .page-head{max-width:1160px;margin:0 auto 18px}
+  .page-head h1{margin:0 0 6px;font-size:19px;font-weight:650}
+  .page-head p{margin:0;font-size:12.5px;line-height:19px;color:#54595f;max-width:940px}
+  .stage{max-width:1160px;margin:0 auto;background:var(--paper);border:1px solid var(--hair);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+  .map{position:relative;height:640px;cursor:crosshair;
+    background:radial-gradient(120% 90% at 30% 10%, #eef1ec 0%, #e6eae4 45%, #dfe4df 100%)}
+  .map::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(20,24,32,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(20,24,32,.045) 1px,transparent 1px);
+    background-size:120px 120px}
+  svg.map-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* 属性卡：放置中的「预置态」——和落位后的卡同一个位置、同一套字段 */
+  .prop{position:absolute;right:14px;top:14px;z-index:6;width:300px;max-height:calc(100% - 28px);
+    display:flex;flex-direction:column;gap:2px;padding:12px 12px 10px;
+    background:var(--card);border:1px solid #303237;border-radius:12px;color:var(--card-ink);
+    box-shadow:0 16px 40px rgba(10,12,16,.32);overflow:auto}
+  .prop-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .prop-head strong{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{flex:none;padding:1px 6px;border-radius:999px;background:rgba(74,124,89,.22);color:#a8d3b6;font-size:10px;font-weight:700}
+  .prop-head .grow{flex:1}
+  .ic{width:26px;height:26px;flex:none;display:inline-grid;place-items:center;padding:0;border:1px solid transparent;border-radius:6px;
+    background:transparent;color:var(--card-muted);cursor:pointer}
+  .ic:hover{background:#232529;border-color:#34373c;color:var(--card-ink)}
+  .ic.danger:hover{color:#e08b8b;border-color:#4a2f2f;background:#2a1f1f}
+  .ic svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+  .sec{margin-top:10px;margin-bottom:5px;font-size:11px;color:var(--card-muted);letter-spacing:.2px}
+  .row{display:flex;gap:8px}
+  .field{flex:1;min-width:0;display:flex;align-items:center;gap:5px;height:32px;padding:0 8px;
+    background:var(--card-field);border:1px solid transparent;border-radius:7px;font-size:12px;color:var(--card-ink)}
+  .field:focus-within{border-color:#4b4f56}
+  .field span.k{font-size:11px;color:var(--card-muted)}
+  .field input{flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;color:var(--card-ink);
+    font:inherit;font-size:12px;font-variant-numeric:tabular-nums}
+  .field input:focus{outline:none}
+  .field i{font-style:normal;font-size:10.5px;color:var(--card-muted)}
+  .field.is-ro{color:#b9bec5}
+
+  .angle-row{display:flex;align-items:center;gap:6px}
+  .angle-row .field{flex:1}
+  .ic.boxed{width:32px;height:32px;border:1px solid var(--card-hair);border-radius:7px;background:var(--card-field)}
+
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:2px}
+  .modes button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px 6px;border-radius:8px;
+    border:1px solid var(--card-hair);background:transparent;color:var(--card-muted);cursor:pointer;font-size:10.5px}
+  .modes button:hover{border-color:#3a3d43;color:var(--card-ink)}
+  .modes button.is-on{border-color:#5c6167;background:#26282d;color:#fff}
+  .modes svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+  .prop-foot{display:flex;align-items:center;gap:8px;margin-top:11px;padding-top:9px;border-top:1px solid var(--card-hair)}
+  .prop-foot .hint{flex:1;font-size:11px;color:var(--card-muted);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prop-foot .hint b{color:var(--card-ink);font-weight:600}
+  .btn-ghost{height:28px;padding:0 11px;border-radius:7px;border:1px solid #4a4e55;background:#2b2e34;
+    color:#fff;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+  .btn-ghost:hover{background:#34383e;border-color:#5c6167}
+
+  .legend{position:absolute;left:14px;bottom:14px;z-index:5;width:236px;padding:10px 11px;
+    background:rgba(255,255,255,.94);border:1px solid var(--hair);border-radius:10px;
+    font-size:11px;line-height:16px;color:#4c5158}
+  .legend h3{margin:0 0 5px;font-size:11.5px;font-weight:650;color:var(--ink)}
+  .legend p{margin:0}
+  .legend .note{margin-top:6px;padding-top:6px;border-top:1px dashed var(--hair-strong);color:#7b8088;font-size:10px;line-height:15px}
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>放置 · 收进属性卡</h1>
+  <p>画布上不再有放置浮条。待放置时，右侧属性卡显示同一件物料的「预置态」：名称、尺寸、角度、放置方式都在卡里；画布只负责落位。</p>
+</div>
+
+<div class="stage">
+  <div class="map" id="map">
+    <svg class="map-svg" id="svg" viewBox="0 0 1160 640" preserveAspectRatio="none">
+      <g id="boundary-layer"></g>
+      <g id="zone-layer"></g>
+      <g id="pieces"></g>
+      <g id="ghost-layer"></g>
+      <g id="rubber-layer"></g>
+    </svg>
+
+    <aside class="prop" role="region" aria-label="待放置物件属性">
+      <div class="prop-head">
+        <strong>铁丝网围栏</strong>
+        <span class="badge">待放置</span>
+        <span class="grow"></span>
+        <button class="ic" id="undo" title="撤销上一批" aria-label="撤销上一批">
+          <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h9.5A6.5 6.5 0 0 1 20 15.5 6.5 6.5 0 0 1 13.5 22H11"/></svg>
+        </button>
+        <button class="ic danger" id="clear" title="清空已放的围栏" aria-label="清空已放的围栏">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
+
+      <div class="sec">尺寸</div>
+      <div class="row">
+        <label class="field"><span class="k">W</span><input value="3.4" aria-label="宽（米）"/><i>m</i></label>
+        <label class="field"><span class="k">L</span><input value="0.6" aria-label="深（米）"/><i>m</i></label>
+      </div>
+
+      <div class="sec">角度</div>
+      <div class="angle-row">
+        <button class="ic boxed" id="rotL" title="左转 15°（Shift 点 = 1°）" aria-label="左转 15 度">
+          <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 0 2.3-3.3"/><path d="M4 4v5h5"/></svg>
+        </button>
+        <label class="field"><input id="angle" type="number" min="0" max="359.9" step="1" value="15" aria-label="角度（度）"/><i>°</i></label>
+        <button class="ic boxed" id="rotR" title="右转 15°（Shift 点 = 1°）" aria-label="右转 15 度">
+          <svg viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 1-2.3-3.3"/><path d="M20 4v5h-5"/></svg>
+        </button>
+        <button class="ic boxed" id="align" title="对齐最近的场地 / 分区边" aria-label="对齐最近的边">
+          <svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M4 20V4"/><path d="M8 16 20 8"/><path d="M16 8h4v4"/></svg>
+        </button>
+      </div>
+
+      <div class="sec">放置方式</div>
+      <div class="modes" role="group" aria-label="放置方式">
+        <button data-mode="single" class="is-on" aria-label="单件" title="点哪放哪">
+          <svg viewBox="0 0 24 24"><path d="m5 4 14 8-6 1.6L9.8 20z"/></svg>
+          单件
+        </button>
+        <button data-mode="run" aria-label="沿线" title="两下点出方向，件数自动算">
+          <svg viewBox="0 0 24 24"><path d="M4 19 20 5"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/></svg>
+          沿线
+        </button>
+        <button data-mode="ring" aria-label="围合" title="点分区或红线，逐边铺满">
+          <svg viewBox="0 0 24 24"><path d="M4 8V5h4"/><path d="M16 5h4v3"/><path d="M20 16v3h-4"/><path d="M8 19H4v-3"/><path d="M9 12h6"/></svg>
+          围合
+        </button>
+      </div>
+
+      <div class="prop-foot">
+        <span class="hint" id="hint">点地图落一件</span>
+        <button class="btn-ghost" id="cancel">取消放置</button>
+      </div>
+    </aside>
+
+    <div class="legend">
+      <h3>这版在改什么</h3>
+      <p>浮条取消，参数回到属性卡：和落位后编辑的是同一张卡，只是标题多了「待放置」。</p>
+      <div class="note">围合仍是独立件，改分区形状不会跟着重排；没有开口参数。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const S = 12, W = 3.4, D = 0.6;
+  const svg = document.getElementById('svg');
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const toPath = ring => ring.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') + ' Z';
+  const rotRect = (cx, cy, hw, hh, deg) => {
+    const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([x,y]) => ({ x: cx + x*c - y*s, y: cy + x*s + y*c }));
+  };
+
+  const BOUNDARY = rotRect(520, 320, 345, 206, -12);
+  const ZONES = [{ name: '观众区', ring: rotRect(545, 326, 192, 120, -12), fill: 'rgba(74,124,89,.13)', stroke: '#4a7c59' }];
+
+  const state = { mode: 'single', angle: 15, pieces: [], batches: [], runFrom: null, pointer: null };
+
+  const boundaryLayer = document.getElementById('boundary-layer');
+  boundaryLayer.append(el('path', { d: toPath(BOUNDARY), fill: 'rgba(255,255,255,.42)' }));
+  boundaryLayer.append(el('path', { d: toPath(BOUNDARY), fill: 'none', stroke: '#BC4040', 'stroke-width': 1.4, 'stroke-dasharray': '7 6' }));
+
+  const zoneLayer = document.getElementById('zone-layer');
+  for (const zone of ZONES) {
+    zoneLayer.append(el('path', { d: toPath(zone.ring), fill: zone.fill, stroke: zone.stroke, 'stroke-width': 1.2 }));
+    const cx = zone.ring.reduce((a, p) => a + p.x, 0) / zone.ring.length;
+    const cy = zone.ring.reduce((a, p) => a + p.y, 0) / zone.ring.length;
+    const label = el('text', { x: cx, y: cy + 4, 'text-anchor': 'middle', 'font-size': 12, fill: '#2f5a3d', 'font-weight': 600 });
+    label.textContent = zone.name;
+    zoneLayer.append(label);
+  }
+
+  const len = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const edgesOf = ring => ring.map((p, i) => [p, ring[(i + 1) % ring.length]]);
+  const toGeo = ang => (360 - ((ang % 360) + 360) % 360) % 360;
+
+  function closestOnSegment(pt, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx*dx + dy*dy;
+    const t = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((pt.x-a.x)*dx + (pt.y-a.y)*dy) / l2));
+    return { d: Math.hypot(pt.x - (a.x + dx*t), pt.y - (a.y + dy*t)), ang: Math.atan2(dy, dx) * 180 / Math.PI };
+  }
+  function nearestEdgeAngle(pt) {
+    let best = null;
+    for (const ring of [BOUNDARY, ...ZONES.map(z => z.ring)]) {
+      for (const [a, b] of edgesOf(ring)) {
+        const hit = closestOnSegment(pt, a, b);
+        if (!best || hit.d < best.d) best = hit;
+      }
+    }
+    return best ? toGeo(best.ang) : null;
+  }
+  function pointInRing(pt, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  function runOnSegment(from, to) {
+    const L = len(from, to);
+    if (L < 1) return [];
+    const count = Math.max(1, Math.round(L / (W * S)));
+    const step = L / count;
+    const ux = (to.x - from.x) / L, uy = (to.y - from.y) / L;
+    const ang = Math.atan2(uy, ux) * 180 / Math.PI;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) * step;
+      out.push({ x: from.x + ux * t, y: from.y + uy * t, w: step, angDeg: (ang + 360) % 360, geo: toGeo(ang) });
+    }
+    return out;
+  }
+  const runOnRing = ring => edgesOf(ring).flatMap(([a, b]) => runOnSegment(a, b));
+
+  const piecesLayer = document.getElementById('pieces');
+  const ghostLayer = document.getElementById('ghost-layer');
+  const rubberLayer = document.getElementById('rubber-layer');
+  const hintEl = document.getElementById('hint');
+
+  function render() {
+    piecesLayer.textContent = '';
+    for (const p of state.pieces) {
+      const g = el('g', { transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.angDeg.toFixed(2)})` });
+      g.append(el('rect', { x: -p.w / 2, y: -(D * S) / 2, width: p.w, height: D * S, rx: 1.2, fill: '#3a3f46', stroke: '#fff', 'stroke-width': 0.8 }));
+      g.append(el('line', { x1: -p.w/2 + 1.4, y1: 0, x2: p.w/2 - 1.4, y2: 0, stroke: 'rgba(255,255,255,.5)', 'stroke-width': 0.7 }));
+      piecesLayer.append(g);
+    }
+  }
+
+  function drawGhost() {
+    ghostLayer.textContent = '';
+    rubberLayer.textContent = '';
+    const pt = state.pointer;
+    if (!pt) return;
+
+    const ghostPiece = (p, fill, stroke, dash) => {
+      const g = el('g', { transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.angDeg.toFixed(2)})` });
+      g.append(el('rect', {
+        x: -p.w / 2, y: -(D * S) / 2, width: p.w, height: D * S, rx: 1.2,
+        fill, stroke, 'stroke-width': 1, ...(dash ? { 'stroke-dasharray': dash } : {}),
+      }));
+      return g;
+    };
+
+    if (state.mode === 'single') {
+      ghostLayer.append(ghostPiece({ x: pt.x, y: pt.y, w: W * S, angDeg: (360 - state.angle) % 360 }, 'rgba(31,107,58,.22)', '#1F6B3A', '4 3'));
+    }
+    if (state.mode === 'run' && state.runFrom) {
+      rubberLayer.append(el('line', {
+        x1: state.runFrom.x, y1: state.runFrom.y, x2: pt.x, y2: pt.y,
+        stroke: '#1F6B3A', 'stroke-width': 1.2, 'stroke-dasharray': '6 4',
+      }));
+      for (const p of runOnSegment(state.runFrom, pt)) rubberLayer.append(ghostPiece(p, 'rgba(31,107,58,.18)', '#1F6B3A', null));
+    }
+    if (state.mode === 'ring') {
+      const zone = ZONES.find(z => pointInRing(pt, z.ring));
+      const ring = zone ? zone.ring : (pointInRing(pt, BOUNDARY) ? BOUNDARY : null);
+      if (!ring) return;
+      rubberLayer.append(el('path', {
+        d: toPath(ring), fill: 'rgba(31,107,58,.05)', stroke: '#1F6B3A', 'stroke-width': 1.2, 'stroke-dasharray': '5 4',
+      }));
+      for (const p of runOnRing(ring)) rubberLayer.append(ghostPiece(p, 'rgba(31,107,58,.16)', '#1F6B3A', null));
+    }
+  }
+
+  const map = document.getElementById('map');
+  const hintText = { single: '点地图落一件', run: '点起点，再点终点', ring: '点分区或红线' };
+
+  function pointerPoint(event) {
+    const box = svg.getBoundingClientRect();
+    return { x: (event.clientX - box.left) / box.width * 1160, y: (event.clientY - box.top) / box.height * 640 };
+  }
+
+  function commit(batch, message) {
+    state.pieces.push(...batch);
+    state.batches.push(batch.length);
+    render();
+    if (message) hintEl.innerHTML = message;
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    state.runFrom = null;
+    document.querySelectorAll('.modes button').forEach(b => b.classList.toggle('is-on', b.dataset.mode === mode));
+    hintEl.textContent = hintText[mode];
+    drawGhost();
+  }
+
+  function setAngle(next) {
+    state.angle = ((next % 360) + 360) % 360;
+    document.getElementById('angle').value = Math.round(state.angle * 10) / 10;
+    drawGhost();
+  }
+
+  map.addEventListener('pointermove', event => {
+    state.pointer = pointerPoint(event);
+    drawGhost();
+  });
+  map.addEventListener('pointerleave', () => { state.pointer = null; drawGhost(); });
+
+  map.addEventListener('pointerdown', event => {
+    if (event.target.closest('.prop') || event.target.closest('.legend')) return;
+    const pt = pointerPoint(event);
+
+    if (state.mode === 'single') {
+      commit([{ x: pt.x, y: pt.y, w: W * S, angDeg: (360 - state.angle) % 360, geo: state.angle }], `落了一件 · <b>${Math.round(state.angle)}°</b>`);
+      return;
+    }
+    if (state.mode === 'run') {
+      if (!state.runFrom) { state.runFrom = pt; hintEl.textContent = '再点终点'; return; }
+      const from = state.runFrom;
+      state.runFrom = null;
+      const batch = runOnSegment(from, pt);
+      commit(batch, `沿 <b>${(len(from, pt) / S).toFixed(1)} m</b> 排 ${batch.length} 件`);
+      return;
+    }
+    if (state.mode === 'ring') {
+      const zone = ZONES.find(z => pointInRing(pt, z.ring));
+      const ring = zone ? zone.ring : (pointInRing(pt, BOUNDARY) ? BOUNDARY : null);
+      if (!ring) { hintEl.textContent = '点分区或红线里面'; return; }
+      commit(runOnRing(ring), `围「${zone ? zone.name : '红线'}」`);
+    }
+  });
+
+  document.querySelectorAll('.modes button').forEach(button => {
+    button.addEventListener('click', () => setMode(button.dataset.mode));
+  });
+
+  document.getElementById('angle').addEventListener('input', event => {
+    const value = Number(event.target.value);
+    if (Number.isFinite(value)) setAngle(value);
+  });
+  const nudge = delta => event => setAngle(state.angle + (event.shiftKey ? Math.sign(delta) : delta));
+  document.getElementById('rotR').addEventListener('click', nudge(15));
+  document.getElementById('rotL').addEventListener('click', nudge(-15));
+
+  document.getElementById('align').addEventListener('click', () => {
+    if (!state.pointer) { hintEl.textContent = '先把指针移到场地上'; return; }
+    const angle = nearestEdgeAngle(state.pointer);
+    if (angle === null) { hintEl.textContent = '附近没有可对齐的边'; return; }
+    setAngle(angle);
+    hintEl.innerHTML = `对齐到 <b>${Math.round(angle * 10) / 10}°</b>`;
+  });
+  document.getElementById('undo').addEventListener('click', () => {
+    const count = state.batches.pop();
+    if (!count) { hintEl.textContent = '没有可撤销的放置'; return; }
+    state.pieces.splice(state.pieces.length - count, count);
+    render();
+    hintEl.innerHTML = `撤回 <b>${count}</b> 件`;
+  });
+  document.getElementById('clear').addEventListener('click', () => {
+    state.pieces = []; state.batches = [];
+    render();
+    hintEl.textContent = '已清空';
+  });
+  document.getElementById('cancel').addEventListener('click', () => {
+    hintEl.textContent = '放置已取消';
+  });
+
+  render();
+  drawGhost();
+})();
+</script>
+</body>
+</html>

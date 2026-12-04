@@ -51,8 +51,6 @@ export interface OutdoorEventTemplate {
   readonly label: string;
   /** 识别正则：活动说法命中即用本模块出几何提案。 */
   readonly match: RegExp;
-  /** 「先说活动类型」话术里的示例说法。 */
-  readonly example: string;
   /** 分区 notes 里的活动描述片段。 */
   readonly note: string;
   /** 通道宽（m）：中央人行通道、接驳路由与净空判定共用。 */
@@ -77,7 +75,6 @@ const marketOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'market',
   label: '市集',
   match: /市集|集市|展销/u,
-  example: '80 人市集',
   note: '市集，约每摊4人',
   aisleWidth: 3,
   measure(guests) {
@@ -110,7 +107,6 @@ const lectureOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'lecture',
   label: '讲座',
   match: /讲座|会议|论坛/u,
-  example: '45 人讲座',
   note: '讲座/会议',
   aisleWidth: 3,
   measure(guests) {
@@ -154,7 +150,6 @@ const socialOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'social',
   label: '相亲/社交市集',
   match: /相亲|联谊|交友|社交/u,
-  example: '40 人相亲会',
   note: '相亲/社交联谊',
   aisleWidth: 3,
   measure(guests) {
@@ -180,7 +175,6 @@ const launchOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'launch',
   label: '发布会',
   match: /发布会|新品发布|产品发布|品牌发布/u,
-  example: '80 人发布会',
   note: '发布会',
   aisleWidth: 3,
   measure(guests) {
@@ -220,7 +214,6 @@ const weddingOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'wedding',
   label: '婚礼',
   match: /婚礼|婚宴|结婚/u,
-  example: '30 人婚礼',
   note: '婚礼',
   aisleWidth: 3,
   measure(guests) {
@@ -262,7 +255,6 @@ const concertOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'concert',
   label: '演出/音乐会',
   match: /演出|音乐会|演唱会|音乐节|歌舞|汇演|乐队/u,
-  example: '120 人音乐会',
   note: '演出/音乐会',
   aisleWidth: 3,
   measure(guests) {
@@ -303,7 +295,6 @@ const foodFestivalOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'food-festival',
   label: '美食节',
   match: /美食|小吃|餐饮/u,
-  example: '80 人美食节',
   note: '美食节，餐车+就餐长桌',
   aisleWidth: 3,
   measure(guests) {
@@ -340,7 +331,6 @@ const carShowOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'car-show',
   label: '车展',
   match: /车展|汽车展|新车展示/u,
-  example: '100 人车展',
   note: '车展，展车按观展通道成网',
   aisleWidth: 3,
   measure(guests) {
@@ -373,7 +363,6 @@ const sportsOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'sports',
   label: '运动会',
   match: /运动会|趣味运动|体育比赛|体育赛事|体育节/u,
-  example: '90 人运动会',
   note: '运动会/趣味运动会',
   aisleWidth: 3,
   measure(guests) {
@@ -415,7 +404,6 @@ const exhibitionOutdoorEventTemplate: OutdoorEventTemplate = {
   id: 'exhibition',
   label: '展览',
   match: /展览|展会|博览/u,
-  example: '60 人展览',
   note: '展览，展位成排',
   aisleWidth: 3,
   measure(guests) {
@@ -480,14 +468,10 @@ export function isShorelineEvent(event: string | null | undefined): boolean {
 
 /** 返回模板路径缺失的前置信息；未知类型与沿岸类不再拦死（2026-11-17 用户拍板）。 */
 export function outdoorEventIssue(event: string | null, guests: number | null): string | null {
-  if (!event) {
-    // 示例说法从注册表动态生成（D1）：注册表空跑时不列出编造示例。
-    const examples = outdoorEventTemplates.map(t => `「${t.example}」`).join('');
-    return examples ? `先说活动类型，例如${examples}，或沿岸类的「钓鱼比赛」。` : '先说活动类型，或沿岸类的「钓鱼比赛」。';
-  }
+  if (!event) return '先说你想办什么活动。';
   if (isShorelineEvent(event)) return null; // 沿岸按真实岸线几何定钓位，人数可空；水岸/界外由沿岸引擎如实给下一步。
   if (!supportedOutdoorEvent(event)) return null; // 没有现成模板 ≠ 不能做：走「需求→分区→物料」通用路径，不套假模板。
-  if (!guests || !Number.isFinite(guests) || !Number.isInteger(guests) || guests < 1) return '还缺预计人数；说一句「45 人讲座」或「80 人市集」即可继续。';
+  if (!guests || !Number.isFinite(guests) || !Number.isInteger(guests) || guests < 1) return '这场活动预计多少人？';
   if (guests > 200) return '这版只支持 1–200 人的小型活动；更大活动需要人工核对容量、疏散和交通组织。';
   return null;
 }

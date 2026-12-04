@@ -7,6 +7,13 @@ const bare = { venueUp: false, scaleTyped: false, hasBase: false, command: null 
 const venueUp = { ...bare, venueUp: true };
 
 describe('parseBriefTurn — 记忆槽位跨句累积，失配不再退回开场白', () => {
+  it('新对话不预填活动或人数，普通场地讨论也不补入默认值', () => {
+    const memory = initialBriefMemory();
+    expect(memory).toMatchObject({ event: null, headcount: null, headcountMode: null });
+    const turn = parseBriefTurn('先看看这块场地', memory, bare);
+    expect(turn.memory).toMatchObject({ event: null, headcount: null, headcountMode: null });
+    expect(memoryExtraction(turn.memory)).toMatchObject({ event: null, headcount: null });
+  });
   it('carries an earlier 80-chair user statement as an unverified, unselected clue',()=>{
     const first=parseBriefTurn('我们有80把椅子',initialBriefMemory(),venueUp,{...memoryExtraction(initialBriefMemory()),inventoryMentions:[{evidence:'80把椅子'}]});
     const prompt=cloudBriefMessage('为30人生成方案',first.memory);

@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>车辆 / 人员排布 · 顺排与垂直（停车位）</title>
+<style>
+  :root{
+    --ink:#1b1d21; --ink-2:#5b6169; --ink-3:#8a9099;
+    --line:#e3e6ea; --stage:#f1f3f2; --paper:#0f1113;
+    --card:#15181b; --card-2:#1c2024; --card-line:#2b3036; --card-ink:#e9ecef; --card-soft:#9aa1a9;
+    --accent:#2f9e63; --car:#2f6fd0; --zone:#3f8f63;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:#f7f8f9; color:var(--ink);
+    font:14px/1.55 "Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1440px;margin:0 auto;padding:26px 28px 34px}
+  h1{font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--ink-2);font-size:12.5px;margin:0 0 18px}
+  .layout{display:grid;grid-template-columns:1fr 320px;gap:18px;align-items:start}
+  .stage{
+    position:relative;background:var(--stage);border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;box-shadow:0 12px 34px rgba(18,22,26,.07);
+  }
+  .stage svg{display:block;width:100%;height:auto}
+  .hint{
+    position:absolute;left:14px;bottom:12px;max-width:266px;
+    background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:10px;
+    padding:8px 10px;font-size:11px;color:var(--ink-2);line-height:1.55;
+  }
+  .hint b{color:var(--ink);font-weight:600}
+
+  .card{
+    background:var(--card);color:var(--card-ink);border:1px solid #22262b;border-radius:14px;
+    padding:12px 13px 11px;box-shadow:0 16px 36px rgba(12,14,16,.28);
+  }
+  .card + .card{margin-top:12px}
+  .card.head{display:flex;align-items:center;gap:8px}
+  .name{font-size:14px;font-weight:700;letter-spacing:-.01em}
+  .badge{
+    font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;
+    color:#8fe0b0;background:rgba(47,158,99,.16);
+  }
+  .spacer{flex:1}
+  .sec{
+    display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--card-soft);
+    margin:12px 0 6px;padding-top:9px;border-top:1px solid var(--card-line);
+  }
+  .row{display:flex;gap:6px;align-items:center}
+  .field{
+    display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;flex:1;min-width:0;
+    background:var(--card-2);border:1px solid transparent;border-radius:7px;
+  }
+  .field .k{font-size:10.5px;color:var(--card-soft);flex:0 0 auto}
+  .field input{
+    flex:1;min-width:0;background:none;border:none;outline:none;color:var(--card-ink);
+    font:600 12.5px/1 "Inter",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  }
+  .field input::-webkit-outer-spin-button,
+  .field input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .field input[type=number]{-moz-appearance:textfield;appearance:textfield}
+  .field i{font-style:normal;font-size:10.5px;color:var(--card-soft)}
+  button{font:inherit;cursor:pointer}
+  .btn{
+    height:30px;flex:1;border-radius:7px;border:1px solid var(--card-line);
+    background:var(--card-2);color:var(--card-ink);font-size:11.5px;font-weight:600;
+  }
+  .btn:hover{border-color:#3c424a;background:#23282d}
+  .btn[aria-pressed="true"]{background:#eef1f4;color:#15181b;border-color:#eef1f4}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#34ad6c}
+  .btn.wide{flex:1 1 0}
+  .foot{
+    display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:9px;
+    border-top:1px solid var(--card-line);font-size:11px;color:var(--card-soft);
+  }
+  .note{font-size:11.5px;color:var(--ink-2);margin-top:14px;line-height:1.7}
+  .note b{color:var(--ink)}
+  @media (max-width:1080px){ .layout{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>车辆 / 人员排布 · 顺排与垂直</h1>
+  <p class="sub">同一个「排布」段：设施、车辆、人员共用；车辆多一档「垂直」——车头垂直于排布轴、沿轴按车宽占位，围一圈时车头一律朝场内。</p>
+
+  <div class="layout">
+    <div class="stage" id="stage">
+      <svg id="plan" viewBox="0 0 900 640" role="img" aria-label="车辆与人员排布预览"></svg>
+      <div class="hint">
+        <b>红线 / 分区</b>：逆时针画、顺时针画都行——垂直排布按绕向自动取 ±90°，车头永远朝场内。<br>
+        <b>车位间距</b>：垂直时按车宽 + 车距算，不是车长。
+      </div>
+    </div>
+
+    <div>
+      <div class="card" id="vehicleCard">
+        <div class="card head">
+          <span class="name">商务车 ×1</span>
+          <span class="badge">已选中</span>
+          <span class="spacer"></span>
+        </div>
+
+        <div class="sec">朝向</div>
+        <div class="row">
+          <label class="field"><span class="k">朝向</span><input id="heading" type="number" value="348"/><i>°</i></label>
+          <button class="btn" id="alignEdge" title="与最近的边对齐" style="flex:0 0 auto;padding:0 10px">对齐边</button>
+        </div>
+
+        <div class="sec">排布</div>
+        <div class="row" id="modeRow">
+          <button class="btn" id="modeParallel" aria-pressed="false">顺排</button>
+          <button class="btn" id="modePerp" aria-pressed="true">垂直</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <label class="field"><span class="k">台数</span><input id="count" type="number" value="8" min="1" max="40"/></label>
+          <label class="field"><span class="k">车距</span><input id="gap" type="number" value="0.3" min="0" max="5" step="0.1"/><i>m</i></label>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn primary wide" id="run">排 8 台</button>
+          <button class="btn wide" id="ring">沿分区围一圈</button>
+        </div>
+        <div class="foot">
+          <span id="readout">5 台 · 车位宽 1.9 m + 车距 0.3 m</span>
+          <span class="spacer"></span>
+          <button class="btn" id="clear" style="flex:0 0 auto;padding:0 9px;height:24px">清空</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card head">
+          <span class="name">检票员 ×2</span>
+          <span class="badge" style="color:#a9c8ff;background:rgba(47,111,208,.18)">已选中</span>
+          <span class="spacer"></span>
+        </div>
+        <div class="sec">排布</div>
+        <div class="row">
+          <label class="field" style="flex:0 0 92px"><span class="k">方向</span><input id="wAngle" type="number" value="270" min="0" max="359"/><i>°</i></label>
+          <label class="field"><span class="k">个数</span><input id="wCount" type="number" value="6" min="1" max="40"/></label>
+          <label class="field"><span class="k">间距</span><input id="wGap" type="number" value="2.4" min="0.3" max="20" step="0.1"/><i>m</i></label>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn primary wide" id="wRun">排 6 个</button>
+          <button class="btn wide" id="wRing">沿分区围一圈</button>
+        </div>
+        <div class="foot"><span>点位没有朝向，方向只在排布时用，不落库。</span></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="note">
+    <b>垂直的作用</b>：顺排是「沿路排队 / 沿边顺着停」；垂直是标准停车位——车身垂直于排布轴，车头指向场内。
+    沿轴占位从车长换成车宽，所以同样长度的边能放下的车数会翻一倍多。
+  </p>
+</div>
+
+<script>
+(() => {
+  /* ── 几何：plan 米制（x 东、y 北），屏幕 y 翻转 ───────────────── */
+  const S = 11.5, CX = 452, CY = 330;
+  const toScreen = p => ({ x: CX + p.x * S, y: CY - p.y * S });
+  const rad = deg => (deg * Math.PI) / 180;
+  const norm = deg => ((deg % 360) + 360) % 360;
+  const rotate = (p, deg) => {
+    const t = rad(deg), c = Math.cos(t), s = Math.sin(t);
+    return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+  };
+  const rectRing = (w, h, deg) =>
+    [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]
+      .map(([x, y]) => rotate({ x, y }, deg));
+
+  const ZONE = rectRing(56, 32, -12);
+  const SITE = rectRing(78, 52, -12);
+
+  const windingSign = ring => {
+    let a2 = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      a2 += a.x * b.y - b.x * a.y;
+    }
+    return a2 >= 0 ? 1 : -1;
+  };
+  const edgeMid = (ring, i) => {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const edgeAngle = (ring, i) => {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    return norm((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI);
+  };
+
+  /* 沿锚点方向排：step = 轴占位 + 间距 */
+  const runSlots = (anchor, count, gap, footprint, perpendicular) => {
+    const axis = footprint;
+    const step = axis + gap;
+    const t = rad(anchor.rotationDeg), c = Math.cos(t), s = Math.sin(t);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const d = i * step;
+      out.push({
+        position: { x: anchor.position.x + d * c, y: anchor.position.y + d * s },
+        rotationDeg: perpendicular ? norm(anchor.rotationDeg + 90) : anchor.rotationDeg,
+      });
+    }
+    return out;
+  };
+
+  /* 沿环铺满：每边 count = round(边长 / (占位 + 间距)) */
+  const ringSlots = (ring, footprint, gap, perpendicular) => {
+    const sign = windingSign(ring);
+    const out = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.01) continue;
+      const n = Math.max(1, Math.round(len / (footprint + gap)));
+      const step = len / n;
+      const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+      const ang = norm((Math.atan2(uy, ux) * 180) / Math.PI);
+      for (let k = 0; k < n; k++) {
+        const d = (k + 0.5) * step;
+        out.push({
+          position: { x: a.x + ux * d, y: a.y + uy * d },
+          rotationDeg: perpendicular ? norm(ang + 90 * sign) : ang,
+        });
+      }
+    }
+    return out;
+  };
+
+  /* ── 尺寸（与 3D 车模同源：大巴 12 × 2.5） ───────────────────── */
+  const CAR = { lengthM: 6.2, widthM: 2.0 };
+  // 车位排在分区内侧，不是压在边上：锚点沿内法向退 L/2 + 1 m。
+  const inwardNormal = (() => {
+    const ang = rad(edgeAngle(ZONE, 0) + 90 * windingSign(ZONE));
+    return { x: Math.cos(ang), y: Math.sin(ang) };
+  })();
+  const edgeAnchor = edgeMid(ZONE, 0);
+  const ANCHOR = {
+    position: {
+      x: edgeAnchor.x + inwardNormal.x * (CAR.lengthM / 2 + 1),
+      y: edgeAnchor.y + inwardNormal.y * (CAR.lengthM / 2 + 1),
+    },
+    rotationDeg: edgeAngle(ZONE, 0),
+  };
+
+  const state = {
+    perpendicular: true,
+    count: 8,
+    gap: 0.3,
+    cars: [],
+    workers: [],
+    mode: 'run', // run | ring | none
+  };
+
+  const svg = document.getElementById('plan');
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  function polygon(ring, fill, stroke, dash) {
+    const pts = ring.map(p => { const s = toScreen(p); return `${s.x.toFixed(1)},${s.y.toFixed(1)}`; }).join(' ');
+    return el('polygon', {
+      points: pts, fill, stroke, 'stroke-width': 1.6,
+      ...(dash ? { 'stroke-dasharray': dash } : {}),
+      'stroke-linejoin': 'round',
+    });
+  }
+
+  function carShape(slot) {
+    const s = toScreen(slot.position);
+    const g = el('g', { transform: `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)}) rotate(${(-slot.rotationDeg).toFixed(2)})` });
+    const L = CAR.lengthM * S, W = CAR.widthM * S;
+    g.appendChild(el('rect', {
+      x: (-L / 2).toFixed(1), y: (-W / 2).toFixed(1), width: L.toFixed(1), height: W.toFixed(1),
+      rx: 4.5, fill: 'rgba(47,111,208,.16)', stroke: '#2f6fd0', 'stroke-width': 1.5,
+    }));
+    // 车头（+x 端）
+    g.appendChild(el('path', {
+      d: `M${(L / 2 - 2).toFixed(1)} 0 l-7 -4.6 v9.2 z`,
+      fill: '#2f6fd0', opacity: .85,
+    }));
+    g.appendChild(el('rect', {
+      x: (-L / 2 + 5).toFixed(1), y: (-W / 2 + 3.2).toFixed(1),
+      width: (L * 0.26).toFixed(1), height: (W - 6.4).toFixed(1),
+      rx: 2, fill: 'rgba(47,111,208,.30)',
+    }));
+    return g;
+  }
+
+  function workerDot(slot) {
+    const s = toScreen(slot.position);
+    const g = el('g', { transform: `translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})` });
+    g.appendChild(el('circle', { r: 6, fill: 'rgba(47,111,208,.20)', stroke: '#2f6fd0', 'stroke-width': 1.4 }));
+    g.appendChild(el('circle', { r: 1.8, fill: '#2f6fd0' }));
+    return g;
+  }
+
+  function render() {
+    svg.textContent = '';
+    // 底图网格
+    const defs = el('defs');
+    const pattern = el('pattern', { id: 'grid', width: 46, height: 46, patternUnits: 'userSpaceOnUse' });
+    pattern.appendChild(el('path', { d: 'M46 0H0V46', fill: 'none', stroke: 'rgba(24,40,32,.06)', 'stroke-width': 1 }));
+    defs.appendChild(pattern);
+    svg.appendChild(defs);
+    svg.appendChild(el('rect', { x: 0, y: 0, width: 900, height: 640, fill: 'url(#grid)' }));
+
+    svg.appendChild(polygon(SITE, 'rgba(216,60,60,.03)', '#d24b4b', '7 5'));
+    svg.appendChild(polygon(ZONE, 'rgba(63,143,99,.13)', '#3f8f63'));
+    const zc = toScreen({ x: 0, y: 0 });
+    svg.appendChild(el('text', {
+      x: zc.x, y: zc.y + 4, 'text-anchor': 'middle',
+      fill: '#2f6b4c', 'font-size': 12.5, 'font-weight': 600, 'letter-spacing': .4,
+    }, '观众区'));
+
+    // 锚点车
+    if (state.mode === 'none') svg.appendChild(carShape(ANCHOR));
+
+    state.cars.forEach(slot => svg.appendChild(carShape(slot)));
+    state.workers.forEach(slot => svg.appendChild(workerDot(slot)));
+
+    // 锚点标记
+    const a = toScreen(ANCHOR.position);
+    svg.appendChild(el('circle', { cx: a.x, cy: a.y, r: 3, fill: '#fff', stroke: '#2f6fd0', 'stroke-width': 1.6 }));
+
+    document.getElementById('readout').textContent = state.perpendicular
+      ? `${state.cars.length || 0} 台 · 车位宽 ${CAR.widthM} m + 车距 ${state.gap} m`
+      : `${state.cars.length || 0} 台 · 车长 ${CAR.lengthM} m + 车距 ${state.gap} m`;
+  }
+
+  /* ── 交互 ────────────────────────────────────────────────────── */
+  const modeParallel = document.getElementById('modeParallel');
+  const modePerp = document.getElementById('modePerp');
+  const countInput = document.getElementById('count');
+  const gapInput = document.getElementById('gap');
+  const runBtn = document.getElementById('run');
+  const ringBtn = document.getElementById('ring');
+  const headingInput = document.getElementById('heading');
+
+  function syncMode() {
+    modeParallel.setAttribute('aria-pressed', String(!state.perpendicular));
+    modePerp.setAttribute('aria-pressed', String(state.perpendicular));
+    runBtn.textContent = `排 ${state.count} 台`;
+    if (state.mode === 'run') doRun();
+  }
+
+  function doRun() {
+    state.mode = 'run';
+    state.cars = runSlots(
+      ANCHOR,
+      state.count,
+      state.gap,
+      state.perpendicular ? CAR.widthM : CAR.lengthM,
+      state.perpendicular,
+    );
+    render();
+  }
+
+  function doRing() {
+    state.mode = 'ring';
+    state.cars = ringSlots(ZONE, state.perpendicular ? CAR.widthM : CAR.lengthM, state.gap, state.perpendicular);
+    render();
+  }
+
+  modeParallel.addEventListener('click', () => { state.perpendicular = false; syncMode(); });
+  modePerp.addEventListener('click', () => { state.perpendicular = true; syncMode(); });
+  countInput.addEventListener('input', () => {
+    state.count = Math.max(1, Math.min(40, Math.floor(Number(countInput.value) || 1)));
+    runBtn.textContent = `排 ${state.count} 台`;
+    if (state.mode === 'run') doRun();
+  });
+  gapInput.addEventListener('input', () => {
+    state.gap = Math.max(0, Math.min(5, Number(gapInput.value) || 0));
+    if (state.mode === 'run') doRun();
+    if (state.mode === 'ring') doRing();
+  });
+  runBtn.addEventListener('click', doRun);
+  ringBtn.addEventListener('click', doRing);
+  document.getElementById('clear').addEventListener('click', () => {
+    state.mode = 'none'; state.cars = []; state.workers = []; render();
+  });
+  headingInput.addEventListener('input', () => {
+    const v = Number(headingInput.value);
+    if (Number.isFinite(v)) { ANCHOR.rotationDeg = norm(v); if (state.mode === 'run') doRun(); }
+  });
+  document.getElementById('alignEdge').addEventListener('click', () => {
+    ANCHOR.rotationDeg = edgeAngle(ZONE, 0);
+    headingInput.value = String(Math.round(ANCHOR.rotationDeg));
+    doRun();
+  });
+
+  // 人员
+  document.getElementById('wRun').addEventListener('click', () => {
+    const count = Math.max(1, Math.min(40, Math.floor(Number(document.getElementById('wCount').value) || 1)));
+    const gap = Math.max(0.3, Number(document.getElementById('wGap').value) || 0.3);
+    const angle = norm(Number(document.getElementById('wAngle').value) || 0);
+    const t = rad(angle), c = Math.cos(t), s = Math.sin(t);
+    // 岗位排摆在分区左侧（避开停车排），沿左边向铺开——点位没有朝向，方向只在排布时用。
+    const base = edgeMid(ZONE, 3);
+    const start = { x: base.x + 4 - c * 6, y: base.y - s * 6 };
+    state.workers = Array.from({ length: count }, (_, i) => ({
+      position: { x: start.x + i * gap * c, y: start.y + i * gap * s },
+      rotationDeg: angle,
+    }));
+    render();
+  });
+  document.getElementById('wRing').addEventListener('click', () => {
+    state.workers = ringSlots(ZONE, 0.9, 2.6, false);
+    render();
+  });
+
+  syncMode();
+  doRun();
+  // 默认再摆一排岗位点，展示「同一个排布段对人员也成立」
+  document.getElementById('wRun').click();
+})();
+</script>
+</body>
+</html>

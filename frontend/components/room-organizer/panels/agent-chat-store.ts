@@ -578,28 +578,3 @@ export function formatDurationClock(ms: number): string {
   const seconds = totalSeconds % 60;
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
-
-/**
- * UI 验证用：种子几条假步骤并开一轮运行。不接任何真实管线。
- * 由主代理在真机走查时显式调用；不上线、不自动触发。
- */
-export function __demoStartMockRun(): void {
-  const now = Date.now();
-  commitRun({
-    ...IDLE_RUN,
-    isRunning: true,
-    startedAt: now - 15000,
-    thoughtCount: 3,
-    thoughts: [
-      { round: 1, at: now - 15000, text: '先把场地上已有的物件盘一遍，看看哪些能留、哪些要挪。' },
-      { round: 2, at: now - 13800, text: '量一下主舞台和观众席之间的间距，按 80 人发布会估一下桌位。' },
-      { round: 3, at: now - 13000, text: '主区摆 3 桌圆桌，每桌 8 人，留出主通道 1.8 米。' },
-    ],
-    stepLog: [
-      { toolName: 'list_items', durationMs: 1200, isReadonly: true, startedAt: now - 15000, thought: '先把场地上已有的物件盘一遍，看看哪些能留、哪些要挪。' },
-      { toolName: 'query_region', durationMs: 800, isReadonly: true, startedAt: now - 13800, thought: '量一下主舞台和观众席之间的间距，按 80 人发布会估一下桌位。' },
-      { toolName: 'layBanquet', durationMs: 6000, isReadonly: false, itemCount: 3, startedAt: now - 13000, thought: '主区摆 3 桌圆桌，每桌 8 人，留出主通道 1.8 米。' },
-    ],
-    steerNotes: [],
-  });
-}
