@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adoptLegacyOutdoorPlanForActivity,
   clearOutdoorProjectRecord,
+  copyOutdoorProjectRecord,
   createStarterOutdoorPlan,
   DEFAULT_OUTDOOR_PLAN_ANCHOR,
   DEFAULT_OUTDOOR_PROJECT_ID,
@@ -538,5 +539,52 @@ describe('read strips the legacy West Lake preset ground from the plan (B4 read-
     saveOutdoorProjectRecord({ v: 1, projectId: pid, name: '旧预设', createdAt: '2026-11-25T00:00:00.000Z', updatedAt: '2026-11-25T00:00:00.000Z',
       plan: { ...createStarterOutdoorPlan(), ground: { ...base, image: '/basemap/xihu-scenic-z15.jpg' } } }, store);
     expect(readOutdoorProjectRecord(pid, store)?.plan?.ground).toBeUndefined();
+  });
+});
+
+describe('copyOutdoorProjectRecord（复制草稿到新项目）', () => {
+  it('rejects blank or identical ids without writing a destination record', () => {
+    const storage = memoryStorage();
+    saveOutdoorProjectRecord(record(samplePlan()), storage);
+    expect(copyOutdoorProjectRecord('', 'house-new', storage)).toBe(false);
+    expect(copyOutdoorProjectRecord(PID, '', storage)).toBe(false);
+    expect(copyOutdoorProjectRecord(PID, PID, storage)).toBe(false);
+    expect(readOutdoorProjectRecord('house-new', storage)).toBeNull();
+  });
+
+  it('returns false when the source record does not exist, no destination draft is minted', () => {
+    const storage = memoryStorage();
+    expect(copyOutdoorProjectRecord('house-missing', 'house-new', storage)).toBe(false);
+    expect(readOutdoorProjectRecord('house-new', storage)).toBeNull();
+  });
+
+  it('copies plan / name / createdAt to the new id while leaving the source intact', () => {
+    const storage = memoryStorage();
+    const source = record(samplePlan(), { name: '源场地', createdAt: '2026-11-10T07:00:00.000Z' });
+    saveOutdoorProjectRecord(source, storage);
+
+    expect(copyOutdoorProjectRecord(PID, 'house-new', storage)).toBe(true);
+
+    const copied = readOutdoorProjectRecord('house-new', storage);
+    expect(copied).not.toBeNull();
+    expect(copied!.plan).toEqual(samplePlan());
+    expect(copied!.name).toBe('源场地');
+    expect(copied!.createdAt).toBe('2026-11-10T07:00:00.000Z');
+    // 源记录原样保留，未被复制动作改写。
+    const sourceAfter = readOutdoorProjectRecord(PID, storage);
+    expect(sourceAfter!.name).toBe('源场地');
+    expect(sourceAfter!.plan).toEqual(samplePlan());
+  });
+
+  it('reports failure when the destination write cannot persist', () => {
+    const storage = memoryStorage();
+    saveOutdoorProjectRecord(record(samplePlan()), storage);
+    const full: KeyValueStorage = {
+      getItem: key => storage.getItem(key),
+      removeItem: key => storage.removeItem(key),
+      setItem: () => { const error = new Error('quota'); error.name = 'QuotaExceededError'; throw error; },
+    };
+    expect(copyOutdoorProjectRecord(PID, 'house-new', full)).toBe(false);
+    expect(readOutdoorProjectRecord('house-new', storage)).toBeNull();
   });
 });
