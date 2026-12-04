@@ -184,6 +184,9 @@ P4 验收
 - **订正第十一批的甄别挂账（本批实测推翻五条旧判断）**：上文「第十一批甄别挂账」曾把 `lane-status` / `studio-settings-cache` / `guarded-storage` / `workspace-write-fence` 归为「模块单例（跨用例需 resetModules）」、把 `agent-vision` 归为「网络或异步存储适配」，并据此写下「均无纯逻辑新增缺口」。本批实测证明这五个都是纯逻辑且可测：模块单例用 `vi.resetModules()` + 动态 import 逐用例重置即可，`agent-vision` 零网络零存储。**该条结论作废**。差集由 **88 降到 82**（净减 6、无新增）。本轮开头同脚本曾测得 87，与 88 差 1 未复现；仓库完整性已核：960 源文件 / 981 测试文件，git 跟踪的 981 个前端测试文件全部在位、无删除项、无新增未跟踪 `.ts/.tsx`（`5c89a1c1` 提交说明里写的「其余 81 个」以本条 82 为准）。仍挂账的 82 个按既有分类（演示数据、three 场景/材质构造、React 组件装配、hook 接线、纯数据常量、网络/异步存储、Canvas/WebAudio），本批未新增判定。
 - **本批仍不推送**（ahead 31 / behind 0）：推送闸未达成——真机 3002 写链路（放件落盘、PNG/PDF 成图、送出评审链接云端快照）尚未在干净窗口验过；lease 双实例写锁根因在独占 `room-organizer.tsx` 外壳，未 HANDOFF 登记 + 成套测试前不动。本批 6 个套件亦未加入 `scripts/release-gate.mjs` 的 `CORE_TESTS`（治理配置，已标需人 review）。
 
+- **本批落码后前端全量复核（12-05，`5c89a1c1` 之后）**：`npx vitest run` 全量 **975 files passed / 6 skipped（981）**、**12237 passed / 141 skipped（12378）**、**0 failed、exit 0**（469.07 s）。相对集成后基线（969 files / 12172 passed / 141 skipped / 12313）正好 **+6 files / +65 tests**，无新增断言红、无墙钟红——本批里会重置模块（`vi.resetModules()`）与桩全局（`vi.stubGlobal` / `vi.mock`）的套件没有污染其它文件。
+- **侦察发现一处死标签残留（未改，留 review）**：`components/room-organizer/lib/draft-zone-circulation.ts:49` 行首有孤立的 `cial:`，由 `4459bcc5`（2026-11-19，户外/婚礼 Agent 线）带入，HEAD 与 `origin/main` 都有。JS 里 `label: for(...)` 是合法标签语句，全文没有 `continue cial` / `break cial` 引用它，属**死标签、零行为**：`tsc --noEmit` 0、eslint 0 error（未触发 `no-unused-labels`）。按 `^[A-Za-z_$][\w$]{1,12}:\s*(for|if|while|do|switch)\b` 全仓扫 `*.ts|tsx|js|mjs` **仅此 1 处**。未就地删：该文件属并行 Agent 线的功能区，本轮纪律是「只改任务点名的文件」，建议由该线作者或下一批单独一笔清掉。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
