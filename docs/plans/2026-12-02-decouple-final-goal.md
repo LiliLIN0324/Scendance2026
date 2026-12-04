@@ -236,6 +236,14 @@ P4 验收
   - 验证：定向 5 文件 **69 绿**；前端 `tsc --noEmit` **0**（过程中 tsc 抓到我自己一处错：`exactOptionalPropertyTypes` 下不能传 `terrain: undefined`，改成解构删字段）；五个文件 eslint **0 error 0 warning**（过程中修掉三处 `import/order`）；回归扫描 `components/room-organizer/three` + `components/room-organizer/lib` + `components/room-organizer/hooks` + 顶层 `lib` **810 files / 9792 passed / 23 skipped（9815）/ 0 failed / exit 0 / 150.72 s**（`%TEMP%\scd-batch20-regress.log`）。差集 **44 → 39**。本批只加测试、无生产码改动，全量留到下一批收口时统一重跑。
 - **需要人知晓：远端 `main` 在 03:13:51 被一次 push 推进**（`refs/remotes/origin/main` 的 reflog 记 `update by push`），远端 `main` 现为 `4047a2cd`，含第十八批四片与台账。**本次会话没有执行过 `git push`**（那个窗口在跑 vitest/tsc/eslint），推送者是同一克隆里的另一条线或人。已按纪律不改写远端历史（不 force、不 reset），只记录事实；`e63b88e5`（色彩档案护栏）与 `9895e9b0`（两处缺陷修复 + 样式护栏）仍留本地未推送。推送闸（真机 3002 写链路 console 0 error）**仍未达成**。
 
+- **第二十一批：`plan-props-builder` 2D 设施与 3D 物料对位护栏 84 例（12-05，只加测试、生产码零改动）**
+  - **为什么先补它**：这是 P2-g「2D 设施与 3D 物料对位」的唯一实现（21.8 KB，零测试）。坏掉的表现是「平面图上摆的帐篷和三维里立起来的东西不是同一件」，而且不报错——只能靠人眼看出来。
+  - **先摸底再写断言**：先写一次性探针（已删除，不在仓库）打印真实包围盒，避免凭空猜口径。4×3 占地实测：tent 6 件 / x±2.18 y0..3.11 z±1.68；stage 10 件 / x±2 y0..4.88 z±1.5；kiosk 8 件 / x±2.12 y0..2.39 z±1.62；foodTruck 9 件 / x±2 y0..2.59 z−1.55..2.345（遮阳篷朝 +z 外挑）；toilet 5 件 / x±2 y0..2.35 z±1.5；post 4 件 / x±2.24 y0..2.39 z±1.68；bin 4 件 / x±1.763 y0..1.095 z±0.827（**两只桶只占中心一带、不铺满占地**——这是造型选择，护栏按实测钉住，不要求它铺满）；`misc` + 未知 templateId → 空组；`misc` + `booth-2x2` → 1 个隐藏的 `plan-sticker` 网格；尺寸 0.1×0.1 时按 0.6 m 下限建（tent x±0.48、bin x±0.3616）。
+  - **护栏内容**：jsdom + 记录型 2D 上下文替身 + `vi.hoisted` 贴纸状态 + 部分 mock `../lib/oneplan-stickers`（只覆盖 `getOneplanStickerImage` / `getOneplanTintedStickerCanvas` / `preloadOneplanStickers` / `subscribeOneplanStickerLoads`，其余走 `importOriginal`）+ 全 mock `../lib/oneplan-library`。覆盖：七类建模的零件清单 / 不透明 / 投影 / 贴地 / 包络 / 高度区间 / 尺寸夹紧 / 结构确定性；**贴纸优先于 kind 的分支优先级**；`buildPlanGroundSticker` 的「隐藏地贴 → 图片加载完成后重绘 → 二次重绘释放旧纹理 → `planStickerDispose` 退订 + 释放 + 幂等」；scale 铺满 / icon 居中；画布尺寸与 90° 转向；芯片底色（深色 vs 活动包主题色）；`buildGroundLabel` 的画布口径与三条降级返回 null。
+  - **过程中修掉四处自己的测试错（均非产品缺陷）**：① float32 下 4 m 的墙读回 3.9999999，断言改带 0.1 mm 容差；② three 的 `Material.needsUpdate` 只有 setter、读回是 `undefined`，改断 `material.version` 递增（换纹理必须重编译，这条正是要钉的）；③ `getContext` 替身写成箭头函数，`this` 不是画布元素，画布尺寸断言读到 `undefined`，改普通函数 + `this` 形参；④ `ArrayLike<number>` 不能直接 `for…of`（tsc 抓到），改 `Array.from`。另按 `import/order` 调了两处 type import 顺序。
+  - 验证：定向 **1 文件 / 84 绿**；前端 `tsc --noEmit` **0**；该文件 eslint **0 error 0 warning**；全量 **1008 files passed / 6 skipped（1014）**、**12757 passed / 141 skipped（12898）**、**0 failed / exit 0 / 290.08 s**（`%TEMP%\scd-front-full21.log`）。相对第十九批那次全量（1002 / 12604）多 **+6 files / +153 tests**，拆开正好是「第二十批 5 文件 69 例 + 本批 1 文件 84 例」，没有不明来源的增量。差集 **39 → 38**（`plan-props-builder` 的 BaseName 首次出现在测试文本里）。
+  - 本批不改生产码，不碰独占五文件与几何基线，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
