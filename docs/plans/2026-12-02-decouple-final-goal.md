@@ -342,6 +342,15 @@ P4 验收
   - 验证：定向 **3 文件 / 83 绿**；前端 `tsc --noEmit` **0**；六个改动文件 eslint **0 error**（唯一 1 条 `react-hooks/exhaustive-deps` warning 是 HEAD 既有——`bundles` 的 `tick` 依赖是有意用来强制重读的，`git show HEAD:` 已核对）；前端全量 **1037 files passed / 6 skipped（1043）、13290 passed / 141 skipped（13431）、0 failed / exit 0 / 301.36 s**（`%TEMP%\scd-front-full31.log`），相对第二十九批（1037 / 13280）**文件数不变、+10 tests**，正好等于本批三条护栏增量，无不明来源；`npm run gate` **PASS 4 steps / 185.8 s / exit 0**（静态导出 build 154.2 s、`check-oneplan-artifacts` 扫 3425 产物违规 0、`strip-internal-learning` 无需剥除，`%TEMP%\scd-gate31.log`）。后端与根 `typecheck` 本批未动故未重跑。
   - 本批改了 3 个生产文件（`yuquan-planner.tsx`、`style-bundles.ts`、`style-bundle-panel.tsx`），都不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review 这三处：行为变化都是「本机存档读不出 / 存不进时不再静默丢数据，并给出一句事实提示」。
 
+- **第三十二批：修两处「提示与实际行为不符 / 计数多扣」的真实缺陷（12-05，改生产码 2 文件 + 护栏 2 文件）**
+  - 选题：把第三十一批刻意没改、只记录的两条拿回来修——① `official-notices.ts` 同一条通知连续点开会**多扣一次未读**；② `local-glb-import.tsx` 一次拖进多个文件时的「一次只导入一个」提醒**只在解析进行中可见**，随后被导入结果覆盖，而且文案（「请先删到只剩一个再拖进来」）与实际行为（仍导入第一个）不符。两处都在纯前端本地层，不碰契约 / DB / 迁移 / 独占五文件 / 几何基线。
+  - **官方通知（`components/room-organizer/lib/official-notices.ts`）**：`read()` 原来无条件 `setUnread(count => Math.max(0, count - 1))`，同一条点两次（面板连点、或列表刷新前后各点一次）就多扣一次。现在加 `noticesRef` 同步记一份列表（`load` 成功与 `!userId` 分支都同步写 ref，避免读到旧状态），`read()` 先判 `wasUnread = target !== undefined && !target.readAt`，**只在真未读时扣一次**，映射后的 `next` 同步写回 ref。原有三条语义不变：未读不会扣成负数、已有 `readAt` 不覆盖服务端时间、记已读失败本地不动。
+  - **本机 GLB 导入（`components/room-organizer/panels/local-glb-import.tsx`）**：多文件提醒从「与导入结果共用状态行」改成**单独一行** `sc-glb-many`（`role="alert"`，card / tile 两个 variant 都渲染），与导入结果行并存，下一次导入尝试（单文件拖入或点选）开始时清掉；`onDrop` 不再先写状态行再被覆盖，改为把「是不是拖了多个」作为参数传给 `importFile(file, droppedMany)`。文案改成与实际行为相符：**「一次只导入一个 .glb；这次只导入了第一个，其余请逐个拖进来。」**「只导入第一个文件」这条契约不变。
+  - **护栏增量（2 个文件 / 36 → 42 例，+6）**：`official-notices.test.ts` 12 → **15**（已读通知再点开不扣、同一条连点两次只扣一次、本地列表根本没有该 id 时不扣）；`local-glb-import.test.tsx` 24 → **27**（把原「只导入第一个」那条扩成「提醒单独一行且在导入结果出来之后仍在、逐字断言」，另加单文件拖入无提醒、多文件之后再拖单文件提醒消失、点选单文件无提醒）。
+  - **刻意没改 / 仍挂账**：`saveStyleRun` 仍吞存储异常（只丢一条使用记录）；`draft-zone-circulation.ts:49` 死标签属并行线；案例页「选中面板只显示当前选中摊位的检查结果」仍是现状；玉泉主池标签 27.6 m vs 几何 27.66 m 属舍入内、非缺陷；图标语义两处、`kind-icons.tsx` 注释与现状不符、`plotcraft/icon.tsx` 死符号、三个未登记 `-fill.svg`、`check:changelog` / `check:config` 历史红、`CORE_TESTS` 是否收录新套件等仍留人 review。
+  - 验证：定向 **2 文件 / 42 绿**（official-notices 15 / local-glb-import 27）；前端 `tsc --noEmit` **0**；四个改动文件 eslint **0 error**（唯一 1 条 `import/order` warning 是 HEAD 既有，`git show HEAD:` 已核对）；前端全量 **1037 files passed / 6 skipped（1043）、13296 passed / 141 skipped（13437）、0 failed / exit 0 / 301.81 s**（`%TEMP%\scd-front-full32.log`），相对第三十一批（1037 / 13290）**文件数不变、+6 tests**，正好等于本批两条护栏增量，无不明来源；`npm run gate` **PASS 4 steps / 184.9 s / exit 0**（静态导出 build 152.0 s、`check-oneplan-artifacts` 扫 3426 产物违规 0、`strip-internal-learning` 无需剥除，`%TEMP%\scd-gate32.log`）。后端与根 `typecheck` 本批未动故未重跑。
+  - 本批改了 2 个生产文件（`official-notices.ts`、`local-glb-import.tsx`），都不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review 这两处：行为变化都是「计数不再多扣、提醒不再被覆盖且与实际行为一致」。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎

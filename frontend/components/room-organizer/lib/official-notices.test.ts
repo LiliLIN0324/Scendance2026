@@ -191,6 +191,51 @@ describe('useOfficialNotices 的已读动作', () => {
     expect(result.current.notices[0]!.readAt).toBeNull();
     expect(result.current.unread).toBe(1);
   });
+
+  it('已经读过的通知再点开一次：未读不再多扣', async () => {
+    const { useOfficialNotices } = await fresh();
+    listOfficialNotices.mockResolvedValue([notice('n1', '2026-11-30T08:00:00.000Z'), notice('n2')]);
+    listOfficialUnread.mockResolvedValue({ count: 1 });
+    markOfficialNoticeRead.mockResolvedValue({ marked: 1 });
+    const { result } = renderHook(() => useOfficialNotices(controller, 'u1'));
+    await waitFor(() => expect(result.current.notices).toHaveLength(2));
+
+    act(() => result.current.read('n1'));
+    await waitFor(() => expect(markOfficialNoticeRead).toHaveBeenCalledWith(controller, 'n1'));
+    expect(result.current.unread).toBe(1);
+    expect(result.current.notices[0]!.readAt).toBe('2026-11-30T08:00:00.000Z');
+  });
+
+  it('同一条连点两次：未读只扣一次', async () => {
+    const { useOfficialNotices } = await fresh();
+    listOfficialNotices.mockResolvedValue([notice('n1'), notice('n2')]);
+    listOfficialUnread.mockResolvedValue({ count: 2 });
+    markOfficialNoticeRead.mockResolvedValue({ marked: 1 });
+    const { result } = renderHook(() => useOfficialNotices(controller, 'u1'));
+    await waitFor(() => expect(result.current.notices).toHaveLength(2));
+
+    act(() => {
+      result.current.read('n1');
+      result.current.read('n1');
+    });
+    await waitFor(() => expect(markOfficialNoticeRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.notices[0]!.readAt).not.toBeNull());
+    expect(result.current.unread).toBe(1);
+  });
+
+  it('本地列表里没有这条 id（过期条目）：未读不扣', async () => {
+    const { useOfficialNotices } = await fresh();
+    listOfficialNotices.mockResolvedValue([notice('n1')]);
+    listOfficialUnread.mockResolvedValue({ count: 1 });
+    markOfficialNoticeRead.mockResolvedValue({ marked: 1 });
+    const { result } = renderHook(() => useOfficialNotices(controller, 'u1'));
+    await waitFor(() => expect(result.current.notices).toHaveLength(1));
+
+    act(() => result.current.read('gone'));
+    await waitFor(() => expect(markOfficialNoticeRead).toHaveBeenCalledWith(controller, 'gone'));
+    expect(result.current.unread).toBe(1);
+    expect(result.current.notices).toHaveLength(1);
+  });
 });
 
 describe('useOfficialUnread', () => {

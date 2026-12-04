@@ -6,7 +6,7 @@
  * 或「提示跟真实原因不符」：
  * ① 校验拒绝（不是 .glb / 空文件 / 超 10 MB）必须给出能照着改的一句话，且不能进解析；
  * ② 导入成功必须立刻把模型作为 `local_sample` 落画布，并说清「只在本机本次编辑有效」；
- * ③ 一次拖进多个文件要提醒「一次只导入一个」，但仍按第一个文件继续（现状行为，钉住）；
+ * ③ 一次拖进多个文件仍按第一个文件继续，且「一次只导入一个」的提醒单独一行、不会被导入结果覆盖（第三十二批修）；
  * ④ 重命名的三条出口（回车 / 失焦 / Esc）不能互相打架——Esc 取消后失焦不能再提交一次。
  *
  * `../three/glb-assets`（three 解析 + 会话缓存）换桩；`../lib/glb-import` 的校验与文案用生产实现。
@@ -156,6 +156,13 @@ describe('LocalGlbImport 文件入口', () => {
     await waitFor(() => expect(assets.importLocalGlb).not.toHaveBeenCalled());
     expect(message()).toBeNull();
   });
+
+  it('点选单个文件：没有「一次只导入一个」提醒', async () => {
+    const { container } = view();
+    await pick(container, glbFile());
+    await waitFor(() => expect(assets.importLocalGlb).toHaveBeenCalledTimes(1));
+    expect(container.querySelector('.sc-glb-many')).toBeNull();
+  });
 });
 
 describe('LocalGlbImport 拖拽', () => {
@@ -170,15 +177,35 @@ describe('LocalGlbImport 拖拽', () => {
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
   });
 
-  it('一次拖进多个：只导入第一个文件', async () => {
-    // 现状：面板会先写一句「一次只导入一个 .glb；请先删到只剩一个再拖进来。」，但紧接着的
-    // importFile 会用导入结果（成功句或校验原因）覆盖状态行，所以那句提醒实际上只存在于
-    // 解析进行中。这里只钉「只导入第一个」这条契约，提醒被覆盖的事记在台账里待人定夺。
+  it('一次拖进多个：只导入第一个文件，提醒单独一行且不被导入结果覆盖', async () => {
     const { container, onAdd } = view();
     drop(container, [glbFile('甲.glb'), glbFile('乙.glb')]);
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
     expect(assets.importLocalGlb).toHaveBeenCalledTimes(1);
     expect((assets.importLocalGlb.mock.calls[0][0] as File).name).toBe('甲.glb');
+    // 2026-12-05 第三十二批：提醒从「共用状态行」改成单独一行，导入结果出来之后仍在。
+    const many = container.querySelector('.sc-glb-many') as HTMLElement;
+    expect(many.getAttribute('role')).toBe('alert');
+    expect(many.textContent).toBe('一次只导入一个 .glb；这次只导入了第一个，其余请逐个拖进来。');
+    expect((container.querySelector('.sc-glb-status') as HTMLElement).textContent).toContain('已导入「展台」');
+  });
+
+  it('单文件拖入：没有「一次只导入一个」提醒', async () => {
+    const { container, onAdd } = view();
+    drop(container, [glbFile()]);
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(container.querySelector('.sc-glb-many')).toBeNull();
+  });
+
+  it('多文件之后再拖一个单文件：提醒消失', async () => {
+    const { container, onAdd } = view();
+    drop(container, [glbFile('甲.glb'), glbFile('乙.glb')]);
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(container.querySelector('.sc-glb-many')).not.toBeNull();
+
+    drop(container, [glbFile('丙.glb')]);
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(2));
+    expect(container.querySelector('.sc-glb-many')).toBeNull();
   });
 
   it('拖进来零个文件：不出提示、不导入', async () => {

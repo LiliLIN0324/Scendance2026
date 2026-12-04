@@ -32,10 +32,12 @@ export function useOfficialNotices(controller: BackendSession, userId: string): 
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const requestRef = useRef(0);
+  /** 读已读动作要看「这条当时读没读过」，用 ref 同步记一份，避免连点两次时读到旧状态。 */
+  const noticesRef = useRef<OfficialNotice[]>([]);
 
   useEffect(() => {
     const request = ++requestRef.current;
-    if (!userId) { setNotices([]); setUnread(0); setError(''); return undefined; }
+    if (!userId) { noticesRef.current = []; setNotices([]); setUnread(0); setError(''); return undefined; }
     let alive = true;
     setLoading(true);
     const load = async () => {
@@ -45,6 +47,7 @@ export function useOfficialNotices(controller: BackendSession, userId: string): 
           listOfficialUnread(controller),
         ]);
         if (!alive || request !== requestRef.current) return;
+        noticesRef.current = list;
         setNotices(list);
         setUnread(unreadResult.count);
         setError('');
@@ -65,10 +68,16 @@ export function useOfficialNotices(controller: BackendSession, userId: string): 
   const read = useCallback((noticeId: string) => {
     void markOfficialNoticeRead(controller, noticeId)
       .then(() => {
-        setNotices(list => list.map(item => item.id === noticeId
+        const current = noticesRef.current;
+        const target = current.find(item => item.id === noticeId);
+        // 已经读过的（或本地根本没有这条）不再扣未读：同一条点两次不能多扣一次。
+        const wasUnread = target !== undefined && !target.readAt;
+        const next = current.map(item => item.id === noticeId
           ? { ...item, readAt: item.readAt ?? new Date().toISOString() }
-          : item));
-        setUnread(count => Math.max(0, count - 1));
+          : item);
+        noticesRef.current = next;
+        setNotices(next);
+        if (wasUnread) setUnread(count => Math.max(0, count - 1));
         // 本地列表已更新，只通知未读徽标刷新，不再唤醒自身做全量重拉。
         notifyOfficialChanged();
       })

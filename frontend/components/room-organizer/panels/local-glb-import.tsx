@@ -46,11 +46,14 @@ export function LocalGlbImport({ onAdd, disabled = false, variant = 'tile' }: Lo
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [manyHint, setManyHint] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
-  async function importFile(file: File | undefined): Promise<void> {
+  async function importFile(file: File | undefined, droppedMany = false): Promise<void> {
     if (!file || busy) return;
+    // 「一次拖进多个」这条提醒单独一行，不跟导入结果共用状态行——否则会被结果覆盖掉。
+    setManyHint(droppedMany);
     const reason = validateLocalGlbPick(file);
     if (reason) { setStatus({ kind: 'error', text: reason }); return; }
     setBusy(true);
@@ -78,8 +81,7 @@ export function LocalGlbImport({ onAdd, disabled = false, variant = 'tile' }: Lo
     setOver(false);
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
-    if (files.length > 1) setStatus({ kind: 'error', text: '一次只导入一个 .glb；请先删到只剩一个再拖进来。' });
-    void importFile(files[0]);
+    void importFile(files[0], files.length > 1);
   }
 
   function addAgain(asset: ImportedGlbAsset): void {
@@ -109,6 +111,12 @@ export function LocalGlbImport({ onAdd, disabled = false, variant = 'tile' }: Lo
   const message = status && (
     <p className={`sc-material-note sc-glb-status${status.kind === 'error' ? ' sc-warning' : ' sc-note'}`} role={status.kind === 'error' ? 'alert' : 'status'}>
       {status.text}
+    </p>
+  );
+
+  const manyNote = manyHint && (
+    <p className="sc-material-note sc-glb-many sc-warning" role="alert">
+      一次只导入一个 .glb；这次只导入了第一个，其余请逐个拖进来。
     </p>
   );
 
@@ -163,6 +171,7 @@ export function LocalGlbImport({ onAdd, disabled = false, variant = 'tile' }: Lo
           {renaming !== asset.key && <button type="button" className="sc-glb-chip-edit" aria-label={`重命名 ${asset.name}`} title="重命名" onClick={() => startRename(asset)}><Pencil size={12}/></button>}
         </li>)}
       </ul>}
+      {manyNote}
       {message}
     </div>;
   }
@@ -189,6 +198,7 @@ export function LocalGlbImport({ onAdd, disabled = false, variant = 'tile' }: Lo
         ? renameForm(asset)
         : <button type="button" className="sc-material-star sc-glb-edit" aria-label={`重命名 ${asset.name}`} title="重命名" onClick={() => startRename(asset)}><Pencil size={12}/></button>}
     </div>)}
+    {manyNote}
     {message}
   </>;
 }
