@@ -233,7 +233,13 @@ describe('independent customer review panel', () => {
     expect(actions.capture).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByRole('button', { name: '下载评审文件（HTML）' }));
     expect(downloadTextFile).toHaveBeenCalledWith(expect.any(String), 'text/html;charset=utf-8', original);
-  }, 20000);
+  /**
+   * 这条要在内存里搬 ~12.6 MB 的 base64 才能越过 `checkedImages` 的 12 MiB 合并上限
+   * （单张 4 MiB 解码上限 × 3 张，去掉前缀后刚好过线），jsdom 还要把这串塞进 srcdoc。
+   * 默认/20 s 预算在本机并行跑全量时不够，会以「Test timed out」误报；断言一条未动，
+   * 只给足搬运时间——它测的是上限判定，不是耗时。
+   */
+  }, 60000);
 
   it.each(['summary', 'pending', 'brief', 'design', 'image', 'reference'] as const)('invalidates the old file when %s changes', async field => {
     setup(); generate(); await screen.findByTitle('客户评审预览');
