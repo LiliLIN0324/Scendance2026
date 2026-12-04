@@ -67,6 +67,8 @@ export function isRecordedImageryStyle(value: unknown): value is RecordedImagery
 export function styleFromProvider(source: string | null | undefined): RecordedImageryStyle {
   if (source === 'amap-satellite' || source === 'esri-satellite' || source === 'img') return 'satellite';
   if (source === 'carto-dark') return 'dark';
+  // 2026-12-05：夜间图源算「深色」；白模归「地图」（它不是暗色，不自带注记）。
+  if (source === 'amap-night') return 'dark';
   if (source === 'carto-light') return 'light';
   return 'map';
 }

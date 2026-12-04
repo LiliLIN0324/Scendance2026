@@ -148,6 +148,8 @@ export type ProbePublicSource =
   | 'amap-satellite'
   | 'amap-streets'
   | 'amap-streets-labels'
+  | 'amap-blank'
+  | 'amap-night'
   | 'esri-satellite';
 
 export const PROBE_PUBLIC_SOURCES: readonly ProbePublicSource[] = [
@@ -157,6 +159,8 @@ export const PROBE_PUBLIC_SOURCES: readonly ProbePublicSource[] = [
   'amap-satellite',
   'amap-streets',
   'amap-streets-labels',
+  'amap-blank',
+  'amap-night',
   'esri-satellite',
 ];
 
@@ -228,6 +232,21 @@ export const PUBLIC_SOURCE_SPECS: Record<ProbePublicSource, PublicSourceSpec> = 
   // Esri World Imagery 实测：巴黎 z16 真影像、Victoria 内港 z18 真航拍，z15–z19 逐级出图，
   // 响应带 `Access-Control-Allow-Origin: *`（能直接进 canvas 拼 3D 贴地纹理），无需 key。
   // 使用边界：公开免费层，需保留署名并遵守 Esri 用量政策；商用重负载另议（规划稿 §5.4）。
+  // 2026-12-05 用户「白模我也要深色我也要」：视觉类补两档。
+  // 白模 = 高德 style 9（比街道更浅、只留楼块与路形），直连即可，不需 key。
+  'amap-blank': {
+    id: 'amap-blank',
+    label: '高德白模',
+    urlTemplate: 'https://webst01.is.autonavi.com/appmaptile?style=9&x={x}&y={y}&z={z}',
+    attribution: '© 高德地图',
+  },
+  // 夜间 = 同源端点：高德 7+8 合成后反相压暗（高德自身没有暗色瓦片）。
+  'amap-night': {
+    id: 'amap-night',
+    label: '高德夜间',
+    urlTemplate: '/api/amap-night-tiles?z={z}&x={x}&y={y}',
+    attribution: '© 高德地图',
+  },
   'esri-satellite': {
     id: 'esri-satellite',
     label: '全球卫星',
@@ -265,6 +284,9 @@ export function basemapSourceAttribution(source: ProbePublicSource | TdtProbeLay
       return '© 高德地图 · 卫星影像';
     case 'amap-streets':
     case 'amap-streets-labels':
+      return '© 高德地图';
+    case 'amap-blank':
+    case 'amap-night':
       return '© 高德地图';
     case 'esri-satellite':
       return '© Esri · World Imagery 卫星影像';

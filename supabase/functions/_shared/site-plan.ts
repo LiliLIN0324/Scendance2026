@@ -430,7 +430,7 @@ export const planGroundSchema = z.strictObject({
   polygon: z.array(planGeoPointSchema).min(3).max(64).optional(),
   center: planGeoPointSchema.optional(),
   frame: planMapGroundFrameSchema.optional(),
-  source: z.enum(['osm', 'carto-light', 'carto-dark', 'amap-satellite', 'amap-streets', 'amap-streets-labels', 'esri-satellite']).optional(),
+  source: z.enum(['osm', 'carto-light', 'carto-dark', 'amap-satellite', 'amap-streets', 'amap-streets-labels', 'amap-blank', 'amap-night', 'esri-satellite']).optional(),
   capturedAt: z.string().min(1).max(40).optional(),
 });
 export type PlanGround = z.infer<typeof planGroundSchema>;

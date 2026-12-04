@@ -24,8 +24,12 @@ type Cb = (status: string, result: unknown) => void;
 
 class FakePlaceSearch {
   static calls: { kw: string; cb: Cb }[] = [];
+  static nearbyCalls: { kw: string; center: [number, number]; radius: number; cb: Cb }[] = [];
   constructor(public opts: Record<string, unknown>) {}
   search(kw: string, cb: Cb) { FakePlaceSearch.calls.push({ kw, cb }); }
+  searchNearBy(kw: string, center: [number, number], radius: number, cb: Cb) {
+    FakePlaceSearch.nearbyCalls.push({ kw, center, radius, cb });
+  }
 }
 
 class FakeAutoComplete {
@@ -36,6 +40,7 @@ class FakeAutoComplete {
 
 class FakeMap {
   zoomCalls: { zoom: number; center: [number, number] }[] = [];
+  styleCalls: string[] = [];
   /** 事件回调：测试用 click() 模拟在地图上点一下。 */
   handlers: Record<string, ((event: unknown) => void)[]> = {};
   constructor(public container?: unknown, public options?: unknown) {}
@@ -49,13 +54,17 @@ class FakeMap {
   }
   setFitView() {}
   resize() {}
+  getCenter() { return { lng: 120.14, lat: 30.25 }; }
+  setMapStyle(style: string) { this.styleCalls.push(style); }
 }
 
 /** 最近一次建出来的 FakeMap，测试用它模拟点击。 */
 let lastMap: FakeMap | null = null;
 
-/** 高德卫星切片层被 setMap 的次数（应为 0：不再默认叠卫星切片）。 */
-let tileLayerCalls = 0;
+/** 底图层的挂载/摘除顺序（卫星→注记，摘的时候反过来也不该漏）。 */
+let layerEvents: string[] = [];
+/** 周边点位的标记：on 记一次挂图，off 记一次摘除。 */
+let markerEvents: string[] = [];
 
 const AMapStub = {
   PlaceSearch: FakePlaceSearch,
@@ -67,8 +76,14 @@ const AMapStub = {
     }
   },
   MouseTool: class { on() {} close() {} polygon() {} polyline() {} },
-  // 2026-11-11 用户 m00690：选址地图不再默认叠高德卫星切片，这里记录调用次数以便断言。
-  TileLayer: { Satellite: class { setMap() { tileLayerCalls += 1; } show() {} } },
+  // 2026-12-05 用户改判：选址地图默认「卫星+注记」，标准/路况可选。
+  TileLayer: {
+    Satellite: class { setMap(target?: unknown) { layerEvents.push(target ? 'satellite:on' : 'satellite:off'); } show() {} },
+    RoadNet: class { setMap(target?: unknown) { layerEvents.push(target ? 'roadnet:on' : 'roadnet:off'); } show() {} },
+    Traffic: class { setMap(target?: unknown) { layerEvents.push(target ? 'traffic:on' : 'traffic:off'); } show() {} },
+  },
+  CircleMarker: class { constructor(public options?: Record<string, unknown>) {} setMap(target?: unknown) { markerEvents.push(target ? 'on' : 'off'); } },
+  Marker: class { constructor(public options?: Record<string, unknown>) {} setMap(target?: unknown) { markerEvents.push(target ? 'on' : 'off'); } },
   Polygon: class {
     path: unknown[] = [];
     options: Record<string, unknown>;
@@ -114,17 +129,64 @@ describe('AmapVenuePicker（MAP-01 找地点：联想/竞态/取消）', () => {
   afterEach(cleanup);
   beforeEach(() => {
     FakePlaceSearch.calls = [];
+    FakePlaceSearch.nearbyCalls = [];
     FakeAutoComplete.calls = [];
-    tileLayerCalls = 0;
+    layerEvents = [];
+    markerEvents = [];
     localStorage.setItem('scendance:amap-key', 'test-key');
     localStorage.setItem('scendance:amap-security', 'test-security');
     (window as unknown as { AMap?: unknown }).AMap = AMapStub;
   });
 
-  it('选址地图不再默认叠高德卫星切片（用户 m00690）', async () => {
+  it('默认卫星+注记：街道店铺都看得见，标准与路况可切（用户 2026-12-05）', async () => {
     await renderPicker();
     await waitFor(() => expect(lastMap).toBeTruthy());
-    expect(tileLayerCalls).toBe(0);
+    // 卫星在下、注记在上，这一层就是「店铺/医院/路名」的来源
+    await waitFor(() => expect(layerEvents).toEqual(['satellite:on', 'roadnet:on']));
+
+    fireEvent.click(screen.getByRole('button', { name: '标准' }));
+    await waitFor(() => expect(layerEvents.slice(-2)).toEqual(['satellite:off', 'roadnet:off']));
+    expect(screen.getByRole('button', { name: '标准' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: '路况' }));
+    await waitFor(() => expect(layerEvents.at(-1)).toBe('traffic:on'));
+  });
+
+  it('夜间用高德自己的暗色样式（用户 2026-12-05）', async () => {
+    await renderPicker();
+    await waitFor(() => expect(lastMap).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: '夜间' }));
+    await waitFor(() => expect(lastMap!.styleCalls).toContain('amap://styles/dark'));
+    // 夜间纯底图，不叠卫星/注记
+    await waitFor(() => expect(layerEvents.slice(-2)).toEqual(['satellite:off', 'roadnet:off']));
+  });
+
+  it('周边点位：按当前视野中心搜，换类型先摘旧点（用户 2026-12-05）', async () => {
+    await renderPicker();
+    await waitFor(() => expect(lastMap).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: '充电' }));
+    await waitFor(() => expect(FakePlaceSearch.nearbyCalls).toHaveLength(1));
+    expect(FakePlaceSearch.nearbyCalls[0]!.kw).toBe('充电桩');
+    expect(FakePlaceSearch.nearbyCalls[0]!.center).toEqual([120.14, 30.25]);
+    expect(FakePlaceSearch.nearbyCalls[0]!.radius).toBe(1500);
+
+    FakePlaceSearch.nearbyCalls[0]!.cb('complete', {
+      poiList: { pois: [
+        { id: 'c1', name: '国网充电站', location: { lng: 120.14, lat: 30.25 } },
+        { id: 'c2', name: '特来电', location: { lng: 120.15, lat: 30.26 } },
+        { id: 'c3', name: '没坐标' },
+      ] },
+    });
+    await waitFor(() => expect(screen.getByTestId('nearby-status').textContent).toContain('2 个充电点'));
+    expect(markerEvents.filter(event => event === 'on')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: '停车' }));
+    await waitFor(() => expect(FakePlaceSearch.nearbyCalls).toHaveLength(2));
+    expect(FakePlaceSearch.nearbyCalls[1]!.kw).toBe('停车场');
+    // 旧的两枚先摘掉，再画新的
+    expect(markerEvents.filter(event => event === 'off')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '充电' }).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('连续搜索：慢的旧响应不覆盖新结果', async () => {

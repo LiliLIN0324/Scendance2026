@@ -83,6 +83,9 @@ describe('置顶：只能进同类槽位', () => {
     expect(slotRoleForSource('amap-streets-labels')).toBe('streets');
     expect(slotRoleForSource('osm')).toBe('streets');
     expect(slotRoleForSource('carto-light')).toBe('tone');
+    // 2026-12-05：白模与夜间都在「单色/视觉」档，可置顶替掉 Carto。
+    expect(slotRoleForSource('amap-blank')).toBe('tone');
+    expect(slotRoleForSource('amap-night')).toBe('tone');
     expect(slotRoleForSource('amap-satellite')).toBe('satellite');
   });
 });
