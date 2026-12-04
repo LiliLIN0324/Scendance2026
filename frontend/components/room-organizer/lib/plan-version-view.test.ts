@@ -70,6 +70,13 @@ describe('versionFromStore', () => {
     expect(view.dirty).toBe(true);
   });
 
+  it('keeps the dirty flag on an empty store row without identity fields', () => {
+    const view = versionFromStore(storeState({ snapshot: undefined, revision: 0, dirty: true }));
+    expect(view.dirty).toBe(true);
+    expect(view.planId).toBeNull();
+    expect(view.revision).toBeNull();
+  });
+
   it('drops identity fields for an empty store row', () => {
     const view = versionFromStore(storeState({ revision: 0, snapshot: undefined, dirty: false }));
     expect(view).toEqual<PlanVersionView>({ planId: null, revision: null, updatedAt: null, dirty: false });
@@ -100,6 +107,11 @@ describe('versionFromRecord', () => {
     const view = versionFromRecord(record());
     expect(view.revision).toBeNull();
     expect(view.dirty).toBe(false);
+  });
+
+  it('drops a non-finite remoteRevision as null instead of treating it as a version', () => {
+    const view = versionFromRecord(record({ remoteRevision: NaN as never }));
+    expect(view.revision).toBeNull();
   });
 
   it('does not reuse the house projectId as a snapshot planId', () => {

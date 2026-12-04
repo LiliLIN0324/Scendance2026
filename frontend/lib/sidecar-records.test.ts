@@ -194,6 +194,14 @@ describe('backup sidecar dual-read fallback (D6-4-2)', () => {
     expect(result.status).toBe('record');
     if (result.status === 'record') expect(result.record).toBe(packet);
   });
+
+  it('drops a record that matches project and id but not the kind slot', () => {
+    const otherKind = envelope({ id: refId, kind: 'plan', savedAt: '2026-11-19T01:00:00.000Z' });
+    const result = resolveBackupSidecar({
+      projectId, kind: 'operations', refId, localRecord: otherKind, packetRecord: undefined, legacyFallback: undefined,
+    });
+    expect(result.status).toBe('missing');
+  });
 });
 
 describe('sidecar delete (T1 E1)', () => {
@@ -305,5 +313,84 @@ describe('sidecar draft projection (T1 E2)', () => {
     expect(projection.operations).toBeUndefined();
     expect(projection.legacyUsed).toBe(false);
     expect(projection.missingKinds).toEqual([]);
+  });
+});
+
+describe('damaged envelope guard: read path propagates, storage untouched', () => {
+  it('rejects a non-object raw payload instead of swallowing it', async () => {
+    const id = crypto.randomUUID();
+    records.set(JSON.stringify(['event-operations-record', id]), 'not-an-object');
+    await expect(readSidecarRecord(projectId, 'operations', id)).rejects.toThrow();
+  });
+
+  it('rejects an envelope missing a usable projectId', async () => {
+    const id = crypto.randomUUID();
+    records.set(JSON.stringify(['event-operations-record', id]), {
+      id, projectId: '', kind: 'operations', savedAt: '2026-11-20T01:00:00.000Z', data: ops(),
+    });
+    await expect(readSidecarRecord(projectId, 'operations', id)).rejects.toThrow('项目编号');
+  });
+
+  it('rejects an envelope carrying an invalid kind', async () => {
+    const id = crypto.randomUUID();
+    records.set(JSON.stringify(['event-operations-record', id]), {
+      id, projectId, kind: 'banana', savedAt: '2026-11-20T01:00:00.000Z', data: ops(),
+    });
+    await expect(readSidecarRecord(projectId, 'operations', id)).rejects.toThrow('类型无效');
+  });
+
+  it('rejects an envelope missing the savedAt', async () => {
+    const id = crypto.randomUUID();
+    records.set(JSON.stringify(['event-operations-record', id]), {
+      id, projectId, kind: 'operations', savedAt: '', data: ops(),
+    });
+    await expect(readSidecarRecord(projectId, 'operations', id)).rejects.toThrow('保存时间');
+  });
+
+  it('rejects an envelope whose data fails the kind contract', async () => {
+    const id = crypto.randomUUID();
+    records.set(JSON.stringify(['event-operations-record', id]), {
+      id, projectId, kind: 'operations', savedAt: '2026-11-20T01:00:00.000Z',
+      data: { tasks: 'not-an-array' },
+    });
+    await expect(readSidecarRecord(projectId, 'operations', id)).rejects.toThrow();
+  });
+});
+
+describe('project id guard rejects blank or oversized scope', () => {
+  it('refuses to save with a blank project id without touching storage', async () => {
+    await expect(saveSidecarRecord('   ', 'operations', ops())).rejects.toThrow('明确编号');
+    expect(updateSourceForm).not.toHaveBeenCalled();
+    expect(records.size).toBe(0);
+  });
+
+  it('refuses to save with an oversized project id', async () => {
+    await expect(saveSidecarRecord('x'.repeat(161), 'operations', ops())).rejects.toThrow();
+    expect(updateSourceForm).not.toHaveBeenCalled();
+  });
+
+  it('refuses read and resolve with a blank project id', async () => {
+    await expect(readSidecarRecord('', 'operations', crypto.randomUUID())).rejects.toThrow('明确编号');
+    await expect(
+      resolveSidecarRef({ projectId: '', kind: 'operations', refId: crypto.randomUUID(), legacyFallback: undefined }),
+    ).rejects.toThrow('明确编号');
+    expect(updateSourceForm).not.toHaveBeenCalled();
+  });
+});
+
+describe('list skips damaged and mismatched-kind entries', () => {
+  it('skips a damaged envelope without blocking the rest of the list', async () => {
+    const good = await saveSidecarRecord(projectId, 'operations', ops());
+    records.set(JSON.stringify(['event-operations-record', crypto.randomUUID()]), { broken: true });
+    const list = await listSidecarRecords(projectId, 'operations');
+    expect(list.map(r => r.id)).toEqual([good.recordId]);
+  });
+
+  it('excludes an entry stored under the other kind slot', async () => {
+    const otherKindId = crypto.randomUUID();
+    records.set(JSON.stringify(['event-operations-record', otherKindId]),
+      envelope({ id: otherKindId, kind: 'plan', savedAt: '2026-11-20T01:00:00.000Z' }));
+    const list = await listSidecarRecords(projectId, 'operations');
+    expect(list.some(r => r.id === otherKindId)).toBe(false);
   });
 });

@@ -242,4 +242,14 @@ describe('planVariantSaveAs（T5 落地批次计划纯函数）', () => {
     expect(launch.candidate.name).toBe('兜底场地');
     expect(JSON.stringify(result)).toBe(snapshot);
   });
+
+  it('falls back to the default activity name when neither draft nor fallback name is present', () => {
+    const bare = variant({ name: '', layout: makeLayout({ id: 'variant-source-id', name: '', floors: [makeFloor({ items: [makeItem({ name: '椅子 A' })] })] }) });
+    const result = prepareVariantSaveAs({ sourceProjectId: 'house-src', variant: bare, operations: { status: 'missing', data: undefined }, plan: { status: 'missing', data: undefined } });
+
+    const launch = planVariantSaveAs(result, freshId());
+
+    expect(launch.candidate.name).toBe('未命名活动');
+    expect(launch.planMeta.name).toBe('未命名活动');
+  });
 });
