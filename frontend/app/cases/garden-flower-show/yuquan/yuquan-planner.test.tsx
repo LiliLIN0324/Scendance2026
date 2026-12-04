@@ -395,12 +395,42 @@ describe('选中面板', () => {
     expect(rect.getAttribute('fill')).toBe('#a3553d');
   });
 
-  it('两个摊位压在一起：两边都变红，选中面板提示与其他摊位重叠', () => {
+  it('两个摊位压在一起：两边都变红，选中面板提示当前这摊、另起一行列出另一摊', () => {
     seed([booth({ id: 1, type: 'desk', x: 20, y: 20 }), booth({ id: 2, type: 'desk', x: 21, y: 21 })]);
     const { svg } = view();
-    expect(screen.getAllByText('与其他摊位重叠')).toHaveLength(1);
+    // 2026-12-05 第三十四批：不再只有选中那摊有字——另一摊在「其他要调整的摊位」里各给一句。
+    expect(screen.getAllByText('与其他摊位重叠')).toHaveLength(2);
+    const others = screen.getByRole('list', { name: '其他要调整的摊位' });
+    expect(within(others).getByRole('button', { name: 'B02' })).toBeTruthy();
     const rects = Array.from(svg.querySelectorAll('g[data-booth] rect:not([fill="transparent"])')) as SVGRectElement[];
     expect(rects.map(rect => rect.getAttribute('fill'))).toEqual(['#a3553d', '#a3553d']);
+  });
+
+  it('点「其他要调整的摊位」里的编号就选中那一摊，列表换成剩下那摊', () => {
+    seed([booth({ id: 1, type: 'desk', x: 20, y: 20 }), booth({ id: 2, type: 'desk', x: 21, y: 21 })]);
+    view();
+    fireEvent.click(within(screen.getByRole('list', { name: '其他要调整的摊位' })).getByRole('button', { name: 'B02' }));
+    const others = screen.getByRole('list', { name: '其他要调整的摊位' });
+    expect(within(others).getByRole('button', { name: 'B01' })).toBeTruthy();
+    expect(within(others).queryByRole('button', { name: 'B02' })).toBeNull();
+  });
+
+  it('没有摊位需要调整时不出这一行', () => {
+    seed([booth({ id: 1, type: 'desk', x: 20, y: 20 }), booth({ id: 2, type: 'desk', x: 30, y: 30 })]);
+    view();
+    expect(screen.queryByRole('list', { name: '其他要调整的摊位' })).toBeNull();
+  });
+
+  it('两对摊位各自互压：除选中那摊外，其余三摊都列出来', () => {
+    seed([
+      booth({ id: 1, type: 'desk', x: 20, y: 20 }),
+      booth({ id: 2, type: 'desk', x: 21, y: 21 }),
+      booth({ id: 3, type: 'desk', x: 40, y: 40 }),
+      booth({ id: 4, type: 'desk', x: 41, y: 41 }),
+    ]);
+    view();
+    const others = screen.getByRole('list', { name: '其他要调整的摊位' });
+    expect(within(others).getAllByRole('button').map(button => button.textContent)).toEqual(['B02', 'B03', 'B04']);
   });
 });
 

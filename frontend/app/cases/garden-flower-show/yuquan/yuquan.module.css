@@ -54,6 +54,9 @@
 .selection p { color: var(--muted); font-size: 12px; }
 .selection p.warning { color: #963d2d; font-weight: 600; }
 .selection .controls { margin-top: 5px; }
+.warnings { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.warnings li { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+.warnings .warning { color: #963d2d; font-weight: 600; }
 .exports { justify-content: space-between; }
 .exports button { background: var(--accent); color: #fff; border-color: var(--accent); }
 .exports button:hover:not(:disabled) { background: #496c52; }

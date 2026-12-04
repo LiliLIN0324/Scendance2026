@@ -39,6 +39,10 @@ export function YuquanPlanner() {
   const active = booths.find(booth => booth.id === selected);
   const activeBox = active && boothBox(active);
   const activeNotice = active && boothNotice(active, booths);
+  /** 选中面板只讲当前这摊；其余变红的摊位在这里各给一句，点一下就选中它。 */
+  const flaggedOthers = booths
+    .filter(booth => booth.id !== selected)
+    .flatMap(booth => { const notice = boothNotice(booth, booths); return notice ? [{ booth, notice }] : []; });
   const view = zoom ? `${zoom.x} ${zoom.y} ${site.width / 2} ${site.height / 2}` : `0 0 ${site.width} ${site.height}`;
 
   useEffect(() => {
@@ -235,6 +239,12 @@ export function YuquanPlanner() {
                   <button type="button" onClick={() => { setBooths(current => current.filter(booth => booth.id !== active.id)); setSelected(null); }}>移除</button>
                 </div>
               </div>}
+              {flaggedOthers.length > 0 && <ul className={styles.warnings} aria-label="其他要调整的摊位">
+                {flaggedOthers.map(({ booth, notice }) => <li key={booth.id}>
+                  <button type="button" className={styles.jump} onClick={() => setSelected(booth.id)}>{boothName(booth.id)}</button>
+                  <span className={styles.warning} role="status">{notice}</span>
+                </li>)}
+              </ul>}
               <div className={styles.exports}><span>{saveProblem ? '浏览器无法保存，可导出清单。' : loadProblem ? '上次的摊位存档读不出来，原存档先保留；改动后会覆盖。' : '自动保存在此浏览器'}</span><button type="button" disabled={!booths.length} onClick={exportCsv}>导出摊位表</button></div>
             </div>
           </section>

@@ -360,6 +360,13 @@ P4 验收
   - 验证：定向 **1 文件 / 19 绿**；前端 `tsc --noEmit` **0**；两个改动文件 eslint **0 error**（3 条 warning 均为 HEAD 既有——`git diff` 确认本批没碰 import 语句与 combobox 输入）；前端全量 **1037 files passed / 6 skipped（1043）、13298 passed / 141 skipped（13439）、0 failed / exit 0 / 305.19 s**（`%TEMP%\scd-front-full33.log`），相对第三十二批（1037 / 13296）**文件数不变、+2 tests**，正好等于本批护栏增量；`npm run gate` **PASS 4 steps / 185.6 s / exit 0**（静态导出 build 154.1 s、`check-oneplan-artifacts` 扫 3429 产物违规 0、`strip-internal-learning` 无需剥除，`%TEMP%\scd-gate33.log`）。后端与根 `typecheck` 本批未动故未重跑。
   - 本批改了 1 个生产文件（`amap-venue-picker.tsx`），不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review：行为变化是「手动填 Key 必须点保存才进地图（原来按钮点不到、密钥存不上），存不下时如实说明」。
 
+- **第三十四批：玉泉试排「其余变红的摊位」补上原因（12-05，改生产码 2 文件 + 护栏 1 文件）**
+  - 选题：第二十九批记录的现状——两个摊位互压时**图上两块都变红，但只有选中那摊在面板里有字**，其余摊位只红不解释，用户得逐个点过去才知道为什么红。本批把它修掉。
+  - **修法（`app/cases/garden-flower-show/yuquan/yuquan-planner.tsx` + `yuquan.module.css`）**：选中面板保留原样（当前这摊的尺寸 / 坐标 / 提示），在它下面另起一行 `ul[aria-label="其他要调整的摊位"]`，**列出除选中那摊以外每一个有问题的摊位**，每条是「编号按钮 + 一句原因」（原因复用 `boothNotice`，与导出表检查列同一套判定），点编号直接选中那一摊；没有问题时这一行不渲染。按文案纪律第 5 条，选中那摊的原因只在面板出现一次，不在列表里重复。CSS 新增 `.warnings` / `.warnings li` / `.warnings .warning`（沿用既有 `#963d2d` 警示色）。
+  - **护栏（`yuquan-planner.test.tsx` 48 → 51 例，+3）**：把原「两个摊位压在一起：两边都变红，选中面板提示」那条改成断言**两处都有字**（面板一条 + 列表一条）并核对列表里是 B02；新增「点列表里的编号就选中那一摊，列表换成剩下那摊」「没有摊位需要调整时不出这一行」「两对摊位各自互压时其余三摊都列出来」。
+  - 验证：定向 **1 文件 / 51 绿**；前端 `tsc --noEmit` **0**；两个改动 ts/tsx 文件 eslint **0 error 0 warning**；`npm run check:theme` **0**（8 passed，新增 CSS 未破坏暗色覆盖）；前端全量 **1037 files passed / 6 skipped（1043）、13301 passed / 141 skipped（13442）、0 failed / exit 0 / 305.91 s**（`%TEMP%\scd-front-full34.log`），相对第三十三批（1037 / 13298）**文件数不变、+3 tests**，正好等于本批护栏增量；`npm run gate` **PASS 4 steps / 182.6 s / exit 0**（静态导出 build 150.7 s、`check-oneplan-artifacts` 扫 3433 产物违规 0，`%TEMP%\scd-gate34.log`）。后端与根 `typecheck` 本批未动故未重跑。
+  - 本批改了 1 个生产组件 + 1 个 CSS module，都不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。上线前建议人 review：这一行只在「有摊位需要调整」时出现，属于会改变用户决定的信息，未加任何免责或解释性小字。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
