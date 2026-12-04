@@ -256,6 +256,17 @@ P4 验收
   - 验证：定向 **6 文件 / 59 绿**；前端 `tsc --noEmit` **0**；六个文件 eslint **0 error 0 warning**；全量 **1014 files passed / 6 skipped（1020）**、**12816 passed / 141 skipped（12957）**、**0 failed / exit 0 / 310.02 s**（`%TEMP%\scd-front-full22.log`）。相对第二十一批那次全量（1008 / 12757）多 **+6 files / +59 tests**，正好是本批 6 个文件，无不明来源增量。一次性探针 `three/__probe-builders.test.ts` 已删除，未入库。
   - 本批不改生产码，不碰独占五文件与几何基线，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成：真机 3002 写链路 console 0 error 未验）。
 
+- **第二十三批：来源披露与图标 / 案例卡护栏 53 例（12-05，只加测试、生产码零改动）**
+  - `components/agent-document-sources.test.tsx` **9 例**：已读资料披露卡（15 行纯渲染）。钉空数组不渲染、外层 `details.ap-document-sources` + `aria-label="本次对话资料"`、摘要份数逐份对齐、每份 `文件名 · N 段`、**那句口径句逐字且每份一条**（「文字已提取，完整内容保留在当前活动对话；每轮只引用相关段落。」）、告警逐条渲染且无告警的资料不多出空 `<p>`、每段「位置加粗 + 正文」、段落区 `maxHeight 200 / overflow auto`、零段资料份数仍算 1。
+  - `components/agent-research-sources.test.tsx` **24 例**：场地调研来源卡（注释写死「唯一的来源列表，不另建第二处」）。钉 `research=null` 不渲染；`web` 缺省也不抛且笔记照常；四个 `status` 各对应一句逐字；`missingEvidence` 必须写出并带「（未取证）」且 `role=status`（空数组与缺省都不渲染那一行）；外链 `target=_blank` + `rel="noopener noreferrer"` + `[编号] 标题`；`contentStatus` 两分支（已取得正文摘录 / 仅搜索摘要）；**没标发布时间写「未标注时间」，不拿查询时间冒充**；五类来源类型标签 + 未登记类型回落「来源类型未标注」+ 字段缺省整段不出现；「查询于」只取 `searchedAt` 前 10 位；正文优先 `excerpt` 空才回落 `snippet`；**逐条 claim 带自己的来源编号、取不到写「未取证」不留空**（sourced 且有值 → `300 人（S1）`；unsourced 或值为空 → `未取证`）；无 claim 不渲染清单；本地笔记逐条列出。
+  - `components/agent-sources-mount.test.ts` **4 例**（node 环境纯 fs 扫描）：`ap-document-sources` 卡形只在这两个组件出现（谁开第三处来源列表立刻红）；两个组件各自只在 `panels/agent-panel.tsx` 挂一次且真的传了 `agent.documents` / `agent.venueResearch`；两个模块各自只有一份实现。
+  - `panels/kind-icons.test.ts` **6 例**（node 环境）：四类生成入口图标表（11 行）。钉键恰好 `text/image/world/recon`、映射到规定的四个 solid icon **组件身份**、四个两两不同、读 `solid-icons.tsx` 钉住实际字形（`widgets` / `image` / `document_scanner` / `photo_camera`）、四个字形都已登记（否则静默空白，第十七批踩过）、每个值都是组件。
+  - `panels/case-cards.test.tsx` **10 例**：经典案例卡。钉不传 `cases` 用默认库、空数组渲染空 `ul` 且不建方案、每案一张 `button[type=button].sc-space-sample`、卡面元信息 `分类 · 区域` 且排在案名之后、提示串起中英文名与地点口径备注且**缺项不留悬空「 · 」**、读屏名 `打开经典案例 + 案名`、**点哪张卡就把哪一案原对象交给 `onOpen`（不是方案）**、缩略图收到 `buildPlan()` 的返回值、**每案只算一次方案（同引用重渲染不重算，换引用才重算）**。
+  - **过程中修掉三处自己的测试错（均非产品缺陷）**：① `metaLines` 用 `details > div > p` 把正文行也捞进来了（每条来源两行 `<p>`），改成取每块第一条 `<p>`；② 「没有缺项」用例把 `render()` 结果解构出 `empty`（实际字段是 `container`），改成两个 `render` 各取 `container`；③ 案例卡元信息用 `button > span` 命中了 mock 缩略图的 `<span>`，改成断言 `button.lastElementChild` 是 `SPAN` 且文案为 `分类 · 区域`（顺带钉住元信息排在案名之后）。另按 `import/order` 自动修了两处 type import 顺序。
+  - **注释与现状的偏差（记录，不改码）**：`kind-icons.tsx` 的注释写「生成条的『你可以做什么』芯片、『+』菜单、观感面板的两张卡都从这里取，别再各写一个」，但全仓只有 `panels/lux3d-direct-test.tsx:611` 一处消费 `KIND_ICONS`；这四枚图标另外被 4 个生产文件直接 import（`scendance-workspace.tsx` 的 `Boxes`、`generation-sheet.tsx` 的 `Camera`、`asset-browser.tsx` 的 `Scan`、`file-browser.tsx` 的 `Image as ImageIcon`）。即「同一概念全站只用一个图标」在**字形层面成立**（都用同一个 solid icon 组件），但「都从这张表取」不成立。护栏只钉映射本身，**不钉消费方数量**——把在途改动冻成契约没意义；注释是否订正留人决定。
+  - 验证：定向 **5 文件 / 53 绿**；前端 `tsc --noEmit` **0**；五个文件 eslint **0 error 0 warning**；全量 **1019 files passed / 6 skipped（1025）**、**12869 passed / 141 skipped（13010）**、**0 failed / exit 0 / 295.01 s**（`%TEMP%\scd-front-full23.log`）。相对第二十二批那次全量（1014 / 12816）多 **+5 files / +53 tests**，正好是本批 5 个文件，无不明来源增量。差集 **32 → 28**（`kind-icons` / `agent-document-sources` / `agent-research-sources` / `case-cards` 四个主名首次出现在测试文本里）。
+  - 本批不改生产码，不碰独占五文件与几何基线，不动契约 / DB / 迁移；**仍不推送**。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 ### 7.1 S1 死 3D/2D 引擎
