@@ -1,6 +1,7 @@
 import { beforeAll,afterAll,beforeEach,describe,it,expect,vi } from 'vitest';
 import { database,owner,scene,chair,session } from './fixtures.ts';
-import { chatRequest,chatUsageProvider,generateProposal,hunyuan,openaiNextModel,resolveOpenAINextBase } from '../supabase/functions/_shared/providers.ts';
+import { chatRequest,chatUsageProvider,generateProposal,hunyuan } from '../supabase/functions/_shared/providers.ts';
+import { normalizeCustomProviderBaseUrl } from '../supabase/functions/_shared/custom-provider.ts';
 import { processGeneration } from '../supabase/functions/_shared/worker.ts';
 import { packGltf } from '../supabase/functions/_shared/models.ts';
 import { tetrahedron } from './model-fixture.ts';
@@ -204,31 +205,70 @@ describe('worker recovery against PostgreSQL queue',()=>{
   });
 });
 
-describe('OpenAI Next model and base URL guard rails',()=>{
+/**
+ * 上游地址护栏。原先钉的是 `providers.ts` 的 `openaiNextModel` / `resolveOpenAINextBase`
+ * （OPENAI_NEXT_* 单一槽 + host 白名单）；远端 603f4106 把这条传输重构成用户级自定义
+ * provider，两个函数连同 OPENAI_NEXT_* 一起删除，行为落到 `normalizeCustomProviderBaseUrl`。
+ * 这里按新接口重钉同一组护栏，并补上 `tests/custom-provider.test.ts` 只用 `toThrow()`
+ * 覆盖不到的部分：错误码与状态码、查询串/片段、不可解析地址、空白裁剪、本机 http 开关的两面。
+ */
+describe('custom provider base URL guard rails',()=>{
   const envFrom=(values:Record<string,string|undefined>):Env=>key=>values[key];
+  const invalid=expect.objectContaining({ code:'CUSTOM_PROVIDER_URL_INVALID', status:422 });
 
-  it('openaiNextModel 缺省回落默认模型，配置值去首尾空白',()=>{
-    expect(openaiNextModel(envFrom({}))).toBe('deepseek-v4.1-flash');
-    expect(openaiNextModel(envFrom({ OPENAI_NEXT_MODEL: '  my-model  ' }))).toBe('my-model');
+  it('裁掉尾斜杠与粘贴进来的完整 /chat/completions，并先去掉首尾空白',()=>{
+    const env=envFrom({});
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com/v1',env)).toBe('https://api.example.com/v1');
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com/v1/',env)).toBe('https://api.example.com/v1');
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com/v1//',env)).toBe('https://api.example.com/v1');
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com/v1/chat/completions',env)).toBe('https://api.example.com/v1');
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com/v1/chat/completions/',env)).toBe('https://api.example.com/v1');
+    expect(normalizeCustomProviderBaseUrl('  https://api.example.com/v1  ',env)).toBe('https://api.example.com/v1');
   });
 
-  it('resolveOpenAINextBase 缺省与合法白名单 host 归一到 origin+/v1',()=>{
-    expect(resolveOpenAINextBase(envFrom({}))).toBe('https://api.openai-next.com/v1');
-    expect(resolveOpenAINextBase(envFrom({ OPENAI_NEXT_BASE_URL: 'https://api.openai-next.com/v1/' }))).toBe('https://api.openai-next.com/v1');
-    expect(resolveOpenAINextBase(envFrom({ OPENAI_NEXT_BASE_URL: 'https://us.api.openai-next.com/v1' }))).toBe('https://us.api.openai-next.com/v1');
+  it('裸 origin 不带路径时原样返回，不留尾斜杠',()=>{
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com',envFrom({}))).toBe('https://api.example.com');
+    expect(normalizeCustomProviderBaseUrl('https://api.example.com/',envFrom({}))).toBe('https://api.example.com');
   });
 
   it.each([
-    ['http 协议', 'http://api.openai-next.com/v1'],
-    ['带账号密码', 'https://user:pass@api.openai-next.com/v1'],
-    ['带查询串', 'https://api.openai-next.com/v1?q=1'],
-    ['带片段', 'https://api.openai-next.com/v1#h'],
-    ['非白名单 host', 'https://evil.com/v1'],
-    ['非 /v1 路径', 'https://api.openai-next.com/chat'],
+    ['http 协议', 'http://api.example.com/v1'],
+    ['带账号密码', 'https://user:pass@api.example.com/v1'],
+    ['带查询串', 'https://api.example.com/v1?q=1'],
+    ['带片段', 'https://api.example.com/v1#h'],
     ['不可解析', 'not a url'],
-  ])('拒绝 %s 的上游地址', (_label, raw) => {
-    expect(() => resolveOpenAINextBase(envFrom({ OPENAI_NEXT_BASE_URL: raw }))).toThrow(
-      expect.objectContaining({ code: 'MODEL_PROVIDER_URL_INVALID', status: 503 }),
-    );
+    ['相对地址', '/v1'],
+  ])('拒绝 %s 的上游地址',(_label,raw)=>{
+    expect(()=>normalizeCustomProviderBaseUrl(raw,envFrom({}))).toThrow(invalid);
+  });
+
+  it.each([
+    ['回环 IPv4', 'https://127.0.0.1/v1'],
+    ['localhost', 'https://localhost/v1'],
+    ['localhost 子域', 'https://api.localhost/v1'],
+    ['.local', 'https://printer.local/v1'],
+    ['.internal', 'https://db.internal/v1'],
+    ['十进制 IPv4', 'https://2130706433/v1'],
+    ['10/8 私网', 'https://10.1.2.3/v1'],
+    ['169.254 链路本地', 'https://169.254.169.254/v1'],
+    ['192.168 私网', 'https://192.168.1.1/v1'],
+    ['172.16/12 私网', 'https://172.20.0.1/v1'],
+    ['IPv6 回环', 'https://[::1]/v1'],
+    ['IPv4 映射回环', 'https://[::ffff:7f00:1]/v1'],
+  ])('拒绝指向内网的 %s，避免服务端被当成内网代理',(_label,raw)=>{
+    expect(()=>normalizeCustomProviderBaseUrl(raw,envFrom({}))).toThrow(invalid);
+  });
+
+  it('本机 http 只在 CUSTOM_PROVIDER_ALLOW_HTTP=1 时放行，且不放大到非本机 host',()=>{
+    const on=envFrom({ CUSTOM_PROVIDER_ALLOW_HTTP:'1' });
+    expect(normalizeCustomProviderBaseUrl('http://localhost:11434/v1',on)).toBe('http://localhost:11434/v1');
+    expect(normalizeCustomProviderBaseUrl('http://127.0.0.1:11434/v1',on)).toBe('http://127.0.0.1:11434/v1');
+    expect(normalizeCustomProviderBaseUrl('http://[::1]:11434/v1',on)).toBe('http://[::1]:11434/v1');
+    // 开关只对本机生效：非本机 host 的 http 仍然要拒。
+    expect(()=>normalizeCustomProviderBaseUrl('http://api.example.com/v1',on)).toThrow(invalid);
+    // 开关必须是精确的 '1'，其它真值不放行。
+    for (const value of [undefined,'0','true','yes']) {
+      expect(()=>normalizeCustomProviderBaseUrl('http://localhost:11434/v1',envFrom({ CUSTOM_PROVIDER_ALLOW_HTTP:value }))).toThrow(invalid);
+    }
   });
 });
