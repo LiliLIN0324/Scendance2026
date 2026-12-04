@@ -152,7 +152,7 @@ export function buildFloorMaterial(
   options: BuildFloorPatternOptions
 ): ThreeNS.MeshStandardMaterial {
   if (options.pattern === 'solid') {
-    return new THREE.MeshStandardMaterial({ color: options.color, roughness: 0.8, metalness: 0.2 });
+    return solidFloorMaterial(THREE, options.color);
   }
 
   const renderer = PATTERNS[options.pattern];
@@ -160,12 +160,20 @@ export function buildFloorMaterial(
   // saved before that check may still be in the wild — render solid instead
   // of throwing inside the scene build.
   if (!renderer) {
-    return new THREE.MeshStandardMaterial({ color: options.color, roughness: 0.8, metalness: 0.2 });
+    return solidFloorMaterial(THREE, options.color);
+  }
+  // 木纹要逐通道算每块板的明暗，只有 6 位十六进制算得出来；3 位缩写先展开，
+  // 其它写法（空串 / rgb() / 颜色名）算不出明暗就退回纯色地面——绝不让
+  // `rgb(NaN, …)` 流进 canvas：非法 fillStyle 会被浏览器忽略，木板会接着
+  // 用上一条填充色（接缝的 35% 黑）整块涂黑，地面直接出现黑条。
+  const baseColor = expandHexColor(options.color);
+  if (!baseColor) {
+    return solidFloorMaterial(THREE, options.color);
   }
   const size = 256;
-  const master = getFloorTexture(THREE, options.pattern, options.color, size, renderer);
+  const master = getFloorTexture(THREE, options.pattern, baseColor, size, renderer);
   if (!master) {
-    return new THREE.MeshStandardMaterial({ color: options.color, roughness: 0.8, metalness: 0.2 });
+    return solidFloorMaterial(THREE, options.color);
   }
 
   // Clone per material so each floor owns a disposable copy sharing the cached
@@ -218,4 +226,23 @@ function shadeColor(hex: string, shade: number): string {
   const g = Math.min(255, Math.round(parseInt(normalized.slice(2, 4), 16) * shade));
   const b = Math.min(255, Math.round(parseInt(normalized.slice(4, 6), 16) * shade));
   return `rgb(${r}, ${g}, ${b})`;
+}
+
+/** 纯色地面：solid、未知样式、算不出明暗的颜色、拿不到 2D 上下文四条路都走这里。 */
+function solidFloorMaterial(THREE: ThreeModule, color: string): ThreeNS.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0.2 });
+}
+
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+const HEX3 = /^#[0-9a-fA-F]{3}$/;
+
+/**
+ * 6 位十六进制原样返回；3 位缩写展开成 6 位；其它写法返回 null。
+ * `shadeColor` 只会拿到这里放行的 6 位值，不会再算出 NaN。
+ */
+function expandHexColor(color: string): string | null {
+  if (HEX6.test(color)) return color;
+  if (!HEX3.test(color)) return null;
+  const [r, g, b] = color.slice(1).split('');
+  return `#${r}${r}${g}${g}${b}${b}`;
 }

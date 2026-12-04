@@ -160,14 +160,7 @@ export function buildWallMaterial(
   options: BuildWallMaterialOptions
 ): ThreeNS.MeshStandardMaterial {
   if (options.pattern === 'solid') {
-    // Walls are fully opaque — the cutaway view hides the front walls by
-    // setting .visible rather than by fading them, so the room reads as an
-    // actual building.
-    return new THREE.MeshStandardMaterial({
-      color: options.color,
-      side: THREE.DoubleSide,
-      roughness: 0.85,
-    });
+    return opaqueWallMaterial(THREE, options.color);
   }
 
   const renderer = PATTERNS[options.pattern];
@@ -175,20 +168,15 @@ export function buildWallMaterial(
   // saved before that check may still be in the wild — render solid instead
   // of throwing inside the scene build.
   if (!renderer) {
-    return new THREE.MeshStandardMaterial({
-      color: options.color,
-      side: THREE.DoubleSide,
-      roughness: 0.85,
-    });
+    return opaqueWallMaterial(THREE, options.color);
   }
   const size = 256;
   const master = getWallTexture(THREE, options.pattern, options.color, size, renderer);
   if (!master) {
-    return new THREE.MeshStandardMaterial({
-      color: options.color,
-      transparent: true,
-      side: THREE.DoubleSide,
-    });
+    // 拿不到 2D 上下文时退回不透明纯色，与另外两条回退完全一致。
+    // （这里原先返回 transparent + 无 color 的材质：墙面会变成半透明白墙，
+    // 既丢了用户选的墙色，也违反下面「墙面必须不透明」的约定。）
+    return opaqueWallMaterial(THREE, options.color);
   }
 
   // Clone per material so each wall owns a disposable copy sharing the cached
@@ -202,6 +190,15 @@ export function buildWallMaterial(
     side: THREE.DoubleSide,
     roughness: 0.85,
   });
+}
+
+/**
+ * 纯色墙面：solid、未知样式、拿不到 2D 上下文三条路都走这里。
+ * 墙面必须不透明——剖视靠把前墙 `.visible` 关掉来隐藏，而不是靠半透明，
+ * 这样房间才读得出一栋真建筑。
+ */
+function opaqueWallMaterial(THREE: ThreeModule, color: string): ThreeNS.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.85 });
 }
 
 function getWallTexture(
