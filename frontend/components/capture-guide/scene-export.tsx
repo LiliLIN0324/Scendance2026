@@ -328,7 +328,7 @@ export function SceneExport({ frames, mode, score, scaleMeters, gateReady }: Sce
       <section className="cg-card">
         <div className="cg-card-head">
           <div className="cg-card-title">
-            <span className="cg-icon"><MaterialSymbol name="fact_check" size={20} aria-hidden="true" /></span>
+            <span className="cg-icon"><MaterialSymbol name="assignment_turned_in" size={20} aria-hidden="true" /></span>
             <div>
               <strong>出口验收 · 五项</strong>
               <span>逐项对，不靠感觉。</span>

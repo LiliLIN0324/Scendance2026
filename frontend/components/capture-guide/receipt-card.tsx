@@ -197,7 +197,7 @@ export function ReceiptCard(props: ReceiptCardProps): JSX.Element {
           复制文字
         </button>
         <button type="button" className="cg-btn cg-btn--ghost" onClick={() => void shareSummary()}>
-          <MaterialSymbol name="share" size={16} aria-hidden="true" />
+          <MaterialSymbol name="ios_share" size={16} aria-hidden="true" />
           分享
         </button>
       </div>
