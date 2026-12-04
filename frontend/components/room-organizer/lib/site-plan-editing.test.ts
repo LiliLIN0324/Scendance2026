@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { PLANNING_ZONE_COLORS } from '@/lib/outdoor-plan-tokens';
+import { planPointSchema, planZoneSemantics } from '../../../../supabase/functions/_shared/site-plan';
+import { createStarterOutdoorPlan } from './outdoor-project-store';
 import {
+  PLAN_COORDINATE_LIMIT_M,
   PLAN_MIN_BOUNDARY_AREA_M2,
+  PLAN_MIN_ZONE_AREA_M2,
   PLAN_RING_MAX_VERTICES,
   buildZone,
   checkBoundaryRing,
@@ -8,6 +13,7 @@ import {
   defaultZoneColor,
   insertRingVertex,
   moveRingVertex,
+  planCoordinateRangeIssue,
   planZoneFillAlpha,
   planZoneIssues,
   planZonesOverlap,
@@ -15,9 +21,7 @@ import {
   zoneOutsideBoundaryIssue,
   zoneSemanticsAlignedWithContract,
 } from './site-plan-editing';
-import { planZoneSemantics } from '../../../../supabase/functions/_shared/site-plan';
-import { PLANNING_ZONE_COLORS } from '@/lib/outdoor-plan-tokens';
-import type { PlanPoint } from '../../../../supabase/functions/_shared/site-plan';
+import type { PlanFacility, PlanPoint, PlanWall, PlanWorker } from '../../../../supabase/functions/_shared/site-plan';
 
 const rect = (x0: number, y0: number, w: number, h: number): PlanPoint[] => [
   { x: x0, y: y0 },
@@ -289,5 +293,88 @@ describe('site plan editing: zone styling helpers (H2-b)', () => {
     for (const semantic of planZoneSemantics) {
       expect(defaultZoneColor(semantic)).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+});
+
+describe('site plan editing: 坐标系范围闸（±5000 m，2026-12-05 真机走查缺陷）', () => {
+  it('本层上限与契约 planPointSchema 同口径（±5000 可落盘，±5001 被契约拒绝）', () => {
+    expect(PLAN_COORDINATE_LIMIT_M).toBe(5000);
+    expect(planPointSchema.safeParse({ x: PLAN_COORDINATE_LIMIT_M, y: -PLAN_COORDINATE_LIMIT_M }).success).toBe(true);
+    expect(planPointSchema.safeParse({ x: PLAN_COORDINATE_LIMIT_M + 1, y: 0 }).success).toBe(false);
+    expect(planPointSchema.safeParse({ x: 0, y: -PLAN_COORDINATE_LIMIT_M - 1 }).success).toBe(false);
+  });
+
+  it('概览缩放下圈出的越界红线：拒绝提交并指出越界点，不再让坏 plan 流到保存层', () => {
+    const ring = rect(-9000, -9000, 18000, 18000);
+    const check = checkBoundaryRing(ring);
+    expect(check.ok).toBe(false);
+    if (!check.ok) {
+      expect(check.issue.code).toBe('out-of-range');
+      expect(check.issue.at).toEqual(ring[0]);
+      expect(check.issue.message).toContain('±5000 m');
+    }
+  });
+
+  it('整环刚好贴住上限仍可提交；分区环同样受范围约束', () => {
+    expect(checkBoundaryRing(rect(-5000, -5000, 200, 120)).ok).toBe(true);
+    const zone = checkPlanRing(rect(4900, 0, 200, 100), PLAN_MIN_ZONE_AREA_M2, '分区');
+    expect(zone.ok).toBe(false);
+    if (!zone.ok) expect(zone.issue.code).toBe('out-of-range');
+  });
+
+  it('顶点拖出/插入出范围同样被拒（移动、插入、删除都走整环复验）', () => {
+    const moved = moveRingVertex(BOUNDARY, 0, { x: -6000, y: 0 });
+    expect(moved.ok).toBe(false);
+    if (!moved.ok) expect(moved.issue.code).toBe('out-of-range');
+    const inserted = insertRingVertex(BOUNDARY, 0, { x: 0, y: 7000 });
+    expect(inserted.ok).toBe(false);
+    if (!inserted.ok) expect(inserted.issue.code).toBe('out-of-range');
+  });
+
+  it('NaN / Infinity 顶点按越界处理（契约只收有限数，落盘同样会抛）', () => {
+    const nan = checkBoundaryRing([{ x: Number.NaN, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }]);
+    expect(nan.ok).toBe(false);
+    if (!nan.ok) expect(nan.issue.code).toBe('out-of-range');
+    const infinite = checkBoundaryRing([{ x: 0, y: 0 }, { x: Number.POSITIVE_INFINITY, y: 0 }, { x: 0, y: 100 }]);
+    expect(infinite.ok).toBe(false);
+    if (!infinite.ok) expect(infinite.issue.code).toBe('out-of-range');
+  });
+
+  it('整份 plan 的范围闸：红线在范围内但自动外扩的设计范围越界也能拦住', () => {
+    const base = createStarterOutdoorPlan();
+    expect(planCoordinateRangeIssue(base)).toBeNull();
+    const inRange = { ...base, boundary: rect(4800, 0, 100, 100), designScope: rect(4700, -100, 300, 300) };
+    expect(planCoordinateRangeIssue(inRange)).toBeNull();
+    const scopeOut = { ...base, boundary: rect(4950, 0, 40, 40), designScope: rect(4850, -100, 300, 300) };
+    const issue = planCoordinateRangeIssue(scopeOut);
+    expect(issue?.code).toBe('out-of-range');
+    expect(issue?.message).toContain('设计范围');
+  });
+
+  it('整份 plan 的范围闸：设施/人员/墙体越界都点名报出', () => {
+    const base = createStarterOutdoorPlan();
+    const facility: PlanFacility = {
+      id: '11111111-1111-4111-8111-111111111111',
+      templateId: 'ticket-office',
+      name: '售票处',
+      position: { x: 0, y: 9000 },
+      rotationDeg: 0,
+      size: { width: 3, depth: 2 },
+      notes: '',
+    };
+    expect(planCoordinateRangeIssue({ ...base, facilities: [facility] })?.message).toContain('设施');
+    const worker: PlanWorker = {
+      id: '22222222-2222-4222-8222-222222222222',
+      role: '安保',
+      count: 2,
+      position: { x: -9000, y: 0 },
+      notes: '',
+    };
+    expect(planCoordinateRangeIssue({ ...base, workers: [worker] })?.message).toContain('人员');
+    const wall: PlanWall = {
+      id: '33333333-3333-4333-8333-333333333333',
+      points: [{ x: 0, y: 0 }, { x: 9000, y: 0 }],
+    };
+    expect(planCoordinateRangeIssue({ ...base, walls: [wall] })?.message).toContain('墙体');
   });
 });

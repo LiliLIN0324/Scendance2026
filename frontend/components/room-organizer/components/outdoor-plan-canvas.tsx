@@ -212,6 +212,7 @@ import {
   moveRingVertex,
   planPointDistanceM,
   planPointInRing,
+  planCoordinateRangeIssue,
   planRingSelfIntersects,
   planZoneIssues,
   removeRingVertex,
@@ -6210,6 +6211,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const reason = planLayerBlockReason(layer, access);
       if (reason) { setAccessNotice(reason); setEditMessage(reason); return true; }
     }
+    // 坐标范围闸（2026-12-05）：越界的点落盘时会被契约拒绝并抛错，画完才发现就只剩静默丢数据。
+    // 提交前统一拦下并给可执行的一句，不让坏 plan 进 state、更不让它流到保存层。
+    const rangeIssue = planCoordinateRangeIssue(next);
+    if (rangeIssue) { setEditMessage(rangeIssue.message); return true; }
     return false;
   }
 
@@ -15750,9 +15755,15 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
 
                 {/* 问题提示列表已按 OnePlan 纯度移除（2026-11-11）；完整可定位问题清单在规划信息卡的「问题」页签。 */}
 
-                <div role="status" aria-live="polite" style={{ marginTop: PLANNING_SPACING.sm, minHeight: 16, color: editMessage ? PLANNING_SURFACE.warnText : 'transparent' }}>
-                  {editMessage ?? '·'}
-                </div>
+                {/* 2026-12-05 真机走查：这一行原本是编辑回执/拒绝原因的唯一出口，而宿主模式下它挂在
+                    「属性」卡里——没选中物件时那张卡只渲染空状态引导，于是「超出 ±5000 m，请先放大地图」
+                    这类拒绝在真实编辑器里根本看不见（jsdom 无宿主时才看得到，测试与真机就此分叉）。
+                    宿主模式改由画布顶部统一显示（outdoor-edit-message），这里只在无宿主的独立演示页保留。 */}
+                {!outdoorInspectorActive && (
+                  <div role="status" aria-live="polite" style={{ marginTop: PLANNING_SPACING.sm, minHeight: 16, color: editMessage ? PLANNING_SURFACE.warnText : 'transparent' }}>
+                    {editMessage ?? '·'}
+                  </div>
+                )}
     </>
   );
 
@@ -16546,6 +16557,26 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           </button>
         </div>
       )}
+      {/* 2026-12-05 真机走查缺陷：编辑回执/拒绝原因在宿主模式下没有可见出口（「属性」卡未选中时只剩空状态）。
+          宿主模式统一在画布顶部显示这一句——拒绝必须让用户看见，否则等于静默丢操作。 */}
+      {outdoorInspectorActive && editMessage && (
+        <div
+          data-testid="outdoor-edit-message"
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'absolute', top: (levelsPanelHost ? 34 : 66) + 36, left: '50%', transform: 'translateX(-50%)', zIndex: 4,
+            maxWidth: 520, padding: '4px 10px', pointerEvents: 'none',
+            background: PLANNING_SURFACE.panelBg, border: `1px solid ${PLANNING_SURFACE.panelBorder}`,
+            borderRadius: PLANNING_RADIUS.md, color: PLANNING_SURFACE.warnText,
+            fontSize: PLANNING_TYPOGRAPHY.row, lineHeight: 1.5, textAlign: 'center',
+            boxShadow: '0 2px 8px rgba(20, 20, 22, 0.08)',
+          }}
+        >
+          {editMessage}
+        </div>
+      )}
+
       {/* 2026-11-28：选中态的操作已并入白框顶动作胶囊（追随白框、✓/✕/🗑 图标），
           画布顶端的 DOM 浮条退役——锁定态只留 ×、解锁才有删除的口径由胶囊继续承担。 */}
 

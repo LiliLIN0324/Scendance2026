@@ -701,3 +701,31 @@ it("#36 没有选中地名时提交红线：原桥照常透传，但不写入地
   expect(agent.manualOutdoorVenueApplied).toHaveBeenCalledWith(anchor);
   expect(peekCachedPlaceShape("首章新所", anchor)).toBeNull();
 });
+
+it("规划里有超出坐标系范围的内容：本机不落盘、如实报错，不再抛未捕获异常", async () => {
+  // 2026-12-05 dev 3002 真机走查：概览缩放下圈完红线闭合 → saveOutdoorProjectRecord 抛
+  // ZodError、规划完全不落盘，用户画的内容静默丢失。写盘层必须接住 throw 并如实说「没存下来」。
+  const projectId = "invalid-plan-save";
+  const seed = createStarterOutdoorPlan();
+  saveOutdoorProjectRecord({
+    v: 1,
+    projectId,
+    name: "越界活动",
+    createdAt: "2026-12-04T00:00:00.000Z",
+    updatedAt: "2026-12-04T00:00:00.000Z",
+    plan: seed,
+  });
+  render(<Overlay projectId={projectId} />);
+
+  const bad: SitePlanData = {
+    ...seed,
+    boundary: [{ x: -9000, y: -9000 }, { x: 9000, y: -9000 }, { x: 9000, y: 9000 }, { x: -9000, y: 9000 }],
+  };
+  act(() => { state.canvas!.onPlanChange!(bad); });
+
+  const alert = await screen.findByTestId("outdoor-local-save-error", {}, { timeout: 3000 });
+  expect(alert.textContent).toContain("没存下来");
+  expect(alert.textContent).not.toContain("已保存");
+  // 盘上仍是改动前那份：坏 plan 一个字节都不许进去。
+  expect(readOutdoorProjectRecord(projectId)?.plan).toEqual(seed);
+});

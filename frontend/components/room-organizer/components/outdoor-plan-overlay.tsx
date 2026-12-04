@@ -285,10 +285,28 @@ function MapDetailsPanel({ source, geoHidden, showPaperMode = true, lngLat, onPi
 }
 
 /** 本机落盘失败时给人看的一句话（不出现「已保存」这种模糊说法）。 */
-function localSaveFailureMessage(reason: 'unavailable' | 'quota' | 'unknown'): string {
+type LocalSaveFailureReason = 'unavailable' | 'quota' | 'unknown' | 'invalid-plan';
+function localSaveFailureMessage(reason: LocalSaveFailureReason): string {
   if (reason === 'quota') return '本机存储已满，这次改动还没存下来。请先导出方案，或清理浏览器本机存储后点「重试保存」。';
   if (reason === 'unavailable') return '本机存储不可用（浏览器禁用了本地存储？），这次改动还没存下来。请导出方案后再关闭页面。';
+  if (reason === 'invalid-plan') return '这份规划里有超出场地坐标系范围或格式不对的内容，本机没存下来。请撤销这一步（或先放大地图再画）后点「重试保存」。';
   return '本机保存失败，这次改动还没存下来。请点「重试保存」，或导出方案后再关闭页面。';
+}
+
+/**
+ * 写盘统一接住 throw（2026-12-05）：plan 不合法时 `saveOutdoorProjectRecord` 按设计抛错
+ * （坏 plan 属程序缺陷）。没有这一层，400ms 防抖回调里的异常会变成未捕获错误——
+ * 用户看到的是「画完了什么都没存」，而不是一句原因。
+ */
+function saveOutdoorRecordSafely(
+  record: OutdoorProjectRecord,
+  trackLastProject: boolean,
+): OutdoorSaveResult | { ok: false; reason: 'invalid-plan' } {
+  try {
+    return saveOutdoorProjectRecord(record, undefined, trackLastProject);
+  } catch {
+    return { ok: false, reason: 'invalid-plan' };
+  }
 }
 
 /** 记录里的 ISO 时间 → 状态条上的本机时钟；坏数据不编时间。 */
@@ -974,7 +992,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
    * 记录里留 `unsyncedPlan`，下次打开补推一次（而不是靠「每次打开都推」来兜底）。
    * 云端版本基线取自**本会话**（B6）：不从共享记录里借别的窗口刚写进去的版本号。
    */
-  const flushSave = useCallback((options?: { localOnly?: boolean }): OutdoorSaveResult | { ok: false; reason: 'blocked' | 'no-plan' } => {
+  const flushSave = useCallback((options?: { localOnly?: boolean }): OutdoorSaveResult | { ok: false; reason: 'blocked' | 'no-plan' | 'invalid-plan' } => {
     const current = planRef.current;
     const session = sessionRef.current;
     if (current == null || !session) return { ok: false, reason: 'no-plan' };
@@ -997,7 +1015,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       // 仅规则变化不制造云端待同步；物理方案尚未确认时保留原标记。
       unsyncedPlan: planChanged || readOutdoorProjectRecord(slotId)?.unsyncedPlan === true,
     });
-    const result = saveOutdoorProjectRecord(record, undefined, !activityScopedPlan);
+    const result = saveOutdoorRecordSafely(record, !activityScopedPlan);
     if (!result.ok) {
       const message = localSaveFailureMessage(result.reason);
       setLocalSaveFailure(message);
@@ -1064,9 +1082,8 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
           remoteRevision: outcome.remoteRevision,
           unsyncedPlan: newerPlan,
         })
-        : saveOutdoorProjectRecord(
+        : saveOutdoorRecordSafely(
           session.buildRecord({ projectId: slotId, plan: latest, smartZones: latestRules, name: activityName, unsyncedPlan: newerPlan }),
-          undefined,
           !activityScopedPlan,
         );
       if (written.ok) session.markPersisted(latest, latestRules);
@@ -1110,13 +1127,13 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       // 用户明确接受了远端版本：这才允许推进本会话的基线（冲突本身不算授权）。
       if (session) {
         session.acceptRemote({ remoteActivityId: session.remoteActivityId(), remoteRevision: remote.revision });
-        const written = saveOutdoorProjectRecord(session.buildRecord({
+        const written = saveOutdoorRecordSafely(session.buildRecord({
           projectId: slotId,
           plan: remotePlan,
           smartZones: rules,
           name: remote.name || undefined,
           unsyncedPlan: false,
-        }), undefined, !activityScopedPlan);
+        }), !activityScopedPlan);
         if (written.ok) session.markPersisted(remotePlan, rules);
         else setLocalSaveFailure(localSaveFailureMessage(written.reason));
       }

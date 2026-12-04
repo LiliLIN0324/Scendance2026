@@ -11,7 +11,7 @@
  *   派生量（面积）直接复用契约的 planRingAreaM2，不在本层另立公式。
  */
 
-import { planRingAreaM2, planZoneSemanticLabels, type PlanPoint, type PlanZone } from '../../../../supabase/functions/_shared/site-plan';
+import { planRingAreaM2, planZoneSemanticLabels, type PlanPoint, type PlanZone, type SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import { PLANNING_ZONE_COLORS, PLANNING_ZONE_OPACITY, type PlanningZoneSemantic } from '../../../lib/outdoor-plan-tokens';
 
 /**
@@ -29,6 +29,15 @@ export const PLAN_MIN_VERTEX_GAP_M = 0.5;
 export const PLAN_RING_MAX_VERTICES = 64;
 /** 越界/重叠提示列表的最大条数（面板展示截断，计算不截断）。 */
 export const PLAN_ISSUE_LIST_LIMIT = 8;
+/**
+ * 平面坐标绝对值上限（米）：与 site-plan 契约 `planPointSchema` 的 ±5000 同口径。
+ *
+ * 2026-12-05 dev 3002 真机走查抓到的缺陷：概览缩放下 320 px 间距对应几十公里，圈出来的
+ * 红线顶点落在 ±5000 m 之外。契约不认这种点，`saveOutdoorProjectRecord` 按设计直接抛错
+ * （坏 plan 属程序缺陷），而画布提交前没有范围闸 → 用户画完闭合就静默丢数据 + 未捕获异常。
+ * 范围闸必须落在**提交之前**，不能等落盘时才发现。
+ */
+export const PLAN_COORDINATE_LIMIT_M = 5000;
 
 const EPS = 1e-9;
 
@@ -169,7 +178,58 @@ export function planRingsOverlap(a: readonly PlanPoint[], b: readonly PlanPoint[
 
 /* ---------------- 边界校验与顶点编辑 ---------------- */
 
-/** 边界/分区环的基础校验：顶点数、相邻重复、自交、面积下限。 */
+/** 环里有没有顶点超出坐标系范围（非有限数同样算越界：契约只收有限数）。 */
+export function checkRingWithinPlanRange(
+  ring: readonly PlanPoint[],
+  label: string,
+): { ok: true } | { ok: false; issue: PlanEditIssue } {
+  for (const pt of ring) {
+    if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)
+      || Math.abs(pt.x) > PLAN_COORDINATE_LIMIT_M || Math.abs(pt.y) > PLAN_COORDINATE_LIMIT_M) {
+      return {
+        ok: false,
+        issue: {
+          code: 'out-of-range',
+          message: `${label}超出场地坐标系 ±${PLAN_COORDINATE_LIMIT_M} m 范围，请先放大地图再画。`,
+          at: pt,
+        },
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * 整份 plan 的坐标范围闸：任何一个带米制点的字段越界都算不合格（落盘会抛错）。
+ *
+ * 画布的 `refusePlanWrite` 在提交前统一过一遍，覆盖红线、设计范围（含自动外扩出来的
+ * 那一圈）、分区、设施、动线、出入口、人员、车辆、测量、标注、墙体与建筑足迹——
+ * 不需要每个写入口各记一遍。
+ */
+export function planCoordinateRangeIssue(plan: SitePlanData): PlanEditIssue | null {
+  const fields: [string, readonly PlanPoint[] | undefined][] = [
+    ['用地红线', plan.boundary],
+    ['设计范围', plan.designScope],
+    ...plan.zones.map(zone => [`分区「${zone.name}」`, zone.polygon] as [string, readonly PlanPoint[]]),
+    ...plan.facilities.map(item => [`设施「${item.name}」`, [item.position]] as [string, readonly PlanPoint[]]),
+    ...plan.routes.map(item => [`动线「${item.name}」`, item.points] as [string, readonly PlanPoint[]]),
+    ...plan.nodes.map(item => [`出入口「${item.name}」`, [item.position]] as [string, readonly PlanPoint[]]),
+    ...plan.workers.map(item => [`人员「${item.role}」`, [item.position]] as [string, readonly PlanPoint[]]),
+    ...(plan.vehicles ?? []).map(item => ['车辆', [item.position]] as [string, readonly PlanPoint[]]),
+    ...(plan.measurements ?? []).map(item => [`测量「${item.name}」`, item.points] as [string, readonly PlanPoint[]]),
+    ...(plan.annotations ?? []).map(item => [`标注「${item.name}」`, item.points] as [string, readonly PlanPoint[]]),
+    ...(plan.walls ?? []).map(item => ['墙体', item.points] as [string, readonly PlanPoint[]]),
+    ...(plan.buildings ?? []).map(item => [`建筑「${item.name ?? item.id}」`, item.points] as [string, readonly PlanPoint[]]),
+  ];
+  for (const [label, ring] of fields) {
+    if (!ring) continue;
+    const check = checkRingWithinPlanRange(ring, label);
+    if (!check.ok) return check.issue;
+  }
+  return null;
+}
+
+/** 边界/分区环的基础校验：顶点数、坐标范围、相邻重复、自交、面积下限。 */
 export function checkPlanRing(
   ring: readonly PlanPoint[],
   minAreaM2: number,
@@ -181,6 +241,8 @@ export function checkPlanRing(
   if (ring.length > PLAN_RING_MAX_VERTICES) {
     return { ok: false, issue: { code: 'too-many-vertices', message: `${label}顶点超过上限 ${PLAN_RING_MAX_VERTICES} 个。` } };
   }
+  const range = checkRingWithinPlanRange(ring, label);
+  if (!range.ok) return { ok: false, issue: range.issue };
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
