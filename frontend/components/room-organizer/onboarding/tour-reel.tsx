@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { isMobileSheetViewport } from '../panels/mobile-sheet';
 import type { TourStep } from './tour-steps';
 import './onboarding.css';
 
@@ -95,9 +96,26 @@ export function TourReel({ steps, index, onNext, onSkipStep, onClose, onMute }: 
   const step = steps[index];
   const [mounted, setMounted] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
+  const [narrow, setNarrow] = useState(false);
+
+  // 手机壳与桌面是两套入口：手机上的聊天输入藏在「总控」上拉框里，
+  // 引导不能再把目标指到不存在的输入框。这里只切选择器与文案，引擎其余部分不变。
+  const target = narrow && step && step.targetMobile !== undefined ? step.targetMobile : step?.target ?? null;
+  const body = narrow && step?.bodyMobile ? step.bodyMobile : step?.body;
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setNarrow(isMobileSheetViewport());
+    sync();
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+    };
   }, []);
 
   // 目标可能比引导晚挂载（面板展开、卡片出提案），所以量不到就隔 200ms 再试，
@@ -110,7 +128,7 @@ export function TourReel({ steps, index, onNext, onSkipStep, onClose, onMute }: 
 
     const measure = () => {
       if (!alive) return;
-      const next = measureTarget(step.target);
+      const next = measureTarget(target);
       setBox(current => {
         if (current === null && next === null) return current;
         if (current && next
@@ -118,7 +136,7 @@ export function TourReel({ steps, index, onNext, onSkipStep, onClose, onMute }: 
           && current.width === next.width && current.height === next.height) return current;
         return next;
       });
-      if (!next && step.target && attempts < 8) {
+      if (!next && target && attempts < 8) {
         attempts += 1;
         timer = window.setTimeout(measure, 200);
       }
@@ -127,12 +145,12 @@ export function TourReel({ steps, index, onNext, onSkipStep, onClose, onMute }: 
     measure();
     const onViewportChange = () => {
       if (!alive) return;
-      setBox(measureTarget(step.target));
+      setBox(measureTarget(target));
     };
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('scroll', onViewportChange, true);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onViewportChange);
-    const element = step.target ? document.querySelector<HTMLElement>(step.target) : null;
+    const element = target ? document.querySelector<HTMLElement>(target) : null;
     if (observer && element) observer.observe(element);
 
     return () => {
@@ -142,7 +160,7 @@ export function TourReel({ steps, index, onNext, onSkipStep, onClose, onMute }: 
       window.removeEventListener('scroll', onViewportChange, true);
       observer?.disconnect();
     };
-  }, [mounted, step]);
+  }, [mounted, step, target]);
 
   useEffect(() => {
     if (!mounted) return undefined;
@@ -188,7 +206,7 @@ export function TourReel({ steps, index, onNext, onSkipStep, onClose, onMute }: 
           <strong id="sc-tour-title">{step.title}</strong>
           <button type="button" className="sc-tour-close" aria-label="关闭引导" onClick={onClose}>×</button>
         </div>
-        <p className="sc-tour-body">{step.body}</p>
+        <p className="sc-tour-body">{body}</p>
         <div className="sc-tour-actions">
           <button type="button" className="sc-tour-mute" onClick={onMute}>以后不再提示</button>
           <span className="sc-tour-spacer" />

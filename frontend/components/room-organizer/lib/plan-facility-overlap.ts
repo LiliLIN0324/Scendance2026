@@ -33,20 +33,67 @@ export const PLAN_FACILITY_OVERLAP_MIN_RATIO = 0.005;
  * - 桌椅：椅子/凳子收在桌下是标准摆法；
  * - 导流类：隔离栏/警戒带/路锥——常贴着设施边缘摆，占地相交是常态。
  * 名单按 templateId + 名称关键词匹配；不在名单里的重叠才会被报出来。
+ * 2026-12-05 活动分区配方：覆盖类补上铺道板 / 地面保护垫（trackway / ground-protection）——
+ * 它们和地毯 / 地垫是同一类「铺在别的物件下面」的地面覆盖物，配方生成的铺装要能垫在桌椅和道路下面。
  */
-const SOFT_COVER_PATTERN = /rug|carpet|floor-?mat|table-?cloth|backdrop|banner|cloth|drape|valance|地毯|地垫|地布|桌布|背景布|挂布|帷幔|篷布/;
+const SOFT_COVER_PATTERN = /rug|carpet|floor-?mat|trackway|ground-protection|table-?cloth|backdrop|banner|cloth|drape|valance|地毯|地垫|地布|铺道板|保护垫|桌布|背景布|挂布|帷幔|篷布/;
 const SEAT_PATTERN = /chair|seat|stool|bench|椅子|座椅|坐凳|长凳|凳子/;
 const TABLE_PATTERN = /table|desk|counter|bar-?counter|桌|台面|吧台|服务台/;
 const GUIDE_PATTERN = /stanchion|barrier|fence|rope|bollard|cone|sign-?post|隔离|栏杆|围栏|路锥|警戒|导流/;
 
+/** 贴地覆盖物的判据：只认地毯 / 地垫 / 铺道板 / 地面保护垫这一类，不含竖着的易拉宝与背景布。 */
+const GROUND_COVER_PATTERN = /rug|carpet|floor-?mat|trackway|ground-protection|cable-?matting|地毯|地垫|地布|铺道板|保护垫|地板模块|过线/;
+
+/** 顶棚类的判据：2D 占地就是棚顶投影——快搭帐篷 / 拉伸棚 / 遮阳伞 / 舞台顶棚。桌椅摆在下面是常规用法。 */
+const CANOPY_PATTERN = /(?:^|[-\s:])(?:tent|gazebo|marquee|canopy|parasol|umbrella|yurt)(?:$|[-\s:])|帐篷|篷房|顶棚|遮阳伞|凉棚|蒙古包|穹顶/;
+
 function textOf(facility: Pick<PlanFacility, 'templateId' | 'name'>): string {
   return `${facility.templateId} ${facility.name}`;
+}
+
+/**
+ * 物件的垂直层（2026-12-05 活动分区配方）：
+ * - `ground` 承托层：铺在别的物件**下面**或被踩在**下面**——地毯、地垫、铺道板、地面保护垫，
+ *   以及舞台台面（讲台 / 大屏 / 音箱要站在舞台上；「舞台背景架」是竖着的架子，不算）；
+ * - `canopy` 顶棚：罩在别的物件**上面**——帐篷、拉伸棚、遮阳伞，2D 占地就是棚顶投影；
+ * - `normal` 普通物件：占地互不相交。
+ *
+ * 只有三层：舞台台面并进承托层——「讲台 / 大屏 / 音箱站在舞台上」与「地垫铺在桌下」是同一件事，
+ * 上面都可以放普通物件；舞台压舞台、地毯压舞台仍算同层冲突。
+ * 不同层可以叠（桌椅在帐篷下、地垫在桌下、讲台在舞台上），同一层仍然严格。
+ */
+export type FacilityLayer = 'ground' | 'normal' | 'canopy';
+
+/** 承托层的台面部分：舞台台面与舞台模块（`stage-deck` / 舞台 / 小舞台）。 */
+const PLATFORM_PATTERN = /stage-platform|stage-riser|stage-deck|^stage\b|舞台/;
+/** 竖着的舞台背景 / 背景架不是台面，仍按普通物件占位。 */
+const STAGE_BACKDROP_PATTERN = /backdrop|背景架|背景板|舞台背景/;
+
+export function facilityLayer(facility: Pick<PlanFacility, 'templateId' | 'name'>): FacilityLayer {
+  const text = textOf(facility);
+  if (GROUND_COVER_PATTERN.test(text)) return 'ground';
+  if (CANOPY_PATTERN.test(text)) return 'canopy';
+  if (STAGE_BACKDROP_PATTERN.test(text)) return 'normal';
+  if (PLATFORM_PATTERN.test(text)) return 'ground';
+  return 'normal';
+}
+
+/**
+ * 是否贴地覆盖物（2026-12-05 活动分区配方）：铺在别的物件**下面**的薄片——地毯、地垫、铺道板、地面保护垫。
+ * 它与任何物件都不构成占地冲突：既不挡别的物件，也不被别的物件 / 道路走廊挡。
+ * Agent 校验闸（clearForObject）与人工路径的重叠报告共用这一条口径。
+ */
+export function isGroundCoverFacility(facility: Pick<PlanFacility, 'templateId' | 'name'>): boolean {
+  return GROUND_COVER_PATTERN.test(textOf(facility));
 }
 
 /** 这一对设施是否属于「本来就该叠」的类别。 */
 export function mayStackFacilities(a: Pick<PlanFacility, 'templateId' | 'name'>, b: Pick<PlanFacility, 'templateId' | 'name'>): boolean {
   const textA = textOf(a);
   const textB = textOf(b);
+  // 不同垂直层本来就该叠（桌椅在帐篷下、地垫在桌下）；同层交给下面的类别判断。
+  if (facilityLayer(a) !== facilityLayer(b)) return true;
+  if (facilityLayer(a) === 'ground' || facilityLayer(a) === 'canopy') return false;
   if (SOFT_COVER_PATTERN.test(textA) || SOFT_COVER_PATTERN.test(textB)) return true;
   if (GUIDE_PATTERN.test(textA) || GUIDE_PATTERN.test(textB)) return true;
   const seatTable = (SEAT_PATTERN.test(textA) && TABLE_PATTERN.test(textB))

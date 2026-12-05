@@ -1815,7 +1815,7 @@ export default function OutdoorPlan3D({
         planModelLayer.group.position.set(frame.cx, PLAN_LAYER_BASE_Y, -frame.cy);
         planModelLayer.syncPositions(shapes.props.filter(prop => !trafficLayer.movesFacility(prop.id)), metrics);
       }
-      const footprintKey = JSON.stringify({ plan: visuals.plan, hidden: previewTargetId(visuals.plan, visuals.draft) });
+      const footprintKey = JSON.stringify({ plan: visuals.plan, hidden: previewTargetId(visuals.plan, visuals.draft), routesVisible: visuals.routesVisible });
       if (footprintKey !== lastFootprintKey || (visuals.committedPlan && visuals.committedPlan !== lastCommittedPlan)) {
         lastFootprintKey = footprintKey;
         lastCommittedPlan = visuals.committedPlan ?? visuals.plan;
@@ -2024,7 +2024,7 @@ export default function OutdoorPlan3D({
         : nextPlan;
       // 2026-11-20 审计 K12：占地建不起来（没有闭合红线）时不再整体 return 掉草稿，
       // 否则在 3D 里选「画分区/画动线」再点地图毫无反应，看着像功能坏了。
-      if (!buildPlanFootprint(THREE, scene, footprintPlan, nextMetrics, { clampPoints: false })) {
+      if (!buildPlanFootprint(THREE, scene, footprintPlan, nextMetrics, { clampPoints: false, showRouteFlows: visuals?.routesVisible !== false })) {
         lineMaterialsRef.current = [];
       }
       const nextGroup = scene.children.find(
@@ -3474,7 +3474,9 @@ export default function OutdoorPlan3D({
       data-testid="outdoor-plan-3d"
       style={{ position: 'absolute', inset: 0, background: '#d9e3ea', overflow: 'hidden' }}
     >
-      {process.env.NODE_ENV !== 'production' && (
+      {/* 开发调试探针：默认不出现，只有显式带 `?debug-splat` 才显示，避免把 scene/scan/splat 内部缩写当成产品文案。 */}
+      {process.env.NODE_ENV !== 'production' && typeof window !== 'undefined'
+        && new URLSearchParams(window.location.search).has('debug-splat') && (
         <div
           data-testid="venue-splat-probe"
           style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 3, padding: '4px 10px', borderRadius: 8, background: 'rgba(18, 20, 26, 0.72)', color: '#fff', fontSize: 12, lineHeight: '18px', pointerEvents: 'none' }}

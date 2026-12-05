@@ -47,6 +47,9 @@ import { restoreOutdoorFlow } from "../lib/outdoor-flow-restore";
 import { agentDecisionKindForCard, recordAgentDecision } from "../panels/agent-decision-log";
 import { appendDesignStep } from "../lib/agent-design-trace";
 import { requestsProposalOnly, requestsZonesOnly } from "../lib/agent-deliverable";
+import { proposeRecipeLayout, recipeLayoutInput, recipeReportLines } from "../lib/outdoor-recipe-planning";
+import { mergeRecipeRules, type SmartZoneState } from "../lib/smart-zone-layout";
+import { applyRecipeZoneEdit, readRecipeZoneEdit } from "../lib/outdoor-recipe-edits";
 import { draftZoneCirculation } from "../lib/draft-zone-circulation";
 import { deferredNote } from "../lib/outdoor-layered-task";
 import { DEFAULT_SCOPE_MARGIN_M, expandRect } from "../lib/outdoor-design-scope";
@@ -151,6 +154,7 @@ import type { StyleBundle } from "../lib/style-bundles";
 import { fetchRoadNetwork } from "../lib/road-network";
 import { checkBoundaryRing } from "../lib/site-plan-editing";
 import { buildRouteProposal, roadFetchPlanForBoundary, routeIntentNote } from "../lib/route-proposal";
+import { clipRouteAtFacilities } from "../lib/route-obstacle-clip";
 import { buildSubEntranceProposal } from "../lib/sub-entrance";
 import {
   parseShorelineDemand,
@@ -175,6 +179,8 @@ export interface OutdoorWorkflowProposal {
   mapOptions?: OutdoorMapContextOptions;
   epoch: number;
   next: SitePlanData;
+  /** Recipe bindings travel with the same preview/apply transaction as their generated entities. */
+  rules?: SmartZoneState;
   warnings: string[];
   references: OutdoorTurn["references"];
   preserveOriginal?: boolean;
@@ -1202,6 +1208,7 @@ export function useOutdoorAgentWorkflow(input: {
   preserveOriginal = false,
   directApply = false,
   requestText?: string,
+  rules?: SmartZoneState,
 ): void | Promise<void> {
   // 有了一版可看的预览就不再记账：追问预算只数“毫无进展”的那几轮。
   askStreakRef.current = 0;
@@ -1260,6 +1267,7 @@ export function useOutdoorAgentWorkflow(input: {
     ...(job.mapOptions ? { mapOptions: job.mapOptions } : {}),
     epoch: job.epoch,
     next,
+    ...(rules ? { rules } : {}),
     warnings,
     references: [...refsRef.current],
     preserveOriginal: preserveOriginal || risk.kind === 'destructive',
@@ -1324,6 +1332,11 @@ export function useOutdoorAgentWorkflow(input: {
     // 也不该在应用时被基座快照冲掉——「纯新增」放行并把新增实体并回提案（一条 undo）；
     // 基座实体被删改、或边界/锚点等非实体字段变了仍然失效（防静默丢失用户内容）。
     let baseObj = JSON.parse(p.base) as SitePlanData;
+    // 预览之后用户自己加的点位：应用时保留，也不拿它们追溯否定预览里已生成的设施。
+    const addedNodeIds = new Set(plan.nodes.filter(node => !baseObj.nodes.some(old => old.id === node.id)).map(node => node.id));
+    const newNodeNote = addedNodeIds.size
+      ? `预览后新加的 ${addedNodeIds.size} 个点位已保留；若落在已排设施内，通行净空需另行核对。`
+      : null;
     const expire = () => {
       proposalRef.current = null;
       setProposal(null);
@@ -1433,9 +1446,10 @@ export function useOutdoorAgentWorkflow(input: {
       return;
     }
     designStep(`正在把「${p.label}」写入画布…`);
+    if (newNodeNote) designStep(newNodeNote);
     const writingLabel = p.label;
     try {
-      validateWorkflowPlan(plan, p.next);
+      validateWorkflowPlan(plan, p.next, addedNodeIds.size ? { ignoreNodeClearance: addedNodeIds } : undefined);
       bridge?.validateMapPlan?.(plan, p.next);
     } catch (error) {
       replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
@@ -1534,7 +1548,12 @@ export function useOutdoorAgentWorkflow(input: {
         proposalRef.current = p;
         setProposal(p);
       }
-      if (!bridge?.applyPlan?.(p.next, JSON.stringify(applyBase))) {
+      // 2026-12-05（R8）：提案带来的规则只覆盖它动过的分区；其余分区沿用方案里已有的绑定，
+      // 否则画布会把没提到的分区当成手动接管剥掉配方身份（存盘刷新后就没有配方身份与手改基线了）。
+      const applied = p.rules
+        ? bridge?.applyPlan?.(p.next, JSON.stringify(applyBase), mergeRecipeRules(applyBase, p.rules))
+        : bridge?.applyPlan?.(p.next, JSON.stringify(applyBase));
+      if (!applied) {
         replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
         status("画布未接受这次写入，未应用；原规划保留。请检查图层锁定或保存身份后重试。", "blocked");
         setBusy(false);
@@ -2333,7 +2352,8 @@ export function useOutdoorAgentWorkflow(input: {
       let zoneNeeds = stateRef.current.brief.zones;
       // 2026-11-19 用户：「你搞一些集市活动」不该先反问分区——
       // 常见活动类型直接按默认分区出一版，假设写进设计过程，用户再改。
-      if (wantsZones && (!zoneNeeds.length || zoneNeeds.some(zone => zone.environment === "unknown"))) {
+      const hasRecipe = Boolean(recipeLayoutInput(plan, stateRef.current.brief, message));
+      if (wantsZones && !hasRecipe && (!zoneNeeds.length || zoneNeeds.some(zone => zone.environment === "unknown"))) {
         const inferred = defaultZonesForEvent(message);
         if (inferred.length) {
           zoneNeeds = inferred;
@@ -2341,7 +2361,7 @@ export function useOutdoorAgentWorkflow(input: {
           designStep(`按「${inferred.map(zone => zone.name).join("、")}」先分一版区；这是默认假设，可以再改。`);
         }
       }
-      if (wantsZones && (!zoneNeeds.length || zoneNeeds.some(zone => zone.environment === "unknown"))) {
+      if (wantsZones && !hasRecipe && (!zoneNeeds.length || zoneNeeds.some(zone => zone.environment === "unknown"))) {
         askForDetails("这次活动要分成哪些区域？请告诉我各区的用途和室内外属性，例如室外展览区和室外表演区。");
         return;
       }
@@ -2350,6 +2370,29 @@ export function useOutdoorAgentWorkflow(input: {
       if (JSON.stringify(bridge.getPlan()) !== original) {
         status("读取期间画布已变化，请基于当前规划重新预览。", "blocked");
         return;
+      }
+      // A recipe supplies an actual first layout, not a zone-only checkpoint followed by a second write.
+      // Explicit item requests retain the existing inventory path so their counts/materials are not lost.
+      if (hasRecipe && !stateRef.current.brief.items.length && (turn.action === "zones" || designingObjects)) {
+        const recipeResult = await proposeRecipeLayout(plan, stateRef.current.brief, message,
+          designingObjects && plan.zones.length ? 'existing' : 'activity', undefined, {
+            hardBlocks: [...(mapRef.current.water?.().map(feature => feature.points) ?? []), ...(mapRef.current.buildingAreas?.() ?? [])],
+          });
+        if (!live(job)) return;
+        if (JSON.stringify(bridge.getPlan()) !== original) {
+          status('生成期间画布已变化，请基于当前规划重新预览。', 'blocked');
+          return;
+        }
+        if (recipeResult) {
+          persist({ ...stateRef.current, stage: requestsZonesOnly(message) ? 'zones' : 'objects' });
+          await offer(recipeResult.plan, requestsZonesOnly(message) ? 'zones' : 'objects',
+            requestsZonesOnly(message) ? '活动分区' : '活动配方布局', job,
+            [...recipeReportLines(recipeResult.report), ...waterCheckLines(plan.boundary,
+              recipeResult.plan.zones.map(zone => ({ name: zone.name, ring: zone.polygon })),
+              mapRef.current.water?.() ?? [], mapRef.current.status === 'ready')],
+            undefined, undefined, false, false, message, recipeResult.rules);
+          return;
+        }
       }
       if (turn.action === "adjust" || turn.action === "connect") {
         if (!turn.operation || !message.includes(turn.operation.evidence))
@@ -2465,7 +2508,13 @@ export function useOutdoorAgentWorkflow(input: {
           );
         // 2026-11-14 用户拍板「流线可以从场地外延伸到场内——要考虑大家怎么来的」：
         // 不再按边界裁掉界外段，整段道路保留；道路与边界的交点即出入口候选，界外部分是到场流线。
-        const clipped = proposal.routes;
+        // 配方已把分区排满真实设施：主通道遇设施在边缘结束（到场段保留），
+        // 不整份作废、不删摊位、也不缩窄路宽蒙混过去。
+        const keptRouteCount = proposal.routes.length;
+        const clipped = proposal.routes
+          .map(route => clipRouteAtFacilities(route, plan.facilities, plan.boundary))
+          .filter((route): route is NonNullable<typeof route> => Boolean(route));
+        const trimmedRoutes = keptRouteCount - clipped.length;
         if (!clipped.length)
           throw new Error(
             "未取得可核对路网。请在同一画布标出已知通道/入口或提供图纸，再核对；不会捏造建筑门与室内通道。",
@@ -2497,6 +2546,7 @@ export function useOutdoorAgentWorkflow(input: {
               "这些线是按道路等级挑的到场候选；哪个口真能走，等你核对后写进规划。",
             "界外段是到场流线候选（怎么来的），与边界的交点即待核对入口；写入后可画布编辑。",
             ...(subNote ? [subNote] : []),
+            ...(trimmedRoutes ? [`有 ${trimmedRoutes} 条主通道在设施前结束（到场段保留）；要把路穿过该区，请先挪开设施。`] : []),
           ],
         );
         return;
@@ -3299,6 +3349,31 @@ export function useOutdoorAgentWorkflow(input: {
     }
     lastActionRef.current=null;
     lastRequestRef.current={scope:scopeRef.current,ownerId:currentActorId(),message,clarification,images:images??[],documents:documents??[]};
+    if (!clarification && !images?.length && !documents?.length) {
+      try {
+        const rules = callbacks.current.bridge()?.getSmartZones?.() ?? {};
+        const edit = readRecipeZoneEdit(plan, rules, message);
+        if (edit) {
+          const job = { ...start(), previewOnly: requestsProposalOnly(message) };
+          const version = planVersion(plan);
+          const result = await applyRecipeZoneEdit(plan, rules, edit);
+          if (!live(job)) return true;
+          if (planVersion(callbacks.current.bridge()!.getPlan()!) !== version) {
+            status('读取期间画布已变化，请基于当前规划重新预览。', 'blocked');
+            setBusy(false);
+            return true;
+          }
+          await offer(result.plan, 'objects', '调整分区配方', job, result.notes,
+            undefined, undefined, false, false, message, result.rules);
+          setBusy(false);
+          return true;
+        }
+      } catch (error) {
+        status(error instanceof Error ? error.message : '分区修改未完成，原规划保留。', 'blocked');
+        setBusy(false);
+        return true;
+      }
+    }
     // 2026-11-20 P1：选中对象 + 明确位移句在本地完成，先于模型理解。
     // 2026-12-01 用户指令「路线宽度可改，这条路 6 米」：宽度是几何属性，同样在本地落成 widthM，
     // 不让模型再猜一遍；只改宽度，不改走向/端点/颜色。

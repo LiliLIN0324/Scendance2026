@@ -121,6 +121,16 @@ export function normalizeFacilitySize(
   modelSlug?: string,
 ): { width: number; depth: number } {
   const spec = facilityFootprintSpec(templateId, modelSlug);
+  // 2026-12-05 活动分区配方：带手选模型、但此刻解析不到该模型的设施，保留存量宽高比，只等比夹到界内。
+  // 物料库里没挂贴纸的模型（地毯 / 铺地模块 / 遮阳伞这类）与生成模型，索引 merged.json 是异步 import，
+  // 冷启动打开方案时还没到；它的 2D 框本就来自真实模型，按类型默认比例改写只会把 5×2 的模型拉成方块。
+  // 解析得到模型时行为与以前一字不差。
+  if (modelSlug && !spec.hasModel) {
+    const width = finitePositive(size.width) ? size.width : bounds.minM;
+    const depth = finitePositive(size.depth) ? size.depth : bounds.minM;
+    const k = clampScale(width, depth, 1, bounds);
+    return { width: width * k, depth: depth * k };
+  }
   let major = clampSize(Math.max(size.width, size.depth), bounds.minM, bounds.maxM);
   let minor = major / spec.aspect;
   if (minor < bounds.minM) {

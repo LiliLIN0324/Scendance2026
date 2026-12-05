@@ -40,6 +40,8 @@ export interface Backend {
   notify?(userId:string,event:SignalEvent,payload:Record<string,unknown>):Promise<void>;
   /** 私信邮件提醒的个人开关（public.message_mail_rpc）；迁移未部署时不存在。 */
   mailPreference?: Rpc;
+  /** 项目/工作室记忆（public.project_memory_rpc）；开关关闭或迁移未部署时不存在。 */
+  memory?: Rpc;
 }
 function rpc(client: SupabaseClient,name:string): Rpc {
   return async(actor,action,data={})=>{
@@ -75,6 +77,7 @@ function buildBackend(env:Env):Backend {
     scene:(actor,action,data)=>(action.startsWith('studios.')?studios:scene)(actor,action,data),cloud:rpc(client,'cloud_storage_rpc'),jobs:rpc(client,'job_rpc'),reconstruction:rpc(client,'reconstruction_rpc'),originalSceneReview:rpc(client,'original_scene_review_rpc'),agent:(actor,action,data)=>(['note','take_notes','checkpoint','finish'].includes(action)?guardedAgent:agent)(actor,action,data),agentGuardReady:guardedAgent,agentEvents:rpc(client,'agent_run_events_rpc'),conversation:rpc(client,'conversation_rpc'),
     notify:(userId,event,payload)=>publishUserSignal(url,serviceKey,userId,event,payload),
     mailPreference:rpc(client,'message_mail_rpc'),
+    memory:rpc(client,'project_memory_rpc'),
     customProvider:rpc(client,'custom_provider_rpc'),
     async upload(path,bytes,mime) {
       const {error}=await client.storage.from('scene-assets').upload(path,new Uint8Array(bytes),{contentType:mime,upsert:false});

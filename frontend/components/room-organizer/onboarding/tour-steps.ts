@@ -18,8 +18,12 @@ export interface TourStep {
   id: string;
   title: string;
   body: string;
+  /** 手机壳（≤768px）专用正文；缺省沿用 body。 */
+  bodyMobile?: string;
   /** CSS 选择器；null = 居中卡片，不指控件（例如「放错了怎么退」本来就没有按钮可指）。 */
   target: string | null;
+  /** 手机壳专用目标；缺省沿用 target，显式 null = 手机端居中卡片。 */
+  targetMobile?: string | null;
   /** 最后一步的主按钮文案（默认「知道了」）；中间步骤一律「下一步」。 */
   cta?: string;
   /** 现场不满足时不出现（例如还没有物件就不讲「已放置清单」）。 */
@@ -43,19 +47,24 @@ const STEPS: Record<string, TourStep> = {
     id: 'site',
     title: '这是你的场地',
     body: '底图是真地图瓦片，红实线是你圈的活动范围。拖动平移、滚轮缩放；左上方能直接搜地点。',
+    bodyMobile: '底图是真地图瓦片。先搜地点，或到「规划」画红线圈出场地；单指拖动、双指缩放。',
     target: TOUR_ANCHORS.canvas,
   },
   ask: {
     id: 'ask',
     title: '先说清要办什么',
     body: '跟助手说活动类型、人数和大概范围，比如「湖边 80 人婚礼，仪式区 20×12 米」。它先给候选，不直接改你的图。',
+    bodyMobile: '点底部「总控」打开助手，再说活动类型、人数和大概范围，比如「湖边 80 人婚礼，仪式区 20×12 米」。',
     target: TOUR_ANCHORS.chatInput,
+    targetMobile: '.sc-mode-rail button.sc-nav-brand',
   },
   scope: {
     id: 'scope',
     title: '范围先核对，再往下排',
     body: '助手框的范围只是候选，点「确认并应用」才写进方案；不贴合就拖顶点改，改完重新核对一次。',
+    bodyMobile: '等助手给出范围后，点「确认并应用」才写进方案；不贴合就拖顶点改，改完重新核对一次。',
     target: TOUR_ANCHORS.taskCard,
+    targetMobile: null,
   },
   view3d: {
     id: 'view3d',

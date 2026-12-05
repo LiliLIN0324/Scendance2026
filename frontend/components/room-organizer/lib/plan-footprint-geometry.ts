@@ -14,6 +14,7 @@ import {
 } from '@/lib/outdoor-plan-tokens';
 import { annotationRectRing } from './site-plan-annotate';
 import { routeDisplayColor } from './route-carrier-color';
+import { ROAD_SURFACE_COLORS, roadSurfaceRings } from './route-display';
 
 /**
  * 2D 规划实体 → 3D 场地坐标（P2-g「2D 设施与 3D 物料对位」的几何层）。
@@ -147,6 +148,8 @@ export interface PlanFootprintRouteShape {
   dashed: boolean;
   /** 屏幕空间线宽（像素），跟人行/车行动线 2D 描边对齐。 */
   lineWidth: number;
+  /** Explicit road geometry, already transformed to shell coordinates. Absent for legacy flow routes. */
+  surface?: { rings: ShellPoint[][]; color: string };
 }
 
 export interface PlanFootprintStrokeShape {
@@ -452,6 +455,7 @@ export function planFootprintShapes(
       kind: route.kind,
       dashed: route.kind !== 'pedestrian',
       lineWidth: route.kind === 'vehicle' ? 3 : 2,
+      ...(roadSurfaceRings(route).length ? { surface: { rings: roadSurfaceRings(route).map(ring => ring.map(point => frame.toShell(point))), color: ROAD_SURFACE_COLORS[route.kind] } } : {}),
     })),
     nodes: plan.nodes.map(node => ({
       id: node.id,

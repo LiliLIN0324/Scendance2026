@@ -1,4 +1,5 @@
 import { personnelAccess } from "./outdoor-personnel-access";
+import { facilityLayer, isGroundCoverFacility } from "./plan-facility-overlap";
 import type {
   PlanPoint,
   PlanZone,
@@ -427,13 +428,18 @@ export function clearForObject(
     facilityPlacementIssues(ring, zone.polygon).length
   )
     return false;
+  // 2026-12-05 活动分区配方：按垂直层判——贴地覆盖物（铺道板 / 地垫 / 地毯）铺在别的物件和道路下面，
+  // 顶棚（帐篷 / 遮阳伞）罩在桌椅上面，都与 plan-facility-overlap 的叠放口径一致。
+  // 同层仍是硬约束：桌子压桌子、帐篷压帐篷、椅子进桌下、隔离栏贴设施都不放行（一桌多椅按「椅子拉出范围」整体落在桌外）。
+  const layer = facilityLayer(facility);
   if (
-    plan.facilities.some((f) =>
-      outdoorRingsOverlap(ring, facilityFootprintRing(f)),
+    plan.facilities.some(
+      (f) => facilityLayer(f) === layer && outdoorRingsOverlap(ring, facilityFootprintRing(f)),
     )
   )
     return false;
   if (
+    layer !== 'ground' &&
     plan.routes.some((r) =>
       outdoorCorridorStrips(r.points, (r.widthM ?? 3) + (packed ? 0.2 : 1)).some((strip) =>
         outdoorRingsOverlap(ring, strip),
@@ -486,7 +492,8 @@ export function validateWorkflowDemand(
   let free = 0;
   for (const zone of audience) {
     let usable = area(zone.polygon);
-    for (const f of plan.facilities.filter((f) => f.zoneId === zone.id))
+    // 贴地覆盖物铺在地面上、顶棚罩在头顶上，都不占掉可站人的净面积。
+    for (const f of plan.facilities.filter((f) => f.zoneId === zone.id && facilityLayer(f) === 'normal'))
       usable -= f.size.width * f.size.depth;
     for (const route of plan.routes.filter((r) => r.levelId === zone.levelId))
       for (const strip of outdoorCorridorStrips(
@@ -1429,6 +1436,8 @@ export function proposeRoleWorkers(
 export function validateWorkflowPlan(
   base: SitePlanData,
   next: SitePlanData,
+  /** 预览之后用户新加的点位：保留它们，但不拿它们反过来否定预览里已生成的设施。 */
+  options?: { ignoreNodeClearance?: ReadonlySet<string> },
 ): void {
   sitePlanDataSchema.parse(next);
   if (!checkBoundaryRing(next.boundary).ok) throw new Error("活动边界无效。");
@@ -1466,8 +1475,10 @@ export function validateWorkflowPlan(
         JSON.stringify(r),
   )) {
     const strips = outdoorCorridorStrips(route.points, route.widthM ?? 3);
+    // 贴地覆盖物（铺道板 / 地垫）可以垫在道路下面，不算「穿越设施」。
     if (
       next.facilities.some((f) =>
+        !isGroundCoverFacility(f) &&
         strips.some((strip) =>
           outdoorRingsOverlap(strip, facilityFootprintRing(f)),
         ),
@@ -1477,6 +1488,10 @@ export function validateWorkflowPlan(
         "新路线全宽占地穿越现有设施，请调整路线/物件；未应用。",
       );
   }
+  // 预览期间用户新加的点位不追溯判定「设施没给它留净空」：应用时一并保留，净空另行核对。
+  const clearancePlan = options?.ignoreNodeClearance?.size
+    ? { ...next, nodes: next.nodes.filter((node) => !options.ignoreNodeClearance!.has(node.id)) }
+    : next;
   for (const f of next.facilities.filter(
     (f) =>
       JSON.stringify(base.boundary) !== JSON.stringify(next.boundary) ||
@@ -1490,7 +1505,7 @@ export function validateWorkflowPlan(
       !clearForObject(
         f,
         {
-          ...next,
+          ...clearancePlan,
           facilities: next.facilities.filter((other) => other.id !== f.id),
         },
         zone,

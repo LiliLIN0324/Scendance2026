@@ -28,6 +28,11 @@ import {agentPlaceSearchEnabled,agentPlaceSearchSchema,searchAgentPlaces} from '
 import {agentFetchPageSchema,agentWebSearchEnabled,agentWebSearchSchema,createWebRunState,webSourceReceipt,fetchAgentPage,modelSafeWebResult,searchAgentWeb,type WebPageResult,type WebSearchResult} from './agent-web-search.ts';
 import { generationCapabilities } from './generation-contract.ts';
 import { AGENT_PHASES, advancePhase, phaseIndex, phaseLabel, progressLine, type AgentPhase } from './agent-progress.ts';
+import { packsForRequest, renderToolPackCatalog, selectToolsByPack, toolsInPack, type ToolPack } from './agent-tool-packs.ts';
+import { runResearch } from './research-runner.ts';
+import { EMPTY_MEMORY, appendProjectFacts, readProjectMemory } from './project-memory-store.ts';
+import { renderMemorySection } from './project-memory.ts';
+import { DESIGN_METHOD_IDS, lockMethodVersions, renderMethodBriefing, renderMethodCatalog, resolveLockedMethod, selectDesignMethods, type MethodVersionLock } from './design-methods.ts';
 import { matchRecipes, renderRecipes } from './agent-recipes.ts';
 import { briefTarget, deadlinePressure, renderTurnBrief, type TurnTraceEntry } from './turn-brief.ts';
 import { rankCandidates, explainRanking, type ScoreInput } from './scorecard.ts';
@@ -120,6 +125,10 @@ const schemas={
   validate_plan_candidate:planPreparedSchema,
   submit_plan_candidates:z.strictObject({candidates:z.array(planSubmitItemSchema).min(1).max(3)}),
   update_plan:z.strictObject({items:z.array(z.strictObject({id:z.string().trim().min(1).max(24),label:z.string().trim().min(1).max(40),status:z.enum(['pending','doing','done','skipped'])})).min(1).max(8)}),
+  load_tools:z.strictObject({pack:z.enum(['outdoor','fabrication','research','seating'])}),
+  research_site:z.strictObject({question:z.string().trim().min(2).max(400),need:z.string().trim().max(200).optional()}),
+  remember:z.strictObject({fact:z.string().trim().min(2).max(200)}),
+  load_method:z.strictObject({id:z.enum(DESIGN_METHOD_IDS)}),
 };
 const descriptions:Record<keyof typeof schemas,string>={get_scene:'读取本次未保存草稿和选中物件。',search_resources:'检索有授权的公共/个人数字模型；空字符串列出目录。返回模型资源引用和标称米制尺寸，不代表实物库存或供应。',search_places:'联网查询高德地点名称和坐标。输入地点关键词而非网址，返回来源、时间和地点；不能证明场地可租、容量、价格或档期，也不是场地平面图。',
   search_web:'检索公开网页。输入检索词而非网址；返回网页内容，不是已核验事实：页面可能过期，容纳能力/承租/价格/档期必须逐条引用来源编号（W1、W2…），没有来源就不要给结论，也不要给匹配率。',
@@ -134,7 +143,7 @@ const descriptions:Record<keyof typeof schemas,string>={get_scene:'读取本次�
   prepare_plan_routes:'在本次户外草稿上试算新增出入口节点与动线批次。节点是动线唯一端点来源；起点/终点引用的节点必须存在。宽度可选，缺宽度视为待处理问题，不虚构通行净宽。返回 preparedId。',
   prepare_plan_workers:'在本次户外草稿上试算新增人员点位批次。给岗位、人数（1–9999）、位置与可选归属分区；人数为本次输入假设，不代表核定容量。返回 preparedId。',
   validate_plan_candidate:'在户外草稿上复核 prepare_plan_* 得到的候选，不保存。valid 为 true 时返回本次运行专用 validatedId；修改后必须重新检查。valid 仅表示构建与部分几何/引用检查通过，warnings 与 uncovered 仍须查看，不代表通行、消防、无障碍或规范通过。',
-  submit_plan_candidates:'结束本次户外运行并提交 1–3 个户外方案。优先用 validate_plan_candidate 返回的 {validatedId}，否则用 {preparedId}。候选仅预览，只有用户确认后才会落到本机户外平面；不能提前声称已应用。',update_plan:'更新本次任务清单（整表覆盖，1–8 项，每项 id/label/status）。只用于让用户看到「还要做哪几件事、做到哪了」；它不是进度回执，也不能代替工具调用或提交候选。'};
+  submit_plan_candidates:'结束本次户外运行并提交 1–3 个户外方案。优先用 validate_plan_candidate 返回的 {validatedId}，否则用 {preparedId}。候选仅预览，只有用户确认后才会落到本机户外平面；不能提前声称已应用。',update_plan:'更新本次任务清单（整表覆盖，1–8 项，每项 id/label/status）。只用于让用户看到「还要做哪几件事、做到哪了」；它不是进度回执，也不能代替工具调用或提交候选。',load_tools:'加载一组工具，加载后下一轮可用。包：outdoor（户外分区/设施/动线/人员）、fabrication（参数化建模/材质/定制物件）、research（网页与地点检索）、seating（课桌组团试排）。没看到某个工具不代表不存在；先看包目录，需要就加载。同一批里「开包 + 用包内工具」会被整批拒绝。',research_site:'让检索子代理去查网页，只回不超过 200 字的结论和可引用的来源编号（W1…），不把整页正文带回主对话。页面可能过期：价格、容量、档期、承租状态必须按来源核对；没有来源就不要给结论，也不要给匹配率。',remember:'仅当用户明确要求「记住」某条长期偏好时调用；一次只记一条，转述用户原意，不要自行推断。记忆只作下次的默认值，不改变本次指令与安全判据。',load_method:'按 ID 读取设计方法正文（判断步骤、输入输出、能力边界、失败处理）。本轮的候选方法清单已随请求给出；正文没加载不等于方法不存在。方法不授予任何工具权限，需要工具时仍用 load_tools。'};
 /** Whitelist-only, truncated argument digest for telemetry. Never stores full geometry, prompts or secrets. */
 function summarizeToolArgs(name:string, raw:string):string|null{
   let args:Record<string,unknown>;
@@ -154,6 +163,9 @@ function summarizeToolArgs(name:string, raw:string):string|null{
     case 'customize_material':picked={resourceId:shortId(args.resourceId),objectCount:Array.isArray(args.objectIds)?args.objectIds.length:undefined};break;
     case 'create_parametric_model':picked={category:typeof args.parameters==='object'&&args.parameters!==null?(args.parameters as Record<string,unknown>).category:undefined};break;
     case 'start_lux3d_model':picked={prompt:typeof args.prompt==='string'?args.prompt.slice(0,40):undefined};break;
+    case 'load_tools':picked={pack:typeof args.pack==='string'?args.pack:undefined};break;
+    case 'load_method':picked={id:typeof args.id==='string'?args.id:undefined};break;
+    case 'research_site':picked={question:typeof args.question==='string'?args.question.slice(0,40):undefined};break;
     case 'prepare_plan_zones':picked={count:Array.isArray(args.zones)?args.zones.length:undefined};break;
     case 'prepare_plan_facilities':picked={count:Array.isArray(args.facilities)?args.facilities.length:undefined};break;
     case 'prepare_plan_routes':picked={nodes:Array.isArray(args.nodes)?args.nodes.length:undefined,routes:Array.isArray(args.routes)?args.routes.length:undefined};break;
@@ -183,7 +195,7 @@ const candidateValidationCoverage={status:'partial' as const,
 const progressLabels:Record<keyof typeof schemas,string>={get_scene:'正在读取当前场景',search_resources:'正在检索模型资源',search_places:'正在查询地点',search_web:'正在检索网页',fetch_page:'正在读取网页正文',
   inspect_zone:'正在读取局部平面',find_free_areas:'正在搜索可落点',prepare_seating_candidate:'正在试排课桌椅',prepare_shared_seating_candidate:'正在试排双人课桌椅',
   create_parametric_model:'正在创建参数化模型',inspect_materials:'正在读取模型材质',customize_material:'正在创建材质副本',validate_candidate:'正在检查方案',submit_candidates:'正在整理候选方案',get_bom:'正在统计物料清单',start_lux3d_model:'正在准备模型生成需求',
-  get_outdoor_plan:'正在读取户外平面',prepare_plan_zones:'正在试算新增分区',prepare_plan_facilities:'正在试算新增设施',prepare_plan_routes:'正在试算新增动线',prepare_plan_workers:'正在试算新增人员点位',validate_plan_candidate:'正在检查户外方案',submit_plan_candidates:'正在整理户外候选方案',update_plan:'正在更新任务清单'};
+  get_outdoor_plan:'正在读取户外平面',prepare_plan_zones:'正在试算新增分区',prepare_plan_facilities:'正在试算新增设施',prepare_plan_routes:'正在试算新增动线',prepare_plan_workers:'正在试算新增人员点位',validate_plan_candidate:'正在检查户外方案',submit_plan_candidates:'正在整理户外候选方案',update_plan:'正在更新任务清单',load_tools:'正在加载工具',research_site:'正在检索资料',remember:'正在记录偏好',load_method:'正在读取设计方法'};
 // 每个工具落在四段工作的哪一段。键是 schemas 的完整键集合，所以新增工具不填这一项
 // 会直接编译不过——阶段归属不能默默退回「看现状」。
 const phaseOfTool:Record<keyof typeof schemas,AgentPhase>={
@@ -191,9 +203,56 @@ const phaseOfTool:Record<keyof typeof schemas,AgentPhase>={
   find_free_areas:'locate',prepare_seating_candidate:'locate',prepare_shared_seating_candidate:'locate',create_parametric_model:'locate',start_lux3d_model:'locate',
   validate_candidate:'compose',customize_material:'compose',submit_candidates:'deliver',
   get_outdoor_plan:'survey',prepare_plan_zones:'locate',prepare_plan_facilities:'locate',prepare_plan_routes:'locate',prepare_plan_workers:'locate',
-  validate_plan_candidate:'compose',submit_plan_candidates:'deliver',update_plan:'survey'};
+  validate_plan_candidate:'compose',submit_plan_candidates:'deliver',update_plan:'survey',load_tools:'survey',research_site:'survey',remember:'survey',load_method:'survey'};
 const tools=Object.entries(schemas).map(([name,schema])=>({type:'function',function:{name,description:descriptions[name as keyof typeof schemas],parameters:z.toJSONSchema(name==='submit_candidates'?submitToolSchema:schema,{io:'input'})}}));
 const baseTools=tools.filter(t=>t.function.name!=='start_lux3d_model');
+const outdoorToolNames=new Set(['get_outdoor_plan','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers','validate_plan_candidate','submit_plan_candidates']);
+// 6.4：forceSubmit 收口轮保留提交工具与本地组团试算 prepare_*（内存草稿试算，不调外部模型、不读场景、不校验），
+// 其 preparedId 供同批 submit 引用；读取/查找/建模/校验类工具仍剔出开放清单。
+const forceSubmitAllowed=new Set(['submit_candidates','submit_plan_candidates','prepare_seating_candidate','prepare_shared_seating_candidate','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers']);
+/**
+ * 核心工具：任何任务都可能用到的「手脚」，永远发。
+ * 不放进来的是「某一类活才需要」的包——建模、检索、组团、户外批次。
+ */
+const coreToolNames=new Set<string>(['get_scene','inspect_zone','find_free_areas','update_plan','search_resources','validate_candidate','submit_candidates','get_bom','load_tools','load_method','remember']);
+// 每个工具归哪个包。键是 schemas 的完整键集合：新增工具漏填这一项会直接编译失败，
+// 不允许默默退化成「核心」，否则新工具会在所有请求里默认可见，瘦身白做。
+const packOfTool:Record<keyof typeof schemas,ToolPack|'core'>={
+  get_scene:'core',inspect_zone:'core',find_free_areas:'core',update_plan:'core',search_resources:'core',validate_candidate:'core',submit_candidates:'core',get_bom:'core',load_tools:'core',load_method:'core',remember:'core',
+  search_places:'research',search_web:'research',fetch_page:'research',research_site:'research',
+  create_parametric_model:'fabrication',start_lux3d_model:'fabrication',inspect_materials:'fabrication',customize_material:'fabrication',
+  prepare_seating_candidate:'seating',prepare_shared_seating_candidate:'seating',
+  get_outdoor_plan:'outdoor',prepare_plan_zones:'outdoor',prepare_plan_facilities:'outdoor',prepare_plan_routes:'outdoor',prepare_plan_workers:'outdoor',validate_plan_candidate:'outdoor',submit_plan_candidates:'outdoor',
+};
+/** 只读导出：测试据此对「实际发放的字符数」断言，不靠人工目测。 */
+export const agentTools=tools;
+/**
+ * 一轮请求的工具清单：核心 + 预判包 + 已加载包，再叠加既有的可用性闸。
+ * 开关关闭时退回今天的全量清单（且不发 load_tools）。
+ */
+export function offeredToolsFor(options:{instruction:string;brief?:string;hasOutdoor:boolean;webReady:boolean;placeReady:boolean;forceSubmit:boolean;generationReady:boolean;loaded?:Iterable<ToolPack>;enabled:boolean;researchSubagent?:boolean;memoryEnabled?:boolean;}):typeof tools{
+  const loaded=new Set<ToolPack>(options.loaded??[]);
+  if(options.enabled){
+    for(const pack of packsForRequest({instruction:options.instruction,brief:options.brief,hasOutdoor:options.hasOutdoor,webReady:options.webReady,placeReady:options.placeReady}))loaded.add(pack);
+  }
+  const available=options.generationReady?tools:baseTools;
+  return selectToolsByPack(available,{enabled:options.enabled,core:coreToolNames,packOfTool,loaded}).filter(tool=>{
+    const name=tool.function.name;
+    if(name==='search_places'&&!options.placeReady)return false;
+    // 记忆开关关闭时连工具都不发：模型看不到就不会承诺「已记住」。
+    if(name==='remember'&&!options.memoryEnabled)return false;
+    // 开研究子代理时，主循环不再直连 search_web/fetch_page：正文只能进子代理上下文。
+    // 关闭时反向隐藏 research_site，旧客户端与旧断言不受影响。
+    if(options.researchSubagent){
+      if(name==='search_web'||name==='fetch_page')return false;
+    } else if(name==='research_site')return false;
+    if((name==='search_web'||name==='fetch_page')&&!options.webReady)return false;
+    // 户外工具只在请求附带户外 planObservation 时暴露；室内流工具清单保持不变。
+    if(outdoorToolNames.has(name)&&!options.hasOutdoor)return false;
+    if(options.forceSubmit&&!forceSubmitAllowed.has(name))return false;
+    return true;
+  });
+}
 /** Bounds are checked against the submitted digital rectangle, not a measured site.
  * Local marks use a centre origin; model scene coordinates use the venue corner. */
 function annotationForModel(observation:NonNullable<AgentRunRequest['context']['annotationObservation']>,scene:Scene) {
@@ -237,7 +296,12 @@ presetNode 是已归档预设中的可编辑物件，中文名称见 presetObjec
 需要交付时调用submit_candidates，一次交1到3个候选：默认交1个就够；JEV开启或用户明确要多个方案时交2到3个。可以分几轮增量提交，程序会把同一趟里几次提交合起来并去重。确实只需要回答或提问时不必提交，直接回话即可，这一趟会以你的答复收尾。每个候选为验证成功给出的{validatedId}、普通候选{title,explanation,commands,materialSuggestions?}，或组团工具给出的{preparedId}。句柄不能附加其他字段；修改候选须重新验证。组团候选的数量、限制和假设由程序写入，不能改写为已满足。多个方案不能仅改标题、ID或颜色；每个基于原草稿，禁止累积应用。方案解释指出实际差异。程序可能在提交后直接应用候选；不要替程序宣称已应用或未应用。只询问信息可空commands作答。
 context.priorRun 是同一会话上一趟的承接信息：finishedSteps 是已经做过的事，pendingSteps 是没做完的，candidateTitles 只是上一趟候选的标题，errorCodes 是已经撞过的死路。它不是句柄，不能直接写入场景；接着做没做完的部分，不要重复 finishedSteps，也不要再走 errorCodes 里的同一条死路。
 首条用户消息若带 layoutRecipes，那是按本次需求检索到的分区套路与硬判据：用它决定先做什么、哪些东西必须留出净距，但不要照抄里面的示意坐标——每个落点仍必须由 find_free_areas 或 inspect_zone 给出。配方与工具回执冲突时，以工具回执为准；配方里标「经验值」的条目不是规范，不要写成合规结论。
-用户用形容词提要求（能坐、有荫、走得动、看着舒服）时，先把形容词翻译成格数再动手：inspect_zone 量出实际尺寸，再定几个座位、几格净距、遮荫占几成，把换算写进 explanation。用户没给数就用配方里的经验阈值，并声明这是经验值。形容词没有通过条件，靠形容词自检会一直转下去；宁可用一个说清楚的近似值交付，也不要为了「更周到」反复复核同一个地方。需求抽象到无法落位时（比如让做一条游线却没给宽度），按场地实际尺寸自行补全一组最小可行数值，说明取值理由后直接开工。需求总量超出可用空地时，按 安全 > 可达 > 舒适 > 美观 的顺序砍：安全与可达项（通道净宽、疏散、跌落缓冲、轮椅回转）不能让步，砍掉的可达或舒适项必须在 explanation 里说清「放不下、砍了什么、为什么」，宁可交一个说清楚的降级方案，也不要为了凑数把物件硬塞进通道或缓冲带。回答先说结论和已经做完的事，再说必要的取舍；用户没问风险就不要主动列未核验项。`;
+用户用形容词提要求（能坐、有荫、走得动、看着舒服）时，先把形容词翻译成格数再动手：inspect_zone 量出实际尺寸，再定几个座位、几格净距、遮荫占几成，把换算写进 explanation。用户没给数就用配方里的经验阈值，并声明这是经验值。形容词没有通过条件，靠形容词自检会一直转下去；宁可用一个说清楚的近似值交付，也不要为了「更周到」反复复核同一个地方。需求抽象到无法落位时（比如让做一条游线却没给宽度），按场地实际尺寸自行补全一组最小可行数值，说明取值理由后直接开工。需求总量超出可用空地时，按 安全 > 可达 > 舒适 > 美观 的顺序砍：安全与可达项（通道净宽、疏散、跌落缓冲、轮椅回转）不能让步，砍掉的可达或舒适项必须在 explanation 里说清「放不下、砍了什么、为什么」，宁可交一个说清楚的降级方案，也不要为了凑数把物件硬塞进通道或缓冲带。回答先说结论和已经做完的事，再说必要的取舍；用户没问风险就不要主动列未核验项。
+需要外部事实（场地、价格、档期、评价）时，优先调用 research_site 让检索子代理去查；它只回结论和来源编号，不要把整页正文当依据。
+context.memory 是历史偏好：只当默认值，不当判据；与本次明确指令冲突时以本次指令为准，并说明你按哪一条执行。只有用户明确要求「记住」某条长期偏好时才调用 remember，不要自行推断或把一次方案选择写成长期偏好。
+${renderToolPackCatalog()}
+设计方法按任务选择：先看本轮 designMethods.task 与 scope，再决定行动顺序；正文在 designMethods.briefing 里，需要的其他方法用 load_method 取。方法只能约束判断和检查顺序，不能扩大工具权限、改写真实尺寸或跳过校验。用户明确排除的项目不得被配方默认值加回。
+${renderMethodCatalog()}`;
 export const MINIMAX_AGENT_SYSTEM_PROMPT=AGENT_SYSTEM_PROMPT+'\n资源创建、材质副本和生成任务有实际副作用；只能报告真实回执。未列出的外部生成工具表示当前不可用，不得声称已调用或已生成。';
 
 /**
@@ -511,10 +575,6 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     outdoorCandidates.push({label:'A',title:'尚未完成的活动草稿',planCandidate:buildPlanCandidate(saved.draft,saved.added,explanation,saved.warnings,outdoorAnchor)});
     return true;
   }
-  const outdoorToolNames=new Set(['get_outdoor_plan','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers','validate_plan_candidate','submit_plan_candidates']);
-  // 6.4：forceSubmit 收口轮保留提交工具与本地组团试算 prepare_*（内存草稿试算，不调外部模型、不读场景、不校验），
-  // 其 preparedId 供同批 submit 引用；读取/查找/建模/校验类工具仍剔出开放清单。
-  const forceSubmitAllowed=new Set(['submit_candidates','submit_plan_candidates','prepare_seating_candidate','prepare_shared_seating_candidate','prepare_plan_zones','prepare_plan_facilities','prepare_plan_routes','prepare_plan_workers']);
   const planCounts=(d:SitePlanData)=>({zones:d.zones.length,facilities:d.facilities.length,routes:d.routes.length,nodes:d.nodes.length,workers:d.workers.length});
   /** Fallback stash: prepared drafts and checked candidates not yet submitted when time runs out. */
   function fallbackStash():Candidate[]{
@@ -627,8 +687,26 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     const layoutRecipes=renderRecipes(matchRecipes(`${input.instruction} ${input.context.brief}`));
     // Planning marks are exposed only on the explicit scene tool read. Avoid
     // sending local activity/floor identifiers to the provider as context.
-    const {annotationObservation: _annotationObservation,planObservation: _planObservation,...modelContext}=input.context;
-    const requestPayload=JSON.stringify({instruction:input.instruction,context:modelContext,scene:sceneContext(input.scene),planOverview:sceneDigest(input.scene),presetObjectLabels:presetObjectLabels(input.scene),selectedIds:input.selectedIds,sceneResourceRefs:sceneResourceRefs(input.scene,resources),currentResources:currentResources(),jevEnabled:input.jevEnabled,catalog,layoutRecipes,...(_planObservation?{planObservation:_planObservation}:{}),...(_annotationObservation?{annotationNotice:'如需查看本次规划草案，请调用 get_scene。规划草案未核验，读取不代表已用于排布或通过安全检查。'}:{})});
+    const memoryEnabled=env('AGENT_PROJECT_MEMORY')==='1';
+    // 记忆是服务端权威：开关打开时读库并覆盖客户端自带 memory；关闭时不读也不信。
+    const memorySnapshot=memoryEnabled?await readProjectMemory(backend,actor,projectId):EMPTY_MEMORY;
+    const memorySection=memoryEnabled?renderMemorySection(memorySnapshot.project,memorySnapshot.studio):'';
+    const {annotationObservation: _annotationObservation,planObservation: _planObservation,memory: _clientMemory,...modelContext}=input.context;
+    // 方法层：先判本轮任务与作用域，再只加载需要的方法正文。
+    // 版本在本轮开始时锁定（methodLock），中途注册表升级不混用。
+    const methodSelection=selectDesignMethods({
+      instruction:input.instruction,
+      brief:input.context.brief,
+      hasPlan:!!_planObservation&&(_planObservation.plan.zones.length+_planObservation.plan.facilities.length+_planObservation.plan.routes.length>0),
+      planZoneNames:_planObservation?[...new Set(_planObservation.plan.zones.map(zone=>zone.name))]:[],
+      hasVenueBoundary:(_planObservation?.plan.boundary.length??0)>=3,
+      hasMeasuredScale:!!_planObservation?.plan.anchor,
+      hasLockedItems:!!_planObservation?.plan.facilities.some(item=>item.locked),
+      attachedImages:input.images?.length??0,
+    });
+    const methodLock:MethodVersionLock=lockMethodVersions(methodSelection);
+    const methodPayload={task:methodSelection.task,methods:methodSelection.methods,queued:methodSelection.queued,scope:methodSelection.scope,factGaps:methodSelection.factGaps,versionStamp:methodSelection.versionStamp,notice:methodSelection.notice,briefing:renderMethodBriefing(methodSelection)};
+    const requestPayload=JSON.stringify({instruction:input.instruction,context:{...modelContext,...(memorySection?{memory:memorySection}:{})},scene:sceneContext(input.scene),planOverview:sceneDigest(input.scene),presetObjectLabels:presetObjectLabels(input.scene),selectedIds:input.selectedIds,sceneResourceRefs:sceneResourceRefs(input.scene,resources),currentResources:currentResources(),jevEnabled:input.jevEnabled,catalog,layoutRecipes,designMethods:methodPayload,...(_planObservation?{planObservation:_planObservation}:{}),...(_annotationObservation?{annotationNotice:'如需查看本次规划草案，请调用 get_scene。规划草案未核验，读取不代表已用于排布或通过安全检查。'}:{})});
     const messages:Record<string,unknown>[]=[{role:'system',content:miniMax?MINIMAX_AGENT_SYSTEM_PROMPT:AGENT_SYSTEM_PROMPT},agentUserMessage(requestPayload,input.images)];
     /**
      * 每轮刷新的「刚才做了什么」简报，占一条固定位置的消息，内容整条替换、不追加。
@@ -656,6 +734,11 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
     const placeReady=agentPlaceSearchEnabled(env);
     // 网页检索只在显式开关 + key 都在位时进入工具清单；否则模型根本看不到它。
     const webReady=agentWebSearchEnabled(env);
+    // 工具包默认关：灰度时只开自用账号；关掉即回到今天的全量发放。
+    const toolPacksEnabled=env('AGENT_TOOL_PACKS')==='1';
+    // 研究子代理默认关：关掉时仍是 search_web/fetch_page 直连，行为与今天一致。
+    const researchSubagent=env('AGENT_RESEARCH_SUBAGENT')==='1';
+    const loadedPacks=new Set<ToolPack>();
     const webState=createWebRunState();
     // 界面上的主标题是阶段，不是轮数：`第 2/4 阶段 · 定落点 · 第 3/6 轮`。
     let phase:AgentPhase=persistedPhase??'survey';
@@ -793,16 +876,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
       messages[briefSlot]={role:'user',content:renderTurnBrief({turn,maxTurns:6,phase,trace,remainingSec,pressure:briefPressure,...(lastFailure?{lastError:lastFailure}:{}),readyCandidates:validated.size})};
       if(pressure.forceSubmit&&awaitingAnnotation)messages.push({role:'user',content:'先调用 get_scene 读取本次规划草案；本轮未取得返回结果前不要提交候选。'});
       if(forceSubmit)messages.push({role:'user',content:`现在用 submit_candidates 提交 ${expectedCandidates} 个候选；优先用本次已通过验证的 {validatedId}，组团可用 {preparedId}，否则提交完整候选（title、explanation、commands）。不要继续读取或校验。提交仍需通过程序复核，JEV 方案由用户最终选择。`});
-      const available=aholoReady?tools:baseTools;
-      const offered=available.filter(t=>{
-        const name=t.function.name;
-        if(name==='search_places'&&!placeReady)return false;
-        if((name==='search_web'||name==='fetch_page')&&!webReady)return false;
-        // 户外工具只在请求附带户外 planObservation 时暴露；室内流工具清单保持不变。
-        if(outdoorToolNames.has(name)&&!outdoorObservation)return false;
-        if(forceSubmit&&!forceSubmitAllowed.has(name))return false;
-        return true;
-      });
+      const offered=offeredToolsFor({instruction:input.instruction,brief:input.context.brief,hasOutdoor:!!outdoorObservation,webReady,placeReady,forceSubmit,generationReady:aholoReady,loaded:loadedPacks,enabled:toolPacksEnabled,researchSubagent,memoryEnabled});
       const { url, init } = chatRequest(runEnv, { messages:compactRepeatedValidationArrays(messages), tools:offered, tool_choice:miniMax?'auto':forceSubmit?{type:'function',function:{name:'submit_candidates'}}:'auto', ...(miniMax?{max_completion_tokens:7000}:{max_tokens:7000}) },miniMax?{purpose:'agent'}:undefined);
       // Bytes, not characters: the prompt and the scene payload are largely Chinese.
       // 附图时预算单独放宽：图片是用户本轮的可见依据，不能拿纯文本的 220KB 闸把它挡成 422。
@@ -913,7 +987,42 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               if(observedTool)observe({tool:observedTool,stage:'finished',outcome:'unknown',errorCode:null,durationMs:Math.max(0,now()-(toolStartedAt.get(tool.id)??now()))});
               replanAfterSteering=true;break;
             }
-            if(name==='get_scene'){
+            if(name==='load_tools'){
+              const {pack}=args as z.infer<typeof schemas.load_tools>;
+              loadedPacks.add(pack);
+              result={ok:true,pack,tools:toolsInPack(pack,packOfTool),notice:'已加载，下一轮可用。' };
+            } else if(name==='load_method'){
+              // 方法正文按本轮锁取；注册表中途升级不混用，也不自动获得工具。
+              const {id}=args as z.infer<typeof schemas.load_method>;
+              const resolved=resolveLockedMethod(methodLock,id);
+              result=resolved.ok
+                ?{ok:true,id:resolved.method.id,name:resolved.method.name,version:resolved.method.version,body:resolved.method.body,boundaries:resolved.method.boundaries,toolPacks:resolved.method.toolPacks,notice:'方法正文；工具依赖不等于授权，需要时先 load_tools。' }
+                :{ok:false,code:resolved.code,hint:resolved.hint};
+            } else if(name==='remember'){
+              // 只记用户明确要求记住的一条；写库失败要如实回给模型，不能报「已记住」。
+              const {fact}=args as z.infer<typeof schemas.remember>;
+              const saved=await appendProjectFacts(backend,actor,projectId,[{text:fact,source:'user'}]);
+              result=saved.ok
+                ?{ok:true,stored:saved.facts.length,added:saved.added,notice:'已写入这个项目的偏好；下次运行会带上。'}
+                :{ok:false,code:saved.code,hint:saved.message};
+            } else if(name==='research_site'){
+              // 子代理自己读网页，只把结论与来源编号交回主循环。
+              // 预算从本次运行剩余时间里切，留 5 秒给主流程收尾。
+              const a=args as z.infer<typeof schemas.research_site>;
+              const research=await runResearch({
+                env,question:a.question,need:a.need,fetcher,now,webState,
+                budgetMs:Math.min(25_000,Math.max(0,deadline-now()-5_000)),
+                callModel:async messages=>{
+                  const {url,init}=chatRequest(runEnv,{messages,max_tokens:1500},miniMax?{purpose:'agent'}:undefined);
+                  const raw=await fetchJson(url,init,fetcher,60_000,Math.max(1_000,Math.min(20_000,deadline-now())));
+                  const reply=parseAgentModelReply(raw);
+                  return {content:reply.content,toolCalls:reply.toolCalls.map(call=>({id:call.id,name:call.function.name,arguments:call.function.arguments}))};
+                },
+              });
+              result=research.degraded
+                ?{...research,notice:'未取得可引用来源；不要据此给结论，缺少的证据保持未知。'}
+                :{...research,notice:'子代理整理；来源编号可引用，页面可能过期，数字须回到来源核对。'};
+            } else if(name==='get_scene'){
               const sceneResult=input.scene.objects.length>50
               ?{sameAsInitialScene:true,objectCount:input.scene.objects.length,selectedIds:input.selectedIds,message:'当前草稿未变化。完整scene、presetObjectLabels与资源引用已在首条用户消息中，请使用该数据；重复省略以保留工具调用空间。'}
               :{scene:input.scene,presetObjectLabels:presetObjectLabels(input.scene),selectedIds:input.selectedIds,sceneResourceRefs:sceneResourceRefs(input.scene,resources),currentResources:currentResources()};

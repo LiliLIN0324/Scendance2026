@@ -50,6 +50,7 @@ npm --prefix frontend run dev     # http://localhost:3000，同时拉起本机 3
 ```bash
 npm run typecheck                        # 根：tsc --noEmit
 npm test                                 # 根：后端 tests/
+npm run test:serial                      # 根：串行跑 tests/，避免并行 worker 堆 OOM 假失败
 npm run check                            # 根：typecheck + test
 npm --prefix frontend run typecheck      # 前端类型检查
 npm --prefix frontend run test           # 前端 Vitest

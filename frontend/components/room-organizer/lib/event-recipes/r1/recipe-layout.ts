@@ -12,13 +12,13 @@
  * 排完再转回世界坐标；`frontDeg` 是正面方向的数学角。
  */
 
-import { ringBounds } from '../plan-ring-scale';
-import { planPointInRing, planRingsOverlap } from '../site-plan-editing';
-import { ringArea } from '../zone-polygon';
-import type { PlanFacility, PlanPoint } from '../../../../../supabase/functions/_shared/site-plan';
-import { builtinRegistry, resolveComposition, type RecipeRegistry } from './registry';
+import { ringBounds } from '../../plan-ring-scale';
+import { planPointInRing, planRingsOverlap } from '../../site-plan-editing';
+import { ringArea } from '../../zone-polygon';
+import type { PlanFacility, PlanPoint } from '../../../../../../supabase/functions/_shared/site-plan';
+import { builtinRegistry, type RecipeRegistry } from './registry';
 import { evaluateCapacity, evaluateQuantity } from './formulas';
-import { recipeAllocationKey, recipeSlotOf } from './types';
+import { recipeAllocationKey, recipeSlotOf } from '../types';
 import type {
   ComponentReport,
   CompositionDef,
@@ -30,7 +30,7 @@ import type {
   ZoneCompletion,
   ZoneRecipeDef,
   ZoneReport,
-} from './types';
+} from '../types';
 
 const EPS = 1e-6;
 const DEFAULT_MAX_FACILITIES = 500;
@@ -172,30 +172,6 @@ function compositionEnvelope(composition: CompositionDef, catalog: FillZoneConte
 }
 
 /* ------------------------------ 主流程 ------------------------------ */
-
-/**
- * 一个分区「最小可容纳」的横竖尺寸：取本区所有重复单元组合（含变体）的包络最大值。
- * 给活动级布局用，避免把分区画得比一张桌子还小，然后怪填充器「放不下」。
- */
-export function recipeEnvelope(
-  recipe: ZoneRecipeDef,
-  registry: RecipeRegistry,
-  catalog: FillZoneContext['catalog'],
-): { width: number; depth: number } {
-  const ids = [
-    recipe.unit?.composition,
-    ...Object.values(recipe.unit?.variants ?? {}).map((variant) => variant.composition),
-  ].filter((id): id is string => Boolean(id));
-  let width = 0, depth = 0;
-  for (const id of ids) {
-    const composition = resolveComposition(registry, id);
-    if (!composition) continue;
-    const envelope = compositionEnvelope(composition, catalog);
-    width = Math.max(width, envelope.halfW * 2);
-    depth = Math.max(depth, envelope.halfD * 2);
-  }
-  return { width, depth };
-}
 
 function paramsOf(recipe: ZoneRecipeDef, binding: RecipeBinding): Record<string, number> {
   const defaults = Object.fromEntries(recipe.params.map((param) => [param.key, param.designDefault]));
@@ -633,14 +609,11 @@ function placeComponent(
   const alongA = (base: number, b: number) => slips.forEach((slip) => candidates.push({ a: base + spread + slip, b }));
   const alongB = (a: number, base: number) => slips.forEach((slip) => candidates.push({ a, b: base + spread + slip }));
   switch (placement) {
-    // 2026-12-05 修方向：b 轴沿「正面方向」增大（`axisY` = frontDeg 的单位向量），
-    // 所以 front-edge 在 maxB、back-edge 在 minB。此前写反，舞台背框被摆到了台口侧、
-    // 观众看到的是背框正面；服务点/合影架的「靠后沿」也全反。
     case 'front-edge':
-      alongA((core.minA + core.maxA) / 2, core.maxB - halfD);
+      alongA((core.minA + core.maxA) / 2, core.minB + halfD);
       break;
     case 'back-edge':
-      alongA((core.minA + core.maxA) / 2, core.minB + halfD);
+      alongA((core.minA + core.maxA) / 2, core.maxB - halfD);
       break;
     case 'left-edge':
       alongB(core.minA + halfW, (core.minB + core.maxB) / 2);

@@ -5,10 +5,10 @@
  * 角色解析不到真实目录条目即注册失败并给原因；缺件如实记，不编造。
  */
 import { describe, expect, it } from 'vitest';
-import { ROLE_CATALOG, ROLE_MISSING, catalogRoleNames, resolveCatalogRole, resolveCatalogRoles } from './catalog-roles';
-import { FORMULA_LIMITS, RecipeFormulaError, evaluateCapacity, evaluateQuantity, probeScope } from './formulas';
-import { BUILTIN_DEFINITIONS, builtinRegistry, createRegistry, matchActivity, plannedZoneKeys } from './registry';
-import { validateDefinitions, validateZoneRecipe } from './validate';
+import { ROLE_CATALOG, ROLE_MISSING, catalogRoleNames, resolveCatalogRole, resolveCatalogRoles } from './r1/catalog-roles';
+import { FORMULA_LIMITS, RecipeFormulaError, evaluateCapacity, evaluateQuantity, probeScope } from './r1/formulas';
+import { BUILTIN_DEFINITIONS, builtinRegistry, createRegistry, matchActivity, plannedZoneKeys } from './r1/registry';
+import { validateDefinitions, validateZoneRecipe } from './r1/validate';
 import type { CompositionDef, QuantityExpr, ZoneRecipeDef } from './types';
 
 describe('目录角色：只认真实条目，缺件如实记', () => {

@@ -1,0 +1,31 @@
+
+/* 2026-12-05 窄屏真机走查：账户框把侧栏整块塞在 auto 行，项目区只剩 30px
+   高的滚动缝，项目卡滚动时会盖到团队/设置上。手机上改成「整框一条竖向滚动」：
+   侧栏是普通块，项目区按内容自然高，滚的是抓手下面的 .sc-account-scroll。 */
+@media (max-width: 768px) {
+  .sc-account-dialog[data-mobile-sheet] > .sc-account-scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-main {
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+  .sc-account-dialog[data-mobile-sheet] .sc-account-body {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  /* 侧栏底部动作与分区都是 chip，手机上加到 44 高，避免和抓手抢点击。 */
+  .sc-account-dialog[data-mobile-sheet] .sc-account-nav button,
+  .sc-account-dialog[data-mobile-sheet] .sc-account-appearance button,
+  .sc-account-dialog[data-mobile-sheet] .sc-account-sheet-foot button {
+    min-height: 44px;
+  }
+}

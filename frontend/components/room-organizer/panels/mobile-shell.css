@@ -599,3 +599,181 @@
   .sc-workbench .oc-layer-entry__caption { inset: 0; display: grid; place-items: center; padding: 0; }
   .sc-workbench .oc-layer-entry__caption > span { display: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2026-12-05 窄屏收口（390 实机探针发现）
+   1) 分享面板不再从右上 32px 小钮向右下展开，改成顶栏下整宽面板；
+      打开时让图层/缩放/视图/工具胶囊退场，避免 44px 热区互相压。
+   2) 搜索框 16px 起（iOS 聚焦不放大），高度 44；右侧 submit 保留 32 视觉，
+      但用透明外扩层补到 44。
+   3) 画布边缘控件统一 44，底栏六格在 ≤480 恢复 10px 字。
+   4) 844×390 横屏仍走桌面三栏，但收紧左卡与轨宽，把画布从 448 提到 536。
+   ═══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* 右上簇：38 → 48 外框，分享钮本身 44，图层与缩放各 44。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-cluster.oc-tr {
+    width: 48px !important; height: 48px !important; padding: 2px !important;
+  }
+  .sc-workbench .sc-tool-column .oc-cluster .oc-share button#tool-share {
+    flex: 0 0 44px !important;
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+    border-radius: 11px !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom {
+    top: calc(var(--sc-mobile-safe-t) + 112px) !important;
+    width: 44px !important; height: 88px !important;
+    min-width: 44px !important; min-height: 88px !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-zoom button.oc-gm-zoom-btn {
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+  }
+  .sc-workbench .oc-layer-dock { top: calc(var(--sc-mobile-safe-t) + 68px) !important; }
+  .sc-workbench .oc-layer-entry {
+    width: 44px !important; height: 44px !important; border-radius: 12px !important;
+  }
+  /* 右下视图胶囊里的罗盘/定位/漫游/干净看图也补到 44。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps .oc-gm-round,
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gmaps .oc-gm-compass-wrap {
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+  }
+  .sc-workbench .sc-tool-column.is-outdoor .oc-gm-compass { width: 44px !important; height: 44px !important; }
+  /* 工具岛收起时的圆钮 34 → 44；展开后仍是 52 宽胶囊。 */
+  .sc-workbench .sc-tool-column.is-outdoor .oc-dock .oc-island-toggle {
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+  }
+
+  /* 分享面板：fixed 顶栏下、左右 8，内部滚动；不再压住地图右缘。 */
+  .sc-workbench .sc-tool-pop.sc-share-panel {
+    position: fixed !important;
+    left: 8px !important; right: 8px !important;
+    top: calc(var(--sc-mobile-strip-top) + var(--sc-mobile-strip-h) + 6px) !important;
+    bottom: auto !important;
+    width: auto !important; min-width: 0 !important; max-width: none !important;
+    max-height: calc(100dvh - var(--sc-mobile-strip-top) - var(--sc-mobile-strip-h) - var(--sc-mobile-dock-h) - 24px);
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 16px !important; gap: 12px !important;
+    z-index: 90 !important;
+  }
+  /* 面板打开时，地图上其余浮层退场；分享钮留在原处但被面板盖住。 */
+  body:has(.sc-share-panel) .sc-workbench .oc-layer-dock,
+  body:has(.sc-share-panel) .sc-workbench .oc-gm-zoom,
+  body:has(.sc-share-panel) .sc-workbench .oc-cluster.oc-br,
+  body:has(.sc-share-panel) .sc-workbench .oc-dock { display: none !important; }
+  .sc-workbench .sc-share-tabs { height: 48px; border-radius: 24px; padding: 2px; }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-tab {
+    height: 44px !important; border-radius: 22px !important;
+    line-height: 44px !important; font-size: 15px;
+  }
+  /* 开关本体就是 44×44 热区；28px 轨道画在 ::before 里，视觉不虚胖。 */
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-switch {
+    width: 44px !important; height: 44px !important; min-height: 44px !important;
+    border: 0 !important; background: transparent !important;
+  }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-switch::before {
+    content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 28px;
+    border: 1px solid var(--hair, #e4e4e7); border-radius: 999px;
+    background: var(--share-field);
+  }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-switch[aria-checked="true"] {
+    background: transparent !important; border-color: transparent !important;
+  }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-switch[aria-checked="true"]::before {
+    border-color: var(--ink, #141416); background: var(--ink, #141416);
+  }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-switch i {
+    top: 13px; left: 5px; width: 18px; height: 18px;
+  }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-switch[aria-checked="true"] i { left: 21px; }
+  /* 其余动作键（主按钮、行按钮、导出、换链接等）统一至少 44 高。 */
+  .sc-workbench .sc-tool-pop.sc-share-panel button:not(.sc-share-switch):not(.sc-share-tab) {
+    min-height: 44px !important;
+  }
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-export,
+  .sc-workbench .sc-tool-pop.sc-share-panel button.sc-share-row { height: 44px !important; }
+
+  /* 规划上拉框打开时，顶层搜索被 scrim 挡住，点了也只会关框；先收起这个死控件，
+     等框关掉再出现。 */
+  body:has([data-mobile-sheet="open"]) .sc-workbench .sc-plan-place-search { display: none !important; }
+  /* 输入框 16px 起（iOS 聚焦不自动放大整页），搜索胶囊与动作键都到 44。 */
+  .sc-workbench .sc-plan-place-search-field { height: 44px !important; }
+  .sc-workbench .sc-plan-place-search input { font-size: 16px !important; }
+  .sc-workbench .sc-plan-place-search-submit { flex-basis: 32px; width: 32px; height: 32px; position: relative; }
+  .sc-workbench .sc-plan-place-search-submit::before { content: ''; position: absolute; inset: -6px; }
+  .sc-workbench .sc-lib-search,
+  .sc-workbench .sc-lib-search input { font-size: 16px !important; }
+  .sc-workbench .sc-lib-search { height: 44px !important; min-height: 44px; }
+  /* 红线/分区草稿的「撤销上一点 / 完成」在手机上压在浅色地图上，
+     原按钮透明背景会让字和地名叠在一起；给整条一个白胶囊底。 */
+  .sc-workbench [data-testid="ring-draft-controls"] {
+    padding: 2px 4px; border: 1px solid var(--hair, #e4e4e7); border-radius: 999px;
+    background: var(--paper, #fff); box-shadow: 0 2px 8px rgba(20, 20, 22, 0.10);
+  }
+  .sc-workbench .sc-catalog-search-toggle { width: 44px !important; height: 44px !important; min-width: 44px; min-height: 44px; }
+  .sc-workbench .sc-asset-create-command { min-height: 44px !important; }
+
+  /* 规划主操作：画红线 / 重置范围 / 下一步。原来 28/19 高，落在 2/3 屏的
+     上拉框里更难命中；统一到 44，仍保持原来的紧凑视觉。 */
+  .sc-workbench .sc-plan-solid-btn,
+  .sc-workbench [data-testid="catalog-scope-expand"],
+  .sc-workbench [data-testid="catalog-next-hint"] {
+    height: 44px !important; min-height: 44px !important;
+    padding: 0 12px !important; border-radius: 999px !important;
+    display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  }
+  .sc-workbench [data-testid="catalog-next-hint"] { min-width: 44px !important; }
+  .sc-workbench [data-testid="catalog-boundary"] { min-width: 64px !important; }
+
+  /* 地图详情打开时，右上缩放与右下视图胶囊是浮在地图上的，不是弹窗的一部分；
+     手机屏窄，它们会压住「单色 / Carto」这一列，先退场，关掉弹窗自然回来。 */
+  .sc-canvas-stage:has([data-testid="outdoor-map-picker-panel"]) .oc-gm-zoom,
+  .sc-canvas-stage:has([data-testid="outdoor-map-picker-panel"]) .sc-tool-column.is-outdoor .oc-cluster.oc-br.oc-gmaps {
+    display: none !important;
+  }
+  .sc-workbench .oc-map-details__close {
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+  }
+  .sc-workbench .oc-layer-strip__row--slim { min-height: 44px !important; }
+  /* 画红线/分区草稿顶部的「撤销上一点 / 完成（n 点）」原来只有 25.6px 高。 */
+  .sc-workbench [data-testid="ring-draft-controls"] button {
+    height: 44px !important; min-height: 44px !important;
+    padding: 0 12px !important;
+  }
+}
+
+/* ≤480：底栏不再只剩图标。10px 字 + 56px 格，六格在 360px 也放得下。 */
+@media (max-width: 480px) {
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button > span.sc-rail-label,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture > span.sc-rail-label {
+    display: block !important;
+    max-width: 100%;
+    font-size: 10px; line-height: 12px; letter-spacing: -.2px;
+    white-space: nowrap; overflow: hidden; text-overflow: clip;
+  }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger > .sc-rail-label-account {
+    display: block !important;
+    max-width: 100%;
+    font-size: 10px; line-height: 12px; letter-spacing: -.2px;
+    white-space: nowrap; overflow: hidden; text-overflow: clip;
+  }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-nav-brand,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail button.sc-rail-disc,
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-rail-capture {
+    height: 56px; min-height: 56px;
+  }
+  .sc-workbench .is-docked-layout.is-mode-rail .sc-mode-rail .sc-mode-rail-foot > .sc-cloud-trigger {
+    height: 56px !important; min-height: 56px !important;
+  }
+}
+
+/* 844×390 横屏：仍用桌面三栏（聊天列常驻），但收紧轨/左卡，画布多出 108px。 */
+@media (min-width: 769px) and (max-width: 1000px) and (max-height: 560px) {
+  .sc-workbench { --sc-nav-rail-width: 48px; --sc-left-card-width: 240px; }
+  .sc-workbench .sc-workspace.is-docked-layout.is-mode-rail.has-left-column {
+    grid-template-columns: 48px 240px minmax(0, 1fr) !important;
+  }
+}

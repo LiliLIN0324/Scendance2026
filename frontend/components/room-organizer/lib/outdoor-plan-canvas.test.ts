@@ -11,6 +11,7 @@ import {
   layoutCandidatePins,
   drawDraftLayer,
   drawArrangePreview,
+  drawRoadLayer,
   drawBuildingLayer,
   drawFacilityGhost,
   drawFacilityLayer,
@@ -472,6 +473,17 @@ describe('facility ghost & selection drawing (H2-c)', () => {
 /* ---------------- H2-d 动线 / 节点 / 人员绘制 ---------------- */
 
 describe('route / node / worker drawing (H2-d)', () => {
+  it('paints only explicitly classified metric roads independently of analysis arrows', () => {
+    const road = { kind: 'pedestrian' as const, points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], widthM: 4 };
+    const legacy = makeCtx();
+    drawRoadLayer({ ctx: legacy.ctx, viewport: view } as PlanCanvasContext, [road]);
+    expect(legacy.cap.fills).toEqual([]);
+    const physical = makeCtx();
+    drawRoadLayer({ ctx: physical.ctx, viewport: view } as PlanCanvasContext, [{ ...road, purpose: 'road' }]);
+    expect(physical.cap.fills).toContain('#d8d0be');
+    expect(physical.cap.strokes).toEqual([]);
+    expect(physical.cap.texts).toEqual([]);
+  });
   it('paints each route kind in its own token colour with oneWay arrows along segments', () => {
     const points = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }];
     for (const kind of ['pedestrian', 'vehicle', 'service'] as const) {

@@ -1,91 +1,236 @@
 /**
- * 配方注册表（R1）：注册即校验，按说法识别活动。
+ * 配方登记表（R1）：三层配方的唯一入口——目录角色、组合、分区配方、活动配方 + 整体校验 + 支持状态。
  *
- * 口径（规格真源 §5）：注册时校验版本与引用完整性；不合格直接抛错，
- * 不把半成品配方放进运行时。识别说法**先长后短**，避免「Grok 线下聚会（相亲市集）」落成更泛的那条。
+ * 计划：docs/plans/2026-12-05-event-zone-recipes-plan.md §5 / §6.2 / §13 R1。
+ *
+ * - 引擎与 Agent 只从这里取配方，不直接碰各表；
+ * - validateBuiltinRecipes() 对内置三张表做结构与引用的整体自检，registry.test.ts 断言 0 错误；
+ * - activityGaps() 如实算出每类活动的缺口：哪些必需件目录里没有、哪些区依赖现场条件。
+ *   「列了目录」不等于「生成已实现」；「本地已验 / 真实场景已验」不是代码能自证的，记在计划台账里。
  */
 
-import { GROK_MEETUP } from './definitions/grok-meetup';
-import { COMPOSITIONS } from './definitions/compositions';
-import { ZONES } from './definitions/zones';
-import { assertValid, validateDefinitions, type Definitions, type ValidationResult } from './validate';
-import type { ActivityRecipeDef, CompositionDef, ZoneRecipeDef } from './types';
+import { ACTIVITY_RECIPES, OFFICIAL_ACTIVITY_IDS, activityById, detectActivity, normalizeExclusions } from './activities';
+import { MISSING_ROLES, ROLE_TABLE, loadRecipeLibrary, resolveCatalogRoles } from './catalog-roles';
+import { COMPOSITIONS, compositionById } from './compositions';
+import { validateActivityRecipe, validateComposition, validateZoneRecipe } from './validate';
+import { ZONE_RECIPES, findZoneRecipeByName as findBuiltinByName } from './zone-recipes';
+import type { ActivityRecipeDef, CatalogResolution, ZoneRecipeDef } from './types';
+import type { RecipeIssue, ReferenceContext } from './validate';
 
-export const BUILTIN_DEFINITIONS: Definitions = {
-  zones: ZONES,
-  compositions: COMPOSITIONS,
-  activities: [GROK_MEETUP],
+export {
+  ACTIVITY_RECIPES,
+  COMPOSITIONS,
+  OFFICIAL_ACTIVITY_IDS,
+  ZONE_RECIPES,
+  activityById,
+  compositionById,
+  detectActivity,
+  normalizeExclusions,
 };
 
-export interface RecipeRegistry {
-  zones: ReadonlyMap<string, ZoneRecipeDef>;
-  compositions: ReadonlyMap<string, CompositionDef>;
-  activities: ReadonlyMap<string, ActivityRecipeDef>;
-  /** 注册时的校验结果：error 为空才允许构造成功；warning 记的是缺件与待补依据。 */
-  validation: ValidationResult;
+let personalRecipes: ReadonlyMap<string, ZoneRecipeDef> = new Map();
+
+export function zoneRecipeById(id: string): ZoneRecipeDef | undefined {
+  return ZONE_RECIPES.get(id) ?? personalRecipes.get(id);
 }
 
-function buildMaps(definitions: Definitions) {
-  return {
-    zones: new Map(definitions.zones.map((zone) => [zone.id, zone])),
-    compositions: new Map(definitions.compositions.map((composition) => [composition.id, composition])),
-    activities: new Map(definitions.activities.map((activity) => [activity.id, activity])),
-  };
+export function findZoneRecipeByName(name: string): ZoneRecipeDef | null {
+  const builtin = findBuiltinByName(name);
+  let result = builtin;
+  let length = builtin ? Math.max(...[builtin.label, ...builtin.aliases].filter(alias => name.includes(alias)).map(alias => alias.length)) : 0;
+  for (const recipe of personalRecipes.values()) {
+    for (const alias of [recipe.label, ...recipe.aliases]) {
+      if (alias.length > length && name.includes(alias)) { result = recipe; length = alias.length; }
+    }
+  }
+  return result;
 }
 
-/** 注册一组定义；有 error 就 throw（内容见 `assertValid`）。 */
-export function createRegistry(definitions: Definitions): RecipeRegistry {
-  const validation = validateDefinitions(definitions);
-  assertValid(validation.issues, '配方注册');
-  return { ...buildMaps(definitions), validation };
+export function listPersonalZoneRecipes(): ZoneRecipeDef[] {
+  return [...personalRecipes.values()].map(recipe => JSON.parse(JSON.stringify(recipe)) as ZoneRecipeDef);
 }
 
-/** 内置注册表：模块加载时就校验一次；改了配方不通过会当场炸，而不是等生成时才发现。 */
-export const builtinRegistry: RecipeRegistry = createRegistry(BUILTIN_DEFINITIONS);
-
-export function resolveZoneRecipe(registry: RecipeRegistry, id: string): ZoneRecipeDef | null {
-  return registry.zones.get(id) ?? null;
+/** Atomic registration: no builtin overwrite, alias ambiguity, stale version or in-place version mutation. */
+export function setPersonalZoneRecipes(recipes: readonly ZoneRecipeDef[]): { ok: boolean; issues: RecipeIssue[] } {
+  const issues: RecipeIssue[] = [];
+  if (!Array.isArray(recipes) || recipes.length > 100) return { ok: false, issues: [{ level: 'error', path: 'personal', message: '个人配方必须是最多 100 项的列表。' }] };
+  const next = new Map<string, ZoneRecipeDef>();
+  const owners = new Map<string, string>();
+  for (const builtin of ZONE_RECIPES.values()) for (const alias of [builtin.label, ...builtin.aliases]) owners.set(alias, builtin.id);
+  for (const recipe of recipes) {
+    const validation = validateZoneRecipe(recipe, referenceContext());
+    issues.push(...validation);
+    if (validation.some(issue => issue.level === 'error')) continue;
+    if (ZONE_RECIPES.has(recipe.id) || next.has(recipe.id)) issues.push({ level: 'error', path: recipe.id, message: '配方 ID 重复或覆盖内置配方。' });
+    const old = personalRecipes.get(recipe.id);
+    if (old && (recipe.version < old.version || recipe.version === old.version && JSON.stringify(old) !== JSON.stringify(recipe))) issues.push({ level: 'error', path: recipe.id, message: '配方版本冲突；修改内容需要新版本，不能覆盖旧版本。' });
+    for (const alias of new Set([recipe.label, ...recipe.aliases])) {
+      const owner = owners.get(alias);
+      if (owner && owner !== recipe.id) issues.push({ level: 'error', path: recipe.id, message: `分区说法「${alias}」已属于 ${owner}。` });
+      owners.set(alias, recipe.id);
+    }
+    next.set(recipe.id, JSON.parse(JSON.stringify(recipe)) as ZoneRecipeDef);
+  }
+  if (issues.some(issue => issue.level === 'error')) return { ok: false, issues };
+  personalRecipes = next;
+  return { ok: true, issues };
 }
 
-export function resolveComposition(registry: RecipeRegistry, id: string): CompositionDef | null {
-  return registry.compositions.get(id) ?? null;
+export function registerPersonalZoneRecipes(recipes: readonly ZoneRecipeDef[]): { ok: boolean; issues: RecipeIssue[] } {
+  const merged = new Map(personalRecipes);
+  for (const recipe of recipes) merged.set(recipe.id, recipe);
+  return setPersonalZoneRecipes([...merged.values()]);
+}
+
+/** 配方可以引用的全部角色名：目录角色 + 已登记的素材缺口。 */
+export const RECIPE_ROLES: ReadonlySet<string> = new Set([...Object.keys(ROLE_TABLE), ...Object.keys(MISSING_ROLES)]);
+
+export function referenceContext(): ReferenceContext {
+  return { roles: RECIPE_ROLES, compositions: COMPOSITIONS, catalogRoles: new Set(Object.keys(ROLE_TABLE)) };
+}
+
+let cachedIssues: RecipeIssue[] | null = null;
+
+/**
+ * 内置三张表的整体自检：结构、引用、别名撞车。返回全部问题；测试断言 0 错误。
+ * 结果只算一次——内置表是常量。
+ */
+export function validateBuiltinRecipes(): RecipeIssue[] {
+  if (cachedIssues) return cachedIssues;
+  const ctx = referenceContext();
+  const issues: RecipeIssue[] = [];
+  for (const composition of COMPOSITIONS.values()) issues.push(...validateComposition(composition, ctx));
+  for (const recipe of ZONE_RECIPES.values()) issues.push(...validateZoneRecipe(recipe, ctx));
+  for (const activity of ACTIVITY_RECIPES.values()) issues.push(...validateActivityRecipe(activity, { zoneRecipes: ZONE_RECIPES }));
+  // 别名撞车：同一说法被两个分区配方认领时，识别结果取决于登记顺序——不允许，必须各让一个。
+  // （同一配方内部 label 与别名重复是无害的，按一份算。）
+  const owners = new Map<string, Set<string>>();
+  for (const recipe of ZONE_RECIPES.values()) {
+    for (const alias of new Set([recipe.label, ...recipe.aliases])) {
+      const set = owners.get(alias) ?? new Set<string>();
+      set.add(recipe.id);
+      owners.set(alias, set);
+    }
+  }
+  for (const [alias, ids] of owners) {
+    if (ids.size > 1) issues.push({ level: 'error', path: 'aliases', message: `说法「${alias}」同时属于 ${[...ids].join(' / ')}` });
+  }
+  cachedIssues = issues;
+  return issues;
+}
+
+/** 测试接缝。 */
+export function resetRecipeValidationCache(): void {
+  cachedIssues = null;
+}
+
+/** 内置配方用到的全部角色（组合的件 + 分区配方的单元与组件），给目录解析用。 */
+export function allRecipeRoles(): string[] {
+  const roles = new Set<string>();
+  for (const composition of COMPOSITIONS.values()) for (const item of composition.parts) roles.add(item.role);
+  for (const recipe of ZONE_RECIPES.values()) {
+    for (const component of recipe.components ?? []) {
+      const composition = COMPOSITIONS.get(component.role);
+      if (composition) for (const item of composition.parts) roles.add(item.role);
+      else roles.add(component.role);
+    }
+    if (recipe.ground?.role) roles.add(recipe.ground.role);
+  }
+  return [...roles];
 }
 
 /**
- * 按原话识别活动：把每个活动的 match 按长度从长到短排，命中第一个即返回。
- * 长度比较用去空白后的字符数，「grok bot meetup」优先于「grok meetup」。
+ * 解析内置配方用到的全部角色（含物料库角色）。物料库索引是异步的，生成前 await 一次。
  */
-export function matchActivity(registry: RecipeRegistry, rawText: string): ActivityRecipeDef | null {
-  const text = rawText.toLowerCase().replace(/\s+/g, '');
-  let best: { activity: ActivityRecipeDef; length: number } | null = null;
-  for (const activity of registry.activities.values()) {
-    for (const keyword of activity.match) {
-      const needle = keyword.toLowerCase().replace(/\s+/g, '');
-      if (!needle) continue;
-      if (!text.includes(needle)) continue;
-      if (!best || needle.length > best.length) best = { activity, length: needle.length };
-    }
-  }
-  return best?.activity ?? null;
+let loadedRecipeCatalog: CatalogResolution | null = null;
+
+/** 同步重排只消费已成功加载的完整目录，未加载时由调用方保留现有图形。 */
+export function getLoadedRecipeCatalog(): CatalogResolution | null {
+  return loadedRecipeCatalog;
 }
 
-/** 列出某个活动按当前条件会纳入哪些分区（不含未知的现场条件）。 */
-export function plannedZoneKeys(activity: ActivityRecipeDef, rawText: string, params: Record<string, number>): string[] {
-  const text = rawText.toLowerCase();
-  return activity.zones
-    .filter((requirement) => requirement.requirement !== 'optional' || true)
-    .filter((requirement) => {
-      const when = requirement.when;
-      if (!when) return true;
-      if (when.paramAtLeast && (params[when.paramAtLeast.key] ?? 0) < when.paramAtLeast.min) return false;
-      if (when.keywords) {
-        const hit = when.keywords.some((keyword) => text.includes(keyword.toLowerCase()));
-        const anyHit = when.anyOf?.some((nested) =>
-          (nested.keywords ?? []).some((keyword) => text.includes(keyword.toLowerCase())),
-        );
-        if (!hit && !anyHit) return false;
+export async function loadRecipeCatalog(): Promise<CatalogResolution> {
+  const catalog = resolveCatalogRoles(allRecipeRoles(), await loadRecipeLibrary());
+  loadedRecipeCatalog = catalog;
+  return catalog;
+}
+
+/** 某个活动的一处缺口。 */
+export interface ActivityGap {
+  /** 缺目录条目的角色。 */
+  role: string;
+  /** 因为哪些必需分区而缺（活动分区键 + 分区名）。 */
+  zones: string[];
+  note: string;
+}
+
+export interface ActivitySupport {
+  activityId: string;
+  /** 进了官网名单。 */
+  catalog: boolean;
+  /** 有活动配方（引用的分区配方都通过内置自检）。 */
+  recipe: boolean;
+  /**
+   * 生成能力：
+   * - `implemented`：必需分区都能由引擎真实生成；
+   * - `partial`：有必需件目录里没有，或有必需区依赖现场条件（岸线 / 水域），只能出候选。
+   */
+  generation: 'implemented' | 'partial';
+  /** 必需件缺口（生成时这些区如实记未完成）。 */
+  gaps: ActivityGap[];
+  /** 依赖现场条件的必需分区（只出候选，保持待核对）。 */
+  siteDependent: string[];
+  /** 点名了也不会生成的条件项（条件触发但目录里没有）。 */
+  conditionalGaps: string[];
+}
+
+/** 一个分区配方里「必需但目录没有」的组件角色。 */
+export function zoneRecipeMissingRoles(recipe: ZoneRecipeDef): string[] {
+  return (recipe.components ?? [])
+    .filter(component => component.required && !ROLE_TABLE[component.role] && !COMPOSITIONS.has(component.role))
+    .map(component => component.role);
+}
+
+/** 一个分区配方能否由引擎真实生成（结构上）：不是依赖现场条件、没有必需件缺口。 */
+export function zoneRecipeGeneratable(recipe: ZoneRecipeDef): boolean {
+  return recipe.shape !== 'site-dependent' && zoneRecipeMissingRoles(recipe).length === 0;
+}
+
+export function activitySupport(activityId: string): ActivitySupport | null {
+  const activity = ACTIVITY_RECIPES.get(activityId);
+  if (!activity) return null;
+  const byRole = new Map<string, ActivityGap>();
+  const siteDependent: string[] = [];
+  const conditionalGaps: string[] = [];
+  for (const requirement of activity.zones) {
+    const recipe = ZONE_RECIPES.get(requirement.recipe);
+    if (!recipe) continue;
+    const display = `${requirement.key}（${requirement.label ?? recipe.label}）`;
+    const missing = zoneRecipeMissingRoles(recipe);
+    if (requirement.requirement === 'required') {
+      if (recipe.shape === 'site-dependent') siteDependent.push(display);
+      for (const role of missing) {
+        const gap = byRole.get(role) ?? { role, zones: [], note: MISSING_ROLES[role] ?? '目录里没有' };
+        gap.zones.push(display);
+        byRole.set(role, gap);
       }
-      return true;
-    })
-    .map((requirement) => requirement.key);
+    } else {
+      for (const role of missing) conditionalGaps.push(`${display}：${role}`);
+    }
+  }
+  const gaps = [...byRole.values()];
+  return {
+    activityId,
+    catalog: OFFICIAL_ACTIVITY_IDS.includes(activityId),
+    recipe: true,
+    generation: gaps.length === 0 && siteDependent.length === 0 ? 'implemented' : 'partial',
+    gaps,
+    siteDependent,
+    conditionalGaps,
+  };
+}
+
+/** 全部活动的支持状态（给台账与属性面板的候选列表用）。 */
+export function allActivitySupport(): ActivitySupport[] {
+  return [...ACTIVITY_RECIPES.values()].map((activity: ActivityRecipeDef) => activitySupport(activity.id)!);
 }

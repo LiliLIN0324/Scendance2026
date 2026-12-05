@@ -1,6 +1,6 @@
 # 活动分区配方与完整场地自动布局实施计划
 
-日期：2026-12-05。状态：施工中（R0 完成，R1 起进行中；台账见 §17）。源码静态核对基线：`54b756b3`，根版本 `4.19.0`。估时为开发工作量，不是上线日期。
+日期：2026-12-05。状态：R0–R8 施工完成（R0–R7 已收口；R8 的本地纯函数与浏览器层已验，真实云端发布层未验、真实模型改用项目自有网关跑通；台账见 §17）。源码静态核对基线：`54b756b3`，根版本 `4.19.0`。估时为开发工作量，不是上线日期。
 
 目标：用户描述活动后，先得到有分区、真实物件、地面处理和道路的完整可编辑场地，再通过 Agent 或手动操作持续修改。分区必须有内容、容量和空间关系，不能只生成有名字的色块就宣布完成。
 
@@ -352,7 +352,14 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 | 卡 | 状态 | 提交与证据 |
 | --- | --- | --- |
 | R0 基线审计 | 完成（2026-12-05） | 提交见 §17.1。文件：`frontend/components/room-organizer/lib/site-plan-editing.ts`（`planRingsOverlap` 补完全重合 / 内接判定）、`site-plan-editing.test.ts`、新增 `lib/event-recipes/types.ts`（共享类型契约）与 `lib/event-recipes/r0-baseline.test.ts`（原始复现，9 例）。闸：聚焦回归 24 文件 411 passed；画布 / Agent 面板 React 套件 26 文件 876 passed / 49 skipped / 1 failed（`agent-panel.react.test.tsx` 轮次 28 文案断言，改动临时还原后同样失败，属存量，非本卡引入）；前端 `tsc --noEmit` 0。 |
-| R1–R8 | 未开工 | — |
+| R1 配方与目录 | 完成（2026-12-05） | 15 类活动、分区配方、组合、角色表、公式、注册表、站点框架、校验；`event-recipes/` 下 8 套 844 例通过（含 `r0-baseline` 9 例）。 |
+| R2 组合填充 | 完成（代码与单测） | `layout/fill.ts` 877 行：单元排布、贴边组件、组合多件、垂直分层、铺装模块、逐区回执；`fill.test.ts` 43 例。真实看图验收见 R8 边界。 |
+| R3 绑定与局部更新 | 完成（代码与单测） | 契约 `planZone.recipe` + `planRoute.purpose` 经 review 落地；保存/刷新/撤销/分享走同一实体；`recipe-rule-persistence`、`event-layout`、`personal-registry` 覆盖。 |
+| R4 道路与地面 | 完成（代码与单测） | `recipe-road-layout`：只从已确认入口起路，未确认时只给场内候选并报缺口；主通道遇设施在边缘结束（`route-obstacle-clip`）；2D/3D 道路面带状绘制，隐藏流线仍可见。 |
+| R5 完整活动布局 | 完成（2026-12-05） | `buildEventLayout` 对 15 个官方活动逐一产出分区 + 真实设施；R7 修了四个真实缺陷（面积口径、件数预算、道路接入、平台压路）；浏览器看图：集市 / 科技大会 / 音乐节 2D 与 3D 都见真实模型与道路（§17.3）。 |
+| R6 Agent 与个人配方 | 完成（代码 + 真实模型一轮） | Agent 首版走配方、五类分区修改（增/移/缩/换/重排）走 `outdoor-recipe-edits`；手动锁定/删除由 `managed` 基线保护；个人配方本机保存/复用。真实模型下走通「读画布 → 应用活动配方布局 → 撤销」一轮，另一条含糊指令如实追问而不是猜（§17.3）。 |
+| R7 全目录扩展 | 完成（代码与矩阵） | 15 类正例/不足例矩阵（`activity-acceptance.ts`）：正例 8–11 区、区区接得到路、容量回执齐全；不足例如实报缺口、整体不假装完成。必需件缺口只剩 `art-installation`（物料库确实没有该目录条目，缺件如实记「未完成」）。真实场景一律记「未验」。 |
+| R8 整体验收 | 完成（本地纯函数 + 浏览器层 + 真实云端发布层 + 户外方案上云） | 修掉两处「配方绑定被剥掉」的真实缺陷（生成器一处、Agent 应用链路一处）；A13/A18 验收用例落地（`round-trip.test.ts` 8 例）；2D/3D 看图三个代表场景；真实模型走通（内置额度不足，切项目自有网关）；分享/导出的编码层与清单层已验；授权后真实发布一次成功（201 + 匿名读取 200 + 客户页渲染）；`PUT /outdoor-plans` 曾被线上旧 schema 400 拒收，重新发布 `scene-api`（v95→v96）后转 200，户外方案副本带 10 个配方绑定入库，并已登录云端逐字段读回核对一致（§17.3、§17.4、§17.5、§17.6）。 |
 
 ### 17.1 R0 审计结论（2026-12-05）
 
@@ -391,3 +398,227 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 | 个人配方 | 本机 localStorage + 导入导出；云同步另经 review |
 
 施工回填卡号、明确文件范围、提交、命令与原始结果、模型/云端/视觉验证边界、遗留项；达到退出条件后才能标完成。
+
+### 17.2 R1–R6 接线（2026-12-05，接力会话）
+
+接手时工作树已有上一会话约 7000 行未提交实现，`event-recipes` 聚焦套件 5 红（839 绿）。本轮定位并修复：
+
+1. **垂直分层自相矛盾**：`facilityLayer` 引入了第四层 `platform`，但类型消费方 `LAYER_RANK`、角色表与三份测试都按三层写；舞台台面于是既不算承托层、也让 `Record<FacilityLayer, number>` 缺键。收敛为三层（承托 / 普通 / 顶棚），舞台台面并进承托层，舞台背景架按普通物件，`舞台顶棚` 仍归顶棚。
+2. **未确认入口时道路一条都生成不出**：假定「候选前缘」取边界角点，整宽走廊第一段就有半幅越界。改取南侧边中点，仍只作朝向假设、不写成入口。
+3. **主通道穿过已排摊位整份提案被拒**：主通道按真实路网生成、配方已把分区排满设施。新增 `route-obstacle-clip`：从到场端保留、遇第一个非贴地设施停止，并在卡上写明有几条在设施前结束；不删摊位、不缩路宽。
+4. **预览后用户新加的点位让整份提案失效**：确认时把「预览后新增节点」从设施净空追溯判定中排除，节点照常并回并在设计过程写明「通行净空需另行核对」。
+5. **旧路径测试与配方一次成版冲突**：三条断言按新口径改写（标签 `活动配方布局`、件数由组合占地决定、高亮只覆盖本次新增路线），保留「预览零写入」「候选不擅自摆放」「不追问清单」等原保护。
+
+验证（本地）：`npx vitest run` 配方与分区 21 文件 1020 例通过；`use-outdoor-agent-workflow.react.test.tsx` 161 通过 / 2 跳过；`tsc --noEmit`（前端、根）0；改动文件定向 ESLint 0 error；`tests/site-plan-recipes.test.ts` 10 例通过。**未跑**：`next build`、Edge `deno check`、浏览器 2D/3D 看图、真实模型/云端/分享导出。
+
+### 17.3 R8 整体验收（2026-12-05，接力会话）
+
+**这一轮修掉的两个真实缺陷**——都是 A13 / A18 验收逼出来的，测试全绿时看不出来：
+
+1. **生成器：多分区方案里先填好的分区会丢配方绑定。**
+   根因：`withRecipeZoneRules(plan, rules)` 的语义是「规则表里没有这个分区 = 这个分区被手动接管了」，于是剥掉它的 `zone.recipe`；而 `fillOne` 每次只把这**一个**分区的规则交给它。
+   后果：9 分区的集市方案存盘刷新后只剩最后一个分区带配方身份，其余分区的槽位归属基线（用户删除 / 锁定的保护）一起没了——A13 与 A18 同时失效。
+   修复：`smart-zone-layout.ts` 新增 `recipeRulesFromPlan()` / `mergeRecipeRules()`；`event-layout.ts` 填一个分区时先把方案里已有的绑定还原成规则表，再叠加本次这一区的规则。
+   证据：新增 `event-recipes/round-trip.test.ts` 回归用例；把修复临时撤掉重跑 → `Tests 3 failed | 5 passed (8)`，恢复后 `Tests 8 passed (8)`。
+
+2. **Agent 应用链路：只改部分分区时，其它分区的配方绑定被剥掉。**
+   根因：提案带来的 `rules` 只覆盖它动过的分区，画布 `commitPlan` 把它当整份规则表交给 `withRecipeZoneRules`。
+   后果：浏览器里 Agent 加了「宠物休息区 / 餐饮区」之后，原有 10 个分区的 `zone.recipe` 全没了——刷新后这 10 个分区没有配方身份，手改与删除的保护基线也没了。
+   修复：应用时用 `mergeRecipeRules(applyBase, p.rules)` 合并——本次规则覆盖同名分区，其余分区沿用方案里已有的绑定。
+   证据：浏览器复核，修复前 10 区 → 0 带绑定；修复后 13 区 → 13 带绑定（`withRecipe: 13, unbound: []`）。
+
+**A13 / A18 验收用例**（新增 `frontend/components/room-organizer/lib/event-recipes/round-trip.test.ts`，8 例）
+
+- 保存 → 刷新：分区数、面积、件数、动线几何、配方身份（id / 版本 / 种子 / 参数）、槽位归属逐项一致；分区 / 设施 / 动线 id 无重复。
+- 复制到新项目：内容一致，原项目不受影响。
+- 分享链接：`encodeShareUrl` → `readShareHash` 解出的户外方案与本地指纹一致（配方绑定不丢）。
+- 导出清单：`buildPlanCsv` 行数与 `buildPlanInventory` 一致，分区行面积读数一致，两次导出字节稳定。
+- 撤销 / 重做：应用前整份快照写回后指纹与原方案逐项相同（含配方绑定与槽位归属）；重做回到编辑后版本。
+- 刷新后能从配方绑定重建同一份分区规则（撤销与重排的前提）。
+
+命令与原始结果：
+
+```text
+cd frontend; npx vitest run --maxWorkers=1 components/room-organizer/lib/event-recipes components/room-organizer/lib/smart-zone-layout.test.ts components/room-organizer/lib/recipe-road-layout.test.ts --reporter=dot
+→ Test Files  13 passed (13) / Tests  901 passed (901)
+
+cd frontend; npx vitest run --maxWorkers=1 components/room-organizer/hooks/use-outdoor-agent-workflow.react.test.tsx components/room-organizer/components/outdoor-plan-canvas.smart-zones.react.test.tsx components/room-organizer/components/outdoor-plan-canvas.workflow-apply.react.test.tsx --reporter=dot
+→ Test Files  3 passed (3) / Tests  174 passed | 2 skipped (176)
+
+cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
+→ EXIT=0
+```
+
+**浏览器看图**（本机 dev：`http://localhost:3000/editor?project=house-do1qgu46&mode=outdoor`）
+
+- 集市（160 件）：2D 见摊位阵列、手作课堂、公共就餐、饮水补给、卫生间与道路网；3D 见带顶棚摊位、桌椅组、餐饮摊、医疗白帐篷与人形。
+- 科技大会（281 件）：2D 见主会场坐席阵列、签到等待、主舞台、展位、茶歇；3D 见 LED 大屏舞台、坐席阵列、带棚展位与路上人形。
+- 音乐节（96 件）：2D 见站立观演、主舞台、餐饮摊位、公共就餐、调音灯光控制、周边、艺人接待、更衣、饮水补给、卫生间；3D 见舞台、护栏、酒桶与集装箱。
+- 做法说明：当时模型链路不可用（内置模型额度不足），按 §15.2 的口径改成「把真实生成的方案注入本机项目 → 刷新 → 2D/3D 看图」，走同一个 `buildEventLayout` 模块与同一条渲染路径，不冒充模型链路。
+
+**真实模型**
+
+- 内置「平台默认 MiniMax-M3.1-Flash」：请求真的发出去了，回执是「额度不足 —— 该模型额度已用完或欠费」（本环境该模型账号没额度）。
+- 改用项目自有「Tokendance 网关 · deepseek-v4.1-flash」（`.env.local` 的 `OPENAI_NEXT_*`）：Agent 真的读了画布（「已读画布 10 个分区 · 96 项设施」），判断「用户要在现有场地边界内做一场 120 人的户外市集……直接创建两个分区」，应用「活动配方布局」，物料 96 → 133 件，新增分区带真实物件。
+- 含糊指令「把手作区往东移 2 米」：Agent 回「先点选要调整的桌椅……我不会猜『这里』是哪一组」——追问而不是猜。
+- 未做：模型输出质量评估、连续五轮自然语言修改的完整回归、方案评审。
+
+**撤销（浏览器级）**
+
+- Ctrl+Z 一步撤销后：13 区 / 135 件 → 10 区 / 96 件，10 个分区的配方绑定全部还在（撤销把分区、设施、地面、连接与配方绑定一起恢复了），界面回执「已撤销上一步。」。
+
+**分享与导出**
+
+- 分享对话框（分享 / 发布 / 案例 / 导出）可开；导出页签有效果图 PNG、物料清单 CSV、场地范围 GeoJSON、演示稿 PDF，并绑定当前交付版本（「每次导出绑定当前版本：未保存版本 · 含未保存修改」）。
+- 点「物料清单」的界面回执：「已交给画布导出 · 未保存版本 · 含未保存修改；这条链路没有完成回执，没看到文件就重试」——按 §九 如实给状态回执；下载文件本身未在浏览器内核对（清单内容一致性由 §A13 单测覆盖）。
+
+**真实云端（授权后已验，详见 §17.4）**
+
+- 本浏览器已有登录态（账户菜单显示「林丽丽 / 林丽丽的工作室」「退出登录」）。
+- 拿到「发布一次」授权后，发布前检查逐项清掉并真实发布了一次：`POST /projects/{id}/publish` → 201，匿名 `POST /share/read` → 200，客户只读页渲染出「已发布 · 版本 0」。
+- 户外方案一度也没上云（`PUT /outdoor-plans` 每分钟 400 VALIDATION_ERROR），根因查清是线上 Edge 函数的 schema 早于配方绑定；重新发布 `scene-api` 后同一份载荷转 200、方案带 10 个配方绑定入库（证据链见 §17.4，解除记录见 §17.5）。
+
+**未跑 / 未做**
+
+- 未跑：`npm --prefix frontend run build`（整站构建，16 GB 机器在并行会话下有 OOM 风险）、`npm run check:edge`（本次未改 Edge Function）、根 `npm test`（未改后端）。
+- 未做：15 类逐一看图（只做 3 个代表场景）；A19「存配方到新项目复用」只在单测层覆盖，浏览器没走；凹形 / 狭长场地的浏览器看图；现场核对。
+- 可调设计假设待人 review：`ROLE_AREA_SHARE`（core 0.12 / entry 0.05 / support 0.06 / backstage 0.06 / logistics 0.05 / emergency 0.03 / traffic 0.05）与厕位按同时在场人数 4% 摊——工程取值，不是行业标准。
+
+**证据文件**
+
+- `docs/evidence/recipes-2026-12-05/`（matrix.json / matrix.md 与三个代表场景的真实方案）由 `activity-evidence.test.ts` 生成，默认被 `.gitignore` 排除；可评审的是代码与断言，证据可用命令复现。
+
+### 17.4 真实云端发布层（2026-12-05，授权「发布一次」后）
+
+**授权范围**：用户本轮明确授权发布一次。实际执行的是发布页的「发布并复制链接」（`POST /projects/{id}/publish`），对象是本轮为验收新建的云项目 `58e34a87-6748-457b-af5e-4bbc6192a843`（音乐节配方验收方案：10 区 / 96 件 / 11 条路 / 10 个分区带配方绑定）。没动用户既有的旧婚礼草稿 `house-do1qgu46`，没推 main、没部署前端、没公开别的资产。
+
+**发布前检查怎么清掉的（全是应用自己的入口）**
+
+1. 新建空白本机活动 → 把真实生成的音乐节方案注入其 localStorage → 「保存为云项目」成功：`POST /scene-api/projects` → **201**、`POST /projects/{id}/lease/acquire` → 200、`GET /projects` → 200；云项目 id `58e34a87-6748-457b-af5e-4bbc6192a843`，卡片显示「当前 · 场景已保存 · v0」。
+2. 页面刷新一次后，`?project=` 深链把会话真正绑到这个云项目上；不刷新时预检停在「这份方案还没挂到云项目上」，是运行时重启后的旧会话状态残留，不是功能缺失。
+3. 「取回编辑权」= 对本项目重新取写租约（`POST /projects/{id}/lease/acquire`）。这是发布的前置条件，权限变更只发生在这个本轮自建的测试项目上。
+4. 「发布并复制链接」→ `POST /projects/58e34a87-.../publish` → **201**。
+
+**发布结果（真机核过）**
+
+- 网络证据：`POST .../scene-api/projects/58e34a87-6748-457b-af5e-4bbc6192a843/publish` → 201；随后 `GET .../projects/{id}/shares` → 200 ×2。
+- 发布页回执：「已发布：版本 0 · 12-05 17:14」「发布前检查 检查通过，可以发布。」「已发布版本 0。发布成功，复制没成功；请点「复制」或在完整地址里手动取走。」「发布记录（1）」，并给出「撤回这条受控链接」。
+- 完整地址：`https://scendance.lilicoding.space/view/#9dbeb5e98b2ef4378af6ea9618f922ca2198ae80caccb4cb9c91ea1a9b02228b`（令牌只显示一次；发布页仍可一键撤回）。
+- 匿名取回：在本机 `http://localhost:3000/view#<token>` 打开 → `POST /scene-api/share/read` → **200** → 客户只读页渲染出「幕景 Scendance 客户只读方案 · 已发布 · 版本 0 · 新活动 12-05 16:50 · 2026/12/5 17:14:25 · 10 × 8 米 · 共 0 件物件 · 单层」。
+- 线上域 `https://scendance.lilicoding.space/view#<token>` 本次没看到渲染完成：页面壳 200 正常，但前端 bundle 的几十个 chunk 一直 pending（本机到该 CDN 的下载本会话内没跑完）→ **线上页面的最终渲染未核**。
+
+**发布内容只有室内场景，户外方案没跟上去（本次最重要的边界）**
+
+- 发布摘要写的是「场地与楼层：1 层 · 0 件物件 · 10 × 8 米 / 模型与资料：没有需要归档的依赖 / 户外规划：含分区、路线与设施（客户只读页展示，不进三维）」。
+- 客户只读页实际显示「共 0 件物件」「此方案暂无物料」：普通发布的载荷是 `scene + materials + assets`（`frontend/lib/share-api.ts` 的 `snapshotSchema`），不含户外规划；户外规划只出现在**完整只读链接**（`#c<token>` → `complete.manifest.outdoor`）里。
+- 更根本的是：户外方案自己那份云端副本压根没写进去——`PUT /scene-api/outdoor-plans` 每分钟被拒一次。（本条已由 §17.5 的发布解除：同一份载荷现在 200 入库，版本 1→2。）
+
+**户外方案云端副本 400 的根因（证据链）**
+
+1. 现象：`PUT https://wkhfvnzgopjdzxlmycks.supabase.co/functions/v1/scene-api/outdoor-plans` → **400**，每 ~60 s 重试一次；面板同步提示「云端最近一次同步失败：云端副本暂未同步（未登录或网络不可用）；本机这版还在。」（通用文案，没有直指原因）。
+2. 接口口径：`supabase/functions/_shared/api.ts:480` 的 `PUT /outdoor-plans` 用 `sitePlanDataSchema` 窄校验，ZodError 走既有 400 `VALIDATION_ERROR` 链。
+3. 实际载荷是干净的：把本机要推的 plan（10 区 / 96 件 / 11 条路 / 10 个分区带 `recipe`）逐类比对**当前仓库**契约允许的字段——plan / zone / facility / route / node / recipe / managed / anchor / ground 九类的实际字段集合全部是契约允许字段的子集，没有野字段。
+4. 仓库这一侧自校验通过：
+   `node --experimental-transform-types --no-warnings -e "import('./supabase/functions/_shared/site-plan.ts').then(...)"` → `new_schema_ok= true`（`docs/evidence/recipes-2026-12-05/music-festival.json` 的 plan：10 区 / 96 件 / 10 个带 `recipe` 的分区）。
+5. 唯一的差异点：`planZoneSchema.recipe`（配方绑定）是 **2026-12-05** 才进共享契约的（提交 `4dff8d58 feat(planning): 活动分区配方一次成版`），而 `planZoneSchema` 是 `z.strictObject`——线上函数若不认识 `recipe` 这个键，整条 plan 直接被拒。
+6. 线上函数落后：**2026-12-05 部署前实测线上版本是 `scene-api` ACTIVE / VERSION 95 / 2026-12-04 11:39:09Z**（`supabase functions list --project-ref wkhfvnzgopjdzxlmycks` 的读数；本节早先写的「v66（2026-11-19）」出自 `docs/plans/2026-11-19-contest-wedding-next-plan.md:733` 的旧记载，**以实测为准更正**）。v95 仍早于配方绑定提交 `4dff8d58`（2026-12-05 15:28），根因判断不变。`docs/contracts/2026-12-01-gate-signoff-board.md` 里 R3/R4 同样是「已本地落码待上线复核」。Edge 发布属人 review 边界（AGENTS.md §八），本轮先未部署。
+7. 结论（与全部证据一致的最可能根因）：**线上 Edge 函数的 `sitePlanDataSchema` 早于配方绑定，带 `recipe` 的分区被 strictObject 判成非法键 → 400 VALIDATION_ERROR。**
+   解除条件：重新发布 `scene-api`（带 2026-12-05 的 `site-plan.ts`）后，同一条推送应转 200。这一步需要人授权发布；已获授权并执行，见 §17.5——同一份载荷随即转 200。
+
+**顺带查清的存量问题（不属本卡）**
+
+- 旧本机活动 `house-do1qgu46`（模板库拆分前的婚礼场景，153 件、含已不支持的模板节点物件）在「保存为云项目」时被服务端拒：面板回执「云端操作失败（VALIDATION_ERROR），草稿已保留。」根因在 `frontend/components/room-organizer/lib/backend-adapter.ts:209` 的 `UNKNOWN_PRESET_NODE`（室内 RoomLayout 转换失败），并让云面板的「新方案」（`cloud-panel.tsx:1639` 的 `disabled={... || !!conversionError}`）与「导出场景数据」一并禁用。属存量边界，未删用户那份草稿。
+
+**这次没做、也没假装做完的**
+
+- 没部署另外四个 Edge Function（用户只授权了 `scene-api`，它们仍跑各自的旧副本）；没推 main、没部署前端、没动云端 secrets。
+- 没生成「完整只读链接」（`#c<token>`）：那才是把户外规划一起下发的那条路径；用户授权的是「发布一次」，这一发已用掉。outdoor 副本在 §17.5 补齐后这条路已具备条件，但本轮没有再发第二条链接去核它。
+- 没撤回已发布链接：内容是本轮自建的空白测试房间（0 件物件），不涉及用户真实项目；发布页「撤回这条受控链接」一键可撤。
+- 线上 `/view` 页面的最终渲染没核（bundle 未在本机下载完）。
+- `GET /projects` 返回 200，但账户面板的项目卡墙里没渲染出云项目卡（`studioProjects` 为空），原因未查清；不影响本次发布（深链已把会话绑上）。
+
+### 17.5 解除阻塞：重新发布 `scene-api`（2026-12-05，用户授权）
+
+**授权与范围**：用户明确授权「发布 scene-api」。只部署 `scene-api` 一个函数——另外四个（`conversation-api` v77 / `pay-api` v9 / `generation-worker` v48 / `reconstruction-worker` v41）保持原样；没改云端 secrets、没推数据库迁移、没推 main、没部署前端。
+
+**部署前的事实核对（先纠正一处版本记错）**
+
+- `supabase functions list --project-ref wkhfvnzgopjdzxlmycks` 读到部署前线上版本：`scene-api` **ACTIVE / VERSION 95 / 2026-12-04 11:39:09Z**。§17.4 里写的「v66（2026-11-19）」出自旧文档记载，以本次实测为准更正；v95 仍早于配方绑定提交 `4dff8d58`（2026-12-05 15:28），根因判断不变。
+- 这次要上线的差异：`git diff --stat 081af807..HEAD -- supabase/functions/` → **7 个文件 / 373 insertions / 115 deletions**（`api.ts`、`site-plan.ts`（配方绑定 + R3/R4 窄校验）、`assistant-chat.ts`、`backend.ts`、`chat-provider.ts`、`custom-provider.ts`、`providers.ts`）。
+- 部署源目录与 HEAD 完全一致：`git status --porcelain -- supabase/` 为空、`git diff --stat HEAD -- supabase/` 为空——没有带上工作树里别的会话的在途改动。
+- 两个本地门禁在本机跑不通，原因是环境不是代码：`npm run check:edge` 报 Deno 缓存目录 `C:\Users\13266\AppData\Local\deno\npm\...` 「拒绝访问（os error 5）」；`npm run check:config` 报缺 `SUPABASE_URL` / `PUBLIC_APP_URL` / `ALLOWED_ORIGINS` / `GENERATION_WORKER_SECRET` / 公钥——这些是 Edge secrets，仓库里只有 `supabase/functions/.env.example`、没有 `supabase/functions/.env.local`，secrets 在云端项目上，本地文件缺失不影响函数代码部署。
+
+**部署执行与读数**
+
+```text
+supabase functions deploy scene-api --project-ref wkhfvnzgopjdzxlmycks --use-api
+→ Deployed Functions on project wkhfvnzgopjdzxlmycks: scene-api
+
+supabase functions list --project-ref wkhfvnzgopjdzxlmycks
+→ scene-api | ACTIVE | VERSION 96 | 2026-12-05 09:37:33Z
+
+GET https://wkhfvnzgopjdzxlmycks.supabase.co/functions/v1/scene-api/health
+→ HTTP 200 {"ok":true,"schemaVersion":1,"supportedSchemaVersions":[1,2]}
+```
+
+**户外方案上云：同一份载荷从 400 变成 200**
+
+- 部署后重新打开 `http://localhost:3000/editor?project=58e34a87-...&mode=outdoor`：本机记录第一次拿到云端身份——`remoteActivityId = 22279beb-469c-49d3-a121-c2911cfdaac9`、`remoteRevision = 1`、`unsyncedPlan = false`；面板回执「最近云端确认：v1 · 2026/12/5 17:38:24」。
+- 再按应用自己的补推机制（把本机记录标成 `unsyncedPlan` 后重开页面）复现一次，抓到原始回执：`PUT https://wkhfvnzgopjdzxlmycks.supabase.co/functions/v1/scene-api/outdoor-plans` → **200**；同一 `remoteActivityId` 不变、`remoteRevision` 1 → 2（乐观并发按预期递增）；面板回执「最近云端确认：v2 · 2026/12/5 17:39:35」。
+- 推上去的就是那份带配方的方案：10 区 / 96 件 / 11 条路 / **10 个分区都带 `recipe` 绑定**（本机 plan 的 sha256 = `216b872b…`，10 个分区 id 与证据文件一致）。服务端新 schema 对 `recipe` 是严格校验（`planZoneSchema` 的 superRefine 要求 managed 槽位里的设施 `zoneId` 匹配分区、且 `allocationKey === recipe:v1:<zoneId>:<slot>`、槽位设施 id 不重复），能过校验说明绑定结构在服务端成立。
+- 结论：§17.4 记的 400 根因（线上 schema 早于配方绑定）成立，并已被这次发布解除。
+
+**这次仍然没做的**
+
+- 没部署另外四个 Edge 函数（用户只授权了 `scene-api`）；它们仍跑各自的旧副本。
+- 没动云端 secrets、没推数据库迁移、没推 main、没部署前端。
+- 没再发第二条链接：用户只授权发布一次，已发布的那条（版本 0）仍在，发布页可一键撤回；「完整只读链接」（`#c<token>`）这条路径在 outdoor 补齐后已具备条件，但本轮没去核它。
+- 线上 `/view` 页面的最终渲染仍未核（本机到该 CDN 的 bundle 没下载完）。
+- 当时没有再读一次云端副本做逐字段比对；随后拿到「登录云端读回」的授权，已补做并逐字段核对一致，见 §17.6。
+
+### 17.6 云端副本逐字段读回核对（2026-12-05，授权「登录云端读回」后）
+
+**做法**：用应用自己的云端账号登录（dev 免登录走的是 `.env.local` 的 `Account_id` / `Account_pw`），直接调 `GET /scene-api/outdoor-plans/{activityId}` 把云端副本读回；本机侧取同一份方案的 localStorage 记录 `scendance-outdoor-plan-v1:58e34a87-…`。全程只读：没写云端、没改本机记录。
+
+**比对口径**：云端存的是 jsonb，键序会被 Postgres 重排，所以不做字符串直接比，一律走**规范化 JSON**（递归排序键后序列化再取 sha256）。逐项比三层：
+
+1. 整份方案的规范化 sha256；
+2. 9 个顶层集合（`anchor` / `boundary` / `facilities` / `ground` / `nodes` / `routes` / `schemaVersion` / `workers` / `zones`）各自的 sha256；
+3. 10 个分区各自的 sha256，以及 10 个 `zone.recipe` 各自的 sha256。
+
+**结果：完全一致**
+
+- 云端：`activityId = 22279beb-469c-49d3-a121-c2911cfdaac9`、`name = 音乐节（配方验收）`、`revision = 3`、`found = true`；本机记录同一个 id、`remoteRevision = 3`、`unsyncedPlan = false`。
+- 整份方案规范化 sha256 两侧相同：`f143f0a4b9fbe2c677bbb3e687d2f59f8462eb0d46565aa6ece326320aa1657d`。
+- 9 个顶层集合的 sha256 逐个相同；10 个分区、10 个 `zone.recipe` 的 sha256 也逐个相同——配方绑定是**逐字段原样往返**，不是「大概还在」。
+- 件数一致：分区 10 / 设施 96 / 道路 11 / 节点 1 / 带配方的分区 10 / 配方托管设施 96。
+
+**云端副本上的配方绑定（逐分区读出）**
+
+| 分区 | recipe id | version | seed | variant | frontDeg | 托管槽位 | 排除槽位 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 站立观演 | zone-standing | 1 | 20261205 | — | 270 | 10 | 0 |
+| 主舞台 | zone-stage | 1 | 20261205 | festival | 270 | 7 | 0 |
+| 调音灯光控制 | zone-foh | 1 | 20261205 | — | 270 | 12 | 0 |
+| 餐饮摊位 | zone-food-stalls | 1 | 20261205 | — | 270 | 16 | 0 |
+| 公共就餐 | zone-dining | 1 | 20261205 | — | 270 | 13 | 0 |
+| 周边 | zone-merch | 1 | 20261205 | — | 270 | 15 | 0 |
+| 艺人接待 | zone-backstage | 1 | 20261205 | — | 270 | 8 | 0 |
+| 更衣 | zone-changing | 1 | 20261205 | — | 270 | 6 | 0 |
+| 饮水补给 | zone-drinking-water | 1 | 20261205 | — | 270 | 3 | 0 |
+| 卫生间 | zone-toilets | 1 | 20261205 | — | 270 | 6 | 0 |
+
+托管槽位合计 96 = `plan.facilities` 的 96 件，一件不多一件不少。
+
+**服务端约束在读回的那份上重新验过**
+
+- 托管槽位归属：每个 `recipe.managed[slot]` 的设施 `zoneId` 都等于所在分区 id、`allocationKey` 都等于 `recipe:v1:<zoneId>:<slot>` → 违规 0 条。
+- 托管设施 id 全局唯一 → 重复 0 条。
+- 96 个托管设施都在 `plan.facilities` 里 → 悬空 0 条。
+- `plan.facilities` 的 `allocationKey` 无重复。
+
+**这次没有做的**
+
+- 该账号云端另有 35 条更早的户外方案副本，本轮只核对本卡这一条，没做历史副本的比对。
+- 没走「换设备找回」那条 UI（它只在这台设备没有本机草稿时出现）；本轮直接调同一接口读回。
+- 没动本机记录：读回是只读，本机那份与云端本就一致。

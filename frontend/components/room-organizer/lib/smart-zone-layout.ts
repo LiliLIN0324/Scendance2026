@@ -11,12 +11,11 @@ import { ringBounds } from './plan-ring-scale';
 import { facilityFootprintRing, facilityPlacementIssues } from './site-plan-facilities';
 import { planPointInRing, planRingsOverlap } from './site-plan-editing';
 import { checkZoneRing } from './zone-polygon';
-import { parseRecipeRuleLink, type RecipeRuleLink } from './event-recipes/recipe-instance';
-import { RECIPE_SLOT_PATTERN, recipeAllocationKey } from './event-recipes/types';
+import { RECIPE_SLOT_PATTERN, recipeAllocationKey, type RecipeBinding } from './event-recipes/types';
+import { getLoadedRecipeCatalog, zoneRecipeById } from './event-recipes/registry';
+import { fillZone } from './event-recipes/layout/fill';
 
-/** `recipe` 不是网格排布：它的件由 `computeRecipeZoneLayout` 按配方生成，这里只认身份与解析。 */
 export type SmartZonePattern = 'seating' | 'banquet' | 'booths' | 'recipe';
-const SMART_ZONE_PATTERNS: readonly string[] = ['seating', 'banquet', 'booths', 'recipe'];
 export interface SmartZoneConfig {
   pattern: SmartZonePattern;
   gapM: number;
@@ -27,15 +26,14 @@ export interface SmartZoneConfig {
 }
 export interface SmartZoneRule {
   config: SmartZoneConfig;
-  prototype: PlanFacility;
+  prototype?: PlanFacility;
+  recipe?: RecipeBinding;
   /** Last automatic geometry, keyed by stable row/block/column slots. */
   managed: Record<string, PlanFacility>;
   /** Last selected prototype, distinct from per-instance model overrides. */
   prototypeIdentity?: string;
   /** Deleted or manually taken-over slots must not silently reappear. */
   excludedSlots?: string[];
-  /** 配方规则才有：活动 + 配方 + 参数快照。网格规则的 `prototype` 对配方路径没用。 */
-  recipe?: RecipeRuleLink;
 }
 export type SmartZoneState = Record<string, SmartZoneRule>;
 export interface SmartZoneStats {
@@ -53,9 +51,7 @@ const SLOT_PATTERN = /^r\d+:[lrs]:\d+$/;
 const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 export function defaultSmartZoneConfig(pattern: SmartZonePattern): SmartZoneConfig {
-  const spacing = pattern === 'recipe'
-    ? { gapM: 0, rowGapM: 0, aisleM: 0, insetM: 0 }
-    : pattern === 'seating'
+  const spacing = pattern === 'seating'
     ? { gapM: 0.15, rowGapM: 0.45, aisleM: 1.2, insetM: 0.3 }
     : pattern === 'banquet'
       ? { gapM: 1, rowGapM: 1, aisleM: 2, insetM: 0.5 }
@@ -68,7 +64,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function validConfig(value: unknown): value is SmartZoneConfig {
-  if (!record(value) || !SMART_ZONE_PATTERNS.includes(String(value.pattern))) return false;
+  if (!record(value) || !['seating', 'banquet', 'booths', 'recipe'].includes(String(value.pattern))) return false;
   for (const key of ['gapM', 'rowGapM', 'aisleM', 'insetM'] as const) {
     if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 20) return false;
   }
@@ -77,11 +73,23 @@ function validConfig(value: unknown): value is SmartZoneConfig {
 }
 
 const allocationKey = (zoneId: string, slot: string): string => `smart:v1:${zoneId}:${slot}`;
-/** 槽名与归属键按 pattern 分派：配方件用 `recipe:v1` 前缀，网格件保持 `smart:v1`。 */
-const slotPatternFor = (pattern: SmartZonePattern): RegExp =>
-  pattern === 'recipe' ? RECIPE_SLOT_PATTERN : SLOT_PATTERN;
-const allocationKeyFor = (pattern: SmartZonePattern, zoneId: string, slot: string): string =>
-  pattern === 'recipe' ? recipeAllocationKey(zoneId, slot) : allocationKey(zoneId, slot);
+
+export function createRecipeZoneRule(recipe: RecipeBinding, managed: Record<string, PlanFacility>, frontDeg = 90,
+  excludedSlots?: string[]): SmartZoneRule {
+  return { config: { ...defaultSmartZoneConfig('recipe'), rotationDeg: frontDeg },
+    recipe: { ...recipe, params: { ...recipe.params } }, managed,
+    ...(excludedSlots ? { excludedSlots: [...excludedSlots] } : {}) };
+}
+
+function validBinding(value: unknown): value is RecipeBinding {
+  if (!record(value) || typeof value.id !== 'string' || !/^[a-z][a-z0-9-]{0,99}$/.test(value.id)
+    || !Number.isSafeInteger(value.version) || Number(value.version) < 1
+    || !Number.isSafeInteger(value.seed) || Number(value.seed) < 0 || Number(value.seed) > 2147483647
+    || !record(value.params) || Object.keys(value.params).length > 64) return false;
+  if (value.variant !== undefined && (typeof value.variant !== 'string' || value.variant.length > 100)) return false;
+  return Object.entries(value.params).every(([key, number]) => /^[a-z][a-zA-Z0-9_-]{0,63}$/.test(key)
+    && typeof number === 'number' && Number.isFinite(number) && Math.abs(number) <= 1000000);
+}
 const prototypeIdentity = (prototype: PlanFacility): string => JSON.stringify([
   prototype.id, prototype.templateId, prototype.sourceAssetId ?? '', prototype.modelOverride ?? '',
   prototype.shape ?? '', prototype.finish ?? '',
@@ -90,17 +98,24 @@ const prototypeIdentity = (prototype: PlanFacility): string => JSON.stringify([
 /** Corrupt local metadata never prevents the physical plan from opening. */
 export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZoneState {
   const result: SmartZoneState = {};
-  if (!record(value)) return result;
+  const input = { ...(record(value) ? value : {}) };
+  for (const zone of plan?.zones ?? []) {
+    if (zone.recipe) {
+      const { frontDeg, managed, excludedSlots, ...binding } = zone.recipe;
+      input[zone.id] = createRecipeZoneRule({ id: binding.id, version: binding.version, params: binding.params, seed: binding.seed,
+        ...(binding.variant ? { variant: binding.variant } : {}) }, managed, frontDeg, excludedSlots);
+    }
+  }
   const zoneIds = plan ? new Set(plan.zones.map(zone => zone.id)) : null;
-  for (const [zoneId, candidate] of Object.entries(value).slice(0, 200)) {
+  for (const [zoneId, candidate] of Object.entries(input).slice(0, 200)) {
     if (!UUID_PATTERN.test(zoneId) || zoneIds && !zoneIds.has(zoneId) || !record(candidate)) continue;
     if (!validConfig(candidate.config) || !record(candidate.managed)) continue;
-    const pattern = candidate.config.pattern;
-    const slotPattern = slotPatternFor(pattern);
-    const recipe = pattern === 'recipe' ? parseRecipeRuleLink(candidate.recipe) : undefined;
-    if (pattern === 'recipe' && !recipe) continue;
+    const isRecipe = candidate.config.pattern === 'recipe';
+    if (isRecipe && !validBinding(candidate.recipe)) continue;
     const prototype = planFacilitySchema.safeParse(candidate.prototype);
-    if (!prototype.success) continue;
+    if (!isRecipe && !prototype.success) continue;
+    const slots = isRecipe ? RECIPE_SLOT_PATTERN : SLOT_PATTERN;
+    const keyFor = isRecipe ? recipeAllocationKey : allocationKey;
     if (candidate.prototypeIdentity !== undefined && (typeof candidate.prototypeIdentity !== 'string'
       || candidate.prototypeIdentity.length > 1024)) continue;
     const entries = Object.entries(candidate.managed);
@@ -110,8 +125,8 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
     let valid = true;
     for (const [slot, raw] of entries) {
       const facility = planFacilitySchema.safeParse(raw);
-      if (!slotPattern.test(slot) || !facility.success || facility.data.zoneId !== zoneId
-        || facility.data.allocationKey !== allocationKeyFor(pattern, zoneId, slot) || seen.has(facility.data.id)) {
+      if (!slots.test(slot) || !facility.success || facility.data.zoneId !== zoneId
+        || facility.data.allocationKey !== keyFor(zoneId, slot) || seen.has(facility.data.id)) {
         valid = false;
         break;
       }
@@ -121,15 +136,63 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
     if (!valid) continue;
     const excluded = candidate.excludedSlots;
     if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > SMART_ZONE_MAX_CANDIDATES
-      || !excluded.every(slot => typeof slot === 'string' && slotPattern.test(slot)))) continue;
+      || !excluded.every(slot => typeof slot === 'string' && slots.test(slot)))) continue;
     result[zoneId] = {
-      config: { ...candidate.config }, prototype: prototype.data, managed,
+      config: { ...candidate.config }, ...(prototype.success ? { prototype: prototype.data } : {}), managed,
+      ...(isRecipe ? { recipe: { ...(candidate.recipe as RecipeBinding), params: { ...(candidate.recipe as RecipeBinding).params } } } : {}),
       ...(typeof candidate.prototypeIdentity === 'string' ? { prototypeIdentity: candidate.prototypeIdentity } : {}),
       ...(excluded === undefined ? {} : { excludedSlots: [...new Set(excluded as string[])] }),
-      ...(recipe ? { recipe } : {}),
     };
   }
   return result;
+}
+
+/** The zone's optional metadata is the same rule baseline used by undo and cloud/share snapshots. */
+export function withRecipeZoneRules(plan: SitePlanData, rules: SmartZoneState): SitePlanData {
+  const zones = plan.zones.map(zone => {
+    const rule = rules[zone.id];
+    if (rule?.recipe && rule.config.pattern === 'recipe') {
+      return { ...zone, recipe: { ...rule.recipe, frontDeg: rule.config.rotationDeg,
+        managed: rule.managed, ...(rule.excludedSlots ? { excludedSlots: rule.excludedSlots } : {}) } };
+    }
+    if (!zone.recipe) return zone;
+    const { recipe: _recipe, ...manual } = zone;
+    return manual;
+  });
+  return { ...plan, zones };
+}
+
+/**
+ * 方案里各分区自带的配方规则基线（绑定 + 槽位归属 + 已排除槽位）。
+ *
+ * 2026-12-05（R8）：`withRecipeZoneRules` 的语义是「规则表里没有这个分区 = 这个分区被手动接管了」，
+ * 于是把它的配方绑定剥掉。只更新了部分分区时（Agent 新增两个区、其余不动），
+ * 把这一次的局部规则表整份交给它，其它分区就被当成手动区剥掉绑定——
+ * 存盘刷新后这些分区没有配方身份了（A13），手改与删除的基线也没了（A18）。
+ * 所以先把方案里已有的绑定还原成规则表，再叠加本次的规则。
+ */
+export function recipeRulesFromPlan(plan: SitePlanData): SmartZoneState {
+  const rules: SmartZoneState = {};
+  for (const zone of plan.zones) {
+    if (!zone.recipe) continue;
+    const { frontDeg, managed, excludedSlots, ...binding } = zone.recipe;
+    rules[zone.id] = createRecipeZoneRule(
+      { id: binding.id, version: binding.version, params: binding.params, seed: binding.seed,
+        ...(binding.variant ? { variant: binding.variant } : {}) },
+      managed,
+      frontDeg,
+      excludedSlots,
+    );
+  }
+  return rules;
+}
+
+/**
+ * 写入方案时的规则表 = 方案里已有的绑定 + 本次改动带来的规则。
+ * 本次规则覆盖同名分区（那一区被重新生成过），其余分区沿用原绑定。
+ */
+export function mergeRecipeRules(base: SitePlanData, rules?: SmartZoneState): SmartZoneState {
+  return { ...recipeRulesFromPlan(base), ...(rules ?? {}) };
 }
 
 function sameGeometry(a: PlanFacility, b: PlanFacility): boolean {
@@ -177,15 +240,30 @@ export function computeSmartZoneLayout(
   rule: SmartZoneRule,
 ): { plan: SitePlanData; rule: SmartZoneRule; stats: SmartZoneStats } {
   const zone = plan.zones.find(item => item.id === zoneId);
+  if (rule.config.pattern === 'recipe') {
+    const binding = rule.recipe;
+    const catalog = getLoadedRecipeCatalog();
+    const recipe = binding ? zoneRecipeById(binding.id) : undefined;
+    if (!zone || !binding || !validBinding(binding) || !catalog || !recipe || recipe.version !== binding.version
+      || !checkZoneRing(polygon).ok) {
+      return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, true) };
+    }
+    const output = fillZone(recipe, binding, { plan, zone: { ...zone, polygon }, polygon,
+      frontDeg: rule.config.rotationDeg, catalog, previous: rule.managed,
+      ...(rule.excludedSlots ? { excludedSlots: rule.excludedSlots } : {}),
+      limits: { maxFacilities: SMART_ZONE_MAX_ITEMS } });
+    const ids = new Set(output.facilities.map(item => item.id));
+    const next: SitePlanData = { ...plan, zones: plan.zones.map(item => item.id === zoneId ? { ...item, polygon } : item),
+      facilities: [...plan.facilities.filter(item => item.zoneId !== zoneId && !ids.has(item.id)), ...output.facilities] };
+    const removed = Object.entries(rule.managed).filter(([, item]) => !plan.facilities.some(current => current.id === item.id)).map(([slot]) => slot);
+    const nextRule = { ...rule, managed: output.managed,
+      excludedSlots: [...new Set([...(rule.excludedSlots ?? []), ...removed])] };
+    return { plan: next, rule: nextRule, stats: statsFor(next, zoneId, polygon, output.managed, output.report.completion !== 'complete') };
+  }
   const valid = validConfig(rule.config) && planFacilitySchema.safeParse(rule.prototype).success
     && polygon.every(point => Number.isFinite(point.x) && Number.isFinite(point.y) && Math.abs(point.x) <= 5000 && Math.abs(point.y) <= 5000)
     && checkZoneRing(polygon).ok;
-  if (!zone || !valid) return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, false) };
-  // 配方规则不在这里重排：它的件由 `computeRecipeZoneLayout` 按配方生成，
-  // 走网格逻辑会把配方件当「不属于本规则」推平成空分区。
-  if (rule.config.pattern === 'recipe') {
-    return { plan, rule, stats: statsFor(plan, zoneId, polygon, rule.managed, false) };
-  }
+  if (!zone || !valid || !rule.prototype) return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, false) };
 
   const currentById = new Map(plan.facilities.map(item => [item.id, item]));
   const movable = new Map<string, PlanFacility>();

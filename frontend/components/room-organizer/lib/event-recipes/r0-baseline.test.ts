@@ -22,10 +22,6 @@ import {
   proposeUseZones,
   validateWorkflowPlan,
 } from "../outdoor-agent-planning";
-import type { OutdoorBrief } from "../outdoor-agent-contract";
-import { buildZoneEventProposal } from "../zone-event-proposal";
-import { computeSmartZoneLayout, defaultSmartZoneConfig } from "../smart-zone-layout";
-import { reviseZoneLayout } from "../zone-layout-revision";
 import {
   createStarterOutdoorPlan,
   readOutdoorProjectRecord,
@@ -33,7 +29,11 @@ import {
 } from "../outdoor-project-store";
 import { commitPlanHistory, undoPlanHistory } from "../plan-history";
 import { planRingsOverlap } from "../site-plan-editing";
+import { computeSmartZoneLayout, defaultSmartZoneConfig } from "../smart-zone-layout";
+import { buildZoneEventProposal } from "../zone-event-proposal";
+import { reviseZoneLayout } from "../zone-layout-revision";
 import type { PlanPoint, SitePlanData } from "../../../../../supabase/functions/_shared/site-plan";
+import type { OutdoorBrief } from "../outdoor-agent-contract";
 
 const SITE_W = 60;
 const SITE_D = 40;

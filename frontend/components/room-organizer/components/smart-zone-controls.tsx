@@ -4,6 +4,7 @@ import { PLANNING_RADIUS, PLANNING_SPACING, PLANNING_SURFACE, PLANNING_TYPOGRAPH
 import { MaterialSymbol } from '../panels/material-symbol';
 import { defaultSmartZoneConfig, type SmartZoneConfig, type SmartZonePattern, type SmartZoneRule } from '../lib/smart-zone-layout';
 import { matchesSmartZonePattern } from '../lib/smart-zone-material';
+import RecipeZoneControls from './recipe-zone-controls';
 
 export interface SmartZoneControlsProps {
   zoneName: string;
@@ -61,16 +62,16 @@ const fieldStyle: CSSProperties = {
 
 /** Rule fields stay drafts until Apply; a single callback owns the whole plan edit. */
 export default function SmartZoneControls({ zoneName, rule, choices, disabled = false, onApply, onDisable, count, preserved = 0, outside = 0, limited = false }: SmartZoneControlsProps) {
-  const options = [...new Map([...(rule ? [rule.prototype] : []), ...choices].map(choice => [choice.id, choice])).values()];
-  const [draft, setDraft] = useState(() => draftFor(rule?.config ?? defaultSmartZoneConfig('seating'), rule?.prototype.id ?? choices[0]?.id ?? ''));
+  const options = [...new Map([...(rule?.prototype ? [rule.prototype] : []), ...choices].map(choice => [choice.id, choice])).values()];
+  const [draft, setDraft] = useState(() => draftFor(rule?.config ?? defaultSmartZoneConfig('seating'), rule?.prototype?.id ?? choices[0]?.id ?? ''));
   const explicitPrototypeRef = useRef(Boolean(rule));
   const chosenPrototypeRef = useRef<PlanFacility | undefined>(rule?.prototype);
   // Geometry previews may replace the rule object; only an applied settings change resets typing.
-  const ruleKey = JSON.stringify(rule ? [rule.config, rule.prototype.id] : null);
+  const ruleKey = JSON.stringify(rule ? [rule.config, rule.prototype?.id, rule.recipe] : null);
   useEffect(() => {
     explicitPrototypeRef.current = Boolean(rule);
     chosenPrototypeRef.current = rule?.prototype;
-    setDraft(draftFor(rule?.config ?? defaultSmartZoneConfig('seating'), rule?.prototype.id ?? choices[0]?.id ?? ''));
+    setDraft(draftFor(rule?.config ?? defaultSmartZoneConfig('seating'), rule?.prototype?.id ?? choices[0]?.id ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ruleKey]);
   const byId = options.find(choice => choice.id === draft.prototypeId);
@@ -99,6 +100,7 @@ export default function SmartZoneControls({ zoneName, rule, choices, disabled = 
     });
   }
 
+  if (rule?.recipe) return <RecipeZoneControls zoneName={zoneName} rule={rule} disabled={disabled} onApply={onApply} onDisable={onDisable} />;
   return (
     <section className="sc-smart-zone-controls" aria-label={`分区「${zoneName}」自动排布`} data-testid="smart-zone-controls" style={{ borderTop: `1px solid ${PLANNING_SURFACE.panelBorder}`, marginTop: PLANNING_SPACING.sm, paddingTop: PLANNING_SPACING.sm, fontSize: PLANNING_TYPOGRAPHY.row, color: PLANNING_SURFACE.panelText }}>
       <style>{`
@@ -106,6 +108,7 @@ export default function SmartZoneControls({ zoneName, rule, choices, disabled = 
         body.is-theme-dark .sc-smart-zone-controls { color-scheme: dark; }
         .sc-smart-zone-controls :is(button, input, select):focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
       `}</style>
+      <RecipeZoneControls zoneName={zoneName} rule={rule} disabled={disabled} onApply={onApply} onDisable={onDisable} />
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <legend style={{ padding: 0, marginBottom: PLANNING_SPACING.sm, fontWeight: 600 }}>智能分区</legend>
         <div role="group" aria-label="排布方式" style={{ display: 'flex', gap: PLANNING_SPACING.xs }}>

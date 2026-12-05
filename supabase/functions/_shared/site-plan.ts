@@ -46,7 +46,7 @@ export const planLevelSchema = z.strictObject({
 export type PlanLevel = z.infer<typeof planLevelSchema>;
 
 /** 分区语义：户外活动 9 类 + 室内区域（2026-11-14 用户指令「建筑给室内分区，设计别做进室内」）。 */
-export const planZoneSemantics = ['stage', 'audience', 'parking', 'loading', 'checkin', 'queue', 'medical', 'vip', 'reserved', 'indoor'] as const;
+export const planZoneSemantics = ['stage', 'audience', 'parking', 'loading', 'checkin', 'queue', 'medical', 'vip', 'reserved', 'indoor', 'functional'] as const;
 export const planZoneSemanticLabels: Record<(typeof planZoneSemantics)[number], string> = {
   stage: '舞台区',
   audience: '观众区',
@@ -58,7 +58,23 @@ export const planZoneSemanticLabels: Record<(typeof planZoneSemantics)[number], 
   vip: 'VIP 区',
   reserved: '预留区',
   indoor: '室内区域',
+  functional: '功能区',
 };
+
+const recipeSlotSchema = z.string().max(160).regex(/^(?:g\d+:[a-z][a-z0-9-]*|c:[a-z][a-z0-9-]*|p\d+)$/);
+/** User-reviewed 2026-12-05: generation metadata travels with the zone, never in notes. */
+export const planRecipeBindingSchema = z.strictObject({
+  id: z.string().min(1).max(100).regex(/^[a-z][a-z0-9-]*$/),
+  version: z.number().int().min(1).max(2147483647),
+  params: z.record(z.string().regex(/^[a-z][a-zA-Z0-9_-]{0,63}$/), z.number().min(-1000000).max(1000000))
+    .refine(value => Object.keys(value).length <= 64, 'Too many recipe parameters'),
+  seed: z.number().int().min(0).max(2147483647),
+  variant: z.string().min(1).max(100).optional(),
+  frontDeg: z.number().min(-360).max(360),
+  managed: z.record(recipeSlotSchema, z.lazy(() => planFacilitySchema))
+    .refine(value => Object.keys(value).length <= 500, 'Too many managed recipe slots'),
+  excludedSlots: z.array(recipeSlotSchema).max(4000).optional(),
+});
 
 export const planZoneSchema = z.strictObject({
   id: z.uuid(),
@@ -77,9 +93,18 @@ export const planZoneSchema = z.strictObject({
   environment: z.enum(['indoor','outdoor','unknown']).optional(),
   purpose: z.enum(['exhibition','performance','market','service','audience']).optional(),
   geometrySource: z.enum(['user-confirmed','user-drawing','map-unverified']).optional(),
+  recipe: planRecipeBindingSchema.optional(),
   /** 所属图层（可选）：缺省归第一层；levels 缺省时不得携带（superRefine 把关）。 */
   levelId: z.uuid().optional(),
   notes: z.string().max(500).default(''),
+}).superRefine((zone, ctx) => {
+  const seen = new Set<string>();
+  for (const [slot, item] of Object.entries(zone.recipe?.managed ?? {})) {
+    if (item.zoneId !== zone.id || item.allocationKey !== `recipe:v1:${zone.id}:${slot}` || seen.has(item.id)) {
+      ctx.addIssue({ code: 'custom', path: ['recipe', 'managed', slot], message: 'Invalid recipe slot ownership' });
+    }
+    seen.add(item.id);
+  }
 });
 export type PlanZone = z.infer<typeof planZoneSchema>;
 
@@ -227,6 +252,8 @@ export const planRouteCarrierLabels: Record<PlanRouteCarrier, string> = {
   mixed: '人车一起',
 };
 export const planRouteSchema = z.strictObject({
+  /** Absent preserves legacy route behavior; physical roads remain visible when flows are hidden. */
+  purpose: z.enum(['road', 'flow']).optional(),
   audiences: z.array(z.enum(['visitors','staff','security','performers','service'])).min(1).max(5).optional(),
   id: z.uuid(),
   kind: z.enum(planRouteKinds),

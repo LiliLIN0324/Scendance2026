@@ -33,6 +33,7 @@ import { alignedTileCenter } from './basemap-alignment';
 import type { PlanSceneObject } from './plan-item-bridge';
 import type { PlanAnnotation, PlanFacility, PlanNode, PlanPoint, PlanRoute, PlanZone } from '../../../../supabase/functions/_shared/site-plan';
 import type { PlanningZoneSemantic } from '@/lib/outdoor-plan-tokens';
+import { ROAD_SURFACE_COLORS, roadSurfaceRings, type DisplayRoute } from './route-display';
 
 /** 图层栈从底到顶的绘制顺序（底图由画布组件先铺，业务层依此序叠加；测量/自由标注在最上层）。 */
 export const PLAN_LAYER_STACK: readonly PlanningLayerKind[] = [
@@ -1694,6 +1695,29 @@ export function drawArrangePreview(
  * （实线/长划/点划）。oneWay 沿线逐段画箭头表达方向；选中路线画白描边高亮（H2-d）。
  * 2026-11-15 用户指令：选中不再画名称文字，只留白色高亮。
  */
+/** Physical road footprints live below zones and facilities; hiding flow arrows never hides them. */
+export function drawRoadLayer(c: PlanCanvasContext, routes: readonly DisplayRoute[]): void {
+  const { ctx, viewport } = c;
+  for (const route of routes) {
+    const rings = roadSurfaceRings(route);
+    if (rings.length === 0) continue;
+    ctx.save();
+    ctx.fillStyle = ROAD_SURFACE_COLORS[route.kind];
+    ctx.globalAlpha = 0.9;
+    for (const ring of rings) {
+      ctx.beginPath();
+      ring.forEach((point, index) => {
+        const pixel = planPointToPixel(point, viewport);
+        if (index === 0) ctx.moveTo(pixel.x, pixel.y);
+        else ctx.lineTo(pixel.x, pixel.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 export function drawRouteLayer(
   c: PlanCanvasContext,
   routes: readonly {

@@ -6,6 +6,7 @@ import localFont from 'next/font/local';
 import type { Metadata } from 'next';
 import './globals.css';
 import './cloud.css';
+import './cloud-account-mobile.css';
 import './auth.css';
 import './assets.css';
 import './share.css';

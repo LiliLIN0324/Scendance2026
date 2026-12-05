@@ -351,7 +351,8 @@ export interface OutdoorAgentBridge {
   viewBearingDeg?(): number | null;
   currentView?(): "2d" | "3d";
   exportPlanDraft?(expected: string, context: import("./outdoor-plan-handoff").OutdoorDraftContext): boolean;
-  applyPlan?(next: SitePlanData, expected: string): boolean;
+  applyPlan?(next: SitePlanData, expected: string, rules?: import('./smart-zone-layout').SmartZoneState): boolean;
+  getSmartZones?(): import('./smart-zone-layout').SmartZoneState;
   previewBoundary?(
     anchor: NonNullable<SitePlanData["anchor"]>,
     boundary: SitePlanData["boundary"],
