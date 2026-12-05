@@ -23,7 +23,7 @@
  * - 不编造资产：角色解析不到就记缺件，必需件缺目录这一区不算完成。
  */
 
-import { facilityLayer, type FacilityLayer } from '../../plan-facility-overlap';
+import { facilityLayer, isGroundCoverFacility, type FacilityLayer } from '../../plan-facility-overlap';
 import { facilityFootprintRing } from '../../site-plan-facilities';
 import { compositionById, compositionEnvelope } from '../compositions';
 import { evalQuantityInt, resolveParams } from '../formulas';
@@ -661,7 +661,7 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
     /** 这几件整体能不能放（每一件都要过占位判定；组合内部同层件之间留缝由组合定义保证）。 */
     const allFree = (items: Array<{ part: ItemPart; candidate: CandidateItem }>): boolean => {
       for (const item of items) {
-        if (!occupancy.isFree({ ring: item.candidate.ring, layer: layerOf(item.part.component), x: item.candidate.x, y: item.candidate.y, width: item.candidate.width, depth: item.candidate.depth })) return false;
+        if (!occupancy.isFree({ ring: item.candidate.ring, layer: layerOf(item.part.component), x: item.candidate.x, y: item.candidate.y, width: item.candidate.width, depth: item.candidate.depth, groundCover: isGroundCoverFacility({ templateId: item.part.component.ref.templateId, name: item.part.component.name }) })) return false;
       }
       return true;
     };
@@ -819,10 +819,15 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
       } else {
         const declared = unitDef.count !== undefined ? evalQuantityInt(unitDef.count, quantityContext({ units: 0, roleCounts: new Map() }, areaM2)) : null;
         const fromCount = params.count > 0 ? Math.round(params.count) : declared ?? 0;
-        // 活动给了人数目标时，单元数按每单元容量封顶：150 人的就餐区不该按面积排成 336 座。
-        // 只有单元本身带容量（人 / 座）才封顶；摊位这类按件计的角色仍按面积排满。
-        const fromTarget = target !== null && seatsPerUnit > 0 ? Math.ceil(target / seatsPerUnit) : 0;
-        const explicit = fromTarget > 0 ? Math.min(fromCount > 0 ? fromCount : fromTarget, fromTarget) : fromCount;
+        // 单元数按容量目标封顶：120 人的集市不该按面积排成 323 个摊位。
+        // 只封「这个单元本身就是容量口径的一部分」的配方：按人 / 座计的组合（每单元若干座），
+        // 以及按件计的摊位 / 餐饮摊（一个单元就是一件）。站立面这类按面积算容量的不封。
+        // 用户显式给的件数（展商数、桌数）优先于容量目标。
+        const capacityPerUnit = recipe.capacity.kind === 'units'
+          ? seatsPerUnit
+          : recipe.capacity.kind === 'count' && unitSource?.countAs.includes(recipe.capacity.role) ? 1 : 0;
+        const fromTarget = target !== null && capacityPerUnit > 0 ? Math.ceil(target / capacityPerUnit) : 0;
+        const explicit = fromCount > 0 ? fromCount : (fromTarget > 0 ? fromTarget : 0);
         wantedUnits = explicit > 0 ? explicit : null;
         let remaining = wantedUnits !== null ? Math.max(0, wantedUnits - frozenUnits) : Number.POSITIVE_INFINITY;
         unitRects.forEach((rect, rectIndex) => {
@@ -882,7 +887,7 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
             continue;
           }
           const candidate = makeCandidate(basis, tile, 0, { width: pavingModule.width, depth: pavingModule.depth }, 'ground');
-          if (!occupancy.isFree({ ring: candidate.ring, layer: 'ground', x: candidate.x, y: candidate.y, width: pavingModule.width, depth: pavingModule.depth })) continue;
+          if (!occupancy.isFree({ ring: candidate.ring, layer: 'ground', x: candidate.x, y: candidate.y, width: pavingModule.width, depth: pavingModule.depth, groundCover: isGroundCoverFacility({ templateId: pavingModule.ref.templateId, name: pavingModule.name }) })) continue;
           if (placed.length + 1 > budget) {
             budgetLimited = true;
             break;

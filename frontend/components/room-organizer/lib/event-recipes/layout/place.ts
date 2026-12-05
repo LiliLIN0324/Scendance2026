@@ -105,7 +105,7 @@ class RingGrid {
 /** 一样东西能不能放在这里：占位索引 + 必须落在哪些范围之内。 */
 export interface PlacementGate {
   /** 这件东西（世界坐标占地环、垂直层、位置与尺寸）能不能放。 */
-  isFree(candidate: { ring: PlanPoint[]; layer: FacilityLayer; x: number; y: number; width: number; depth: number }): boolean;
+  isFree(candidate: { ring: PlanPoint[]; layer: FacilityLayer; x: number; y: number; width: number; depth: number; groundCover?: boolean }): boolean;
 }
 
 export interface OccupancyInit {
@@ -153,7 +153,7 @@ export class Occupancy implements PlacementGate {
     this.items.add(boxRing(ring, layer));
   }
 
-  isFree(candidate: { ring: PlanPoint[]; layer: FacilityLayer; x: number; y: number; width: number; depth: number }): boolean {
+  isFree(candidate: { ring: PlanPoint[]; layer: FacilityLayer; x: number; y: number; width: number; depth: number; groundCover?: boolean }): boolean {
     const { ring } = candidate;
     if (ring.length < 3) return false;
     let minX = Infinity;
@@ -183,8 +183,9 @@ export class Occupancy implements PlacementGate {
       if (item.minX > maxX + BBOX_PAD_M || item.maxX < minX - BBOX_PAD_M || item.minY > maxY + BBOX_PAD_M || item.maxY < minY - BBOX_PAD_M) continue;
       if (outdoorRingsOverlap(ring, item.ring)) return false;
     }
-    // 4) 承托层之外的物件不压道路走廊（含净距）。
-    if (candidate.layer !== 'ground') {
+    // 4) 物件不压道路走廊（含净距）。只有贴地覆盖物（地垫 / 铺道板）例外——
+    //    它们是薄片，垫在路下没问题；舞台台面这类实心平台同样占地方，必须让开。
+    if (candidate.layer !== 'ground' || !candidate.groundCover) {
       for (const strip of this.corridors.query(minX, minY, maxX, maxY, BBOX_PAD_M)) {
         if (strip.minX > maxX + BBOX_PAD_M || strip.maxX < minX - BBOX_PAD_M || strip.minY > maxY + BBOX_PAD_M || strip.maxY < minY - BBOX_PAD_M) continue;
         if (outdoorRingsOverlap(ring, strip.ring)) return false;

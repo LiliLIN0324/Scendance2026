@@ -59,7 +59,9 @@ describe('design road skeleton', () => {
     const result = connectRecipeZones(p, [p.zones[0]!.id], buildSiteFrame(p));
     expect(result.gaps).toEqual([]);
     expect(result.routes).toHaveLength(1);
-    expect(result.routes[0]!.points).toEqual([{ x: 0, y: 0 }, { x: 8, y: 0 }]);
+    // 通路要接到区里的内部通道，不只让中心线碰到区界（计划 §9）：末端伸进区内边界带。
+    expect(result.routes[0]!.points).toEqual([{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 9.2, y: 0 }]);
+    expect(result.routes[0]!.notes).toContain('区内边界带');
     expect(planRouteSchema.safeParse(result.routes[0]).success).toBe(true);
     expect(JSON.stringify(p)).toBe(original);
   });

@@ -74,7 +74,8 @@ const SUPPORT = {
   ticketing: z('ticketing', 'zone-ticketing', 'required', 'entry'),
   security: z('security', 'zone-security', 'optional', 'entry'),
   info: z('info', 'zone-info', 'optional', 'entry'),
-  toilets: z('toilets', 'zone-toilets', 'required', 'support'),
+  // 厕位按同时在场人数摊：设计假设（每 25 人一个厕位单元，每单元 2 厕位），可调。
+  toilets: z('toilets', 'zone-toilets', 'required', 'support', { capacityShare: 0.04 }),
   medical: z('medical', 'zone-medical', 'required', 'emergency'),
   waste: z('waste', 'zone-waste', 'required', 'logistics'),
   logistics: z('logistics', 'zone-logistics', 'required', 'logistics'),

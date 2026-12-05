@@ -1,6 +1,6 @@
 /** Conservative design-road skeletons. No entrance is invented and every full-width segment is checked. */
 import type { PlanPoint, PlanRoute, SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
-import type { ActivityRecipeDef } from './event-recipes/types';
+import type { ActivityRecipeDef, ZoneRecipeDef } from './event-recipes/types';
 import type { SiteEntrance, SiteFrame } from './event-recipes/site-frame';
 import { recipeFacilityId } from './event-recipes/layout/fill';
 import { facilityFootprintRing } from './site-plan-facilities';
@@ -10,6 +10,9 @@ import { isGroundCoverFacility } from './plan-facility-overlap';
 import { entityLevelId } from './plan-levels';
 
 export type RecipeRoad = PlanRoute & { purpose: 'road' };
+
+/** 配方缺失时按的区内边界带宽度（米）——连接通路默认接到这里。 */
+const DEFAULT_ZONE_INSET_M = 1.2;
 export interface RecipeRoadInput {
   plan: SitePlanData;
   frame: SiteFrame;
@@ -113,6 +116,51 @@ function fromEntrance(
   return { ...road, points: [{ ...origin }, { x: origin.x + inward.x * length, y: origin.y + inward.y * length }] };
 }
 
+/**
+ * 横向支路：从主路中点向两侧延伸，给分区第二个接口。
+ *
+ * 活动配方的 roads 里写了「横向支路」，但之前只落地了入场主路——
+ * 排在一列深处的分区（比如主路另一侧的第二列）要穿过别的分区才能接到路，只能记成未接通。
+ */
+function crossBranch(main: RecipeRoad, frame: SiteFrame, input: RecipeRoadInput, obstacles: readonly PlanPoint[][]): RecipeRoad | null {
+  const spec = input.activity?.roads.find(item => item.role === 'secondary');
+  if (!spec) return null;
+  const widthM = spec.widthM;
+  if (!Number.isFinite(widthM) || widthM < 0.5 || widthM > 30) return null;
+  const a = main.points[0]!;
+  const b = main.points[main.points.length - 1]!;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const span = Math.hypot(dx, dy);
+  if (span < 1e-6) return null;
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const px = -dy / span;
+  const py = dx / span;
+  const levelId = main.levelId;
+  const road: RecipeRoad = {
+    id: recipeFacilityId('recipe-road', `${input.seed}:cross:${main.id}`),
+    purpose: 'road', kind: 'pedestrian', carrier: 'walk',
+    name: '横向支路', points: [mid, mid], widthM, oneWay: false,
+    ...(levelId ? { levelId } : {}),
+    notes: '横向支路设计候选：宽度为可调整设计输入，现场通行条件待核对。',
+  };
+  const reach = (direction: number): PlanPoint | null => {
+    const step = 0.5;
+    const limit = Math.hypot(frame.bbox.e - frame.bbox.w, frame.bbox.n - frame.bbox.s);
+    let longest = 0;
+    for (let length = step; length <= limit; length += step) {
+      const end = { x: mid.x + px * direction * length, y: mid.y + py * direction * length };
+      if (!roadCorridorFits({ ...road, points: [mid, end] }, frame.boundary, obstacles)) break;
+      longest = length;
+    }
+    return longest >= widthM ? { x: mid.x + px * direction * longest, y: mid.y + py * direction * longest } : null;
+  };
+  const left = reach(1);
+  const right = reach(-1);
+  if (!left && !right) return null;
+  const points = left && right ? [left, mid, right] : left ? [left, mid] : [mid, right!];
+  return { ...road, points };
+}
 /** Returns new candidate roads only. Caller merges with existing routes; existing geometry is never rewritten. */
 export function buildRecipeRoads(input: RecipeRoadInput): { routes: RecipeRoad[]; gaps: string[] } {
   const { plan, frame } = input;
@@ -129,8 +177,12 @@ export function buildRecipeRoads(input: RecipeRoadInput): { routes: RecipeRoad[]
   }
   else {
     const main = fromEntrance(entrance, 'pedestrian', input, obstacles);
-    if (main) routes.push(main);
-    else gaps.push('人行入口处无法容纳完整宽度的主道路，需调整障碍或核对入口。');
+    if (main) {
+      routes.push(main);
+      // 横向支路：分区排在主路另一侧时也要有接口，不然只能记成未接通。
+      const cross = crossBranch(main, frame, input, obstacles);
+      if (cross) routes.push(cross);
+    } else gaps.push('人行入口处无法容纳完整宽度的主道路，需调整障碍或核对入口。');
   }
   const vehicleEntrance = frame.vehicleEntrances.find(item => item.evidence === 'confirmed' && item.nodeId !== entrance?.nodeId);
   if (vehicleEntrance) {
@@ -185,6 +237,7 @@ export function connectRecipeZones(
   zoneIds: readonly string[],
   frame: SiteFrame,
   widthM = 1.8,
+  recipes?: ReadonlyMap<string, ZoneRecipeDef>,
 ): { routes: RecipeRoad[]; gaps: string[] } {
   const routes: RecipeRoad[] = [];
   const gaps: string[] = [];
@@ -207,7 +260,7 @@ export function connectRecipeZones(
       ...(zone.levelId ? { levelId: zone.levelId } : {}),
       notes: '分区连接设计候选：入口在区界，区内通路及现场宽度待核对。',
     };
-    const candidates: { start: PlanPoint; end: PlanPoint; length: number }[] = [];
+    const candidates: { start: PlanPoint; end: PlanPoint; length: number; edge: number }[] = [];
     for (let edge = 0; edge < zone.polygon.length; edge += 1) {
       const a = zone.polygon[edge]!;
       const b = zone.polygon[(edge + 1) % zone.polygon.length]!;
@@ -215,7 +268,7 @@ export function connectRecipeZones(
       const end = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       for (const road of availableRoads) for (let i = 1; i < road.points.length; i += 1) {
         const start = projection(end, road.points[i - 1]!, road.points[i]!);
-        candidates.push({ start, end, length: Math.hypot(end.x - start.x, end.y - start.y) });
+        candidates.push({ start, end, length: Math.hypot(end.x - start.x, end.y - start.y), edge });
       }
     }
     candidates.sort((a, b) => a.length - b.length || a.end.x - b.end.x || a.end.y - b.end.y);
@@ -228,20 +281,34 @@ export function connectRecipeZones(
         [candidate.start, { x: candidate.start.x, y: candidate.end.y }, candidate.end],
         [candidate.start, { x: candidate.end.x, y: candidate.start.y }, candidate.end],
       ];
-      const path = variants
-        .map(points => points.filter((point, index) => index === 0 || Math.hypot(point.x - points[index - 1]!.x, point.y - points[index - 1]!.y) > 1e-6))
+      const normalize = (points: PlanPoint[]): PlanPoint[] => points
+        .filter((point, index) => index === 0 || Math.hypot(point.x - points[index - 1]!.x, point.y - points[index - 1]!.y) > 1e-6);
+      const fitting = (list: PlanPoint[][]): PlanPoint[] | undefined => list
+        .map(normalize)
         .filter(points => points.length >= 2)
         .sort((a, b) => pathLength(a) - pathLength(b))
         .find(points => roadCorridorFits({ ...emptyRoad, points }, frame.boundary, obstacles));
+      // 通路要接到区里的内部通道，不能只让中心线碰到区界（计划 §9）：
+      // 先试「伸进区内边界带」的版本，再退回只到区界的版本并如实记账。
+      const reach = reachIntoZone(zone, candidate.edge, recipes?.get(zone.id), widthM);
+      const inbound = reach ? { x: candidate.end.x + reach.x, y: candidate.end.y + reach.y } : null;
+      const extended = inbound ? variants.map(points => [...points, inbound]) : [];
+      const path = fitting(extended) ?? fitting(variants);
       if (!path) continue;
+      const reachesInside = inbound !== null && path.length > 0
+        && Math.hypot(path[path.length - 1]!.x - candidate.end.x, path[path.length - 1]!.y - candidate.end.y) > 1e-6;
       const road: RecipeRoad = {
         ...emptyRoad,
         points: path,
+        notes: reachesInside
+          ? '分区连接设计候选：通路接到区内边界带，区内净宽与现场宽度待核对。'
+          : '分区连接设计候选：入口在区界，区内通路及现场宽度待核对。',
       };
       routes.push(road);
       // Branches can serve another zone, but only after this connection is verified.
       walkingRoads.push(road);
       joined = true;
+      if (!reachesInside) gaps.push(`「${zone.name}」连接通路只到区界，区内内部通道尚未接通。`);
       break;
     }
     if (!joined) gaps.push(`「${zone.name}」无法布下完整宽度的连接通路，需调整分区或障碍。`);
@@ -251,6 +318,51 @@ export function connectRecipeZones(
 
 export function recipeZoneConnectorId(zoneId: string): string {
   return recipeFacilityId('recipe-zone-road', zoneId);
+}
+
+/** 环的有向面积（鞋带公式）：正 = 逆时针，内部在有向边的左手侧。 */
+function ringShoelace(ring: readonly PlanPoint[]): number {
+  let area = 0;
+  for (let i = 0; i < ring.length; i += 1) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    area += a.x * b.y - b.x * a.y;
+  }
+  return area / 2;
+}
+
+/** 某条边指向环内部的单位法线；退化边返回 null。 */
+function inwardNormal(ring: readonly PlanPoint[], edge: number): PlanPoint | null {
+  const a = ring[edge % ring.length];
+  const b = ring[(edge + 1) % ring.length];
+  if (!a || !b) return null;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-6) return null;
+  const sign = ringShoelace(ring) >= 0 ? 1 : -1;
+  return { x: -dy / length * sign, y: dx / length * sign };
+}
+
+/** 通路要伸进区里多远：接到区内边界带（配方留的内缩边）为止，不越过区的另一侧。 */
+function reachIntoZone(
+  zone: { polygon: readonly PlanPoint[] },
+  edge: number,
+  recipe: ZoneRecipeDef | undefined,
+  widthM: number,
+): PlanPoint | null {
+  const normal = inwardNormal(zone.polygon, edge);
+  if (!normal) return null;
+  const xs = zone.polygon.map(point => point.x);
+  const ys = zone.polygon.map(point => point.y);
+  const spanX = Math.max(...xs) - Math.min(...xs);
+  const spanY = Math.max(...ys) - Math.min(...ys);
+  const minSide = Math.min(spanX, spanY);
+  // 内缩边带（区内通道）就是通路该接到的深度；再按区尺寸封顶，别捅到邻区去。
+  const inset = recipe?.layout.insetM ?? DEFAULT_ZONE_INSET_M;
+  const reach = Math.min(Math.max(inset, widthM / 2 + 0.1), minSide * 0.4);
+  if (reach <= 0) return null;
+  return { x: normal.x * reach, y: normal.y * reach };
 }
 
 function pathLength(points: readonly PlanPoint[]): number {
