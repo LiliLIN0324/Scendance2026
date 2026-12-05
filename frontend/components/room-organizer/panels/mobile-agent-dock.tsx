@@ -2,6 +2,8 @@
 
 import { ArrowUp, Maximize2, RailBingo, RailCrate, RailSpace } from '@/components/solid-icons';
 import { AGENT_META, useAgent, type AgentId } from './agent-panel';
+import { useAgentRun } from './agent-run-panel';
+import { buildAgentWorkspaceView } from '../lib/agent-workspace-view';
 import { RailAvatar } from './rail-avatar';
 import './mobile-shell.css';
 
@@ -23,6 +25,10 @@ function AgentGlyph({ agentId, size }: { agentId: AgentId; size: number }): JSX.
  */
 export function MobileAgentDock({ agentId, onOpen }: { agentId: AgentId; onOpen(): void }): JSX.Element {
   const agent = useAgent();
+  const run = useAgentRun();
+  const view = buildAgentWorkspaceView({ run });
+  const activeStep = view.steps.find(step => step.status === 'running') ?? view.steps[view.steps.length - 1];
+  const statusLine = run.isRunning && activeStep ? `进行中 · ${activeStep.label}` : null;
   const meta = AGENT_META[agentId];
   const latest = [...agent.bubbles].reverse().find(bubble => (bubble.text ?? '').trim());
   const line = (latest?.text ?? '').replace(/\s+/g, ' ').trim() || `${meta.name} · 说一句就能开始`;
@@ -41,6 +47,7 @@ export function MobileAgentDock({ agentId, onOpen }: { agentId: AgentId; onOpen(
         <span>{line}</span>
         <Maximize2 size={16} aria-hidden="true" />
       </span>
+      {statusLine && <span className="sc-mobile-dock-status" role="status">{statusLine}</span>}
       <span className="sc-mobile-dock-field">
         <span>说一句就好…</span>
         <span className="sc-mobile-dock-send" aria-hidden="true"><ArrowUp size={16} /></span>

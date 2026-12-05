@@ -10,6 +10,7 @@ import {
   type WorkspaceProposal,
   type WorkspaceSiteRead,
 } from '../lib/agent-workspace-view';
+import { usePlaceMemoryFacts } from '../lib/agent-place-memory';
 import './agent-workspace.css';
 
 /**
@@ -24,6 +25,7 @@ export function AgentWorkspace({
   proposal = null,
   site = null,
   memory = null,
+  placeName = null,
   controls = true,
   steerInputId,
   onRestoreStart,
@@ -33,13 +35,21 @@ export function AgentWorkspace({
   proposal?: WorkspaceProposal | null;
   site?: WorkspaceSiteRead | null;
   memory?: WorkspaceMemory | null;
+  /** 已确认的场地名；有名字才去 Supabase place_shapes 读，失败不阻塞面板。 */
+  placeName?: string | null;
   controls?: boolean;
   steerInputId?: string | undefined;
   onRestoreStart?: (() => boolean) | undefined;
   onDeleteMemory?: ((id: string) => void) | undefined;
 }): JSX.Element {
   const run = useAgentRun();
-  const view = buildAgentWorkspaceView({ run, proposal, site, memory });
+  const placeFacts = usePlaceMemoryFacts(placeName);
+  const mergedSite = {
+    confirmed: [...(site?.confirmed ?? []), ...placeFacts],
+    inferred: site?.inferred ?? [],
+    unknown: site?.unknown ?? [],
+  };
+  const view = buildAgentWorkspaceView({ run, proposal, site: mergedSite, memory });
   return <div className="ap-workspace">
     <AgentSiteReadCard site={view.site}/>
     <AgentRunPanel

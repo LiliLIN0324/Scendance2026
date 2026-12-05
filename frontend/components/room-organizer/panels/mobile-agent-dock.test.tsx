@@ -13,6 +13,11 @@ import { fireEvent, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bubbles = vi.fn<() => Array<{ text?: string }>>();
+const run = vi.fn<() => { isRunning: boolean; eventLog: unknown[]; stepLog: unknown[]; plan: null }>();
+
+vi.mock('./agent-run-panel', () => ({
+  useAgentRun: () => run(),
+}));
 
 vi.mock('./agent-panel', () => ({
   AGENT_META: {
@@ -32,6 +37,8 @@ const { MobileAgentDock } = await import('./mobile-agent-dock');
 beforeEach(() => {
   bubbles.mockReset();
   bubbles.mockReturnValue([]);
+  run.mockReset();
+  run.mockReturnValue({ isRunning: false, eventLog: [], stepLog: [], plan: null });
 });
 
 function dock(agentId: 'door' | 'bingo' | 'space' | 'material' = 'door', onOpen = vi.fn()) {
@@ -82,6 +89,12 @@ describe('MobileAgentDock 手机端对话收起条', () => {
     bubbles.mockReturnValue([{ text: '第一行\n\n第二行   尾' }]);
     const { button } = dock();
     expect(button.querySelector('.sc-mobile-dock-msg span:nth-child(2)')?.textContent).toBe('第一行 第二行 尾');
+  });
+
+  it('运行中显示同一条工作台视图的当前步骤', () => {
+    run.mockReturnValue({ isRunning: true, eventLog: [{ seq: 1, tool: 'get_scene', stage: 'started', outcome: null }], stepLog: [], plan: null });
+    const { button } = dock();
+    expect(button.querySelector('.sc-mobile-dock-status')?.textContent).toContain('进行中');
   });
 
   it('两侧首尾空格被去掉', () => {
