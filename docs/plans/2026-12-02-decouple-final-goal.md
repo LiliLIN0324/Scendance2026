@@ -439,6 +439,15 @@ P4 验收
   - 验证：前端 `tsc` 0；两文件 eslint 0；前端全量 **1040 files passed / 6 skipped、13351 passed / 141 skipped（+3）、0 failed、801.76 s**（`%TEMP%\scd-front-full40.log`）；`npm run gate` **PASS 4 steps / 544.2 s**（build 365.5 s，`%TEMP%\scd-gate40.log`）；本机 3002 六页走查 0 业务 console、0 条 4xx（`%TEMP%\scd-walk40-local.json`）。
   - 刻意没做：`room-organizer.tsx` 里 `writeSidecarRefToPlan` 的写侧编排属独占五文件，不动；`resolveSidecarRef` 抛出的损坏信封错误在 hook 里仍回落旧整包（这是 D6-2 已定的「读取异常不阻断」口径，不是本次要改的点）。
 
+- **第四十一批：给零覆盖的家具图标映射补护栏 + 清两处代码残留（12-05，改 2 个生产文件 + 新增 1 个套件）**
+  - 起点：`#260` 侧车切片里「写侧失败可观测性」落在独占 `room-organizer.tsx`（`writeSidecarRefToPlan` 的唯一生产调用点 1733 / 4253），非独占侧补不了；转查「`missing` 是否被界面标注」这条已拍板口径，结论是**已经标住了**——`scene-delivery-panel.tsx:594` 有 missing 提示块，`design-history-panel.tsx:67` 把 missing 收进 `draft.missingKinds`，`variant-save-as.ts` 把 legacy / missing / pending 一律推入待核清单且测试已覆盖。所以本批不做这条，改做审计时留在台账上的两处残留。
+  - **护栏（新增 `frontend/components/room-organizer/plotcraft/icon.test.tsx`，6 例）**：`iconForItem` 是导出的家具 `type → 图标` 映射，**生产零调用、测试零覆盖**，而它自己的注释引着 #122（历史布局里的 `type` 会带 `constructor` / `toString`，如果按普通下标查表就会命中原型链成员、渲染成空白字形）。补齐：常见 type 与同义 type 各有落点 / type 不认识落到 category 再落 `box` / **五个原型链成员名（`constructor` `toString` `__proto__` `hasOwnProperty` `valueOf`）无论当 type 还是当 category 都必须是 `box`** / type 与 category 同时命中按 type。另补 `Icon` 组件两例：1.5px 描边 + `currentColor` + 尺寸透传 + `aria-hidden`，调用方的 `className` 与 `aria-hidden` 并存。
+  - **红证**：把 `iconForItem` 的 `Object.hasOwn(TYPE_TO_ICON, type)` 临时改成恒真（模拟 #122 回归）→ **1 failed | 5 passed**；还原（`git diff` 复核 `icon.tsx` 零改动）后 6 passed。
+  - **残留一（死标签）**：`lib/draft-zone-circulation.ts:49` 行首挂着 `cial:`，是历史编辑留下的裸标签语句——语法合法、无 `break`/`continue` 指它，纯垃圾。删掉后该套件 15 例仍绿。
+  - **残留二（注释与现状不符）**：`panels/kind-icons.tsx` 的注释说「生成条芯片、『+』菜单、观感面板的两张卡都从这里取」，实测 `KIND_ICONS` 现役消费方只有 `panels/lux3d-direct-test.tsx` 一处（另两处早已各自换了图标体系）。注释改成如实描述，并写明不要按旧说法把它再接回去——否则下一个人会照注释去接线，把同一概念接出第二套图标。
+  - 验证：定向 **3 套件 / 27 绿**（icon 6 + kind-icons 6 + draft-zone-circulation 15）；前端 `tsc --noEmit` **0**；三个改动文件 eslint **0 error**（2 条 `import/order` warning 为 HEAD 既有）；前端全量 **1041 files passed / 6 skipped、13357 passed / 141 skipped（+6）、0 failed**（`%TEMP%\scd-front-full41.log`）；`npm run gate` PASS（build 读数见提交说明，`%TEMP%\scd-gate41.log`）；本机 3002 六页走查 0 业务 console、0 条 4xx（`%TEMP%\scd-walk41-local.json`）。
+  - 刻意没做：`iconForItem` 的 `TYPE_TO_ICON` / `CATEGORY_TO_ICON` 两张表本身没删（删了会连带丢掉 #122 的修复，且留给未来家具卡片接线）；`room-organizer.tsx` 的写侧编排仍是独占区，不动。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

@@ -3,7 +3,8 @@ import type { AholoDirectKind } from '../lib/aholo-assets';
 
 /**
  * 同一概念全站只用一个图标：物料=Boxes、场地=Scan、图片建模=ImageIcon、场地重建=Camera。
- * 生成条的「你可以做什么」芯片、「+」菜单、观感面板的两张卡都从这里取，别再各写一个。
+ * 现役消费方只有 `lux3d-direct-test.tsx` 的生成入口芯片（按 kind 取图标）；
+ * 「+」菜单与观感面板已各自用别的图标体系，不要按旧说法把这里再接回去。
  */
 export const KIND_ICONS: Record<AholoDirectKind, typeof Boxes> = {
   text: Boxes,

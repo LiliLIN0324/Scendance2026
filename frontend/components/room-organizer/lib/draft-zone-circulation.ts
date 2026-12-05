@@ -46,7 +46,7 @@ export async function draftZoneCirculation(input:{plan:SitePlanData;hardBlocks:P
     let widthM=2,points=path(plan,widthM);
     if(!points){
       const corridor=outdoorCorridorStrips([start,end],3);
-cial:      for(const facility of plan.facilities.filter(item=>!input.fixedFacilityIds?.has(item.id)&&movable(item)&&corridor.some(strip=>outdoorRingsOverlap(strip,facilityFootprintRing(item))))){
+      for(const facility of plan.facilities.filter(item=>!input.fixedFacilityIds?.has(item.id)&&movable(item)&&corridor.some(strip=>outdoorRingsOverlap(strip,facilityFootprintRing(item))))){
         const zone=plan.zones.find(item=>item.id===facility.zoneId);if(!zone)continue;
         const old=plan;
         const without={...plan,facilities:plan.facilities.filter(item=>item.id!==facility.id),routes:[...plan.routes,{id:crypto.randomUUID(),name:'预留接驳',kind:'pedestrian' as const,points:[start,end],widthM:2,oneWay:false,notes:'调整时临时预留，不写入方案'}]};
