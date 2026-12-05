@@ -2368,7 +2368,8 @@ describe('T-UI visible interaction', () => {
     expect(screen.queryByRole('dialog', { name: '地图选址' })).toBeNull();
     fireEvent.click(within(ways).getByRole('button', { name: /地图圈画/ }));
     const overlay = screen.getByRole('dialog', { name: '地图选址' });
-    expect(within(overlay).getByText(/搜地点/)).toBeTruthy();
+    // 抬头只留标题（文案纪律第六条）：圈画流程由按钮与地图本身承担，不再挂一句副标题。
+    expect(within(overlay).queryByText(/搜地点/)).toBeNull();
     expect(within(overlay).getByLabelText('高德选址圈画')).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: '地图选址' })).toBeNull();

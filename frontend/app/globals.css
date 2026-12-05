@@ -2859,7 +2859,6 @@ body.is-theme-dark .sc-workbench .sc-tool-column .oc-cluster.oc-cluster--bare {
 .oc-map-details__pin:hover:not(:disabled) { color: #4a7c59; text-decoration: underline; }
 .oc-map-details__pin:disabled { color: #bdc1c6; cursor: default; }
 .oc-map-details__pin:focus-visible { outline: 2px solid #4a7c59; outline-offset: 1px; border-radius: 4px; }
-.oc-map-details__hint { margin-top: 6px; color: #80868b; font-size: 11px; line-height: 15px; }
 @media (max-width: 768px) {
   /* 手机左下角还有一枚 48px「助理菜单」圆钮（bottom 约 110px）；图层钮上移 58px 让开它，
      两块仍贴左缘，展开的地图详情也留出底部工具条。 */

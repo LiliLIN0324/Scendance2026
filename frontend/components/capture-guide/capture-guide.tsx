@@ -759,7 +759,6 @@ export function CaptureGuide({ onClose, venueName, onSendToRecon, onHeaderPointe
                   <span className="cg-mode-body">
                     <span className="cg-mode-kicker">最稳 · 推荐</span>
                     <strong>拍照采集</strong>
-                    <span className="cg-mode-desc">三层环绕走位，逐张控制曝光，最适合室内与单物体。</span>
                     <span className="cg-mode-fit"><Check size={13} aria-hidden="true" /> 室内小场地 / 活动布置 / 单物体</span>
                     <span className="cg-mode-unfit"><X size={13} aria-hidden="true" /> 大范围野外 / 光线快速变化</span>
                   </span>
@@ -775,7 +774,6 @@ export function CaptureGuide({ onClose, venueName, onSendToRecon, onHeaderPointe
                   <span className="cg-mode-body">
                     <span className="cg-mode-kicker">走位连续</span>
                     <strong>视频采集</strong>
-                    <span className="cg-mode-desc">沿闭环匀速走，转角放慢。浏览器会按秒抽帧做快检。</span>
                     <span className="cg-mode-fit"><Check size={13} aria-hidden="true" /> 大空间 / 快速覆盖 / 三脚架稳定</span>
                     <span className="cg-mode-unfit"><X size={13} aria-hidden="true" /> 快速转身 / 夜景手持 / 水面反光</span>
                   </span>
@@ -791,7 +789,6 @@ export function CaptureGuide({ onClose, venueName, onSendToRecon, onHeaderPointe
                   <span className="cg-mode-body">
                     <span className="cg-mode-kicker">跳过拍摄</span>
                     <strong>已有扫描结果</strong>
-                    <span className="cg-mode-desc">只验文件、尺度与完整性，不再要求环绕机位。</span>
                     <span className="cg-mode-fit"><Check size={13} aria-hidden="true" /> 已用 360 / 专业设备完成扫描</span>
                     <span className="cg-mode-unfit"><X size={13} aria-hidden="true" /> 只有单张全景 / 没有真实尺度</span>
                   </span>

@@ -1723,7 +1723,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           </ul>
         </details>}
         {trashOpen && activeStudio?.role === 'owner' && <section aria-label="最近删除" className="sc-account-trash">
-          <div className="sc-account-section-heading"><div className="sc-account-section-title"><h4>最近删除</h4></div><span className="sc-note">保留 7 天 · 只恢复项目本体，分享需重新发布</span></div>
+          <div className="sc-account-section-heading"><div className="sc-account-section-title"><h4>最近删除</h4></div><span className="sc-note">保留 7 天 · 恢复后分享需重新发布</span></div>
           {!trash.length && <p className="sc-account-empty">回收站为空，项目保留 7 天。</p>}
           <ul className="sc-trash-list">
             {trash.map(item => <li key={item.id} className="sc-trash-item">
@@ -1764,7 +1764,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
           </div>
           {archive.transport && <>
             <section aria-label="补传队列" className="sc-archive-card">
-              <div className="sc-archive-card-bar"><div className="sc-account-section-title"><h4>补传队列</h4><span className="sc-note">进度与失败原因在这里；刷新/重开后队列继续，原文件保留在本机。</span></div></div>
+              <div className="sc-archive-card-bar"><div className="sc-account-section-title"><h4>补传队列</h4><span className="sc-note">刷新/重开后队列继续，原文件保留在本机。</span></div></div>
               <p className="sc-archive-metrics" role="status">
                 <span className={`sc-archive-metric${archive.draining ? ' is-live' : ''}`}>{archive.draining ? '正在补传…' : '队列空闲'}</span>
                 <span className="sc-archive-metric">待补传 <b>{archive.counts.pending}</b></span>
@@ -1867,7 +1867,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
             </section>
             <section aria-label="依赖清单" className="sc-archive-card">
               <div className="sc-archive-card-bar">
-              <div className="sc-account-section-title"><h4>依赖清单</h4><span className="sc-note">完整保存 = 场景 + 户外 + 资料图的原文件都在云端可授权访问。</span></div>
+              <div className="sc-account-section-title"><h4>依赖清单</h4></div>
               <div className="sc-archive-actions">
               <button type="button" className="sc-button" disabled={busy} onClick={() => void run(async () => { await checkCurrentManifest(); })}>核对当前依赖</button>
               <button type="button" className="sc-button is-primary" disabled={busy} onClick={() => void run(async () => {
@@ -1880,7 +1880,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
               {manifestNote && <p className="sc-account-footnote" role="status">{manifestNote}</p>}
             </section>
             <section aria-label="云端资产" className="sc-archive-card">
-              <div className="sc-archive-card-bar"><div className="sc-account-section-title"><h4>云端资产</h4><span className="sc-note">未放进任何项目的原文件也能在这里找回；地址按权限临时换取。</span></div></div>
+              <div className="sc-archive-card-bar"><div className="sc-account-section-title"><h4>云端资产</h4><span className="sc-note">地址按权限临时换取</span></div></div>
               {cloudAssetsError && <p className="sc-account-error" role="alert">{cloudAssetsError}</p>}
               {cloudAssets === null && !cloudAssetsError ? <p className="sc-account-empty">云端资产列表未读取。</p> : null}
               {cloudAssets?.length === 0 && <p className="sc-account-empty">云端还没有归档资产。</p>}
@@ -1897,7 +1897,7 @@ export function CloudPanel({ layout, sessionToken, isSessionCurrent, localWriteC
             </section>
             <section aria-label="完整项目" className="sc-archive-card">
               <div className="sc-archive-card-bar">
-                <div className="sc-account-section-title"><h4>完整项目核对与恢复</h4><span className="sc-note">完整归档由服务器确认依赖数量与版本；恢复只换画布，不绑编辑权。</span></div>
+                <div className="sc-account-section-title"><h4>完整项目核对与恢复</h4><span className="sc-note">恢复只换画布，不绑编辑权。</span></div>
                 {resolveCompleteProjectTransport(controller) && cloud.project ? <div className="sc-archive-actions">
                   <button type="button" className="sc-button" disabled={busy} onClick={() => void run(async () => { await verifyCompleteProject(); })}>核对完整归档</button>
                   <button type="button" className="sc-button" disabled={busy} onClick={() => void restoreCompleteProject()}>恢复到画布</button>

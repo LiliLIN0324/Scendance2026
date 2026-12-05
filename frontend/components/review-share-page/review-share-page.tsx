@@ -317,7 +317,6 @@ export function ReviewSharePage(): JSX.Element {
         <div className="rsp-shell">
           <section className="rsp-intro" aria-labelledby="rsp-plan-title">
             <div className="rsp-intro-main">
-              <p className="rsp-kicker">方案评审</p>
               <h1 id="rsp-plan-title">{plan.layout.name}</h1>
               {!outdoorMode && <p className="rsp-meta">{metres(plan.layout.width)} × {metres(plan.layout.height)} 米 · {floor.name} · {placedCount(floor.items)} 件</p>}
             </div>
@@ -342,14 +341,10 @@ export function ReviewSharePage(): JSX.Element {
                     ))}
                   </div>
                 )}
-                {!exampleOnly && !outdoorMode && (
-                  <p className="rsp-stage-tip" role="status">{pins.length === 0 ? '点平面落钉' : '点钉看意见'}</p>
-                )}
               </div>
               {plan.planKey==='sample:hall-d5' && <p className="rsp-source"><a href="https://www.t-i-forum.co.jp/en/facilities/d5/" target="_blank" rel="noopener noreferrer">查看场地方官方资料</a></p>}
             {shownOutdoor && (
               <section className="rsp-outdoor" aria-label="户外方案">
-                {canPin && <p className="rsp-review-hint" role="status">点地图落意见</p>}
                 <ReviewSiteMap
                   plan={shownOutdoor}
                   levelId={activeLevelId}

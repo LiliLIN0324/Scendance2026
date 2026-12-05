@@ -91,14 +91,6 @@ body:has(.rsp) {
   min-width: 0;
 }
 
-.rsp-kicker {
-  margin: 0 0 8px;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 400;
-  color: var(--muted);
-}
-
 .rsp h1 {
   margin: 0;
   font-size: clamp(26px, 4vw, 40px);
@@ -233,17 +225,6 @@ body:has(.rsp) {
   color: var(--paper);
 }
 
-.rsp-stage-tip {
-  margin: 0 0 0 auto;
-  padding: 5px 9px;
-  border-radius: 6px;
-  background: #ffffffe6;
-  color: var(--ink-soft);
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
 .rsp-sheet {
   background: #fff;
 }
@@ -273,13 +254,6 @@ body:has(.rsp) {
   min-height: 0;
   padding: 12px;
   background: var(--paper);
-}
-
-.rsp-review-hint {
-  margin: 0 0 10px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
 }
 
 .rsp-outdoor svg {
@@ -699,10 +673,6 @@ body:has(.rsp) {
 
   .rsp h1 {
     font-size: 24px;
-  }
-
-  .rsp-stage-tip {
-    display: none;
   }
 
   .rsp-sheet-interactive {

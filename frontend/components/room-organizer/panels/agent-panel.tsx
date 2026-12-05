@@ -4357,7 +4357,7 @@ export function MapVenueOverlay({ onReconUpload, onVenueSaved }: {
   return <div className={`sc-map-overlay${wide ? ' is-wide' : ''}`} ref={panel} role="dialog" aria-modal="true" aria-label="地图选址" tabIndex={-1}>
     <div className="sc-map-head">
       <strong>地图选址</strong>
-      <span className="sc-note">{agent.venueUp ? '重新圈一块会替换现在的场地。' : '搜地点 → 在卫星图上圈出边界 → 生成户外场地。'}</span>
+      {agent.venueUp && <span className="sc-note">重新圈一块会替换现在的场地。</span>}
       <button type="button" className="sc-button" aria-label={wide ? '退出全屏' : '全屏'} data-tip={wide ? '退出全屏' : '全屏'} title={wide ? '退出全屏' : '全屏'} onClick={() => setWide(value => !value)}>{wide ? <Minimize2 size={16} aria-hidden="true"/> : <Maximize2 size={16} aria-hidden="true"/>}</button>
       <button type="button" className="sc-button" aria-label="关闭" data-tip="关闭" title="关闭" onClick={agent.closeMapVenuePicker}><X size={16} aria-hidden="true"/></button>
     </div>
@@ -4402,7 +4402,6 @@ export function VenuePickerOverlay(): JSX.Element | null {
   return <div className="sc-venue-overlay" ref={panel} role="dialog" aria-modal="true" aria-label="换场地 / 新建" tabIndex={-1}>
     <div className="sc-map-head">
       <strong>换场地 / 新建</strong>
-      <span className="sc-note">空白选址先进 2D 规划，再画边界。</span>
       <button type="button" className="sc-button" aria-label="关闭" data-tip="关闭" title="关闭" onClick={agent.closeVenuePicker}><X size={16} aria-hidden="true"/></button>
     </div>
     <VenuePicker onClose={agent.closeVenuePicker} />
