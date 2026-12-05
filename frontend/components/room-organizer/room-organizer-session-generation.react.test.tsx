@@ -168,7 +168,8 @@ it('rejects an old zone workflow preview after same-batch A→B→A without writ
  fireEvent.click(screen.getByRole('button',{name:'确认并应用这一版'}));
  await waitFor(()=>expect(wf().outdoorWorkflow.scopeConfirmed()).toBe(true),{timeout:8000});
  fireEvent.change(input,{target:{value:'户外市集45人，划室外展览区'}});fireEvent.click(screen.getByRole('button',{name:'发送'}));
- await waitFor(()=>expect(wf().outdoorWorkflow.proposal?.kind).toBe('zones'),{timeout:8000});
+ // 2026-12-05 R8：市集有配方，一次出整版布局，提案类型是 objects（不再是 zone-only 的 zones）。
+ await waitFor(()=>expect(wf().outdoorWorkflow.proposal?.kind).toBe('objects'),{timeout:8000});
  const zonesBefore=stubPlan.zones.length;const applyBefore=capture.applyPlan;
  await act(async()=>{view.rerender(<StrictMode><RoomOrganizer outdoorProjectId="probe-project-b"/></StrictMode>);});
  await act(async()=>{view.rerender(<StrictMode><RoomOrganizer outdoorProjectId="probe-project-a"/></StrictMode>);});

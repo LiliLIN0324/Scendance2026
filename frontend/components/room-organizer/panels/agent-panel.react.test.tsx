@@ -5439,7 +5439,9 @@ describe('outdoor contextual workflow production Provider dispatch',()=>{
   expect(studioMock.controller.assistantChat).toHaveBeenCalledTimes(1);expect(studioMock.generate).not.toHaveBeenCalled();expect(apply).not.toHaveBeenCalled();expect(screen.getAllByTestId('outdoor-workflow-card')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button',{name:'确认并应用这一版'}));await waitFor(()=>expect(current.outdoorWorkflow.state.stage).toBe('zones'));
   studioMock.controller.assistantChat.mockResolvedValueOnce({status:'ok',answer:JSON.stringify({action:'zones',reply:'',references:[],facts:{event:{value:'户外市集',evidence:'户外市集'},guests:{value:45,evidence:'45人'},zones:[{name:'展览区',purpose:'exhibition',environment:'outdoor',evidence:'室外展览区'}]}})});
-  send('户外市集45人，划室外展览区');await waitFor(()=>expect(current.outdoorWorkflow.proposal?.kind).toBe('zones'));expect(plan.zones).toHaveLength(0);
+  // 2026-12-05 R8：市集这类有配方的活动不再停在「分区确认」这一版，一次就有整版布局（含分区与设施），
+  // 所以提案类型是 objects；但它仍是预览，确认前不写入分区。
+  send('户外市集45人，划室外展览区');await waitFor(()=>expect(current.outdoorWorkflow.proposal?.kind).toBe('objects'));expect(plan.zones).toHaveLength(0);
   send('好');await waitFor(()=>expect(plan.zones).toHaveLength(1));expect(current.outdoorWorkflow.state.brief.guests).toBe(45);expect(apply).toHaveBeenCalledTimes(2);expect(studioMock.generate).not.toHaveBeenCalled();
  });
  it('生产入口的模型不可用显式提示，不能继续偷走老讲座模板',async()=>{

@@ -150,8 +150,10 @@ describe('docs/67 窄屏收口 · 工作台手机壳（mobile-shell.css）', () 
     expect(css).not.toContain('[data-mobile-sheet] .sc-catalog-search');
   });
 
-  it('手机壳宽度断点白名单：768 + 480', () => {
-    expect(widthQueries(css)).toEqual({ max: [480, 768], min: [] });
+  it('手机壳宽度断点白名单：768 + 480 + 769–1000 横屏档', () => {
+    // 2026-12-05 新增 769–1000 且高 ≤560 的横屏档（手机转横、小平板）。
+    // 白名单只放这三档；再冒第四档就说明窄屏规则在长，先收口再加。
+    expect(widthQueries(css)).toEqual({ max: [480, 768, 1000], min: [769] });
   });
 });
 

@@ -78,6 +78,8 @@ export const PLANNING_ZONE_KEYWORDS: Record<string, string> = {
   vip: 'vip 贵宾 嘉宾 要客',
   reserved: '预留 机动 备用 储备',
   indoor: '室内 建筑 檐下 房内',
+  // 2026-12-05 契约补的第十一类语义（活动配方「功能区」）。缺这一条，用户打「功能区」搜不到。
+  functional: '功能 功能区 后勤 保障 服务区',
 };
 
 /** 出入口三型别名（与 NODE_KIND_OPTIONS 的 entry / exit / both 同名）。 */

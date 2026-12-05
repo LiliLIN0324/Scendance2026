@@ -52,8 +52,13 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
 it('keeps generated recipe rules with the proposal and sends them in one confirmed application', async () => {
-  const rules = {};
-  const next = { ...plan, zones: [{ id: '11111111-1111-4111-8111-111111111111', name: '手作区', semantic: 'audience' as const,
+  const zoneId = '11111111-1111-4111-8111-111111111111';
+  // 一份真的规则：应用时必须原样带到 applyPlan，不能被画布拿「方案现有规则」冲掉。
+  const rules = { [zoneId]: {
+    config: { pattern: 'recipe' as const, gapM: 1, rowGapM: 1, aisleM: 0.8, insetM: 0.2, rotationDeg: 0 },
+    managed: {},
+  } };
+  const next = { ...plan, zones: [{ id: zoneId, name: '手作区', semantic: 'audience' as const,
     purpose: 'service' as const, polygon: [{ x: 5, y: 5 }, { x: 15, y: 5 }, { x: 15, y: 15 }, { x: 5, y: 15 }], notes: '' }] };
   vi.mocked(proposeRecipeLayout).mockResolvedValue({ plan: next, rules, report: { activityId: 'market', activityVersion: 1,
     zones: [], roads: [], crossings: [], assumptions: [], gaps: ['缺少材料架'], excluded: [], capacity: { target: null, actual: 0 } } });
@@ -65,7 +70,9 @@ it('keeps generated recipe rules with the proposal and sends them in one confirm
   expect(apply).not.toHaveBeenCalled();
   await act(async () => { await flow.action('confirm'); });
   expect(apply).toHaveBeenCalledOnce();
-  expect(apply.mock.calls[0]?.[2]).toBe(rules);
+  // 2026-12-05 R8：应用的是「方案已有规则 + 提案规则」的并集，故不再同一引用；
+  // 但提案带来的那条规则必须在里面（只覆盖它动过的分区，其余沿用原绑定）。
+  expect(apply.mock.calls[0]?.[2]).toMatchObject(rules);
 });
 
 it('rejects a stale recipe proposal when the user changes the current plan', async () => {
