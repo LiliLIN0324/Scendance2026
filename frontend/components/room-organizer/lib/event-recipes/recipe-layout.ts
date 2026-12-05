@@ -633,11 +633,14 @@ function placeComponent(
   const alongA = (base: number, b: number) => slips.forEach((slip) => candidates.push({ a: base + spread + slip, b }));
   const alongB = (a: number, base: number) => slips.forEach((slip) => candidates.push({ a, b: base + spread + slip }));
   switch (placement) {
+    // 2026-12-05 修方向：b 轴沿「正面方向」增大（`axisY` = frontDeg 的单位向量），
+    // 所以 front-edge 在 maxB、back-edge 在 minB。此前写反，舞台背框被摆到了台口侧、
+    // 观众看到的是背框正面；服务点/合影架的「靠后沿」也全反。
     case 'front-edge':
-      alongA((core.minA + core.maxA) / 2, core.minB + halfD);
+      alongA((core.minA + core.maxA) / 2, core.maxB - halfD);
       break;
     case 'back-edge':
-      alongA((core.minA + core.maxA) / 2, core.maxB - halfD);
+      alongA((core.minA + core.maxA) / 2, core.minB + halfD);
       break;
     case 'left-edge':
       alongB(core.minA + halfW, (core.minB + core.maxB) / 2);

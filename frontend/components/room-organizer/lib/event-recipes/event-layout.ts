@@ -106,6 +106,8 @@ interface ShelfPlan {
   x: number;
   y: number;
   row: number;
+  /** 这一区的正面方向（数学角，度）：舞台朝观众、观众朝舞台，其余朝主入口。 */
+  frontDeg: number;
 }
 
 /**
@@ -117,6 +119,8 @@ function packBands(
   zones: ZoneSlot[],
   bounds: { minX: number; maxX: number; minY: number; maxY: number },
   startY: number,
+  frontDeg: number,
+  rowOffset = 0,
 ): { packed: ShelfPlan[]; overflow: string[] } {
   const usableWidth = bounds.maxX - bounds.minX - MARGIN_M * 2;
   const usableDepth = bounds.maxY - MARGIN_M - startY;
@@ -191,7 +195,7 @@ function packBands(
       packed.push({
         requirement: zone.requirement, recipe: zone.recipe,
         width, depth: Math.min(depth, bounds.maxY - MARGIN_M - y),
-        x: cursorX, y, row: bandIndex,
+        x: cursorX, y, row: bandIndex + rowOffset, frontDeg,
       });
       cursorX += width + X_GUTTER_M;
     });
@@ -234,8 +238,12 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
     return { plan, rules: {}, report };
   }
   const availableM2 = Math.abs(ringArea(boundary));
-  const frontDeg = input.frontDeg ?? 90;
-  report.assumptions.push(`分区正面统一Assume为 ${frontDeg}°（朝内侧主道路），未逐区推断人流方向`);
+  // 2026-12-05 翻案：正面默认朝主入口（y 减小的方向 = 数学角 270°）。
+  // 之前统一给 90°，观众被排到舞台侧面、且背框与台口撞到同一侧，一处都不像活动。
+  const entranceFront = input.frontDeg ?? 270;
+  report.assumptions.push(
+    `舞台朝观众（${input.frontDeg ?? 270}°）、观众朝舞台（90°）；其余分区朝主入口（${entranceFront}°）`,
+  );
 
   const plannedKeys = new Set(plannedZoneKeys(activity, text, params));
   const excludedKeys = new Set(input.excludedZones ?? []);
@@ -263,12 +271,24 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
     const count = typeof requirement.count === 'number'
       ? requirement.count
       : requirement.count ? Math.max(1, Math.round(params[requirement.count.param] ?? 1)) : 1;
-    const envelope = recipeEnvelope(recipe, builtinRegistry, resolveCatalogRoles(rolesForRecipe(builtinRegistry, recipe)));
+    const catalog = resolveCatalogRoles(rolesForRecipe(builtinRegistry, recipe));
+    const envelope = recipeEnvelope(recipe, builtinRegistry, catalog);
     const inset = recipe.layout.insetM;
+    // 沿边组件（背框、靠后沿的发电机/长凳）不算进包络，但分区深度必须给它们留位置，
+    // 否则台面居中后背后的空间不够，背框会被逐个跳过（2026-12-05 实测整排丢失）。
+    const edgeDepth = Math.max(
+      0,
+      ...(recipe.components ?? [])
+        .filter((part) => part.placement === 'back-edge' || part.placement === 'front-edge')
+        .map((part) => {
+          const entry = catalog.get(part.role);
+          return entry && 'ref' in entry ? entry.depth : 0;
+        }),
+    );
     for (let index = 1; index <= Math.max(1, count); index++) {
       const demand = zoneArea(recipe, params, availableM2) / Math.max(1, count);
       const minW = Math.max(recipe.minSideM ?? 6, envelope.width + inset * 2 + 1.5);
-      const minD = Math.max(recipe.minSideM ?? 6, envelope.depth + inset * 2 + 1.5);
+      const minD = Math.max(recipe.minSideM ?? 6, envelope.depth + inset * 2 + 1.5 + edgeDepth);
       candidates.push({
         requirement: index === 1 ? requirement : { ...requirement, key: `${requirement.key}-${index}` },
         recipe,
@@ -280,7 +300,88 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
   }
 
   const spineY = bounds.minY + MARGIN_M + SPINE_WIDTH_M / 2;
-  const { packed, overflow } = packBands(candidates, bounds, bounds.minY + MARGIN_M + SPINE_WIDTH_M + 0.5);
+  const packed: ShelfPlan[] = [];
+  const overflow: string[] = [];
+  const startY = bounds.minY + MARGIN_M + SPINE_WIDTH_M + 0.5;
+  const usableWidth = bounds.maxX - bounds.minX - MARGIN_M * 2;
+
+  // 2026-12-05 面对面（用户「这不对吧，要改正」）：
+  // 舞台与观众不再并排在同一行，而是居中成一条竖带——舞台在最里，观众紧贴台口，
+  // 两侧各留一条竖带放展位 / 签到 / 后勤 / 合影。场地够不够由实际几何说话，放不下记缺口。
+  const stageSlot = candidates.find((slot) => slot.recipe.semantic === 'stage');
+  const audienceSlots = candidates.filter((slot) => slot.recipe.semantic === 'audience');
+  const restSlots = candidates.filter((slot) => slot !== stageSlot && !audienceSlots.includes(slot));
+
+  if (stageSlot) {
+    // 中央带：宽度取舞台需求，但不超过可用宽 55%（两侧要留出摆放带）。
+    const pairWidth = Math.min(
+      Math.max(1, usableWidth * 0.55),
+      Math.max(stageSlot.minWidthM, ...audienceSlots.map((slot) => slot.minWidthM)),
+    );
+    const pairX = bounds.minX + MARGIN_M + (usableWidth - pairWidth) / 2;
+    const pairStart = startY;
+    const pairEnd = bounds.maxY - MARGIN_M;
+    const sideWidth = (usableWidth - pairWidth - X_GUTTER_M * 2) / 2;
+
+    let cursor = pairStart;
+    // 观众先排（靠入口），舞台在其后：舞台正面 = 270° 朝入口，正好迎着观众。
+    for (const audience of audienceSlots) {
+      const wanted = Math.max(audience.minDepthM, audience.area / Math.max(1, pairWidth) * 1.1);
+      const room = pairEnd - cursor - stageSlot.minDepthM - ROW_GUTTER_M;
+      if (room <= 0) {
+        overflow.push(`${audience.requirement.key} 面对面排布深度不足，未放置`);
+        continue;
+      }
+      // 观众席是主体验：剩余深度全给它（椅子按净面积极限排），不按面积预算截断。
+      const depth = Math.max(audience.minDepthM, Math.min(room, Math.max(wanted, room)));
+      packed.push({
+        requirement: audience.requirement, recipe: audience.recipe,
+        width: pairWidth, depth, x: pairX, y: cursor, row: 0, frontDeg: 90,
+      });
+      cursor += depth + ROW_GUTTER_M;
+    }
+    const stageRoom = pairEnd - cursor;
+    if (stageRoom < stageSlot.minDepthM - 1e-6) {
+      overflow.push(`舞台 面对面排布深度不足（需 ${stageSlot.minDepthM.toFixed(1)} m，剩 ${stageRoom.toFixed(1)} m）`);
+    } else {
+      const depth = Math.min(stageSlot.minDepthM, stageRoom);
+      packed.push({
+        requirement: stageSlot.requirement, recipe: stageSlot.recipe,
+        width: pairWidth, depth, x: pairX, y: cursor, row: 0, frontDeg: 270,
+      });
+    }
+
+    // 两侧竖带：按面积大小轮流分配，每条带各排各的；宽度不足的区记缺口。
+    if (restSlots.length && sideWidth >= 4) {
+      const sides: ZoneSlot[][] = [[], []];
+      [...restSlots].sort((a, b) => b.area - a.area).forEach((slot, index) => {
+        sides[index % 2]!.push(slot);
+      });
+      sides.forEach((group, sideIndex) => {
+        if (!group.length) return;
+        const left = sideIndex === 0;
+        const sideBounds = {
+          minX: left ? bounds.minX + MARGIN_M : pairX + pairWidth + X_GUTTER_M,
+          maxX: left ? pairX - X_GUTTER_M : bounds.maxX - MARGIN_M,
+          minY: bounds.minY,
+          maxY: bounds.maxY,
+        };
+        const column = packBands(group, sideBounds, startY, entranceFront, 1);
+        packed.push(...column.packed);
+        overflow.push(...column.overflow);
+      });
+    } else if (restSlots.length) {
+      // 两侧太窄：退回把其余分区排在整块地上，如实记「没有侧带」。
+      const fallback = packBands(restSlots, bounds, startY, entranceFront, 1);
+      packed.push(...fallback.packed);
+      overflow.push(...fallback.overflow);
+      report.gaps.push(`场地宽 ${usableWidth.toFixed(1)} m 不足以在舞台两侧各留一条摆放带，其余分区按整块地排`);
+    }
+  } else {
+    const all = packBands(candidates, bounds, startY, entranceFront);
+    packed.push(...all.packed);
+    overflow.push(...all.overflow);
+  }
   report.gaps.push(...overflow);
 
   const levelId = zoneLevelId(plan);
@@ -311,7 +412,7 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
     const link: RecipeRuleLink = {
       activityId: activity.id,
       recipeId: item.recipe.id,
-      frontDeg,
+      frontDeg: item.frontDeg,
       binding: {
         id: `${activity.id}:${item.requirement.key}`, version: 1, params: { ...params }, seed: 0,
       },
@@ -341,7 +442,8 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
     });
   }
 
-  // 道路：底部主入口动线 + 每行之间的次要通道。只生成有依据的中心线，宽度如实记。
+  // 道路：主入口动线必经；竖带布局下补两条纵向通道（中央带与两侧带之间），
+  // 不再按「行」画横贯线——面对面只有一条中轴，横线会直接穿过舞台。
   const routes: PlanRoute[] = [];
   const roadReports: RoadReport[] = [];
   const rows = placed.length ? Math.max(...placed.map((item) => item.row)) + 1 : 0;
@@ -367,7 +469,39 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
       areaM2: (bounds.maxX - bounds.minX - MARGIN_M * 2) * SPINE_WIDTH_M,
     });
   }
-  for (let row = 1; row < rows; row++) {
+  if (stageSlot) {
+    const central = placed.filter((item) => item.row === 0);
+    if (central.length) {
+      const centralX = Math.min(...central.map((item) => item.x));
+      const centralRight = Math.max(...central.map((item) => item.x + item.width));
+      const centralTop = Math.min(...central.map((item) => item.y));
+      const centralBottom = Math.max(...central.map((item) => item.y + item.depth));
+      for (const [side, x] of [['西', centralX - X_GUTTER_M / 2], ['东', centralRight + X_GUTTER_M / 2]] as const) {
+        if (x < bounds.minX + MARGIN_M || x > bounds.maxX - MARGIN_M) continue;
+        const route: PlanRoute = {
+          id: hashUuid(`${activity.id}:road:side-${side}`),
+          name: `${side}侧观演通道`,
+          kind: 'pedestrian',
+          carrier: 'walk',
+          widthM: X_GUTTER_M,
+          oneWay: false,
+          notes: '',
+          points: [
+            { x, y: centralTop },
+            { x, y: Math.max(centralTop, Math.min(centralBottom, bounds.maxY - MARGIN_M)) },
+          ],
+          ...(levelId ? { levelId } : {}),
+        };
+        routes.push(route);
+        roadReports.push({
+          routeId: route.id, name: route.name, kind: 'pedestrian', carrier: 'walk',
+          widthM: X_GUTTER_M, lengthM: Math.max(0, Math.min(centralBottom, bounds.maxY - MARGIN_M) - centralTop),
+          areaM2: X_GUTTER_M * Math.max(0, Math.min(centralBottom, bounds.maxY - MARGIN_M) - centralTop),
+        });
+      }
+    }
+  } else {
+    for (let row = 1; row < rows; row++) {
     const rowTop = Math.max(...placed.filter((item) => item.row === row - 1).map((item) => item.y + item.depth));
     const nextBottom = Math.min(...placed.filter((item) => item.row === row).map((item) => item.y));
     if (!Number.isFinite(rowTop) || !Number.isFinite(nextBottom) || nextBottom <= rowTop) continue;
@@ -394,6 +528,7 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
       widthM: rowWidth, lengthM: bounds.maxX - bounds.minX - MARGIN_M * 2,
       areaM2: (bounds.maxX - bounds.minX - MARGIN_M * 2) * rowWidth,
     });
+  }
   }
   report.roads = roadReports;
 
