@@ -1,5 +1,6 @@
 {
   "capturedAt": "2026-12-05",
+  "note": "S3 围栏基线：RoomLayout 只减不增；旧包只读例外见测试内 EXEMPT_OLD_PACKAGE_READERS",
   "baselineFiles": [
     "app/cases/garden-flower-show/garden-sample.ts",
     "components/business/assets-panel.tsx",
@@ -31,7 +32,6 @@
     "components/room-organizer/lib/backend-adapter.ts",
     "components/room-organizer/lib/blank-venue.ts",
     "components/room-organizer/lib/candidate-apply-validation.ts",
-    "components/room-organizer/lib/candidate-inventory.ts",
     "components/room-organizer/lib/case-activity-alignment.ts",
     "components/room-organizer/lib/catalog-placement-position.ts",
     "components/room-organizer/lib/cloud-material-draft.ts",
@@ -134,7 +134,6 @@
     "lib/bingo-score.ts",
     "lib/build-command.ts",
     "lib/event-day-sheet.ts",
-    "lib/event-day.ts",
     "lib/event-health.ts",
     "lib/event-package.ts",
     "lib/event-retrospective.ts",
@@ -148,7 +147,6 @@
     "lib/local-project-restore.ts",
     "lib/local-route-review.ts",
     "lib/material-checkin-basis.ts",
-    "lib/material-draft.ts",
     "lib/plan-zone-persistence.ts",
     "lib/preview-guard.ts",
     "lib/production-plan-export.ts",
@@ -160,6 +158,5 @@
     "lib/share-snapshot.ts",
     "lib/venue-edit.ts",
     "lib/zone-plan-application.ts"
-  ],
-  "note": "S3 围栏基线：RoomLayout 只减不增；旧包只读例外见测试内 EXEMPT_OLD_PACKAGE_READERS"
+  ]
 }

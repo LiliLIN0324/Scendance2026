@@ -589,6 +589,14 @@ P4 验收
 - **验证**：前端 `tsc --noEmit` **0 error**；5 文件 `eslint` **0 error**（2 warning 为既有 import/order）；定向 `layout-type-ratchet + plan-size-facts + plan-scene-doors + entrance-block-check + plan-annotation` → **5 files / 42 passed**；基线 **163 → 159**。
 - **踩坑**：例外清单第一版把 `use-layout-persistence.ts` 写成 `components/room-organizer/lib/use-layout-persistence.ts`（真实路径在 `hooks/`），围栏即刻变红报出来——这正是「例外也要有断言」的用处。
 
+## 第五十三批（2026-12-05）：按拍板口径连清 3 文件（围栏 159 → 156）
+
+- **本批清干净**：`lib/event-day.ts`（`DayChecklistSource`：只读 `eventOperations`）、`lib/material-draft.ts`（`MaterialDraftSource`：只读 `productionPlan` + `eventOperations`）、`components/room-organizer/lib/candidate-inventory.ts`（`CandidateInventorySource`：只读 `floors`）。
+- **踩坑两条（都靠 `tsc` 拦下）**：
+  1. `workspace-write-guards.ts` 试过把参数换成 `{ assertWrite() }` 视图，但下游 `snapshotBeforeReplace(outgoing, …)` 要的是完整旧壳类型，**已回滚**——这条告诉我们「视图只能切到函数自己读的字段，别切到传给别人的参数」。
+  2. 视图里的可选字段必须写 `| undefined`（仓库开了 `exactOptionalPropertyTypes`），否则 `RoomLayout` 传不进去（TS2379）。
+- **验证**：前端 `tsc --noEmit` **0 error**；3 文件 `eslint` **0 error**；定向 `layout-type-ratchet + event-day + material-draft + candidate-inventory + workspace-write-guards` → **5 files / 32 passed**；基线 **159 → 156**。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

@@ -1,5 +1,8 @@
 import { eventOperationPhases, type EventOperationTask } from '../../supabase/functions/_shared/event-operations-contract';
-import type { RoomLayout } from '../components/room-organizer/lib/types';
+import type { EventOperations } from '../../supabase/functions/_shared/event-operations-contract';
+
+/** 只读视图（S3 路径 B）：本模块只读活动安排。 */
+interface DayChecklistSource { eventOperations?: EventOperations | undefined }
 
 /** 流程单行的时长与完整性（P1-1）：时长只算不存；缺任一端即不完整。 */
 export interface TaskTiming {
@@ -44,7 +47,7 @@ export interface DayChecklistSection {
   items: DayChecklistItem[];
 }
 
-export function dayChecklist(layout: RoomLayout): { dataKind: 'unspecified' | 'rehearsal' | 'real'; sections: DayChecklistSection[] } {
+export function dayChecklist(layout: DayChecklistSource): { dataKind: 'unspecified' | 'rehearsal' | 'real'; sections: DayChecklistSection[] } {
   const operations = layout.eventOperations;
   if (!operations) return { dataKind: 'unspecified', sections: [] };
   const sections = dayPhases.flatMap(phase => {

@@ -1,6 +1,9 @@
 import { eventOperationsSchema, eventOperationTaskSchema, type EventOperationTask, type EventOperations } from '../../supabase/functions/_shared/event-operations-contract';
 import { productionReferenceKey } from './production-plan';
-import type { RoomLayout } from '../components/room-organizer/lib/types';
+import type { ProductionPlan } from '../../supabase/functions/_shared/production-plan-contract';
+
+/** 只读视图（S3 路径 B）：本模块只读制作计划与活动安排。 */
+interface MaterialDraftSource { productionPlan?: ProductionPlan | undefined; eventOperations?: EventOperations | undefined }
 
 /**
  * 材料起草（P1-0）：把制作需求里尚无任务的行转成待确认草案。
@@ -20,7 +23,7 @@ export interface MaterialTaskDraft {
 
 const key = productionReferenceKey;
 
-export function draftMaterialTasks(layout: RoomLayout): MaterialTaskDraft[] {
+export function draftMaterialTasks(layout: MaterialDraftSource): MaterialTaskDraft[] {
   const plan = layout.productionPlan, operations = layout.eventOperations;
   if (!plan) return [];
   if (operations && operations.dataKind !== plan.dataKind) throw new Error('制作资料与活动安排性质不同，请先核对。');
