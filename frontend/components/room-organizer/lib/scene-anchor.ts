@@ -1,7 +1,14 @@
 import { anchorFromMapFrame, METERS_PER_DEGREE_LAT, metersPerDegreeLng } from './amap-venue';
 import { legacyGroundOf } from './legacy-ground';
+import type { SceneAnchor } from './types';
 import type { PlanGround } from '../../../../supabase/functions/_shared/site-plan';
-import type { RoomLayout, SceneAnchor } from './types';
+
+/** 只读视图（S3 路径 B）：锚点换算只读场景锚点与画布宽高。 */
+interface SceneAnchorSource {
+  sceneAnchor?: SceneAnchor | undefined;
+  width: number;
+  height: number;
+}
 
 /** 正源里与定位有关的两段（写成可选形态，`plan.ground` 与 `ResolvedGround` 都能直接传）。 */
 type GroundAnchor = Pick<PlanGround, 'frame' | 'center'>;
@@ -19,7 +26,7 @@ export { anchorFromMapFrame };
 
 /** 读取布局的场景锚点：优先用显式 sceneAnchor；旧存档没有就从 mapGroundFrame 反推（同一套数学的逆）。 */
 export function sceneAnchorOf(
-  layout: Pick<RoomLayout, 'sceneAnchor' | 'width' | 'height'>,
+  layout: SceneAnchorSource,
   // S2（2026-11-25）：调用方能给 `resolveGround(layout, plan)` 的结果时，定位以正源为准；
   // 不给才读盘上旧字段（由 `legacyGroundOf` 一个口读，迁完擦掉后自然失效）。
   ground?: GroundAnchor | null,
@@ -67,7 +74,7 @@ export function anchorGeoToWorld(anchor: SceneAnchor, lng: number, lat: number):
 
 /** The saved geographic ring in the same world coordinates as the basemap. */
 export function mapVenueFootprint(
-  layout: RoomLayout,
+  layout: SceneAnchorSource,
   ground?: GroundRing | null,
 ): { x: number; z: number }[] {
   const polygon = ground ? ground.polygon : legacyGroundOf(layout).mapGroundPolygon;

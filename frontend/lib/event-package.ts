@@ -1,7 +1,7 @@
-import type { RoomLayout } from '../components/room-organizer/lib/types';
-import type { Roster } from './event-roster';
-import type { SupplierLedger } from './supplier-declarations';
 import type { Retrospective } from './event-retrospective';
+import type { Roster } from './event-roster';
+import type { LayoutEventView } from './layout-frame-view';
+import type { SupplierLedger } from './supplier-declarations';
 
 /**
  * 活动档案包（P2-5）：先出清单，缺项不占位、不出空文件。
@@ -27,7 +27,7 @@ export interface EventPackagePlan {
 const sanitize = (value: string): string => value.replace(/[\\/:*?"<>|]/g, '-').trim();
 
 export function planEventPackage(input: {
-  layout: RoomLayout;
+  layout: LayoutEventView;
   roster?: Roster | undefined;
   suppliers?: SupplierLedger | undefined;
   retrospective?: Retrospective | undefined;
@@ -37,7 +37,7 @@ export function planEventPackage(input: {
   const { layout } = input;
   const date = layout.eventProfile?.date.value ?? '';
   const dated = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '日期待确认';
-  const rawName = layout.name.trim();
+  const rawName = (layout.name ?? '').trim();
   const folderName = `${sanitize(rawName || '未命名活动')}-${dated}`;
   const entries: PackageEntry[] = [];
   const skipped: PackageEntryKind[] = [];

@@ -8,8 +8,8 @@
  * 与 placement-rules / settle-placement 并列、不互相改写原对象。
  */
 
-import type { RoomLayout } from '../components/room-organizer/lib/types';
 import { collectViolations, type ViolationCode } from './placement-rules';
+import type { LayoutFrameView } from './layout-frame-view';
 import type { SettleReport } from './settle-placement';
 
 export interface BingoScoreBreakdown {
@@ -57,7 +57,7 @@ function scoreForViolationCount(violationCount: number, itemCount: number): numb
  * @param settleReport 可选；传入时统计 fixedCount / stuckCount 并影响 summary 文案。
  */
 export function computeBingoScore(
-  layout: RoomLayout,
+  layout: LayoutFrameView,
   settleReport?: SettleReport,
 ): BingoScore {
   const violations = collectViolations(layout);

@@ -1,3 +1,5 @@
+import type { EventProfile } from './event-profile';
+import type { EventOperations } from '../../supabase/functions/_shared/event-operations-contract';
 import type { FloorLayout } from '../components/room-organizer/lib/types';
 
 /**
@@ -17,8 +19,18 @@ export interface LayoutSizeView {
   height: number;
 }
 
-export interface LayoutFrameView {
+export interface LayoutFloorsView {
+  floors: FloorLayout[];
+}
+
+export interface LayoutFrameView extends LayoutFloorsView {
   width: number;
   height: number;
-  floors: FloorLayout[];
+}
+
+/** 只读「活动名 + 活动档案 + 流程单」：活动体检、档案包、复盘这类只报事实的模块用。 */
+export interface LayoutEventView {
+  name?: string | undefined;
+  eventProfile?: EventProfile | undefined;
+  eventOperations?: EventOperations | undefined;
 }

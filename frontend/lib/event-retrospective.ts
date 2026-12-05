@@ -1,6 +1,6 @@
-import type { RoomLayout } from '../components/room-organizer/lib/types';
 import { eventProfileContext } from './event-profile-context';
 import { rosterSummary, type Roster } from './event-roster';
+import type { LayoutEventView } from './layout-frame-view';
 
 /**
  * 复盘 V1（P2-3）：每个数字都标来源；未回填就是空，不用推断补。
@@ -29,7 +29,7 @@ export interface Retrospective {
 }
 
 export function buildRetrospective(input: {
-  layout: RoomLayout;
+  layout: LayoutEventView;
   roster?: Roster | undefined;
   publishedPackageId?: string | null;
   reviewedBasis?: string | null;

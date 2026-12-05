@@ -597,6 +597,20 @@ P4 验收
   2. 视图里的可选字段必须写 `| undefined`（仓库开了 `exactOptionalPropertyTypes`），否则 `RoomLayout` 传不进去（TS2379）。
 - **验证**：前端 `tsc --noEmit` **0 error**；3 文件 `eslint` **0 error**；定向 `layout-type-ratchet + event-day + material-draft + candidate-inventory + workspace-write-guards` → **5 files / 32 passed**；基线 **159 → 156**。
 
+## 第五十四批（2026-12-05）：活动/核对类只读视图 9 文件（围栏 156 → 148）
+
+- **新增两个读视图**（`frontend/lib/layout-frame-view.ts`）：`LayoutFloorsView { floors }`（`LayoutFrameView` 改为 `extends` 它）、`LayoutEventView { name?; eventProfile?; eventOperations? }`。
+- **清干净 9 文件**：
+  - `lib/event-health.ts`、`lib/event-package.ts`、`lib/event-retrospective.ts`（活动体检 / 档案包 / 复盘：只读活动名 + 档案 + 流程单；`layout.name` 变可选后包名改 `(layout.name ?? '').trim()`，旧包名不变）。
+  - `lib/material-checkin-basis.ts`（`MaterialBasisSource { id?; productionPlan? }`）。
+  - `lib/event-day-sheet.ts`（`EventDaySheetSource extends LayoutEventView { planSettings? }`，`planTimeZone` 的 `Pick<RoomLayout,…>` 一并换掉）。
+  - `lib/bingo-score.ts`（`LayoutFrameView`；`collectViolations` 本来就吃这个视图，链条自洽）。
+  - `components/room-organizer/lib/generation-material-diff.ts`（`LayoutFloorsView`）。
+  - `components/room-organizer/lib/scene-anchor.ts`（`SceneAnchorSource { sceneAnchor?; width; height }`，两处 `Pick`/`RoomLayout` 一起换；`legacyGroundOf` 收 `object`，不挡）。
+  - `components/room-organizer/lib/functional-requirements.ts`（`FunctionalLayoutSource extends LayoutFrameView` + `backendVenue`/`backendSceneV2`）。
+- **本批刻意跳过（已实测原因）**：`execution-timetable-export`（`structuredClone(整份 layout)` + `isRoomLayout` 校验）、`geometry-workbench`（`assertGeometryActionSource` 把 layout 转手给云守卫与点验账册）、`agent-annotation-review`（转手给 `reviewLocalRoutes`/`layoutGeometryScene`/`legacyGroundOf` 后还要整份比较）、`activity-task-suggestions`（转手给 `operationReview`/`operationBasis`）、`catalog-placement-position`（转手给 `floorKeepOut` 与 `executeSceneCommand({layout})`）、`seat-requirement`（转手给 `structuralItemCollides(item, layout, …)`）、`investor-report`（转手给 `render2DTopDown({layout})`）、`layout-export`（返回整份新 layout）。**规律：读自己字段的能切；把整份 layout 转给别人的不能切。**
+- **验证**：`tsc --noEmit` 0；10 文件 `eslint --fix` 后 0 error（仅 import/order 警告自动修好）；定向 10 files / **87 passed**；基线 **156 → 148**。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

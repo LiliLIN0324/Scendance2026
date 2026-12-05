@@ -1,7 +1,7 @@
-import type { RoomLayout } from '../components/room-organizer/lib/types';
 import { eventProfileContext } from './event-profile-context';
 import { rosterSummary, type Roster } from './event-roster';
 import { latestDeclaration, supplierStatusView, type SupplierLedger } from './supplier-declarations';
+import type { LayoutEventView } from './layout-frame-view';
 
 /** 筹备体检（P2-4）：只报当前记录能证明的缺口；同输入重复调用结果一致。 */
 export type HealthSeverity = 'overdue' | 'missing' | 'unconfirmed';
@@ -21,7 +21,7 @@ export interface EventHealth {
 }
 
 export function eventHealth(input: {
-  layout: RoomLayout;
+  layout: LayoutEventView;
   roster?: Roster | undefined;
   suppliers?: SupplierLedger | undefined;
   now: string;
