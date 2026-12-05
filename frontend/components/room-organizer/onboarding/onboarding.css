@@ -345,6 +345,14 @@
 /* 墨底主钮 hover 浅色档写死 #2a2a2d（把墨再压深一档）。暗色里 --ink 已翻成浅纸，
    再压深就成了「浅底深字」读不出；这里把底收回 --ink，只用亮度滤镜做按压感
    （与 globals.css 主操作钮 hover 同一手法）。 */
+/* 手机上引导卡片的动作键也要够得着：桌面 18px 行高在触屏上只有 30px 高。 */
+@media (max-width: 768px) {
+  .sc-tour-actions { gap: 8px; }
+  .sc-tour-secondary,
+  .sc-tour-primary { min-height: 44px; padding: 0 14px; font-size: 13px; }
+  .sc-tour-mute { min-height: 44px; display: inline-flex; align-items: center; }
+}
+
 body.is-theme-dark .sc-tour-primary:hover,
 body.is-theme-dark .sc-help-go:not(.is-secondary):hover {
   background: var(--ink);

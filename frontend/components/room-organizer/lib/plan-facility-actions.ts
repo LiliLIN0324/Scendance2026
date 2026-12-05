@@ -270,7 +270,7 @@ function mergeFacilityPatch(source: PlanFacility, patch: Partial<PlanFacility>):
 
 function addFacility(plan: SitePlanData, input: FacilityAddInput): PlanEditResult<SitePlanData> {
   if (!pointInRange(input.position)) {
-    return { ok: false, issue: invalidIssue('out-of-range', '设施位置超出平面范围（±5000 m），请先放大地图再放置。') };
+    return { ok: false, issue: invalidIssue('out-of-range', '设施位置超出平面范围（±5000 m）。先缩放到场地附近，或先圈出场地再放置。') };
   }
   if (input.zoneId !== undefined && !zoneExists(plan, input.zoneId)) {
     return { ok: false, issue: invalidIssue('unknown-zone', '设施归属分区不存在。') };

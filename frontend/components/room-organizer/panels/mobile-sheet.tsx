@@ -39,6 +39,18 @@ export function isMobileSheetViewport(): boolean {
   return window.matchMedia(`(max-width: ${MOBILE_SHEET_MAX_WIDTH}px)`).matches;
 }
 
+/**
+ * 从面板内部收起当前上拉框。给「点进画布工具」这类需要让出画布的动作使用：
+ * 桌面没有上拉框时返回 false，行为不变。
+ */
+export function dismissContainingMobileSheet(): boolean {
+  if (typeof document === 'undefined') return false;
+  const grip = document.querySelector<HTMLElement>('[data-mobile-sheet="open"] .sc-mobile-grip');
+  if (!grip) return false;
+  grip.click();
+  return true;
+}
+
 /** 系统是否要求减弱动效；是的话拖拽整个让位给浏览器原生行为。 */
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;

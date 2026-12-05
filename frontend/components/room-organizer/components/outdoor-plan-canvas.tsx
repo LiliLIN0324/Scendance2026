@@ -426,6 +426,7 @@ import { OUTDOOR_TOOL_ICONS, type OutdoorToolKey } from './outdoor-tool-icons';
 import { ZoneEventInput } from './zone-event-input';
 import { PlanInlineTextInput } from './plan-inline-text-input';
 import { MaterialSymbol } from '../panels/material-symbol';
+import { dismissContainingMobileSheet, isMobileSheetViewport } from '../panels/mobile-sheet';
 import { MapLegendCapsule } from './map-legend-capsule';
 import { PlanStatRows } from './plan-inventory-sheet';
 import {
@@ -7119,7 +7120,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     facilityTemplateRef.current = template.templateId;
     facilityTemplateObjRef.current = template;
     setFacilityTemplateId(template.templateId);
-    setEditMessage(`正在放置「${planCanvasLabel(entry.nameZh, 14)}」（${formatPlanObjectSize(template.width, template.depth)}）：点击地图落位。R 旋转，Esc 或右键取消。`);
+    setEditMessage(isMobileSheetViewport()
+      ? `正在放置「${planCanvasLabel(entry.nameZh, 14)}」（${formatPlanObjectSize(template.width, template.depth)}）：点地图落位，用下方按钮旋转或取消。`
+      : `正在放置「${planCanvasLabel(entry.nameZh, 14)}」（${formatPlanObjectSize(template.width, template.depth)}）：点击地图落位。R 旋转，Esc 或右键取消。`);
     draw();
   }
 
@@ -7173,7 +7176,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     facilityTemplateRef.current = template.templateId;
     facilityTemplateObjRef.current = template;
     setFacilityTemplateId(template.templateId);
-    setEditMessage(`正在放置「${planCanvasLabel(entry.nameZh, 14)}」（${formatPlanObjectSize(template.width, template.depth)}）：点击地图落位。R 旋转，Esc 或右键取消。`);
+    setEditMessage(isMobileSheetViewport()
+      ? `正在放置「${planCanvasLabel(entry.nameZh, 14)}」（${formatPlanObjectSize(template.width, template.depth)}）：点地图落位，用下方按钮旋转或取消。`
+      : `正在放置「${planCanvasLabel(entry.nameZh, 14)}」（${formatPlanObjectSize(template.width, template.depth)}）：点击地图落位。R 旋转，Esc 或右键取消。`);
     draw();
   }
 
@@ -7187,6 +7192,28 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   /**
+   * 2026-12-05 真机走查：默认城市视野下 390px 宽约 25 km，远大于契约 ±5000 m，
+   * 新手按引导直接画红线会被范围闸拒绝。首次圈地且当前视野过宽时，先把画面
+   * 收到约 3 km 的场地尺度；已有红线的重画不自动改视野，避免把用户正在对照的
+   * 周边位置甩出屏幕。返回 true 表示真的缩放了，提示里要说明。
+   */
+  function ensureBoundaryDrawingScale(): boolean {
+    if (planRef.current.boundary.length >= 3) return false;
+    const stage = stageRef.current;
+    if (!stage || stage.clientWidth <= 0) return false;
+    const view = viewRef.current;
+    const metersPerPixel = 156543.03392 * Math.cos(view.lat * Math.PI / 180) / (2 ** view.zoom);
+    const spanM = stage.clientWidth * metersPerPixel;
+    const targetSpanM = 3000;
+    if (spanM <= targetSpanM) return false;
+    const delta = Math.min(6, Math.ceil(Math.log2(spanM / targetSpanM)));
+    const zoom = clamp(view.zoom + delta, MAP_MIN_ZOOM, MAP_MAX_ZOOM);
+    if (zoom === view.zoom) return false;
+    commitView({ ...view, zoom });
+    return true;
+  }
+
+  /**
    * P2-k 第一段工具：区域（圈分区）/ 入口和通道图标（上面列出图标，点了按设施放）/
    * 路线（画动线）。都是已有编辑模式的入口，这里只是把按钮接到 setMode。
    */
@@ -7194,23 +7221,29 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     if (!onPlanChange) return;
     // setMode 会把锁着的场地自动解锁；先记一下旧状态，好在提示里说清楚。
     const boundaryWasLocked = lockedLayersRef.current.boundary === true;
+    const touch = isMobileSheetViewport();
     selectFacility(null);
     setSelectedZoneId(null);
+    const zoomedForDrawing = tool === 'boundary' ? ensureBoundaryDrawingScale() : false;
     setMode(tool);
     if (tool === 'boundary') {
       // 2026-11-11：边界重画入口回归（OnePlan 化时曾随顶部工具条丢失）——画完闭合即替换起步矩形。
-      setEditMessage(boundaryWasLocked
-        ? '已自动解锁用地红线，沿用地加点，点回起点闭合。Esc 取消。'
-        : '沿用地加点，点回起点闭合就替换旧红线。Esc 取消。');
+      setEditMessage(zoomedForDrawing
+        ? (touch ? '已放大到可画范围，沿用地加点，点回起点或「完成」闭合。' : '已放大到可画范围，沿用地加点，点回起点闭合。Esc 取消。')
+        : boundaryWasLocked
+          ? (touch ? '已自动解锁用地红线，沿用地加点，点回起点或「完成」闭合。' : '已自动解锁用地红线，沿用地加点，点回起点闭合。Esc 取消。')
+          : (touch ? '沿用地加点，点回起点或「完成」闭合就替换旧红线。' : '沿用地加点，点回起点闭合就替换旧红线。Esc 取消。'));
     } else if (tool === 'scope') {
-      setEditMessage('按住鼠标拖一个矩形，松手生效。Esc 取消。');
+      setEditMessage(touch ? '按住地图拖一个矩形，松手生效。' : '按住鼠标拖一个矩形，松手生效。Esc 取消。');
     } else if (tool === 'zone') {
-      setEditMessage('在场地内单击加点，点回起点闭合。Esc 结束。');
+      setEditMessage(touch ? '在场地内单击加点，点回起点闭合。' : '在场地内单击加点，点回起点闭合。Esc 结束。');
     } else if (tool === 'node') {
-      setEditMessage('单击地图落节点，可以连着放。Esc 结束。');
+      setEditMessage(touch ? '单击地图落节点，可以连着放。' : '单击地图落节点，可以连着放。Esc 结束。');
     } else {
-      setEditMessage('单击加路径点，双击完成。Esc 结束。');
+      setEditMessage(touch ? '单击加路径点，双击或点「完成」结束。' : '单击加路径点，双击完成。Esc 结束。');
     }
+    // 手机上上拉框占 2/3 屏：进入画布工具先把框收起，否则用户点哪儿都落在框上。
+    dismissContainingMobileSheet();
   }
 
   /** P2-k 第三段：劳动力按钮 → 直接进「布人员」模式，岗位名就是按钮名。 */
@@ -8279,9 +8312,13 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     facilityCatalogRef.current = payload;
     armedCatalogRef.current = payload;
     setFacilityTemplateId(payload.templateId);
-    setEditMessage(`正在放置「${planCanvasLabel(payload.name, 14)}」（${formatPlanObjectSize(payload.width, payload.depth)}）：点击地图/地面落位。R 旋转，Esc 或右键取消。`);
+    setEditMessage(isMobileSheetViewport()
+      ? `正在放置「${planCanvasLabel(payload.name, 14)}」（${formatPlanObjectSize(payload.width, payload.depth)}）：点地图落位，用下方按钮旋转或取消。`
+      : `正在放置「${planCanvasLabel(payload.name, 14)}」（${formatPlanObjectSize(payload.width, payload.depth)}）：点击地图/地面落位。R 旋转，Esc 或右键取消。`);
     draw();
     notifyPlanDraftChanged();
+    // 手机上素材面板占 2/3 屏；选中即让出画布，否则用户点地图只会点在面板上。
+    dismissContainingMobileSheet();
     return true;
   }
 
@@ -8432,7 +8469,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const angle = rotationDeg;
     // 2026-11-20 审计 K7：压到别的设施时补一句软提示（问题清单里也会记一条，挪开就消失）。
     const overlap = facilityOverlapNotice(result.value, [...current.facilities, result.value]);
-    setEditMessage(`已放置「${result.value.name}」${angle ? `（${Math.round(angle)}°）` : ''}，继续单击放置或 Esc 结束${freeDoor}${hint}${overlap ? `；${overlap}` : ''}`);
+    setEditMessage(`已放置「${result.value.name}」${angle ? `（${Math.round(angle)}°）` : ''}，${isMobileSheetViewport() ? '继续点地图放置' : '继续单击放置或 Esc 结束'}${freeDoor}${hint}${overlap ? `；${overlap}` : ''}`);
     // 2026-11-16 落位后清掉跟随幽灵：否则 3D 预览模型会和刚落地的真模型叠在同一位置。
     ghostPointRef.current = null;
     draw();
@@ -14106,7 +14143,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         </>
                       )}
                       <div style={{ marginTop: 6, fontSize: PLANNING_TYPOGRAPHY.hint, opacity: 0.66 }}>
-                        点地图落一件 · Esc 取消
+                        {isMobileSheetViewport() ? '点地图落一件' : '点地图落一件 · Esc 取消'}
                       </div>
                     </div>
                   );
@@ -16544,13 +16581,20 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
             borderRadius: PLANNING_RADIUS.md, color: PLANNING_SURFACE.panelText,
             fontSize: PLANNING_TYPOGRAPHY.row, cursor: 'pointer', pointerEvents: 'auto',
             boxShadow: '0 2px 8px rgba(20, 20, 22, 0.08)',
+            maxWidth: 'calc(100% - 24px)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           }}
         >
           {annotateDrawSelectionLabel(mode, annotateShape)
-            ? `当前：${annotateDrawSelectionLabel(mode, annotateShape)} · 再点一次或 Esc 退出`
+            ? (isMobileSheetViewport()
+              ? `当前：${annotateDrawSelectionLabel(mode, annotateShape)}`
+              : `当前：${annotateDrawSelectionLabel(mode, annotateShape)} · 再点一次或 Esc 退出`)
             : (mode === 'boundary' || mode === 'zone' || mode === 'scope')
-              ? `当前：${PLANNING_EDIT_MODE_LABELS[mode]} · 点起点 / Enter 闭合，Esc 取消`
-              : `当前：${PLANNING_EDIT_MODE_LABELS[mode]} · Esc 返回浏览`}
+              ? (isMobileSheetViewport()
+                ? `当前：${PLANNING_EDIT_MODE_LABELS[mode]} · 点「完成」结束`
+                : `当前：${PLANNING_EDIT_MODE_LABELS[mode]} · 点起点 / Enter 闭合，Esc 取消`)
+              : (isMobileSheetViewport()
+                ? `当前：${PLANNING_EDIT_MODE_LABELS[mode]}`
+                : `当前：${PLANNING_EDIT_MODE_LABELS[mode]} · Esc 返回浏览`)}
         </button>
       )}
       {/* 红线 / 分区 / 设计范围草稿完成条：显式「完成」按钮 + 撤上一点，不依赖点起点是否命中。 */}
@@ -16564,7 +16608,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
           onClick={event => event.stopPropagation()}
           onContextMenu={event => event.preventDefault()}
           style={{
-            position: 'absolute', top: levelsPanelHost ? 34 : 66, left: '50%', transform: 'translateX(-50%)', zIndex: 4,
+            position: 'absolute', top: isMobileSheetViewport() ? (levelsPanelHost ? 42 : 78) : (levelsPanelHost ? 34 : 66), left: '50%', transform: 'translateX(-50%)', zIndex: 4,
             display: 'inline-flex', alignItems: 'center', gap: 6, pointerEvents: 'auto',
           }}
         >

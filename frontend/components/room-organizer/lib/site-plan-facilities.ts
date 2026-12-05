@@ -239,7 +239,7 @@ export function buildFacility(
   }
   if (!Number.isFinite(input.position.x) || !Number.isFinite(input.position.y)
     || Math.abs(input.position.x) > PLAN_COORD_LIMIT_M || Math.abs(input.position.y) > PLAN_COORD_LIMIT_M) {
-    return { ok: false, issue: { code: 'out-of-range', message: '设施位置超出平面范围（±5000 m），请先放大地图再放置。' } };
+    return { ok: false, issue: { code: 'out-of-range', message: '设施位置超出平面范围（±5000 m）。先缩放到场地附近，或先圈出场地再放置。' } };
   }
   const rawRotation = input.rotationDeg ?? 0;
   if (!Number.isFinite(rawRotation)) {

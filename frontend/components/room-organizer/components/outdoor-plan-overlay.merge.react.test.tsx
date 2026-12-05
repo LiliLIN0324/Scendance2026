@@ -487,6 +487,10 @@ it("主线缺省高德与已有图源偏好保留，同时单位导出和Agent�
     expect(state.bridge!.applyPlan!(plan, before)).toBe(true);
   });
   expect(state.apply).toHaveBeenCalledWith(plan, before);
+  act(() => {
+    expect(state.bridge!.applyPlan!(plan, before, {})).toBe(true);
+  });
+  expect(state.apply).toHaveBeenLastCalledWith(plan, before, {});
   // 3D 由壳层接管，覆盖层不再自挂实例；计划与图源偏好仍上报给那一份 3D。
   expect(state.three).toBeNull();
   expect(screen.queryByTestId("merge-3d")).toBeNull();

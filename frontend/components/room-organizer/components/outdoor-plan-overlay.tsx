@@ -810,7 +810,12 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
       beginDrawing:kind=>{if(!canvasApiRef.current)return false;canvasApiRef.current.setMode(kind);if(kind==='zone'||kind==='route'||kind==='node')window.dispatchEvent(new CustomEvent('scendance:open-outdoor-library'));return true;},
       getSmartZones:()=>canvasApiRef.current?.getSmartZones()??{},
       applyPlan:(next,expected,rules)=>{
-        const ok=canvasApiRef.current?.applyWorkflowPlan(next,expected,rules)??false;
+        const canvas=canvasApiRef.current;
+        const ok=canvas
+          ? rules===undefined
+            ? canvas.applyWorkflowPlan(next,expected)
+            : canvas.applyWorkflowPlan(next,expected,rules)
+          : false;
         // 摆物件等提案常常不带红线。只有这份方案自己写下了闭合红线，才撤掉搜索选区；
         // 否则地图上的可见范围会被抹掉，已放置面板却仍写「还没画红线」。
         if(ok && next.boundary.length>=3){setPlacePin(null);setPlaceArea(null);}
