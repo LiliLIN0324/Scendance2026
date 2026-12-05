@@ -114,7 +114,7 @@ npm run dev:floorplan                    # 本机平面图脚本
 - 不擅自改数据库迁移、Edge Functions 契约、根依赖或 CI/治理配置；这些改动需要人 review。
 - 不伪造账号、生成任务或云端保存的降级路径；不把未执行的步骤算作通过。
 - 不删除或篡改 `UPSTREAM-LICENSE` 与素材来源说明；保留上游授权与资产溯源。
-- 不做自动化合并、不打 tag、不发 release、不部署，除非人明确要求。
+- 不做自动化合并、不打 tag、不发 release。部署链路由推送触发：推 `main` 即由 Cloudflare Pages 自动构建发布（见 `docs/66-Cloudflare部署.md`），推完须核验线上产物确实更新，不得默认推送已生效。
 
 ## 九、文案纪律（2026-11-21 用户拍板，硬规则）
 
