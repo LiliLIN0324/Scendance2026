@@ -409,6 +409,17 @@ P4 验收
   - 验证：定向 **6 套件 / 277 绿（2 skipped）**（store 56 + venue-picker + space-panel + workflow react / carry / design）；前端 `tsc --noEmit` **0**；五个改动文件 eslint **0 error**（93 warning 全为 HEAD 既有）；前端全量 **1038 files passed / 6 skipped（1044）、13320 passed / 141 skipped（13461）、0 failed / exit 0 / 583.81 s**（`%TEMP%\scd-front-full37.log`），相对第三十六批（13318）**+2 tests**，正好等于本批护栏增量；`npm run gate` **PASS 4 steps / 365.7 s / exit 0**（build 258.6 s、扫 3365 产物违规 0，`%TEMP%\scd-gate37.log`）。
   - 本批改了 1 个纯层 lib + 3 个界面/hook（都不在独占五文件与几何基线内），不动契约 / DB / 迁移；**仍不推送**。上线前建议人 review：换了四处给用户看的话术（多一个「原方案未改」的事实句），并让访客复刻路径失败时留在原地报错而不是跳进一个空白场地。
 
+- **第三十八批：集成远端 6 提交（rebase）+ 修集成后四处红（12-05，改 3 个测试文件 + 1 份语料）**
+  - 起点：第三十六批提交后 `git status` 显示 `ahead 21 / behind 6`，`origin/main` 已到 `f04d6a28`（Merge commit 'cf8dfbf5' 等 6 个提交：高德白模/夜间两档底图、plan-canvas 去字、分区配方计划、23 文件 chore、智能分区联动避让）。
+  - **第一次 rebase 被一个未跟踪文件挡住**：`design-drafts/parking-auto-2026-12-04.html` 本地未跟踪、远端刚新增同名文件。先逐字节比对：本机与 `git show origin/main:` 内容一致（PowerShell 重定向写入会产生换行差异，所以按 `git hash-object` 与远端 blob 对齐判定），**结论是同一份稿**，把本机副本备份到 `%TEMP%\scd-local-parking-backup.html` 后删除，rebase 通过（22 个提交全部应用，无冲突）。rebase 后该文件由 Git 检出，blob 与本机原件一致。
+  - **备份分支**：`backup/pre-rebase-20261205` = `71ae4e31`（rebase 前的本地 HEAD），要回退时用。
+  - **集成后 `origin/main` 自身是红的（四处，全部是远端改了生产文案/底图档但没同步测试与语料）**：① `map-source-thumb.test.tsx` 的期望底色表是 `Record<MapSourceId, string>`，远端加了 `amap-blank` / `amap-night` 两档底图，表没补键 → `tsc` TS2739；② `amap-venue-picker.react.test.tsx` 的 `beforeEach` 残留 `tileLayerCalls = 0`（早被 `layerEvents` / `markerEvents` 取代）→ TS2304；③ `data/agent-corpus/outdoor-event-cases.json` 两条案例的 `guestsIssueContains` 还是旧话术「还缺预计人数」，而远端已把追问句改成「这场活动预计多少人？」→ golden 红；④ `agent-panel.react.test.tsx` 离线切片断言 `outdoorTask.action` 含「活动类型」，远端兜底句已改为「先说你想办什么活动。」。
+  - **修法（只补断言/语料/键表/残留变量，不动远端生产码）**：① 按 `map-source-thumb.tsx` 实际配色补 `'amap-blank': '#F7F5F2'`、`'amap-night': '#14181F'`；② 换成重置 `layerEvents` / `markerEvents`；③ 两条语料片段改「预计多少人」；④ 断言改含「想办什么活动」（同一语义，不再钉死一句旧话术）。
+  - **验证（全部在集成后的工作树上）**：前端 `tsc --noEmit` **0**（改前 2 处 TS 红）；修后两处红套件 **438 passed | 41 skipped（479）**；前端全量 **1040 files passed / 6 skipped（1046）、13345 passed / 141 skipped（13486）、0 failed / exit 0 / 656.38 s**（`%TEMP%\scd-front-full38b.log`）；根 `tsc --noEmit` **0**；后端全量（`--no-file-parallelism`）**2 failed / 2081 passed / 6 skipped（2089）、190 文件、470.35 s**（`%TEMP%\scd-back38.log`），2 红仍是既有 corpus 残留（`tests/agent-corpus-cases.test.ts`、`tests/agent-corpus-venue-layouts.test.ts`，与集成前同红同两例）；`npm run gate` **PASS 4 steps / 367.2 s / exit 0**（build 258.6 s、扫 3365 产物违规 0，`%TEMP%\scd-gate38.log`）。
+  - **真机走查（dev 3002，headless Playwright，`%TEMP%\scd-walk38b.json`）**：四页 —— 首页（重定向进工作台）、`/editor/?project=house-scgrok01&mode=outdoor`（2D 规划工作台 + 左轨 + 图层）、`/cases/garden-flower-show`（花展案例页五步全渲染）、`/view`（分享查看器的「链接不完整」空状态）—— 业务 console **0 条**；首页那 5 条 `Failed to load resource: 404` 按 `message.location().url` 核对全部是缺失的 `.spz` 点云样本（本机缺点云资产，非代码问题），已排除。
+  - **契约面核对**：远端对 `supabase/functions/_shared/site-plan.ts` 的唯一改动是 `planGround.source` 枚举新增 `amap-blank` / `amap-night`，**坐标 ±5000 m 限值与第三十五批的范围闸同口径，无需调整**。
+  - **状态**：本地 `main` = `e6fc5cff`，`ahead 23 / behind 0`。**未推送**：推送会触发 Pages 部署（属 §八「不部署」范畴，需人明确同意），且另一条并行线正在同一 remote 推送，谁先谁后要人拍板。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
