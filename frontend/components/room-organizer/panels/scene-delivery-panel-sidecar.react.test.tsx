@@ -101,6 +101,9 @@ describe('侧车解析未回时的交付面板', () => {
     openExportTab();
     fireEvent.click(screen.getByRole('button', { name: '导出场景 JSON' }));
     await waitFor(() => expect(downloadSceneDelivery).toHaveBeenCalledOnce());
+    // 交出去的内容也要是独立记录那份，不是原始 props layout（原始里只有旧整包任务）。
+    const exported = vi.mocked(sceneDeliveryJson).mock.calls[0]?.[0] as unknown as { eventOperations?: { tasks?: { title?: string }[] } };
+    expect(exported.eventOperations?.tasks?.map(task => task.title)).toEqual([recordTaskTitle]);
   });
 
   it('missing 时按待核处理：出现待核提示，且不把旧整包任务当成现役安排', () => {

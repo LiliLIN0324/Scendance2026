@@ -255,6 +255,9 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
     if (opsSame && planSame) return layout;
     return { ...layout, eventOperations: shownOperations, productionPlan: shownPlan };
   }, [layout, shownOperations, shownPlan]);
+  // 导出/打包的当前性守卫要能看到「解析结果变了」：侧车记录晚到一步，导出的内容就是另一份。
+  const viewLayoutRef = useRef(viewLayout);
+  viewLayoutRef.current = viewLayout;
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [includeVenueNotes, setIncludeVenueNotes] = useState(false);
   const [packageResult, setPackageResult] = useState<DeliveryPackageResult | null>(null);
@@ -266,11 +269,13 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
   useEffect(() => {
     let cancelled = false;
     setVersion(null); setVersionNotice('');
-    void deliveryVersionState({ layout, storage: panelStorage() })
+    // 版本身份按「实际要交出去的内容」算：业务事实已挪到独立记录后，只看原始 layout 会把
+    // 确认版与导出内容算成两套指纹。viewLayout 在旧整包回落路径上与 layout 是同一个对象。
+    void deliveryVersionState({ layout: viewLayout, storage: panelStorage() })
       .then(state => { if (!cancelled) setVersion(state); })
       .catch(() => { if (!cancelled) setVersionNotice('版本身份没核对出来；导出仍按当前内容走。'); });
     return () => { cancelled = true; };
-  }, [layout]);
+  }, [viewLayout]);
   // 换了确认版（或退回草案）之后，上一包的结果与续跑依据都作废，不能拿旧快照的缺件去重试。
   useEffect(() => {
     if (!packageResult || !version) return;
@@ -349,14 +354,17 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
     if(capturePendingCandidates&&(!candidateFence||candidateFence.hasPending)) {setNotice('当前有尚未应用的方案预览，请先确认布置或撤回预览，再导出。');return;}
     pending.current = true; setBusy(true); setNotice('');
     const before = latest.current;
+    // 交出去的是「解析后的内容」，不是原始 layout：业务事实只存独立记录时，原始 layout 里没有
+    // 活动安排/制作计划，照着它导出等于交出缺内容的包。旧整包回落路径下二者是同一个对象。
+    const exportLayout = viewLayout;
     let integrityFence:ReturnType<NonNullable<Props['captureLocalDraftExport']>>=null;
-    const stillCurrent = () => {if(candidateFence&&!candidateFence.isCurrent())throw new Error('方案预览或活动已变化，未导出资料，请重新核对。');return mounted.current && latest.current.epoch === before.epoch && latest.current.layout === before.layout && latest.current.controller === before.controller && latest.current.userId === before.userId && latest.current.projectId === before.projectId&&latest.current.checkins===before.checkins&&latest.current.checkinsReady===before.checkinsReady&&latest.current.brief===before.brief&&latest.current.briefReady===before.briefReady;};
+    const stillCurrent = () => {if(candidateFence&&!candidateFence.isCurrent())throw new Error('方案预览或活动已变化，未导出资料，请重新核对。');return mounted.current && latest.current.epoch === before.epoch && latest.current.layout === before.layout && latest.current.controller === before.controller && latest.current.userId === before.userId && latest.current.projectId === before.projectId&&latest.current.checkins===before.checkins&&latest.current.checkinsReady===before.checkinsReady&&latest.current.brief===before.brief&&latest.current.briefReady===before.briefReady&&viewLayoutRef.current === exportLayout;};
     if(kind==='local-verified'&&(!globalThis.crypto?.subtle||!globalThis.crypto?.randomUUID)){pending.current=false;setBusy(false);setNotice('当前环境不支持文件摘要，未导出可校验草案。');return;}
     const previous = exportSnapshot.current;
     // 确认过的版本用快照号做文件号，同一版重复导出会复现同一个号；草案才退回导出批次号。
     const confirmedSnapshot = versionLatest.current?.status === 'confirmed' ? versionLatest.current.snapshotId : null;
     const reusePrevious = !!previous && (confirmedSnapshot === null || previous.metadata.id === confirmedSnapshot);
-    const snapshot = kind !== 'activity' && kind !== 'timetable' && previous && reusePrevious && previous.epoch === before.epoch && previous.layout === layout && previous.controller === before.controller && previous.userId === before.userId && previous.projectId === before.projectId&&previous.checkins===before.checkins&&previous.brief===before.brief&&previous.briefReady===before.briefReady
+    const snapshot = kind !== 'activity' && kind !== 'timetable' && previous && reusePrevious && previous.epoch === before.epoch && previous.layout === exportLayout && previous.controller === before.controller && previous.userId === before.userId && previous.projectId === before.projectId&&previous.checkins===before.checkins&&previous.brief===before.brief&&previous.briefReady===before.briefReady
       ? previous : { ...before, metadata: { id: confirmedSnapshot ?? crypto.randomUUID(), generatedAt: new Date().toISOString() } };
     exportSnapshot.current = snapshot;
     // The optional sidecar changes the payload: do not reuse another export's ID.
@@ -366,7 +374,7 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
       if(kind==='local-verified'){
         integrityFence=captureLocalDraftExport?.()??null;
         if(!integrityFence?.isCurrent())throw new Error('当前活动、楼层或场景状态无法完整核对，未导出草案。');
-        integrityLayout=structuredClone(before.layout);
+        integrityLayout=structuredClone(exportLayout);
         if(!integrityFence.isCurrent())throw new Error('活动或场景已变化，未导出草案。');
       }
       const mobility=kind==='activity'?captureMobility?.():undefined;
@@ -391,7 +399,7 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
         setNotice('可校验本机草案已导出；文件摘要仅用于核对内容一致，不代表签名、现场确认或可恢复备份。');
       } else if (kind === 'local-json' || kind === 'local-csv') {
         if (!isLocalActivityWorkspace(before.controller)) throw new Error('请在本地活动中导出本地草案，云端场景格式保持不变。');
-        const text = kind === 'local-json' ? localDraftDeliveryJson(before.layout, metadata) : localDraftMaterialsCsv(before.layout, metadata);
+        const text = kind === 'local-json' ? localDraftDeliveryJson(exportLayout, metadata) : localDraftMaterialsCsv(exportLayout, metadata);
         if (!stillCurrent()) return;
         downloadSceneDelivery(text, kind === 'local-json' ? 'application/json' : 'text/csv;charset=utf-8',
           `${kind === 'local-json' ? '本地待核验草案' : '本地物料草案'}_${metadata.id}`, kind === 'local-json' ? 'json' : 'csv');
@@ -399,7 +407,7 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
       } else if (kind === 'activity' || kind === 'timetable') {
         if (!backupActions) throw new Error('当前工作台尚未准备完整活动资料，未生成交接文件。');
         if (kind === 'activity') {
-          setNotice(await exportActivityHandoff({ layout: before.layout, projectId, prepareBackup: () => backupActions.prepareBackup(), stillCurrent,...(mobility?{mobility}:{}),...(captureDialogue?{captureDialogue}:{}) }));
+          setNotice(await exportActivityHandoff({ layout: exportLayout, projectId, prepareBackup: () => backupActions.prepareBackup(), stillCurrent,...(mobility?{mobility}:{}),...(captureDialogue?{captureDialogue}:{}) }));
         } else {
           const { parseLocalProjectBackupJson } = await import('@/lib/local-project-backup');
           if (!stillCurrent()) return;
@@ -419,40 +427,40 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
       } else if (kind === 'production') {
         const { productionPlanHandoffHtml } = await import('@/lib/production-plan-export');
         if (!stillCurrent()) return;
-        const html = await productionPlanHandoffHtml(layout, metadata, { projectId }, before.checkins);
+        const html = await productionPlanHandoffHtml(exportLayout, metadata, { projectId }, before.checkins);
         if (!stillCurrent()) return;
-        downloadSceneDelivery(html, 'text/html;charset=utf-8', `${layout.name}_内部制作交接_${metadata.id}`, 'html');
+        downloadSceneDelivery(html, 'text/html;charset=utf-8', `${exportLayout.name}_内部制作交接_${metadata.id}`, 'html');
         setNotice('内部制作交接单已导出，可在浏览器打开并打印。请核对未确定的人员、供应方和费用。');
       } else if (kind === 'print' || kind === 'dxf' || kind === 'manifest') {
-        const floor = layout.floors[0];
+        const floor = exportLayout.floors[0];
         if (!floor) throw new Error('当前没有楼层，无法导出图纸。');
         const part = (value: string, fallback: string) => (value || fallback).replace(/[\\/:*?"<>|\s]+/g, '_');
-        const base = part(layout.name, 'Scendance');
+        const base = part(exportLayout.name, 'Scendance');
         if (kind === 'print') {
           if (!stillCurrent()) return;
-          openPlanPrintWindow(layout, floor);
-          setNotice(`已打开“${floor.name}”的打印窗口；${layout.floors.length > 1 ? '其他楼层未包含。' : ''}在打印对话框选择「另存为 PDF」。`);
+          openPlanPrintWindow(exportLayout, floor);
+          setNotice(`已打开“${floor.name}”的打印窗口；${exportLayout.floors.length > 1 ? '其他楼层未包含。' : ''}在打印对话框选择「另存为 PDF」。`);
         } else if (kind === 'dxf') {
-          const text = layoutToDxf(layout, floor);
+          const text = layoutToDxf(exportLayout, floor);
           if (!stillCurrent()) return;
           downloadTextFile(`${base}_平面_${part(floor.name, '1F')}.dxf`, 'application/dxf;charset=utf-8', text);
-          setNotice(`“${floor.name}”平面 DXF 已导出。${layout.floors.length > 1 ? '其他楼层未包含。' : ''}`);
+          setNotice(`“${floor.name}”平面 DXF 已导出。${exportLayout.floors.length > 1 ? '其他楼层未包含。' : ''}`);
         } else {
-          const text = await deliveryManifestCsv(layout, metadata);
+          const text = await deliveryManifestCsv(exportLayout, metadata);
           if (!stillCurrent()) return;
-          downloadSceneDelivery(text, 'text/csv;charset=utf-8', `${layout.name}_交付清单_${metadata.id}`, 'csv');
+          downloadSceneDelivery(text, 'text/csv;charset=utf-8', `${exportLayout.name}_交付清单_${metadata.id}`, 'csv');
           setNotice('交付清单已导出，逐行列出了可带走文件、件数与缺失原因。');
         }
       } else if (kind === 'glb') {
-        const result = await exportDeliveryGlb(layout, controller);
+        const result = await exportDeliveryGlb(exportLayout, controller);
         if (!stillCurrent()) throw new Error('场景或账号已变化，请按当前方案重新导出。');
-        downloadSceneDelivery(result.buffer, 'model/gltf-binary', `${layout.name}_${metadata.id}`, 'glb');
+        downloadSceneDelivery(result.buffer, 'model/gltf-binary', `${exportLayout.name}_${metadata.id}`, 'glb');
         setNotice(`GLB 已重新加载复检，保留 ${result.objectCount} 个物件节点及场地结构。`);
       } else {
-        const text = kind === 'json' ? await sceneDeliveryJson(layout, metadata, before.checkins) : kind === 'execution' ? await sceneExecutionCsv(layout, metadata) : kind === 'operations' ? await eventOperationsCsv(layout, metadata, before.checkins) : sceneDeliveryCsv(layout, metadata);
+        const text = kind === 'json' ? await sceneDeliveryJson(exportLayout, metadata, before.checkins) : kind === 'execution' ? await sceneExecutionCsv(layout, metadata) : kind === 'operations' ? await eventOperationsCsv(layout, metadata, before.checkins) : sceneDeliveryCsv(exportLayout, metadata);
         if (!stillCurrent()) return;
         const label = kind === 'json' ? '场景' : kind === 'execution' ? '执行清单' : kind === 'operations' ? '活动安排' : '物料清单';
-        downloadSceneDelivery(text, kind === 'json' ? 'application/json' : 'text/csv;charset=utf-8', `${layout.name}_${label}_${metadata.id}`, kind === 'json' ? 'json' : 'csv');
+        downloadSceneDelivery(text, kind === 'json' ? 'application/json' : 'text/csv;charset=utf-8', `${exportLayout.name}_${label}_${metadata.id}`, kind === 'json' ? 'json' : 'csv');
         setNotice(kind === 'json' ? '场景与执行记录已导出，私有模型重开时仍需授权。' : kind === 'execution' ? '执行清单已导出，请按验收条件核对。' : kind === 'operations' ? '活动安排已导出；计划与实际记录分别保留，请按条件核对。' : '物料清单已导出，尺寸与采购规格仍需确认。');
       }
     } catch (error) { if(kind==='local-verified'&&exportSnapshot.current===snapshot)exportSnapshot.current=null;if (mounted.current && latest.current.userId === before.userId && latest.current.projectId === before.projectId && (kind !== 'timetable' || stillCurrent())) setNotice(error instanceof Error ? error.message : '导出失败，请重试。'); }
@@ -484,7 +492,9 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
     }
     pending.current = true; setBusy(true); setPackageStage(mode === 'retry' ? '准备重试缺件…' : '准备打包…'); setPackageNotice('');
     const before = latest.current;
-    const stillCurrent = () => mounted.current && latest.current.epoch === before.epoch && latest.current.layout === before.layout && latest.current.controller === before.controller && latest.current.userId === before.userId && latest.current.projectId === before.projectId && latest.current.checkins === before.checkins && latest.current.brief === before.brief;
+    // 交付包与确认版必须用同一份内容：确认版指纹按 viewLayout 算，打包也按 viewLayout 打。
+    const exportLayout = viewLayout;
+    const stillCurrent = () => mounted.current && latest.current.epoch === before.epoch && latest.current.layout === before.layout && latest.current.controller === before.controller && latest.current.userId === before.userId && latest.current.projectId === before.projectId && latest.current.checkins === before.checkins && latest.current.brief === before.brief && viewLayoutRef.current === exportLayout;
     const reuse = mode === 'retry' && packageResult && packageResult.manifest.snapshotId === confirmed.snapshotId
       ? new Map(packageResult.files.map(file => [file.path, { sha256: file.sha256, bytes: file.bytes }] as const))
       : undefined;
@@ -492,7 +502,7 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
       const { buildDeliveryPackage } = await import('../lib/delivery-package');
       if (!stillCurrent()) return;
       const result = await buildDeliveryPackage({
-        layout: before.layout,
+        layout: exportLayout,
         identity: {
           deliveryVersion: confirmed.deliveryVersion,
           snapshotId: confirmed.snapshotId,

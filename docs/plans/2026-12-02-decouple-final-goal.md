@@ -464,6 +464,18 @@ P4 验收
   - **本批留下的一条真缺陷（进下一批）**：`download()` / `buildPackage()` 的载荷仍用原始 props `layout`，不是 `viewLayout`。业务事实只存独立记录、plan 只存 ref 之后，**重开项目导出交付包/场景 JSON 会缺活动安排与制作计划**。这条牵涉版本确认与内容指纹（`deliveryVersionState` 也按 `layout` 算），要连版本语义一起改，单独立批比塞进本批稳。
   - 刻意没做：未把导出载荷切到 `viewLayout`（见上）；`commercial-dossier-panel` 的关联下拉在 pending 时为空但仍保留已选 id（不丢数据），没动。
 
+- **第四十三批：导出/打包/版本身份按 `viewLayout` 算，不再按原始 `layout`（12-05，改 1 个面板 + 1 个新套件）**
+  - 起点：接第四十二批留的那条真缺陷。业务事实只存独立记录、plan 只存 `operationsRef` / `planRef` 之后，`download()` 与 `buildPackage()` 的载荷仍取自 props `layout`——**重开项目导出交付包 / 场景 JSON / 制作交接会缺活动安排与制作计划**，而 `deliveryVersionState` 也按 `layout` 算指纹，等于「导出的是旧版本、报的也是旧版本」。两个口径必须一起改，否则版本号与内容对不上。
+  - **修法一（版本指纹）**：version effect 改 `deliveryVersionState({ layout: viewLayout, ... })`，依赖收敛为 `[viewLayout]`。旧整包回落路径下 `viewLayout` 与 `layout` 是同一对象，既有 102 例交付面板测试不受影响。
+  - **修法二（导出时点守卫）**：新增 `viewLayoutRef`（每渲染同步更新）。`download()` / `buildPackage()` 的 `stillCurrent` 除原有版本比对，追加 `viewLayoutRef.current === exportLayout`——解析结果在导出进行中回来（`pending` → `record`）就让本次导出作废，不落半新半旧的包。
+  - **修法三（载荷统一切 `viewLayout`）**：`download()` 里 `const exportLayout = viewLayout`，所有载荷统一用它——`localDraftDeliveryJson` / `localDraftMaterialsCsv` / `exportActivityHandoff` 的 `layout`、`productionPlanHandoffHtml`、打印 / DXF / 交付清单 / GLB / 场景 JSON / CSV / 执行清单 / 活动安排，以及文件名里的 `${layout.name}`；`exportSnapshot` 的同版本复用比较改 `previous.layout === exportLayout`；`local-verified` 的 `integrityLayout = structuredClone(exportLayout)`。`buildPackage` 改 `buildDeliveryPackage({ layout: exportLayout })`。
+  - **护栏**：`panels/scene-delivery-panel-sidecar.react.test.tsx` 第 3 例加断言——`record` 态导出时 `sceneDeliveryJson` 收到的 `eventOperations.tasks` 标题必须是独立记录里的 `recordTaskTitle`。这一条正好钉住「载荷来自记录而非 props」：改回 `layout` 立刻红。
+  - 红证：只 `git stash` 面板文件 → **1 failed | 3 passed**；pop 后 4 绿。回归 4 套件 / 129 绿（含既有交付面板 102 例与活动安排建议 55 例）。
+  - 验证：前端 `tsc --noEmit` **0**；改动两文件 eslint **0 error**（26 条 `import/order` warning 为 HEAD 既有）；前端全量 **1045 files passed / 6 skipped（1051）、13391 passed / 141 skipped（+26）、0 failed、499.65 s**（`%TEMP%\scd-front-full43b.log`）；`npm run gate` **PASS 4 steps / 372.4 s**（build 266.6 s、扫 3365 产物违规 0，`%TEMP%\scd-gate43.log`）；本机 3002 六页走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk43-local.json`，只剩 dev 热更新与既有 `.glb` 样本的 `ERR_ABORTED`）。
+  - **「两次全量读数不一致」的定性（重要，不是偶发）**：第一次全量（`%TEMP%\scd-front-full43.log`，1049 文件 / 2 failed）的两条红都是「纯函数按当前源码不可能红」的形态——`shouldAutoStartOnArrival(..., true)` 返回了 `true`、`planZonesOverlap` 判同矩形不重合。核对发现是**同仓另一个会话正在并行落盘**：跑批期间 `449609a5`（`site-plan-editing` R0 基线 + 同用途分区重合修复）、`ec51d826`、`7d36ea54` 三个提交入树，全仓测试文件 mtime 统一落在 `15:35:11`（一次 checkout / rebase 的批量重写）。我这次运行读到了「测试已是新版、实现还没换过来」的中间态，且文件数也从 1049 变 1051。树静止后复跑即 0 failed。**结论：并行会话改仓时跑全量不能当基线；要么等树静止，要么先确认 `git log` / mtime 稳定。**
+  - 集成事实：本批改动是在 `7d36ea54`（含另会话 3 个提交）之上重验的，`6ca4ace5` 仍是祖先；`tsc` / 全量 / gate / 走查读数均为新 HEAD 上的结果。
+  - 刻意没做：`exports/` 里真出 PNG/PDF、走云端评审快照仍要登录 + PGlite 54329，本轮没验；`deliveryVersionState` 的 storage 入参语义未动（只换了 layout 来源）。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
