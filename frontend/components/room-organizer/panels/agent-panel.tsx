@@ -1,6 +1,6 @@
 'use client';
 
-import { AGENT_DOCUMENT_ACCEPT, extractAgentDocument, isAgentDocument, readAgentDocuments, rememberAgentDocuments, type AgentDocument } from '../lib/agent-documents';
+import { AGENT_DOCUMENT_ACCEPT, agentDocumentStoreNotice, agentDocumentStoreProblem, extractAgentDocument, isAgentDocument, readAgentDocuments, rememberAgentDocuments, type AgentDocument } from '../lib/agent-documents';
 import { AgentDocumentSources } from '../components/agent-document-sources';
 import { AgentResearchSources } from '../components/agent-research-sources';
 import { readVenueResearch, type VenueResearch } from '../lib/venue-research';
@@ -3389,10 +3389,14 @@ export function LayoutAgentProvider({ pendingCandidates, sessionScope = 'legacy'
         if (documentFiles.length) {
           say({ role: 'agent', text: `正在读取 ${documentFiles.map(item => item.file.name).join('、')}，提取可引用的文字与表格。` });
           try {
+            // 写入前先记下盘上有没有读不出来的原内容——写完就都是好的了，事后问不出来。
+            const storeProblem = agentDocumentStoreProblem(documentScope);
             const extracted = await Promise.all(documentFiles.map(item => extractAgentDocument(item.file)));
             if (!sessionScopeIsCurrent() || boundSessionId.current !== sessionId) return;
             documents = rememberAgentDocuments(documentScope, extracted);
             say({ role: 'agent', text: `已读取 ${extracted.map(doc => `${doc.name}（${doc.sections.length} 段）`).join('、')}。资料已保存在当前对话，可展开“已读资料”查看原文。` });
+            const storeNotice = agentDocumentStoreNotice(storeProblem);
+            if (storeNotice) say({ role: 'agent', amber: true, text: storeNotice });
           } catch (error) {
             if (!sessionScopeIsCurrent() || boundSessionId.current !== sessionId) return;
             setPendingFiles(batch);

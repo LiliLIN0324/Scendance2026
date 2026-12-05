@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '@/lib/test-support-memory-storage';
 import { strToU8, zipSync } from 'fflate';
-import { agentDocumentContext, extractAgentDocument, isAgentDocument, parseDelimitedRows, readAgentDocuments, rememberAgentDocuments } from './agent-documents';
+import { agentDocumentContext, agentDocumentStoreNotice, agentDocumentStoreProblem, extractAgentDocument, isAgentDocument, parseDelimitedRows, readAgentDocuments, rememberAgentDocuments } from './agent-documents';
 
 let mem: MemoryStorage;
 beforeEach(() => {
@@ -63,5 +63,74 @@ describe('isAgentDocument 资料扩展名白名单', () => {
     for (const name of ['a.jpg', 'b.png', 'c', 'd.pdfx', 'e.doc']) {
       expect(isAgentDocument({ name })).toBe(false);
     }
+  });
+});
+
+/**
+ * 2026-12-05：原来 rememberAgentDocuments 直接覆盖写——本机资料是坏 JSON 或数组里有条目不完整时，
+ * 读出来是空/少一条，下一次上传就把原内容静默换成「这次新读的资料」，用户既不知道也拿不回来。
+ * 现在先原样另存备份再写，并给一句事实句；备份都写不进去就不动主键。
+ */
+describe('本机资料读不出来时不再静默覆盖', () => {
+  const scope = 'project-a:chat-a';
+  const storedKey = `scendance:agent-documents:${scope}`;
+  const backupKey = `${storedKey}:unreadable-backup`;
+  const doc = (id: string) => ({ id, name: `${id}.txt`, format: 'txt', extractedAt: 'today', warnings: [], sections: [{ location: '第 1 行', text: `${id} 内容` }] });
+
+  it('坏 JSON：原串进备份键，主键只写新资料，返回值只有新资料', () => {
+    mem.setItem(storedKey, '{"docs": [');
+    expect(agentDocumentStoreProblem(scope)).toBe('unreadable');
+    expect(readAgentDocuments(scope)).toEqual([]);
+    expect(rememberAgentDocuments(scope, [doc('new')])).toEqual([doc('new')]);
+    expect(mem.getItem(backupKey)).toBe('{"docs": [');
+    expect(readAgentDocuments(scope)).toEqual([doc('new')]);
+    expect(agentDocumentStoreNotice('unreadable')).toBe('本机原有资料读不出来，原内容已另存备份；这次只保存了新资料。');
+  });
+
+  it('不是数组：同样按读不出来处理并留备份', () => {
+    mem.setItem(storedKey, '{"id":"doc"}');
+    expect(agentDocumentStoreProblem(scope)).toBe('unreadable');
+    rememberAgentDocuments(scope, [doc('new')]);
+    expect(mem.getItem(backupKey)).toBe('{"id":"doc"}');
+  });
+
+  it('数组里有一条不完整：能读出的照常保留，原数组整体进备份', () => {
+    const raw = JSON.stringify([doc('good'), { id: 'broken', name: 'broken.txt' }]);
+    mem.setItem(storedKey, raw);
+    expect(agentDocumentStoreProblem(scope)).toBe('invalid-entry');
+    expect(readAgentDocuments(scope)).toEqual([doc('good')]);
+    expect(rememberAgentDocuments(scope, [doc('new')])).toEqual([doc('good'), doc('new')]);
+    expect(mem.getItem(backupKey)).toBe(raw);
+    expect(agentDocumentStoreNotice('invalid-entry')).toBe('本机原有资料里有一条不完整，原内容已另存备份；这次保存的是能读出的部分加新资料。');
+  });
+
+  it('没有读不出来的情况：不写备份键，也没有提示文案', () => {
+    rememberAgentDocuments(scope, [doc('first')]);
+    expect(agentDocumentStoreProblem(scope)).toBeNull();
+    expect(agentDocumentStoreNotice(null)).toBeNull();
+    expect(mem.getItem(backupKey)).toBeNull();
+    expect(rememberAgentDocuments(scope, [doc('second')])).toEqual([doc('first'), doc('second')]);
+    expect(mem.getItem(backupKey)).toBeNull();
+  });
+
+  it('备份写不进去：主键一个字节都不动，并如实报错', () => {
+    const raw = '{"docs": [';
+    mem.setItem(storedKey, raw);
+    const original = mem.setItem.bind(mem);
+    vi.spyOn(mem, 'setItem').mockImplementation((name: string, value: string) => {
+      if (name === backupKey) throw new Error('QuotaExceededError');
+      return original(name, value);
+    });
+    expect(() => rememberAgentDocuments(scope, [doc('new')])).toThrow('本机存不下备份，原资料已保留，这次没有覆盖它；请释放存储空间后重试。');
+    expect(mem.getItem(storedKey)).toBe(raw);
+    expect(readAgentDocuments(scope)).toEqual([]);
+  });
+
+  it('条数超上限仍然抛错且不动主键（既有语义不变）', () => {
+    const many = Array.from({ length: 12 }, (_, index) => doc(`d${index}`));
+    mem.setItem(storedKey, JSON.stringify(many));
+    expect(() => rememberAgentDocuments(scope, [doc('extra')])).toThrow('本次对话资料较多，请另开对话或拆分资料；原资料保留。');
+    expect(readAgentDocuments(scope)).toHaveLength(12);
+    expect(mem.getItem(backupKey)).toBeNull();
   });
 });

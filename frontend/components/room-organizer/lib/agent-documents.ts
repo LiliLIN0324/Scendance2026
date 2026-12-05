@@ -104,16 +104,67 @@ export async function extractAgentDocument(file: File): Promise<AgentDocument> {
 }
 
 const key = (scope: string) => `scendance:agent-documents:${scope}`;
-export function readAgentDocuments(scope: string): AgentDocument[] {
+/** 原内容读不出来时的原样备份键：只在本机，供事后核对/恢复，不参与检索。 */
+const backupKey = (scope: string) => `${key(scope)}:unreadable-backup`;
+
+export type AgentDocumentStoreProblem = 'unreadable' | 'invalid-entry' | null;
+
+const isStoredDocument = (doc: unknown): doc is AgentDocument => {
+  const candidate = doc as AgentDocument | null;
+  return !!candidate && typeof candidate.id === 'string'
+    && typeof candidate.name === 'string' && Array.isArray(candidate.sections)
+    && candidate.sections.every((section: AgentDocumentSection) => typeof section.location === 'string' && typeof section.text === 'string');
+};
+
+/** 读盘现状：可读资料 + 是否有读不出来的原内容（坏 JSON / 不是数组 / 数组里有条目不完整）。 */
+function readStoredDocuments(scope: string): { docs: AgentDocument[]; problem: AgentDocumentStoreProblem; raw: string | null } {
+  let raw: string | null;
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(key(scope)) ?? '[]');
-    return Array.isArray(value) ? value.filter((doc): doc is AgentDocument => doc && typeof doc.id === 'string'
-      && typeof doc.name === 'string' && Array.isArray(doc.sections) && doc.sections.every((s: AgentDocumentSection) => typeof s.location === 'string' && typeof s.text === 'string')) : [];
-  } catch { return []; }
+    raw = localStorage.getItem(key(scope));
+  } catch {
+    return { docs: [], problem: null, raw: null }; // 存储不可用：按「没有资料」处理，与既有行为一致。
+  }
+  if (raw == null) return { docs: [], problem: null, raw: null };
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { docs: [], problem: 'unreadable', raw };
+  }
+  if (!Array.isArray(value)) return { docs: [], problem: 'unreadable', raw };
+  const docs = value.filter(isStoredDocument);
+  return { docs, problem: docs.length === value.length ? null : 'invalid-entry', raw };
 }
+
+export function readAgentDocuments(scope: string): AgentDocument[] {
+  return readStoredDocuments(scope).docs;
+}
+
+/** 写入前先问一次：盘上有没有读不出来的原内容（要在 remember 之前读，写完就都是好的了）。 */
+export function agentDocumentStoreProblem(scope: string): AgentDocumentStoreProblem {
+  return readStoredDocuments(scope).problem;
+}
+
+/** 读不出来时给用户的一句事实句；没有该情况时不返回任何文案。 */
+export function agentDocumentStoreNotice(problem: AgentDocumentStoreProblem): string | null {
+  if (problem === 'unreadable') return '本机原有资料读不出来，原内容已另存备份；这次只保存了新资料。';
+  if (problem === 'invalid-entry') return '本机原有资料里有一条不完整，原内容已另存备份；这次保存的是能读出的部分加新资料。';
+  return null;
+}
+
 export function rememberAgentDocuments(scope: string, additions: AgentDocument[]): AgentDocument[] {
-  const docs = [...readAgentDocuments(scope), ...additions];
+  const stored = readStoredDocuments(scope);
+  const docs = [...stored.docs, ...additions];
   if (docs.length > 12 || JSON.stringify(docs).length > 900000) throw new Error('本次对话资料较多，请另开对话或拆分资料；原资料保留。');
+  if (stored.problem) {
+    // 2026-12-05：原来这里直接覆盖写——坏 JSON / 不完整条目会被静默换成「这次新读的资料」，
+    // 用户既不知道原内容没了，也拿不回来。先原样另存一份；备份都写不进去就不动主键。
+    try {
+      localStorage.setItem(backupKey(scope), stored.raw ?? '');
+    } catch {
+      throw new Error('本机存不下备份，原资料已保留，这次没有覆盖它；请释放存储空间后重试。');
+    }
+  }
   localStorage.setItem(key(scope), JSON.stringify(docs));
   return docs;
 }
