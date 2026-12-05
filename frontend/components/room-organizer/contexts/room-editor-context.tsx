@@ -5,6 +5,8 @@ import type { UseHistoryResult } from '../hooks/use-history';
 import type { LayoutActions } from '../hooks/use-layout-state';
 import type { PlanActions } from '../lib/plan-facility-actions';
 import type { PlanVersionView } from '../lib/plan-version-view';
+import type { SitePlanPersistence, SitePlanVersioned } from '../lib/site-plan-store';
+import type { PlanVersionStoreStatus } from './plan-version-store';
 import type { SoundCue } from '../lib/sounds';
 import type { FloorLayout, GameMode, RoomLayout, ViewSettings } from '../lib/types';
 import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
@@ -37,6 +39,12 @@ export interface RoomEditorContextValue {
   // 阶段 1 地基：方案版本信封只读视图。未绑定 plan（legacy 草稿）时为 null；
   // revision 只认云端回执，编辑器内存失效计数 planRevision 不进本视图、不冒充持久版本。
   readonly planVersion: PlanVersionView | null;
+
+  // F4-1（2026-12-05）：版本化 plan store 只读槽。store 实例跨渲染稳定，供后续批次接写侧；
+  // 本轮只装载不保存，planId 发号仍归云端子资源表闸门。旧测试壳不传时按未装配处理。
+  readonly planStore?: SitePlanPersistence;
+  readonly planStoreState?: SitePlanVersioned | null;
+  readonly planStoreStatus?: PlanVersionStoreStatus;
 
   // View settings
   readonly view: ViewSettings;
@@ -103,6 +111,9 @@ export function RoomEditorProvider({ value, children }: RoomEditorProviderProps)
     value.planActions,
     value.planRevision,
     value.planVersion,
+    value.planStore,
+    value.planStoreState,
+    value.planStoreStatus,
     value.view,
     value.setView,
     value.collidingIds,

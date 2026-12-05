@@ -1,5 +1,8 @@
 import {isStructuralMarker} from './structural-layout';
-import type {RoomLayout} from './types';
+import type {FloorLayout} from './types';
+
+/** 只读视图（S3 路径 B）：本模块只读楼层与物料。 */
+interface CandidateInventorySource { floors: FloorLayout[] }
 
 export interface CandidateInventoryEntry {
   /** type 匹配仅用于候选没有 materialId 的物件，不能以名称猜测身份。 */
@@ -14,7 +17,7 @@ export interface CandidateInventoryShortage {name:string;identity:CandidateInven
 export interface CandidateInventoryCheck {status:'pass'|'violated'|'unknown'|'not_applicable';shortages:CandidateInventoryShortage[];unknownObjectIds:string[];message:string}
 
 /** Checks a candidate against explicitly supplied inventory, never its real-world availability. */
-export function checkCandidateInventory(layout:RoomLayout|undefined,inventory?:CandidateInventory):CandidateInventoryCheck {
+export function checkCandidateInventory(layout:CandidateInventorySource|undefined,inventory?:CandidateInventory):CandidateInventoryCheck {
   const unknown=(message:string,ids:string[]=[]):CandidateInventoryCheck=>({status:'unknown',shortages:[],unknownObjectIds:ids,message});
   if(!layout||!Array.isArray(layout.floors)||layout.floors.some(floor=>!floor||!Array.isArray(floor.items)||floor.items.some(item=>!item||typeof item!=='object')))return unknown('候选场景无法读取，库存待核验。');
   const items=layout.floors.flatMap(floor=>floor.items).filter(item=>!isStructuralMarker(item));

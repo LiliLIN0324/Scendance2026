@@ -46,7 +46,7 @@ export type ResearchCallModel = (messages: { role: 'system' | 'user'; content: s
 export interface RunResearchInput {
   env: Env;
   question: string;
-  need?: string;
+  need?: string | undefined;
   fetcher?: Fetcher;
   /** 从本次运行总预算里切给子代理的时间；到点不再发起新调用。 */
   budgetMs?: number;

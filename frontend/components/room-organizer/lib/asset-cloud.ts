@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { aholoAssetUrl, findAholoAsset } from './aholo-assets';
-import type { RoomLayout } from './types';
+import type { LayoutFloorsView } from '../../../lib/layout-frame-view';
 
 /**
  * 本机资产（Lux3D 直连产物 / 本地导入的 GLB）与云端资产记录的桥。
@@ -182,7 +182,7 @@ export function cloudAssetIdMap(): Record<string, string> {
 }
 
 /** 当前方案里引用到的本机资产（注册表里有记录的才算本机；云端资产号不会命中）。 */
-export function localAssetIdsInLayout(layout: RoomLayout): Set<string> {
+export function localAssetIdsInLayout(layout: LayoutFloorsView): Set<string> {
   const ids = new Set<string>();
   for (const floor of layout.floors) {
     for (const item of floor.items) {
@@ -298,7 +298,7 @@ async function runSync(localAssetId: string, uploader: AssetUploader, options: S
  * 失败不阻止本机继续使用；调用方拿 failures 决定是否停下保存并提示状态。
  */
 export async function prepareLayoutAssetsForCloud(
-  layout: RoomLayout,
+  layout: LayoutFloorsView,
   uploader: AssetUploader,
   options: SyncAssetOptions = {},
 ): Promise<PreparedAssets> {

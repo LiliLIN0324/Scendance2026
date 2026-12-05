@@ -69,7 +69,9 @@ const ZONE_STAGE: ZoneRecipeDef = {
       facing: 'front',
     },
   ],
-  layout: { strategy: 'single', insetM: 1, facing: 'front' },
+  // inset 从 1 m 收到 0.5 m：舞台背后要留背框（1.1 m 深），台面本身就吃掉 5.6 m，
+  // 按 1 m 内缩时背框必然被台面挤出去（2026-12-05 实测 7 面背框全被丢）。
+  layout: { strategy: 'single', insetM: 0.5, facing: 'front' },
   ground: { kind: 'original' },
   access: { sides: 'front-back', minClearM: 6 },
   params: [

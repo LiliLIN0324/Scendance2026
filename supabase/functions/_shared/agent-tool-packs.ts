@@ -31,7 +31,7 @@ const RESEARCH_HINTS = /(查(一下|一查|询)?|搜(一下|索)?|资料|官网|
 
 export interface PackRequest {
   instruction: string;
-  brief?: string;
+  brief?: string | undefined;
   /** 请求本身带户外平面观察：户外包首轮就给，与现有户外工具闸同源。 */
   hasOutdoor: boolean;
   webReady: boolean;

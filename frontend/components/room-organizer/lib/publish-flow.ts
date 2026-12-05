@@ -8,10 +8,10 @@
  *   evaluatePublishBlockers；需要变更时在报告提需求，由集成方合入。
  */
 
-import type { BackendSnapshot } from '@/lib/backend-session';
-import type { RoomLayout } from './types';
 import { assetCloudStateOf, localAssetIdsInLayout } from './asset-cloud';
 import type { PublishGateSnapshot } from './project-manifest';
+import type { LayoutFloorsView } from '../../../lib/layout-frame-view';
+import type { BackendSnapshot } from '@/lib/backend-session';
 
 /** 预检阻塞项代码（接口约定 §2，按序短路展示，但清单允许并列多条）。 */
 export type PublishCheckCode =
@@ -76,7 +76,7 @@ export interface PublishStageNotice {
 export function evaluatePublishBlockers(input: {
   snapshot: BackendSnapshot;
   gate: PublishGateSnapshot;
-  layout: RoomLayout;
+  layout: LayoutFloorsView;
 }): PublishBlocker[] {
   const { snapshot, gate, layout } = input;
   const blockers: PublishBlocker[] = [];

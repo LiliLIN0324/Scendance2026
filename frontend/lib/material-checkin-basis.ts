@@ -1,8 +1,7 @@
 import { canonical } from '../../supabase/functions/_shared/domain';
 import { eventOperationTaskSchema, type EventOperationTask } from '../../supabase/functions/_shared/event-operations-contract';
 import { materialCheckinLedgerSchema, type MaterialCheckinLedger } from '../../supabase/functions/_shared/material-checkin-contract';
-import { productionPlanSchema } from '../../supabase/functions/_shared/production-plan-contract';
-import type { RoomLayout } from '../components/room-organizer/lib/types';
+import { productionPlanSchema, type ProductionPlan } from '../../supabase/functions/_shared/production-plan-contract';
 import { productionReferenceKey } from './production-plan';
 
 const idFields = new Set(['id', 'acquisitionId', 'targetId', 'supersedesId']);
@@ -14,9 +13,15 @@ function normalize(value: unknown): unknown {
   return value;
 }
 
+/** 只读视图（S3 路径 B）：本模块只读项目编号与制作计划。 */
+interface MaterialBasisSource {
+  id?: string | undefined;
+  productionPlan?: ProductionPlan | undefined;
+}
+
 /** Immutable related facts only: a change invalidates a task's old basis, never completes it or infers stock. */
 export function materialCheckinTaskBasis(
-  layout: RoomLayout, task: Pick<EventOperationTask, 'id' | 'objectIds'>, ledger?: MaterialCheckinLedger,
+  layout: MaterialBasisSource, task: Pick<EventOperationTask, 'id' | 'objectIds'>, ledger?: MaterialCheckinLedger,
 ): unknown | null {
   if (ledger === undefined) return null;
   const valid = materialCheckinLedgerSchema.parse(ledger);

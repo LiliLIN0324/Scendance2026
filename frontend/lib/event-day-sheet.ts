@@ -1,10 +1,16 @@
 import { DEFAULT_PLAN_TIME_ZONE } from '../../supabase/functions/_shared/plan-editor';
-import type { RoomLayout } from '../components/room-organizer/lib/types';
 import { taskTiming } from './event-day';
 import { isValidTimeZone } from './event-profile';
 import { eventProfileContext } from './event-profile-context';
 import { rosterSummary, type Roster } from './event-roster';
 import { latestDeclaration, type SupplierLedger } from './supplier-declarations';
+import type { LayoutEventView } from './layout-frame-view';
+import type { PlanEditorSettings } from '../../supabase/functions/_shared/plan-editor';
+
+/** 只读视图（S3 路径 B）：当天执行包只读活动名、方案设置、活动档案与流程单。 */
+export interface EventDaySheetSource extends LayoutEventView {
+  planSettings?: PlanEditorSettings | undefined;
+}
 
 /**
  * 当天执行包（P1-4）：纯 HTML/CSS，不联网、不带脚本、不落第二份数字。
@@ -16,7 +22,7 @@ const escape = (value: string): string => value.replace(/[&<>"']/g, char =>
 const SHANGHAI = DEFAULT_PLAN_TIME_ZONE;
 
 /** 方案时区优先，其次活动档案里已经确认过的时区，都没有或非法时用上海。 */
-export function planTimeZone(layout: Pick<RoomLayout, 'planSettings' | 'eventProfile'>): string {
+export function planTimeZone(layout: EventDaySheetSource): string {
   const fromPlan = layout.planSettings?.timeZone;
   if (fromPlan && isValidTimeZone(fromPlan)) return fromPlan;
   const fromProfile = layout.eventProfile?.timeWindow.value?.timeZone;
@@ -84,7 +90,7 @@ function deliveryIdentityLabel(delivery: DaySheetDeliveryIdentity | null | undef
 }
 
 export interface DaySheetInput {
-  layout: RoomLayout;
+  layout: EventDaySheetSource;
   roster?: Roster | undefined;
   suppliers?: SupplierLedger | undefined;
   generatedAt: string;

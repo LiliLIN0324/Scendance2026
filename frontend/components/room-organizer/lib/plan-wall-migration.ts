@@ -11,10 +11,10 @@
  *   由调用方经 `levelIdForFloor` 注入；缺省不写（不造假图层）。
  */
 
-import type { PlanPoint, PlanWall } from '../../../../supabase/functions/_shared/site-plan';
 import { framePoint, hexOrUndefined, makeFrame, type MigrationUuidGen } from './plan-migration-frame';
 import { inferWorkerZoneId } from './site-plan-routes';
-import type { RoomLayout } from './types';
+import type { PlanPoint, PlanWall } from '../../../../supabase/functions/_shared/site-plan';
+import type { LayoutFrameView } from '../../../lib/layout-frame-view';
 
 /** 与契约 `walls` 上限同值。 */
 const MAX_WALLS = 500;
@@ -53,7 +53,7 @@ function boundedOrUndefined(value: number | undefined, min: number, max: number)
 }
 
 export function migrateWalls(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
   boundary: readonly PlanPoint[],
   gen: MigrationUuidGen = () => crypto.randomUUID(),
   zones: readonly { id: string; polygon: readonly PlanPoint[] }[] = [],

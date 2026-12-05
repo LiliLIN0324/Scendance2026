@@ -12,18 +12,19 @@
  *   本轮不落 notes、不迁 plan，按条目在 `result.lossy` 如实标记。
  */
 
-import type { PlanFacility, PlanPoint } from '../../../../supabase/functions/_shared/site-plan';
-import type { FurnitureItem, RoomLayout } from './types';
-import { resolveFacilityTarget } from './plan-facility-mapping';
 import { firstModelSlug } from './asset-namespace';
-import { buildFacility, type PlanFacilityTemplate } from './site-plan-facilities';
-import { inferWorkerZoneId } from './site-plan-routes';
+import { resolveFacilityTarget } from './plan-facility-mapping';
 import {
   framePoint,
   hexOrUndefined,
   makeFrame,
   type MigrationUuidGen,
 } from './plan-migration-frame';
+import { buildFacility, type PlanFacilityTemplate } from './site-plan-facilities';
+import { inferWorkerZoneId } from './site-plan-routes';
+import type { FurnitureItem } from './types';
+import type { PlanFacility, PlanPoint } from '../../../../supabase/functions/_shared/site-plan';
+import type { LayoutFrameView } from '../../../lib/layout-frame-view';
 
 /** 纯函数层兜底占地（米）；与 `PLAN_PROP_SIZE.misc` 同值。 */
 const FALLBACK_WIDTH = 2;
@@ -174,7 +175,7 @@ function withSpecFields(facility: PlanFacility, item: FurnitureItem): PlanFacili
 }
 
 export function migrateFacilities(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
   boundary: readonly PlanPoint[],
   gen: MigrationUuidGen = () => crypto.randomUUID(),
   zones: readonly { id: string; polygon: readonly PlanPoint[] }[] = [],

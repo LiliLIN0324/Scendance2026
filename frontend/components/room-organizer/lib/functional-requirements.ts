@@ -1,7 +1,15 @@
+import { STAGE_PLATFORM_ASSET_ID } from './stage-platform-plan';
 import { isStructuralMarker } from './structural-layout';
 import { ringFitsFootprint } from './zones';
-import type { FurnitureItem, RoomLayout, RoomZone } from './types';
-import { STAGE_PLATFORM_ASSET_ID } from './stage-platform-plan';
+import type { FurnitureItem, RoomZone } from './types';
+import type { Scene } from '../../../../supabase/functions/_shared/domain';
+import type { LayoutFrameView } from '../../../lib/layout-frame-view';
+
+/** 只读视图（S3 路径 B）：功能核对只读宽高、楼层与后端场地形状。 */
+interface FunctionalLayoutSource extends LayoutFrameView {
+  backendVenue?: Scene['venue'] | undefined;
+  backendSceneV2?: Extract<Scene, { schemaVersion: 2 }> | undefined;
+}
 
 export type FunctionalKind = 'checkin' | 'stage';
 export type FunctionalNeeds = { checkin: boolean | null; stage: boolean | null };
@@ -46,7 +54,7 @@ function zoneMatches(zone: RoomZone, kind: FunctionalKind): boolean {
   return kind === 'checkin' ? /(签到|报到|接待)(区|处|点)/.test(name) : /(舞台|讲台)(区|区域)/.test(name);
 }
 
-function zoneWithinBounds(zone: RoomZone, layout: RoomLayout): boolean {
+function zoneWithinBounds(zone: RoomZone, layout: FunctionalLayoutSource): boolean {
   if (![layout.width, layout.height].every(Number.isFinite)
     || layout.width <= 0 || layout.height <= 0) return false;
   if (!ringFitsFootprint(zone.polygon, layout.width, layout.height)) return false;
@@ -55,7 +63,7 @@ function zoneWithinBounds(zone: RoomZone, layout: RoomLayout): boolean {
 }
 
 /** 检查候选内的功能语义；几何、可达性、服务能力与安全另行核验。 */
-export function checkFunctionalRequirements(layout: RoomLayout | undefined, floorIndex: number, needs: FunctionalNeeds): FunctionalCheck[] {
+export function checkFunctionalRequirements(layout: FunctionalLayoutSource | undefined, floorIndex: number, needs: FunctionalNeeds): FunctionalCheck[] {
   return (['checkin', 'stage'] as const).map(kind => {
     const label = kind === 'checkin' ? '签到' : '舞台';
     const need = needs[kind];

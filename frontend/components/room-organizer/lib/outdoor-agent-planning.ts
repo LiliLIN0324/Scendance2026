@@ -440,8 +440,10 @@ export function clearForObject(
     )
   )
     return false;
+  // 只有「贴地覆盖物」（地垫 / 铺道板 / 地毯）能垫在道路下面。舞台台面虽然也按 ground 层叠放，
+  // 但它是抬高的台子——主通路压过去等于人从台上穿，必须照旧拦下（2026-12-05 回归：原按 layer 判会放过舞台）。
   if (
-    layer !== 'ground' &&
+    !isGroundCoverFacility(facility) &&
     plan.routes.some((r) =>
       outdoorCorridorStrips(r.points, (r.widthM ?? 3) + (packed ? 0.2 : 1)).some((strip) =>
         outdoorRingsOverlap(ring, strip),

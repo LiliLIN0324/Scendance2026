@@ -4,7 +4,12 @@
  * and dxf.ts stay pure so they run in the Node test environment.
  */
 
-import type { FloorLayout, RoomLayout } from '../types';
+import type { FloorLayout } from '../types';
+
+/** 只读视图（S3 路径 B）：文件名只读活动名。 */
+interface PlanExportNameSource {
+  name?: string | undefined;
+}
 
 /** Lowercase, alphanumeric-and-dashes slug for filenames; never empty. */
 export function slugify(input: string, fallback = 'plan'): string {
@@ -18,8 +23,8 @@ export function slugify(input: string, fallback = 'plan'): string {
 }
 
 /** `<layout-name>-<floor-name>.<ext>`, e.g. `my-home-ground-floor.svg`. */
-export function planExportFileName(layout: RoomLayout, floor: FloorLayout, extension: string): string {
-  return `${slugify(layout.name, 'layout')}-${slugify(floor.name, 'floor')}.${extension}`;
+export function planExportFileName(layout: PlanExportNameSource, floor: FloorLayout, extension: string): string {
+  return `${slugify(layout.name ?? '', 'layout')}-${slugify(floor.name, 'floor')}.${extension}`;
 }
 
 /** Trigger a text-file download via Blob + object URL. */

@@ -6,7 +6,7 @@ import { LEGACY_GROUND_KEYS, legacyGroundOf, type LegacyLayoutGround } from './l
  * 贴地底图的「正源 ↔ 旧字段」换算（B4，2026-11-25）。
  *
  * 正源：`plan.ground`（随 plan 落库、跨设备一致）。
- * 旧字段：layout 上那六个键——已从 `RoomLayout` 类型删除，只在盘上的老方案里存在，
+ * 旧字段：layout 上那六个键——已从旧壳 layout 类型删除，只在盘上的老方案里存在，
  * 由 `lib/legacy-ground.ts` 这一个口读出来、迁进正源，随后整键擦掉。
  *
  * 只做纯换算，不读写存储。

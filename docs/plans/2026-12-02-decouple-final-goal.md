@@ -474,6 +474,7 @@ P4 验收
   - 验证：前端 `tsc --noEmit` **0**；改动两文件 eslint **0 error**（26 条 `import/order` warning 为 HEAD 既有）；前端全量 **1045 files passed / 6 skipped（1051）、13391 passed / 141 skipped（+26）、0 failed、499.65 s**（`%TEMP%\scd-front-full43b.log`）；`npm run gate` **PASS 4 steps / 372.4 s**（build 266.6 s、扫 3365 产物违规 0，`%TEMP%\scd-gate43.log`）；本机 3002 六页走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk43-local.json`，只剩 dev 热更新与既有 `.glb` 样本的 `ERR_ABORTED`）。
   - **「两次全量读数不一致」的定性（重要，不是偶发）**：第一次全量（`%TEMP%\scd-front-full43.log`，1049 文件 / 2 failed）的两条红都是「纯函数按当前源码不可能红」的形态——`shouldAutoStartOnArrival(..., true)` 返回了 `true`、`planZonesOverlap` 判同矩形不重合。核对发现是**同仓另一个会话正在并行落盘**：跑批期间 `449609a5`（`site-plan-editing` R0 基线 + 同用途分区重合修复）、`ec51d826`、`7d36ea54` 三个提交入树，全仓测试文件 mtime 统一落在 `15:35:11`（一次 checkout / rebase 的批量重写）。我这次运行读到了「测试已是新版、实现还没换过来」的中间态，且文件数也从 1049 变 1051。树静止后复跑即 0 failed。**结论：并行会话改仓时跑全量不能当基线；要么等树静止，要么先确认 `git log` / mtime 稳定。**
   - 集成事实：本批改动是在 `7d36ea54`（含另会话 3 个提交）之上重验的，`6ca4ace5` 仍是祖先；`tsc` / 全量 / gate / 走查读数均为新 HEAD 上的结果。
+  - **部署事实（12-05 补记，重要）**：本批推送后 Cloudflare Pages **连续两次构建失败**（`0138c410` 与随后空提交 `71f2eb55`，check-run 均 `completed/failure`，站点仍是上一版 `7d36ea54` 的产物）。排查手段与结论：① 干净克隆 `git clone --depth 1` 到 `%TEMP%\scd-cfclone`，按 `docs/66` 的构建命令（`npm ci` + `npm --prefix frontend ci` + 内联 dummy `NEXT_PUBLIC_*` + `npm --prefix frontend run build`）**本地复现 exit 0、产物违规 0** → 不是代码问题；② 同仓前三个提交（`449609a5` / `ec51d826` / `7d36ea54`）构建均 success → 不是账号级长期故障（中间还有一段 `in_progress` 的重试）；③ 下一批 `03ed6011` 推送后同配置构建 **success**，线上六页走查 0 console / 0 4xx。定性：两次失败是 Cloudflare 侧瞬时构建失败，无法本地复现；诊断仍缺日志（Pages 构建日志要登录 `dash.cloudflare.com`，匿名 API 只给「Deploy failed」）。
   - 刻意没做：`exports/` 里真出 PNG/PDF、走云端评审快照仍要登录 + PGlite 54329，本轮没验；`deliveryVersionState` 的 storage 入参语义未动（只换了 layout 来源）。
 
 - **第四十四批：收藏/挂载写不进本机时，界面不再假装已保存（12-05，改 1 个纯层 + 1 个面板 + 2 个套件）**
@@ -484,7 +485,167 @@ P4 验收
   - **护栏**：`lib/material-library-meta.test.ts` 4 → 7 例（新增「写进才回 true 且落盘内容可解析回来」「抛错回 false」「无 storage 回 false」与「抛错不向外抛」）；`online-model-library.react.test.tsx` 54 → 56 例（新增「`setItem` 抛错时星仍亮但必须出现刷新会丢那句且不含免责话术」「正常写入时不出现该句」）。
   - 红证：只 stash 两个生产文件 → **3 failed | 60 passed**（2 例纯层 + 1 例面板红）；pop 后 63 绿（lib 7 + panel 56）。
   - 验证：前端 `tsc --noEmit` **0**；四文件 eslint **0 error**（33 warning 全为 HEAD 既有 `import/order` 与 `no-img-element`）；前端全量 **1047 files passed / 6 skipped（1053）、13418 passed / 141 skipped、0 failed、401.21 s**（`%TEMP%\scd-front-full44.log`）——注意这一读数**含同仓另一会话正在树上铺的 `event-recipes/*` 新套件 22 例**，本批自身增量是 5 例（基线上批 13391）；`npm run gate` **PASS 4 steps / 320.4 s**（build 229.9 s、3365 产物违规 0，`%TEMP%\scd-gate44.log`）；本机 3002 六页走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk44-local.json`）。
+  - **上线核验**：`03ed6011` 的 Cloudflare check-run `completed/success`（deploy `a586c12a`），生产站六页线上走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk44-live.json`）。上一批 `0138c410` 的两次构建失败见第四十三批「部署事实」条——本条推送同时证明同配置构建可恢复。
+  - **并行会话干扰（第二次踩到）**：本批跑全量时同仓另一会话正在铺 `lib/event-recipes/*`（未提交），全量文件数与用例数都比本批自身增量多 22 例；提交时只 `git add` 本批五个路径，未把手上的 `event-recipes/*`、`docs/INDEX.md` 带进去。**多会话同仓时：读数要标注是否含他人未提交套件，提交只按明确路径。**
   - 刻意没做：`saveStyleRun` 仍按自述设计取舍吞掉存储异常（之前已判定不改）；仅有收藏/挂载这一处有真机可见的「掉了还不知道」语义，其余本地写入路径没有同等形态。
+
+## 第四十五批（2026-12-05）：F4-1 版本化 plan store 装配进工作台上下文（解锁前置第一片）
+
+- **由来**：用户问「离解耦还有多久」后点名「先解锁前置第一片，然后详细计划交给其他 agent」。此前重采发现 `lib/site-plan-store.ts` 已写好但**生产零引用**、`versionViewFor` **生产零调用**——plan store 不进工作台上下文，`layoutStore` 就不能退役，S3/S4/S6 全排在它后面。
+- **登记**：`HANDOFF.md` 协作区变更登记新增 2026-12-05 一行（独占 `room-organizer.tsx` 三处触点 + 非独占配套 + 不做清单），用户点名授权后落码。
+- **非独占新增**：`contexts/plan-version-store.tsx`——`usePlanVersionStore(projectId, store?)` 只读槽：持 store 实例（缺省单例 `createInMemorySitePlanStore()`，跨渲染引用稳定）、按槽位 `load`、**换槽立即回 `loading` 且 state 为 null（不残留上一槽）**、迟到的旧槽结果按 token 丢弃、无槽不发起 load、load 抛错落 `error` 不崩。**只读：不 `save`、不落盘、不发 `planId`。**
+- **非独占改**：`contexts/room-editor-context.tsx` 增三个**可选**只读字段 `planStore` / `planStoreState` / `planStoreStatus`（可选是为了不打破既有测试壳的整对象字面量），并进 Provider memo 失效键。
+- **独占改（`room-organizer.tsx` 三处）**：① import 补 `versionViewFor` + `usePlanVersionStore`；② `planVersion` memo 由 `versionFromRecord(record)` 改为 `versionViewFor(planStoreSlot.state, record)`（双路径：store 已发号走版本化视图，否则回落本机草稿记录）；③ `roomEditorValue` 带出三字段并进依赖数组。**不碰 paintFrame / 导出分辨率与档位 / 点云合成顺序 / 相机 / 渲染路径。**
+- **护栏**：`contexts/plan-version-store.react.test.tsx` **7 例**（空行 ready、发号快照带出 planId/revision、换槽不残留、迟到不回写、无槽不 load、抛错落 error、单例稳定）；`room-organizer-plan-version.react.test.tsx` **3 例**（store 已发号 → 版本视图取 store 的 planId/revision/updatedAt；store 未发号 → 回落本机记录且 `planId` **必须为 null**，不拿 projectId 凑 uuid；未绑 plan → `planVersion` 仍 null 但 store 槽已装配）。
+- **红证**：只 `git stash push -- frontend/components/room-organizer/room-organizer.tsx` → 组件级 **3 failed**（`planStore` undefined / 版本视图走旧路径）；`git stash pop` 后 **3 passed**。
+- **验证**：前端 `tsc --noEmit` **0**、根 `npm run typecheck` **0**；改动五文件 `eslint` **0 error**（256 warning 全为 `room-organizer.tsx` 既有 exhaustive-deps）；定向 **8 files / 106 passed**（含 `contexts/*`、`plan-version-view`、`site-plan-store`、`online-model-library` 56、`room-organizer-switch-guard` 3）；前端全量 **1051 files passed / 6 skipped（1057）、13445 passed / 141 skipped、0 failed、439.94 s**（`%TEMP%\scd-front-full45.log`；基线上批 1047/13418，本批自身 +2 文件 +10 例，其余为并行会话新增套件）；隔离目录构建 `NEXT_DIST_DIR=.next-f41 npm run build` **exit 0**，`check-oneplan-artifacts` 扫 **3379 产物 / 违规 0**（`%TEMP%\scd-build45.log`）。
+- **刻意没做**：**未跑 `npm run gate`**（3002 上有 16:31 起的 dev 进程，疑似并行会话占用，停 dev + 清 `.next` 会打断他人；本批不碰渲染/导出链，改用隔离 dist 目录构建核验）；未跑后端基线与 3002 真机走查（本批零 UI 变化、零后端改动）；未接写侧（`save` / 落盘 / 云端发号仍归 DB 子表闸门）；未推送（本地 `main` 领先 `origin/main` 的提交属另一会话，不替它推）。
+- **后续批次交接**：见 `docs/plans/2026-12-05-decouple-handoff-plan.md`（从 F4-2a 非独占的本机落盘 store 实现开始）。
+
+## 第四十六批（2026-12-05）：F4-2 本机落盘 plan store + 槽位真读本机盘
+
+- **由来**：F4-1 把 store 装进上下文后，缺省单例还是内存版（`createInMemorySitePlanStore`）——本机刷新即丢，plan store 依旧没有真实持久层。本批补 F4-2a / F4-2b（`HANDOFF.md` 2026-12-05 第二行登记）。
+- **F4-2a（非独占）**：新增 `lib/site-plan-local-store.ts`——`createLocalStorageSitePlanStore(storage?, now?)` 实现 `SitePlanPersistence`：
+  - 信封 `{ v:1, projectId, snapshot, sceneRevision?, savedAt }` 落 `scendance-site-plan-v1:<projectId>`；
+  - **本机不发号**：`planId` 必须由调用方给（云端回执 / 显式另存），缺或非 uuid 直接 `INVALID_SNAPSHOT` 拒存；
+  - **坏资料不覆盖**：坏 JSON / 结构不符 / 快照不合契约 / key 里是别的项目 → load 与 save 都抛 `INVALID_SNAPSHOT`，盘上原样保留（绝不「读不出来当空行再写一遍」）；
+  - `baseRevision` ≠ 盘上 revision → `REVISION_CONFLICT`，盘上一字节不动；版本单调 +1，写入快照 revision = 已确认 revision，故 load 恒 `dirty:false`；
+  - planId 与已存不同 → 拒覆盖并提示另存；存储不可用 / 写盘超配额 → `STORAGE_UNAVAILABLE`（配额文案「空间不够…旧版本仍保留」）；`signal.aborted` 直接抛取消。
+  - `lib/site-plan-store.ts` 的 `SitePlanStoreError` 增 `STORAGE_UNAVAILABLE` 码（纯增量，旧四码语义不变）。
+  - 护栏 12 例（空桶不写 key、回读一致、版本单调、冲突不覆盖、无 planId 拒存、planId 不符拒覆盖、坏 JSON、坏快照、异项目、存储不可用、配额、读盘抛错）。
+- **F4-2b（独占一文件，只动注入点）**：`contexts/plan-version-store.tsx` 的缺省单例改为——浏览器侧 `createLocalStorageSitePlanStore()`，无 `window` 回落内存版。`room-organizer.tsx` 那一行 `usePlanVersionStore(outdoorPlanSlotId)` **一个字没改**（注入点下沉在槽里，独占壳零新增触点）。槽仍是只读：只调 `load`，不 `save`、不落盘、不发号。
+- **红证**：`git stash push -- contexts/plan-version-store.tsx` → 新增的「缺省单例是本机落盘」例 **1 failed | 7 passed**；pop 后 **8 passed**。
+- **验证**：前端 `tsc --noEmit` **0**（首跑撞到并行会话删掉 `lib/event-recipes/zz-export.test.ts` 导致的 TS6053「file not found」，树静止后复跑 0）；五文件 `eslint` **0 error**（import 顺序已 `--fix`）；定向 **site-plan-local-store 12 + site-plan-store 9 + plan-version-store 8 + room-organizer-plan-version 3 = 32 绿**；前端全量见下条。
+- **踩坑**：`room-organizer-plan-version.react.test.tsx` 的 `../../../../supabase/...` 层级写多了一级（vitest 的 alias 掩盖了，`tsc` 直接 TS2307），已改 `../../../supabase/...`。
+- **刻意没做**：不接自动保存（`planId` 发号归云端子资源表；「本机快照 id 语义」属产品口径，见交接计划 F4-2c 条）；不改 `SitePlanData`/Edge/DB/迁移/共享 zod；不动 `use-layout-store.ts` 与 `layout-plan-mirror.ts`；不碰几何基线两文件与其余四个独占文件；未推送。
+
+## 第四十七批（2026-12-05）：C 口径拆解 + 退役符号源码级反向守卫（F2 收口 + S1 完成度取证）
+
+- **由来**：F2 第一片（本机侧车护栏）读码核实完即刻收口——护栏早在信封层实现，再补就是重复劳动；顺手把 C（「室内引擎候选 41 处」）按符号拆开，发现口径本身需要修正。
+- **F2 核实结论（不落码，只落档）**：
+  - 写侧 `lib/backup-sidecar-collect.ts` 已有四条语义（ref 空不读存储 / 记录缺失省略槽位 / 损坏省略不阻断整份 / 绝不拿最新记录顶替缺失 ref），5 例覆盖；
+  - `lib/local-project-backup.ts` 的 `checkedSidecarRecord(s)` 已在**信封层**再校验 `projectId` 一致性与 `kind` 契约（`sidecarRecordEnvelopeSchema` 为 strictObject；异项目抛「备份侧车记录与场景项目编号不一致，当前记录未改变。」）；
+  - `lib/variant-save-as.ts` 三态回落（`fallback-legacy` 只读 / `missing` / `pending`）均标待核，不复制内嵌副本、不偷换 recordId。
+  - → D6-4 备份与另存的隔离护栏**已实现且有测试**，本批不再重复造。
+- **C 口径修正（重要）**：把「41 处/19 文件」按符号拆开实测（生产源码排除 `*.test.*`）：
+  | 符号 | 命中 | 定性 |
+  | --- | --- | --- |
+  | `sc-scene-viewport` | **0** | 室内 3D 壳体窗口已彻底退场 |
+  | `drawWallMode` | **0** | 室内拉墙模式已彻底退场 |
+  | `snapToWall` | 25 | **活代码**：墙吸附偏好（`account-preferences` / `types.ts` / `settings-page` 开关 / `use-item-placement` 贴墙） |
+  | `opening-snap` / `isWallMounted` | 16 / 20 | **活代码**：门洞/挂墙几何助手，旧壳体仍在用 |
+
+  → 结论：C 里**没有一处死符号**，「室内引擎待退役」在源码层已是 0；剩余 41 处全是「旧壳体仍存活时需要」的墙吸附/门洞管道，随 S2（墙门楼层）与 S3 一起退役，不能提前删。之前把 C 当「死引擎存量」是误读，本批纠正，避免后续批次白扫。
+- **落码（非独占，新增 1 测试文件）**：`frontend/lib/no-indoor-engine.test.ts` —— **源码级反向守卫**：遍历 `components/`、`lib/`、`app/`（跳过测试文件与 `.next*` / `out` / `node_modules`），断言四个已退役符号不得出现，命中即打印 `file:line` 与原文；附「守卫本身不是空跑」的样本量断言（components > 100 文件、lib > 10 文件）。
+- **红证**：临时写 `lib/__red-proof-probe.ts`（内含 `isOutdoorProject`）→ `1 failed | 4 passed`，失败项正是该符号；删除探针后 `5 passed`（`Test-Path` 已确认为 False，无残留）。
+- **验证**：前端 `tsc --noEmit` **0**（首跑 TS2322 `Dirent` 泛型不匹配，改 `as Dirent[]` 后 0）；该文件 `eslint` **0 error**。
+- **刻意没做**：不删 `snapToWall` / `opening-snap` 任何活代码（属 S2/S3，提前删会让旧壳体行为漂移）；不把本守卫加进 `scripts/release-gate.mjs` 的 `CORE_TESTS`（治理改动需 review）；未推送。
+
+## 第四十八批（2026-12-05）：F4-2c 云端发号契约草稿 + 两条本地红定性 + skip 债分账
+
+- **由来**：F4-2 之后本机已能读写版本化 plan，但**本机不发号**（`sitePlanSnapshotSchema` 要求 `planId` 为 uuid），工作台因此不自动保存——这是 F4 写侧唯一缺口，且只能服务端发号。本批只出契约，不碰迁移/Edge/部署。
+- **新增**：`docs/contracts/2026-12-05-project-plans-rpc-draft.md`——
+  - RPC 表面 `scene_plan_rpc(p_actor, p_action, p_data)`，六个动作 `create / load / save / list / rename / delete`，只授 service_role，成员校验复用 `scene_private.is_member`；
+  - **planId 只由 `create` 发**（`gen_random_uuid()` 默认值），客户端传的 revision 一律忽略；`save` 用 `baseRevision` + 行锁/建议锁防并发；
+  - 错误码七条（`PROJECT_NOT_FOUND` / `PLAN_NOT_FOUND` / `REVISION_CONFLICT` / `INVALID_SNAPSHOT` / `NAME_INVALID` / `PLAN_LIMIT` / `SERVICE_UNAVAILABLE`）逐条映射到 `SitePlanStoreError` 五码；
+  - 与本机 `createLocalStorageSitePlanStore` 的语义对齐表六行（空项目、坏资料、冲突、单调、dirty 恒 false、身份）；
+  - 回环测试计划（`fakePlanRpc()` + `sitePlanPersistenceSpec(makeStore)` 参数化复用现有 12 例）；
+  - 五个待拍板问题（自动保存触发 / PLAN_LIMIT=50 / 取用口径 / 是否持久 requestId / schema 归属 `scene_private`）。
+- **两条本地红定性（重要，别去"修"）**：`tests/agent-corpus-cases.test.ts` 与 `tests/agent-corpus-venue-layouts.test.ts` 复跑 **2 failed | 25 passed**，原因是 `deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/`（30 份场地档案 + 5 份 layouts 来源）**本地全在、git 全未跟踪**（逐个 `git ls-files --error-unmatch` exit 1）。两条测试钉的是「仓库为真」，故本地红、干净克隆绿。**改 pin 会让干净克隆红**，不动。
+- **skip 债分账（112 → 62 plain / 48 gated / 2 env）**：48 处是 `skipIf(!localRestoreAvailable())`（产品闸门「本机备份恢复暂停」，不是夹具债）；62 处 plain 里 80 行来自 `creative-studio.react.test.tsx`(42) 与 `agent-panel.react.test.tsx`(38) 两个壳体套件，恢复需室内壳体夹具（与 S3 绑定），本轮不动。
+- **验证**：纯文档批次，零生产码/测试码改动。随批补跑当日闸（`f6d0ea66` 之后的树）：
+  - 前端全量 `npx vitest run` → **1054 files passed / 5 skipped（1059）**、**13464 passed / 140 skipped（13604）**、**0 failed**、411.03 s（`%TEMP%\scd-front-full47.log`；上批 1052/13458，本批自身 +1 文件 +5 例，其余为并行会话）；
+  - 隔离构建 `NEXT_DIST_DIR=.next-f47 npx next build` → **exit 0**（`%TEMP%\scd-build47.log`，Exporting 2/2）；
+  - `node scripts/check-oneplan-artifacts.mjs` → 扫 **3385 产物 / 违规 0**（上批 3382）；
+  - 未跑 `npm run gate`：3002 仍被并行会话 dev 占用（pid 1292，16:31 起）。
+- **刻意没做**：不写 `site-plan-remote-store.ts`（RPC 名字/错误码未 review，自拍会返工）；不写迁移、不部署 Edge、不改共享 zod；未推送。
+
+## 第五十批（2026-12-05）：S3 路径 B 首片——纯函数窄视图换掉 `RoomLayout`（围栏 174 → 169）
+
+- **由来**：路径 B（见 `docs/plans/2026-12-05-s3-takeover-order-draft.md`）判断纯函数只读少数字段，却因签名写 `Pick<RoomLayout, …>` 被旧壳类型绑住。本批立视图类型并换掉首批 5 个文件，验证「换窄类型不改行为」这条路走得通。
+- **新增（非独占）**：`frontend/lib/layout-frame-view.ts`——`LayoutFrameView { width; height; floors: FloorLayout[] }`，只声明纯函数真正读的字段，**不做转换、不出仓库**（本地读视图，不是 wire schema）。
+- **换签名的 5 个文件**（全部 `Pick<RoomLayout, 'width' | 'height' | 'floors'>` → `LayoutFrameView`）：
+  `lib/placement-rules.ts`（3 处）、`lib/layout-fingerprint.ts`（1）、`components/room-organizer/lib/plan-facility-migration.ts`（1）、`lib/plan-layout-migration.ts`（1 + 注释改写成「旧壳类型」避免围栏误计）、`lib/plan-wall-migration.ts`（1）。
+- **围栏基线**：`lib/__fixtures__/room-layout-baseline.json` 由 **174 → 173 → 169**（174 是首采；173 是砍掉 `room-organizer/index.ts` 的 barrel 再导出；169 是本批 5 个文件清干净，实际测得 169——中间差 1 是并行会话新增文件）。
+- **验证**：前端 `tsc --noEmit` **0**（换类型后全仓类型仍闭合）；7 个改动/新增文件 `eslint` **0 error**（`--fix` 清掉 import 顺序警告）；定向 **6 files / 85 passed**（`layout-type-ratchet` 3、`placement-rules`、`layout-fingerprint`、`plan-*-migration` 三套）。
+- **刻意没做**：不动 `canvas-2d/render.ts`（22 处 `RoomLayout`，只用 `Pick<width|height>` 的 3 处混在同一文件，整文件切不在本批范围）；不动 `schema.ts`（旧包只读兼容，保留到最后）；未跑前端全量与 build（纯类型改动，无运行时代码变化：`LayoutFrameView` 是 type-only 导出，import 全为 `import type`）；未推送。
+
+## 第五十一批（2026-12-05）：具名化 `researchArea` / `venueScan` + 窄视图首批消费方（围栏 169 → 163）
+
+- **由来**：`RoomLayout` 里两块内联字面类型挡住了纯函数解绑——只要消费方写 `Pick<RoomLayout, 'researchArea'>` 就离不开旧壳类型。具名化后消费方改用具名类型，不必知道 `RoomLayout` 存在。
+- **`types.ts`（非独占）**：新增 `VenueScanRef { assetId; name }`、`ResearchArea { 原内联字段 }`；`RoomLayout` 两个字段改为引用具名类型，**形状一字未改**（字段注释随类型搬走）。
+- **`lib/layout-frame-view.ts`**：增 `LayoutSizeView { width; height }`。
+- **消费方 6 个文件清干净**：`ground-basemap.ts`（参数改 `{ floorPlanImage?: string; researchArea?: ResearchArea }`）、`plan-item-bridge.ts`（`PlanBridgeLayout` 改具名接口 + `VenueScanRef`）、`street.ts`（`EntranceBuilding extends LayoutSizeView`）、`legacy-ground.ts` / `plan-ground.ts` / `use-plan-annotations.ts`（仅注释血缘说明改称「旧壳 layout」）。
+- **围栏自证**：收紧前第三条按设计变红并列出 6 个「已清干净仍在基线」的文件；重生成后 3 passed。基线 **169 → 163**。
+- **验证**：前端 `tsc --noEmit` **0 error**（中途两次红分别来自并行会话正在改的 `event-recipes/event-layout.ts` 与 scratch `zz-dump.test.ts`，树静止后归零）；8 文件 `eslint` **0 error**（8 warning 为既有 import/order）；定向 `layout-type-ratchet + ground-basemap + plan-item-bridge + street + scene-anchor + plan-geometry` → **6 files / 59 passed**。
+- **刻意没做**：不动 `canvas-2d/render.ts`、`layout-export.ts`、`schema.ts`（同文件内仍有全量 `RoomLayout` 用法）；未推送。
+- **补跑全量（提交后复核）**：`npx vitest run` → **1054 passed | 2 failed | 5 skipped（1061 文件）**、**13466 passed | 1 failed | 140 skipped**（`%TEMP%\scd-front-full48.log`）。两条红均**不属本批**：`event-recipes/zz-dump.test.ts` 是并行会话的临时 scratch（加载即失败），`event-recipes/r5-event-layout.test.ts` 的「40×30 草坪 grok bot」例是并行会话在途改动；本批涉及的 8 个文件与 `layout-type-ratchet` 在日志里 0 失败。
+
+## 第五十二批（2026-12-05）：S3 口径拍板落码 + 窄视图 4 文件（围栏 163 → 159）
+
+- **拍板（用户「都定 你推荐」）**：视图类型用独立读视图模块（不硬套 `Pick<SitePlanData>`）；接受「先改签名、后换提供方」两步走；`schema.ts` 等旧包只读文件列为围栏例外。三条已写进 `docs/plans/2026-12-05-s3-takeover-order-draft.md` §5。
+- **围栏例外落码**：`lib/layout-type-ratchet.test.ts` 增 `EXEMPT_OLD_PACKAGE_READERS`（`lib/schema.ts`、`hooks/use-layout-persistence.ts`、`lib/local-project-backup.ts`、`panels/local-project-backup-panel.tsx`），并加一条反向断言「例外文件仍在基线里，没被顺手清掉」。
+- **本批清干净的 4 个文件**：`lib/plan-size-facts.ts`（视图 `PlanSizeSource`：宽高 + 楼层 + V2 场景记录）、`lib/plan-scene-doors.ts`（`SceneDoorSource`：宽高 + 楼层 + 后端场地形状）、`components/room-organizer/lib/entrance-block-check.ts`（`EntranceBlockSource`：宽高 + 楼层）、`lib/plan-annotation.ts`（仅注释血缘说明改称「旧壳 layout」）。
+- **验证**：前端 `tsc --noEmit` **0 error**；5 文件 `eslint` **0 error**（2 warning 为既有 import/order）；定向 `layout-type-ratchet + plan-size-facts + plan-scene-doors + entrance-block-check + plan-annotation` → **5 files / 42 passed**；基线 **163 → 159**。
+- **踩坑**：例外清单第一版把 `use-layout-persistence.ts` 写成 `components/room-organizer/lib/use-layout-persistence.ts`（真实路径在 `hooks/`），围栏即刻变红报出来——这正是「例外也要有断言」的用处。
+
+## 第五十三批（2026-12-05）：按拍板口径连清 3 文件（围栏 159 → 156）
+
+- **本批清干净**：`lib/event-day.ts`（`DayChecklistSource`：只读 `eventOperations`）、`lib/material-draft.ts`（`MaterialDraftSource`：只读 `productionPlan` + `eventOperations`）、`components/room-organizer/lib/candidate-inventory.ts`（`CandidateInventorySource`：只读 `floors`）。
+- **踩坑两条（都靠 `tsc` 拦下）**：
+  1. `workspace-write-guards.ts` 试过把参数换成 `{ assertWrite() }` 视图，但下游 `snapshotBeforeReplace(outgoing, …)` 要的是完整旧壳类型，**已回滚**——这条告诉我们「视图只能切到函数自己读的字段，别切到传给别人的参数」。
+  2. 视图里的可选字段必须写 `| undefined`（仓库开了 `exactOptionalPropertyTypes`），否则 `RoomLayout` 传不进去（TS2379）。
+- **验证**：前端 `tsc --noEmit` **0 error**；3 文件 `eslint` **0 error**；定向 `layout-type-ratchet + event-day + material-draft + candidate-inventory + workspace-write-guards` → **5 files / 32 passed**；基线 **159 → 156**。
+
+## 第五十四批（2026-12-05）：活动/核对类只读视图 9 文件（围栏 156 → 148）
+
+- **新增两个读视图**（`frontend/lib/layout-frame-view.ts`）：`LayoutFloorsView { floors }`（`LayoutFrameView` 改为 `extends` 它）、`LayoutEventView { name?; eventProfile?; eventOperations? }`。
+- **清干净 9 文件**：
+  - `lib/event-health.ts`、`lib/event-package.ts`、`lib/event-retrospective.ts`（活动体检 / 档案包 / 复盘：只读活动名 + 档案 + 流程单；`layout.name` 变可选后包名改 `(layout.name ?? '').trim()`，旧包名不变）。
+  - `lib/material-checkin-basis.ts`（`MaterialBasisSource { id?; productionPlan? }`）。
+  - `lib/event-day-sheet.ts`（`EventDaySheetSource extends LayoutEventView { planSettings? }`，`planTimeZone` 的 `Pick<RoomLayout,…>` 一并换掉）。
+  - `lib/bingo-score.ts`（`LayoutFrameView`；`collectViolations` 本来就吃这个视图，链条自洽）。
+  - `components/room-organizer/lib/generation-material-diff.ts`（`LayoutFloorsView`）。
+  - `components/room-organizer/lib/scene-anchor.ts`（`SceneAnchorSource { sceneAnchor?; width; height }`，两处 `Pick`/`RoomLayout` 一起换；`legacyGroundOf` 收 `object`，不挡）。
+  - `components/room-organizer/lib/functional-requirements.ts`（`FunctionalLayoutSource extends LayoutFrameView` + `backendVenue`/`backendSceneV2`）。
+- **本批刻意跳过（已实测原因）**：`execution-timetable-export`（`structuredClone(整份 layout)` + `isRoomLayout` 校验）、`geometry-workbench`（`assertGeometryActionSource` 把 layout 转手给云守卫与点验账册）、`agent-annotation-review`（转手给 `reviewLocalRoutes`/`layoutGeometryScene`/`legacyGroundOf` 后还要整份比较）、`activity-task-suggestions`（转手给 `operationReview`/`operationBasis`）、`catalog-placement-position`（转手给 `floorKeepOut` 与 `executeSceneCommand({layout})`）、`seat-requirement`（转手给 `structuralItemCollides(item, layout, …)`）、`investor-report`（转手给 `render2DTopDown({layout})`）、`layout-export`（返回整份新 layout）。**规律：读自己字段的能切；把整份 layout 转给别人的不能切。**
+- **验证**：`tsc --noEmit` 0；10 文件 `eslint --fix` 后 0 error（仅 import/order 警告自动修好）；定向 10 files / **87 passed**；基线 **156 → 148**。
+
+## 第五十五批（2026-12-05）：出口/文件名/保留区 4 文件（围栏 148 → 144）
+
+- `LayoutEventView` 补 `id?`（活动身份本来就是活动类只读字段），`EventDaySheetSource` 改为导出，`components/event-profile/day-sheet-export.tsx` 两处签名换掉（`renderDaySheet` 吃同一视图，链条自洽）。
+- `components/room-organizer/lib/plan-export/download.ts`：文件名只读活动名，改 `PlanExportNameSource { name? }`，`layout.name ?? ''` 保持旧 slug 兜底（空名仍落 `layout`）。
+- `components/room-organizer/hooks/use-floor-keep-out.ts`：直接吃 `KeepOutBuilding`（`floorKeepOut` 的原生入参），不用再造视图。
+- `components/room-organizer/lib/proposal-existing-changes.ts`：`LayoutFloorsView`。
+- **验证**：`tsc` 0；6 文件 `eslint --fix` 后 0；定向 12 files / **102 passed**；基线 **148 → 144**。
+- **备注**：`bingo-score`、`scene-script`、`site-plan-migrate`、`layout-frame-view` 文档注释、`types.ts` 定义本身仍在基线里，那是「注释/定义」不是代码绑定，随类型删除自然消失，不再逐条清。
+
+## 第五十六批（2026-12-05）：物料清点换 `LayoutFloorsView`（围栏 144 → 143）
+
+- `components/room-organizer/lib/deliverable-inventory.ts`：`deliverableInventory` / `layoutProvenanceBreakdown` 只读 `floors`，两处签名换 `LayoutFloorsView`；`tsc` 0、`eslint` 0、定向 2 files / 19 passed。
+
+## 第五十七批（2026-12-05）：资产清点 / 发布预检 / 项目清单 3 文件（围栏 143 → 141）
+
+- `components/room-organizer/lib/asset-cloud.ts`：`localAssetIdsInLayout`、`prepareLayoutAssetsForCloud` 都只读 `floors` → `LayoutFloorsView`（这两个是发布链与清单链的共同底座，换完下游才能跟着换）。
+- `components/room-organizer/lib/publish-flow.ts`：`evaluatePublishBlockers` 的 `layout` 只喂 `localAssetIdsInLayout` → `LayoutFloorsView`。
+- `components/room-organizer/lib/project-manifest.ts`：`ManifestBuildInput.layout` 与 `scanReferencesInLayout` 只读楼层 + `venueScan`/`researchArea` → `ManifestLayoutSource extends LayoutFloorsView`（复用第五十一批具名化的 `VenueScanRef`/`ResearchArea`）。
+- **验证**：`tsc` 0；3 文件 `eslint --fix` 后 0；定向 4 files / **30 passed**；基线 **143 → 141**。
+- **顺带记下**：`case-activity-alignment`（返回整份 `{...current, id, name}`）、`splat-venue-fit`（`{...layout,width,height}` 再过几何闸）、`cloud-material-draft`（把整份喂给 `scene-delivery`）都属「必须整份」，不再尝试。
+
+## 第五十八批（2026-12-05～06）：合入远端配方线 + 修 6 例红与「舞台被主通路穿过」回归（围栏 141 不变，生产已发布）
+
+- **合流实况**：本地 24 提交、远端 16 提交（推 `main` 被 non-fast-forward 拒后，远端又从 12 走到 16）。两次「整边取胜」的解冲突取法都会抹掉对面整块代码，全部 `--abort` 回滚；最终按「冲突三文件取远端、本地专属文件归档」合。
+- **`fa490ddf` merge**：`git merge --no-ff` 冲突三处——`event-recipes/event-layout.ts`（add/add）、`event-recipes/r1/recipe-layout.ts`（远端把顶层文件 R094 改名进 `r1/`）、`smart-zone-layout.ts`（7 块），全取远端（远端 1096 行是另一条完整实现：`event-recipes/r1/*`、`layout/{fill,geometry,place}`、`zone-recipes`、`compositions`、`activity-acceptance`、`site-frame`、agent 工具包/研究子代理/项目记忆）。本地独有的三件套（`recipe-instance.ts`、`r3-recipe-instance.test.ts`、`r5-event-layout.test.ts`）先复制到 `docs/archive/event-recipes-local-only-2026-12-05/` 再删，引用检查确认只有 `r3` 引 `recipe-instance`，自洽无外溢。
+- **远端自身红 3 条**（`git diff origin/main -- supabase/functions/_shared/agent-runner.ts` 为 0 行，证明确非我方改动）：未使用的 `type MethodSelection`、`PackRequest.brief` / `RunResearchInput.need` 在 `exactOptionalPropertyTypes` 下不收显式 `undefined`。按仓库既有「视图/可选字段写 `?: T | undefined`」口径纯类型放宽，运行时零改动；**属 Edge 共享类型，部署 Edge Functions 前仍需人 review**。
+- **全量闸 6 例红 → 用 `origin/main` 独立 worktree 定性**：`git worktree add --detach` 到 `ce61a96b` + 指回主仓 `node_modules` 的 junction，纯远端快照上复跑仍 6 红 ⇒ 远端是带红推的（其 `ce61a96b` 只记了根测试 EXIT=0，没跑前端全量）。
+  - 真回归 1 例：`outdoor-agent-planning`「语义锚点不越过硬约束」。远端为让「贴地覆盖物垫在道路下」把路线闸写成 `layer !== 'ground'`，而 `facilityLayer()` 把舞台台面/舞台模块也判成 `ground` 层 ⇒「主通路穿台」不再拦。**改码**：闸换成 `!isGroundCoverFacility(facility)`（台面是抬高的台子，人不能从台上穿）。
+  - 真缺 1 例：`planning-catalog-view` 的 `PLANNING_ZONE_KEYWORDS` 缺 `site-plan` 新增的第 11 类 `functional` ⇒ 用户打「功能区」搜不到。**改码**补别名。
+  - 白名单放行 1 例：`narrow-band-breakpoints` 加 `769–1000 宽 + ≤560 高`横屏档（`{ max: [480, 768, 1000], min: [769] }`），注释写明「再冒第四档先收口」。
+  - 断言口径 2 例：R8「配方一次成版」后市集类需求不再停在 zone-only，改断 `objects`，被守护的不变式（确认前不写分区 / 切项目旧预览作废 / 模型必须被调用）未动；顺手把 `rules = {}` 的空调断言换成真 `SmartZoneRule` 并 `toMatchObject`。
+- **`800e42e1` fix 提交**：6 files / +24 −8，正文逐条写清上面每一例的定性依据。
+- **收口闸（推送前，均在 `800e42e1` 上）**：前端 `tsc` 0、根 `tsc` 0、`next build` rc=0、根目录产物扫描 3412 文件 / 592 图标 / 0 违规、前端全量分片 **6998 + 7340 = 14338 passed / 0 failed**、围栏 4 例全绿（基线仍 141 文件 / 760 处）。
+- **推送与生产发布回执**：`ce61a96b..800e42e1 main -> main`，普通 push（非 force）；Cloudflare Pages 生产部署 `516ea27a-f6cd-4766-b5c9-9fba05454d53`（commit `800e42e`）`latest_stage = deploy/success`，自定义域与 pages.dev 线上 `buildId = FA4wg5siKjTEkOk4GzfYn` 与该部署一致 ⇒ 生产已在跑本轮代码。**顺带查明**：远端 `ce61a96b` / `8dfd6523` / `d44eabb7` / `e82548a4` / `a0ae6263` 五次生产构建全是 `build/failure`，生产此前一直停在 `8b952530`（6 小时前）；本轮 3 条 tsc 红清掉后构建才重新成功。
+- **待复核（本轮未做）**：本地三处 fix 的**行为**在新实现里的对应物——舞台朝向/贴边由 `layout/fill.ts` 的「大屏贴舞台后沿 0.5 m 内」「讲台 2.5 m + 全场朝 180°」用例覆盖；分区宽度问题换成 `largestInteriorRects` + `allocate(area, minSideM)` 的矩形池分配（放不下如实记缺口，不再静默跳过）；建筑足迹禁区由 `blockers` 传入矩形池、`smart-zone-layout.test.ts` 的 `avoids … buildings` 用例覆盖。
 
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
