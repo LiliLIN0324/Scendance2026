@@ -72,6 +72,12 @@ export const agentContextSchema=z.strictObject({
   brief:z.string().max(12000).default(''),acceptedDecisions:z.array(z.string().max(1000)).max(20).default([]),
   recentMessages:z.array(z.strictObject({role:z.enum(['user','assistant']),text:z.string().max(3000)})).max(12).default([]),
   lastProposalExplanation:z.string().max(1200).optional(),
+  /**
+   * 历史偏好（项目记忆 / 工作室默认），由记忆读取方注入。
+   * 只作偏好，不作判据；与本次指令冲突时以本次指令为准（口径由 project-memory 统一渲染）。
+   * 旧客户端不发这个字段，行为不变。
+   */
+  memory:z.string().max(1200).optional(),
   priorRun:agentPriorRunSchema.optional(),
   seatingAllocation:agentSeatingAllocationSchema.optional(),
   seatingSpecs:agentSeatingSpecsSchema.optional(),
