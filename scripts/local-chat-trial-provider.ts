@@ -12,7 +12,7 @@ import {diagnoseBriefSchemaIssues,type SchemaDiagnostic} from './local-brief-sch
 
 // The proxy validates the declared tool surface; availability and permissions
 // remain the runner's responsibility. It does not itself execute any tool.
-const trialAgentTools=new Set(['get_scene','search_resources','search_places','inspect_zone','find_free_areas','prepare_seating_candidate','prepare_shared_seating_candidate','create_parametric_model','inspect_materials','customize_material','get_bom','validate_candidate','submit_candidates','start_lux3d_model','update_plan']);
+const trialAgentTools=new Set(['get_scene','search_resources','search_places','inspect_zone','find_free_areas','prepare_seating_candidate','prepare_shared_seating_candidate','create_parametric_model','inspect_materials','customize_material','get_bom','validate_candidate','submit_candidates','start_lux3d_model','update_plan','load_method']);
 
 export type TrialState='ready'|'running'|'awaiting_user'|'failed';
 export type TrialFailureCode='http_error'|'timeout'|'cancelled_or_upstream_timeout'|'network_error'|'response_too_large'|'response_empty'|'response_encoding'|'provider_non_json'|'provider_envelope_invalid'|'provider_reported_error'|'provider_incomplete'|'provider_tool_call'|'model_non_json'|'model_schema_invalid'|'model_evidence_mismatch'|'model_execution_claim'|'model_text_invalid'|'unknown_error';
