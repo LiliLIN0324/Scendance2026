@@ -16,7 +16,7 @@ import { ringBounds } from '../plan-ring-scale';
 import { planPointInRing, planRingsOverlap } from '../site-plan-editing';
 import { ringArea } from '../zone-polygon';
 import type { PlanFacility, PlanPoint } from '../../../../../supabase/functions/_shared/site-plan';
-import { builtinRegistry, type RecipeRegistry } from './registry';
+import { builtinRegistry, resolveComposition, type RecipeRegistry } from './registry';
 import { evaluateCapacity, evaluateQuantity } from './formulas';
 import { recipeAllocationKey, recipeSlotOf } from './types';
 import type {
@@ -172,6 +172,30 @@ function compositionEnvelope(composition: CompositionDef, catalog: FillZoneConte
 }
 
 /* ------------------------------ 主流程 ------------------------------ */
+
+/**
+ * 一个分区「最小可容纳」的横竖尺寸：取本区所有重复单元组合（含变体）的包络最大值。
+ * 给活动级布局用，避免把分区画得比一张桌子还小，然后怪填充器「放不下」。
+ */
+export function recipeEnvelope(
+  recipe: ZoneRecipeDef,
+  registry: RecipeRegistry,
+  catalog: FillZoneContext['catalog'],
+): { width: number; depth: number } {
+  const ids = [
+    recipe.unit?.composition,
+    ...Object.values(recipe.unit?.variants ?? {}).map((variant) => variant.composition),
+  ].filter((id): id is string => Boolean(id));
+  let width = 0, depth = 0;
+  for (const id of ids) {
+    const composition = resolveComposition(registry, id);
+    if (!composition) continue;
+    const envelope = compositionEnvelope(composition, catalog);
+    width = Math.max(width, envelope.halfW * 2);
+    depth = Math.max(depth, envelope.halfD * 2);
+  }
+  return { width, depth };
+}
 
 function paramsOf(recipe: ZoneRecipeDef, binding: RecipeBinding): Record<string, number> {
   const defaults = Object.fromEntries(recipe.params.map((param) => [param.key, param.designDefault]));
