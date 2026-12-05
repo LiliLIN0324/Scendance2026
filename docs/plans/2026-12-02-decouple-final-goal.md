@@ -578,7 +578,8 @@ P4 验收
 - **消费方 6 个文件清干净**：`ground-basemap.ts`（参数改 `{ floorPlanImage?: string; researchArea?: ResearchArea }`）、`plan-item-bridge.ts`（`PlanBridgeLayout` 改具名接口 + `VenueScanRef`）、`street.ts`（`EntranceBuilding extends LayoutSizeView`）、`legacy-ground.ts` / `plan-ground.ts` / `use-plan-annotations.ts`（仅注释血缘说明改称「旧壳 layout」）。
 - **围栏自证**：收紧前第三条按设计变红并列出 6 个「已清干净仍在基线」的文件；重生成后 3 passed。基线 **169 → 163**。
 - **验证**：前端 `tsc --noEmit` **0 error**（中途两次红分别来自并行会话正在改的 `event-recipes/event-layout.ts` 与 scratch `zz-dump.test.ts`，树静止后归零）；8 文件 `eslint` **0 error**（8 warning 为既有 import/order）；定向 `layout-type-ratchet + ground-basemap + plan-item-bridge + street + scene-anchor + plan-geometry` → **6 files / 59 passed**。
-- **刻意没做**：不动 `canvas-2d/render.ts`、`layout-export.ts`、`schema.ts`（同文件内仍有全量 `RoomLayout` 用法）；未跑全量/build（纯类型改动、零运行时代码变化）；未推送。
+- **刻意没做**：不动 `canvas-2d/render.ts`、`layout-export.ts`、`schema.ts`（同文件内仍有全量 `RoomLayout` 用法）；未推送。
+- **补跑全量（提交后复核）**：`npx vitest run` → **1054 passed | 2 failed | 5 skipped（1061 文件）**、**13466 passed | 1 failed | 140 skipped**（`%TEMP%\scd-front-full48.log`）。两条红均**不属本批**：`event-recipes/zz-dump.test.ts` 是并行会话的临时 scratch（加载即失败），`event-recipes/r5-event-layout.test.ts` 的「40×30 草坪 grok bot」例是并行会话在途改动；本批涉及的 8 个文件与 `layout-type-ratchet` 在日志里 0 失败。
 
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
