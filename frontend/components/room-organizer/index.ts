@@ -1,2 +1,2 @@
 export { RoomOrganizer, default } from './room-organizer';
-export type { FurnitureItem, RoomLayout, CatalogItem, FloorPlanFitMode } from './lib/types';
+export type { FurnitureItem, CatalogItem, FloorPlanFitMode } from './lib/types';
