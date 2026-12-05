@@ -15,7 +15,7 @@ import { useAuth } from '../../../lib/auth-provider';
 import { SceneApiError } from '../../../../client/scene-client';
 import { backendFailureText, useBackendSession, type ProjectSummary, type Studio } from '../../../lib/backend-session';
 import { emptyProjectScene, listStudioProjects, preferredStudio, rememberStudio } from '../../../lib/workspace-api';
-import { createStarterOutdoorPlan, ensureDefaultOutdoorProject, saveOutdoorProjectRecord } from '../lib/outdoor-project-store';
+import { createStarterOutdoorPlan, ensureDefaultOutdoorProject, planWriteErrorMessage, saveOutdoorProjectRecord } from '../lib/outdoor-project-store';
 import { ALL_REPLICA_CASES, CN_REPLICA_CASES, REPLICA_CASES, type ReplicaCase } from '../lib/replica-cases';
 import { matchRecentPlaces, mergePlaceSuggestions, rememberPlace, searchPlaces, type PlaceSuggestion } from '../lib/place-search';
 import type { Scene } from '../../../../supabase/functions/_shared/domain';
@@ -33,7 +33,8 @@ const NEW_PROJECT_DEFAULT = '我的活动方案';
 /** SceneApiError.message 是线路 code。列表/创建失败都走同一张文案表，普通 Error 仍用原句。 */
 function pickerFailure(error: unknown, fallback: string): string {
   if (error instanceof SceneApiError) return backendFailureText(error);
-  return error instanceof Error && error.message ? error.message : fallback;
+  // saveOutdoorProjectRecord 抛的 ZodError 是一整串 JSON，不能原样给用户看。
+  return planWriteErrorMessage(error, fallback);
 }
 const PREVIEW_LIMIT = 12;
 
@@ -233,14 +234,20 @@ export function VenuePicker({ onClose, studioId, initialSelection }: {
       const replicaName = `复刻示例 · ${replica.title}`.slice(0, 60);
       if (cloud.status !== 'ready') {
         const now = new Date().toISOString();
-        saveOutdoorProjectRecord({
-          v: 1,
-          projectId: `replica-${replica.id.slice(0, 40)}`,
-          name: replicaName,
-          createdAt: now,
-          updatedAt: now,
-          plan: replica.buildPlan(),
-        });
+        try {
+          saveOutdoorProjectRecord({
+            v: 1,
+            projectId: `replica-${replica.id.slice(0, 40)}`,
+            name: replicaName,
+            createdAt: now,
+            updatedAt: now,
+            plan: replica.buildPlan(),
+          });
+        } catch (error) {
+          // 案例如数据本身不合契约（越界 / 相邻重复顶点）：不静默跳页，如实说没打开。
+          setNotice(planWriteErrorMessage(error, '这个案例没能打开，请重试。'));
+          return;
+        }
         window.location.assign(`/editor/?project=${encodeURIComponent(`replica-${replica.id.slice(0, 40)}`)}&mode=outdoor`);
         return;
       }

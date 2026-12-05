@@ -162,6 +162,18 @@ export function hasOutdoorPlanDraft(projectId: string, storage?: KeyValueStorage
  * 活动级规划（2026-11-17）用 `trackLastProject=false`：那条 key 属于某个活动，
  * 不是工作台要续开的项目，不能顶掉「最近项目」指针。
  */
+/**
+ * 2026-12-05：`saveOutdoorProjectRecord` 在 plan 不合契约时抛 ZodError，而几处界面把
+ * `error.message` 原样给用户看——ZodError.message 是一整串 JSON（`[{"code":…}]`），
+ * 用户看到的是机器话。这里统一翻成一句人话，只保留本来就是人写的 Error 文案。
+ */
+export function planWriteErrorMessage(error: unknown, fallback: string): string {
+  const issues = (error as { issues?: unknown } | null)?.issues;
+  if (Array.isArray(issues)) return '这份规划里有超出场地坐标系范围或格式不对的内容，本机没存下来；原方案未改。';
+  const message = error instanceof Error ? error.message.trim() : '';
+  return message && !/^[{[]/.test(message) ? message : fallback;
+}
+
 export function saveOutdoorProjectRecord(record: OutdoorProjectRecord, storage?: KeyValueStorage | null,
   trackLastProject = true): OutdoorSaveResult {
   if (record.plan != null) {

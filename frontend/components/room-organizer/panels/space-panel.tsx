@@ -6,7 +6,7 @@ import { useCloudArchive } from '../hooks/use-cloud-archive';
 import { detectCloudCaseSession, ensureCloudCaseCopyRecord } from '../lib/cloud-cases';
 import { legacyGroundOf } from '../lib/legacy-ground';
 import { forgetRemovedScans, registerCloudScans, registerLocalScans, repairStaleScans } from '../lib/local-scans';
-import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from '../lib/outdoor-project-store';
+import { planWriteErrorMessage, readOutdoorProjectRecord, saveOutdoorProjectRecord } from '../lib/outdoor-project-store';
 import { requestOutdoorProjectSwitch } from '../lib/outdoor-project-switch';
 import { CN_REPLICA_CASES, REPLICA_CASES, type ReplicaCase } from '../lib/replica-cases';
 import { findScanLodUrl, probeUploadedScan, uploadScanFile } from '../lib/scan-upload';
@@ -244,7 +244,7 @@ export function SpacePanel({
         window.location.assign(`/editor/?project=${encodeURIComponent(projectId)}&mode=outdoor`);
       }
     } catch (error) {
-      setCaseNotice(error instanceof Error ? error.message : '这个案例没能打开，请重试。');
+      setCaseNotice(planWriteErrorMessage(error, '这个案例没能打开，请重试。'));
     }
   };
   // 云端案例（2026-11-20）：目录与另存走 backendSession 的能力探测方法；

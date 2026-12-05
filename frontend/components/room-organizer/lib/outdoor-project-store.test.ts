@@ -14,6 +14,7 @@ import {
   outdoorPlanStorageKey,
   outdoorSaveScope,
   patchOutdoorProjectRemote,
+  planWriteErrorMessage,
   readOutdoorProjectRecord,
   renameOutdoorProject,
   resolveFallbackOutdoorProject,
@@ -380,6 +381,26 @@ describe('本机落盘结果', () => {
     const bad = { ...samplePlan(), boundary: [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 1 }] } as SitePlanData;
     expect(() => saveOutdoorProjectRecord(record(bad), storage)).toThrow();
     expect(saveOutdoorProjectRecord(record(samplePlan()), storage)).toEqual({ ok: true });
+  });
+
+  it('抛出的错是一句人话，不是一整串 JSON（planWriteErrorMessage）', () => {
+    // 2026-12-05：几处界面把 error.message 直接给用户看，ZodError.message 是 [{"code":…}] 机器话。
+    let thrown: unknown;
+    try {
+      saveOutdoorProjectRecord(record({ ...samplePlan(), boundary: [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 1 }] } as SitePlanData), memoryStorage());
+    } catch (error) { thrown = error; }
+    const text = planWriteErrorMessage(thrown, '这个案例没能打开，请重试。');
+    expect(text).toBe('这份规划里有超出场地坐标系范围或格式不对的内容，本机没存下来；原方案未改。');
+    expect(text).not.toContain('{');
+  });
+
+  it('人写的 Error 文案照旧透出，可疑 JSON 开头与非 Error 回落兜底句', () => {
+    expect(planWriteErrorMessage(new Error('浏览器未能保存案例副本，请检查存储空间后重试。'), '兜底')).toBe('浏览器未能保存案例副本，请检查存储空间后重试。');
+    expect(planWriteErrorMessage(new Error('[{"code":"too_small","path":["boundary",0,"x"]}]'), '兜底')).toBe('兜底');
+    expect(planWriteErrorMessage(new Error('{"message":"oops"}'), '兜底')).toBe('兜底');
+    expect(planWriteErrorMessage('写不进去', '兜底')).toBe('兜底');
+    expect(planWriteErrorMessage(null, '兜底')).toBe('兜底');
+    expect(planWriteErrorMessage(new Error('   '), '兜底')).toBe('兜底');
   });
 });
 

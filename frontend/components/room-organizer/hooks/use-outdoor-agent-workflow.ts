@@ -9,7 +9,7 @@ import { applyRouteWidth, readRouteWidthRequest, ROUTE_WIDTH_MAX_M } from "../li
 import { isImageLedDesignRequest } from "../lib/image-led-design";
 import { describeImageHints, imageHintBands, readImageSiteHints } from "../lib/image-site-hints";
 import { authorizesAutonomousWedding, isWeddingEvent, requestsWeddingOptimization, weddingDesignRequest } from "../lib/wedding-request";
-import { readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
+import { planWriteErrorMessage, readOutdoorProjectRecord, saveOutdoorProjectRecord } from "../lib/outdoor-project-store";
 import { outdoorCorridorStrips, outdoorRingsOverlap } from "../lib/outdoor-event-logic";
 import { getActiveAssistantSessionId } from "./use-assistant-sessions";
 import { conversationProjectId, conversationTurnKey, recordConversationTurn, type ConversationTraceTransport } from "../lib/conversation-recorder";
@@ -1542,7 +1542,7 @@ export function useOutdoorAgentWorkflow(input: {
       }
     } catch (error) {
       replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
-      const reason = error instanceof Error && error.message ? error.message : "写入没有完成，当前场地未改。请重试。";
+      const reason = planWriteErrorMessage(error, "写入没有完成，当前场地未改。请重试。");
       status(reason.includes("未改") ? reason : `${reason} 当前场地未改。`, "blocked");
       setBusy(false);
       return;

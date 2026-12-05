@@ -401,7 +401,16 @@ P4 验收
   - 验证：定向 **1 文件 / 13 绿**；前端 `tsc --noEmit` **0**；三个改动文件 eslint **0 error**（157 warning 全为 HEAD 既有的 `import/order` / `react-hooks/exhaustive-deps` / `no-img-element`）；前端全量 **1038 files passed / 6 skipped（1044）、13318 passed / 141 skipped（13459）、0 failed / exit 0 / 443.37 s**（`%TEMP%\scd-front-full36.log`），相对第三十五批（1038 / 13312）**文件数不变、+6 tests**，正好等于本批护栏增量；`npm run gate` 读数见本段末尾。后端与根 `typecheck` 本批未动故未重跑。
   - 本批改了 2 个生产文件（`lib/agent-documents.ts`、`panels/agent-panel.tsx`），都不在独占五文件与几何基线内，不动契约 / DB / 迁移；**仍不推送**（推送闸未达成）。
 
+- **第三十七批：修「本机写不进去时把一整串 JSON 抛给用户看」（12-05，改生产码 4 文件 + 护栏 1 文件）**
+  - 选题：第三十五批盘点 `saveOutdoorProjectRecord` 的 20 处调用时记下的一条附带发现——`space-panel.tsx` 的 `openReplicaCase` 与 `use-outdoor-agent-workflow` 的应用失败分支都把 `error.message` 原样给用户看，而 `saveOutdoorProjectRecord` 在 plan 不合契约时抛的是 **ZodError**，`message` 是一整串 `[{"code":"too_small","path":["boundary",0,"x"]…}]`。用户点「用这个案例」「应用这一版」时，看到的是一坨机器话，既不知道发生了什么，也不知道原方案还在。`venue-picker` 的访客复刻路径（`saveOutdoorProjectRecord` 同步无 catch）还有一次真正的未捕获 throw。
+  - **修法**：纯层 `lib/outdoor-project-store.ts` 新增导出 `planWriteErrorMessage(error, fallback)` —— 认 `issues` 数组（ZodError 特征，不引 zod 依赖）→「这份规划里有超出场地坐标系范围或格式不对的内容，本机没存下来；原方案未改。」；本来是给人看的 Error 文案原样透出；以 `{` / `[` 开头的可疑串与非 Error 一律回落调用方兜底句。四个调用点接上：`venue-picker.tsx` 的 `pickerFailure` 改走该函数（SceneApiError 分支不变）、访客复刻的同步 save 包 try/catch → `setNotice(...) + return`（不再静默跳页）；`space-panel.tsx` 的 `openReplicaCase`；`use-outdoor-agent-workflow.ts` 的写入失败分支（保留原有「当前场地未改」后缀拼接逻辑）。
+  - **护栏（`lib/outdoor-project-store.test.ts` 54 → 56 例，+2）**：真抛一次 ZodError 断言翻出来的是那句人话且不含 `{`；人写的 Error 照旧透出、`[{"code":…}]` / `{"message":…}` / 非 Error / 空串 / null 全部回落兜底句。
+  - **改码前红证**：`git stash push` 只暂存 `lib/outdoor-project-store.ts` → 定向套件 **2 failed | 54 passed（56）**；`git stash pop` 恢复。
+  - 验证：定向 **6 套件 / 277 绿（2 skipped）**（store 56 + venue-picker + space-panel + workflow react / carry / design）；前端 `tsc --noEmit` **0**；五个改动文件 eslint **0 error**（93 warning 全为 HEAD 既有）；前端全量 **1038 files passed / 6 skipped（1044）、13320 passed / 141 skipped（13461）、0 failed / exit 0 / 583.81 s**（`%TEMP%\scd-front-full37.log`），相对第三十六批（13318）**+2 tests**，正好等于本批护栏增量；`npm run gate` **PASS 4 steps / 365.7 s / exit 0**（build 258.6 s、扫 3365 产物违规 0，`%TEMP%\scd-gate37.log`）。
+  - 本批改了 1 个纯层 lib + 3 个界面/hook（都不在独占五文件与几何基线内），不动契约 / DB / 迁移；**仍不推送**。上线前建议人 review：换了四处给用户看的话术（多一个「原方案未改」的事实句），并让访客复刻路径失败时留在原地报错而不是跳进一个空白场地。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
+
 
 ### 7.1 S1 死 3D/2D 引擎
 
