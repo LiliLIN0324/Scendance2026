@@ -427,7 +427,17 @@ P4 验收
   - **走过的一次弯路（留痕）**：一度想改成指向 `/showcase/assets/brand/logo-2026/motion/door-static.svg` 并在 `app/layout.tsx` 加 `metadata.icons`；核对产物后发现 `app/icon.svg` 早已存在、Next 页面本身就有声明，加 metadata 只会造成双源，遂撤回 `layout.tsx` 改动，改为复用 `/icon.svg`。
   - **护栏**（`frontend/lib/brand-tokens.test.ts` 5 → 8 例，新增 `site icon (P0-5)`）：① `app/icon.svg` 内嵌的位图必须真实存在（它引用 `/assets/rail/door.png`，缺图就是空白图标——这条是防真故障，不是防文案）；② 两页静态 HTML 必须声明 `/icon.svg`；③ 两页不得回退到 `favicon.ico`。红证：只 stash 两个 HTML → `1 failed | 7 passed`；pop 后 8 passed。
   - **验证**：前端 `tsc` 0；改动文件 eslint 0 error（2 条 import/order warning 为 HEAD 既有）；前端全量 **1040 files passed / 6 skipped、13348 passed / 141 skipped（+3）、0 failed、992.88 s**（`%TEMP%\scd-front-full39.log`）；`npm run gate` **PASS 4 steps / 470.8 s**（build 378.4 s，`%TEMP%\scd-gate39b.log`；先跑的一版是 531.5 s / 337.4 s，`scd-gate39.log`）；本机 3002 六页走查 **0 条业务 console、0 条 4xx**（`%TEMP%\scd-walk39-local2.json`）。
+  - **上线复核（提交 `ce47d586` 推送后）**：Cloudflare check-run `completed / success`；线上 `/icon.svg` 200、`/guide` 与 `/introduction` 均已带 `iconDecl=True`；线上六页复跑 **0 条业务 console、0 条 4xx**（`%TEMP%\scd-walk39-live2.json`），`/guide` 的 `favicon.ico` 404 已消失。
   - **端口踩坑（可复用）**：`scripts/dev-with-amap-proxy.mjs` 的端口只认 `--port`（`-p` / `--port=`），**不读 `PORT` 环境变量**；不传就自动从 3000 顺延，3000 被别的项目占着时会落到 3001。要 3002 必须 `node scripts/dev-with-amap-proxy.mjs --port 3002`。
+
+- **第四十批：侧车读侧解析修两处真实缺陷（12-05，改 1 个 hook + 1 个套件）**
+  - 起点：`#260` 侧车正源接线的可本地验证部分。纯层（`lib/sidecar-records.ts`）已有 49 例覆盖，缺口在读侧 hook `components/room-organizer/hooks/use-sidecar-resolution.ts`。
+  - **缺陷一：换槽位时残留上一份记录**。`useEffect` 只在异步结果回来时 `setState`，没有在 `projectId/kind/refId` 变化的第一时间清空；切方案或刚把 `refId` 从空写成新 id 时，面板会先拿**上一个槽位的记录**显示，直到新解析回来。修法：记住已解析槽位键（`projectId\0kind\0refId`），键一变先 `setState({ status: 'pending', data: undefined })`。
+  - **缺陷二：兜底整包的对象引用被塞进依赖**。`legacyFallback` 在依赖数组里，调用方每帧新建对象就会重跑一次解析（`resolveSidecarRef` → IndexedDB）。修法：依赖收敛为 `[projectId, kind, refId]`；回落分支的 `data` 改为**每次渲染现取** `legacyFallback`，兜底值更新照样跟着变，但不再触发解析。
+  - **护栏**（`use-sidecar-resolution.react.test.ts` 5 → 8 例）：① 换 ref 后先 `pending` 且 `data` 为 undefined，解析回来才换成新记录（用 deferred promise 钉住中间态）；② 兜底对象连续三帧新建 → `resolveSidecarRef` 只调一次；③ 回落分支换兜底值直接取新值且 `resolveSidecarRef` 不调用。
+  - 红证：只 stash 该 hook → `2 failed | 6 passed`；pop 后 8 passed。
+  - 验证：前端 `tsc` 0；两文件 eslint 0；前端全量 **1040 files passed / 6 skipped、13351 passed / 141 skipped（+3）、0 failed、801.76 s**（`%TEMP%\scd-front-full40.log`）；`npm run gate` **PASS 4 steps / 544.2 s**（build 365.5 s，`%TEMP%\scd-gate40.log`）；本机 3002 六页走查 0 业务 console、0 条 4xx（`%TEMP%\scd-walk40-local.json`）。
+  - 刻意没做：`room-organizer.tsx` 里 `writeSidecarRefToPlan` 的写侧编排属独占五文件，不动；`resolveSidecarRef` 抛出的损坏信封错误在 hook 里仍回落旧整包（这是 D6-2 已定的「读取异常不阻断」口径，不是本次要改的点）。
 
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
