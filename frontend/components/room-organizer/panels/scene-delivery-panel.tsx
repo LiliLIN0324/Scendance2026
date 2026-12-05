@@ -242,14 +242,19 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
   const planResolution = useSidecarResolution<ProductionPlan>({ projectId, kind: 'plan', refId: outdoorPlan?.planRef, legacyFallback: layout.productionPlan });
   const resolvedOperations = operationsResolution.data;
   const resolvedPlan = planResolution.data;
+  // 解析还没回来（pending）时先沿用本 layout 的旧内嵌副本：首帧/换槽位那一瞬间不要把已经存下的
+  // 活动安排与制作计划抹成空表；`missing` 才置空待核（不拿旧值顶替，见下方评审页的待核提示）。
+  const sidecarPending = operationsResolution.status === 'pending' || planResolution.status === 'pending';
+  const shownOperations = operationsResolution.status === 'pending' ? layout.eventOperations : resolvedOperations;
+  const shownPlan = planResolution.status === 'pending' ? layout.productionPlan : resolvedPlan;
   // 投影 layout 只用于把解析后的数据下传子面板；不回写整包，旧整包仅作回落兜底。
   // 回落旧整包时数据引用与原 layout 一致，直接复用原对象，避免子面板基线 epoch 反复抖动。
   const viewLayout = useMemo<RoomLayout>(() => {
-    const opsSame = resolvedOperations === layout.eventOperations;
-    const planSame = resolvedPlan === layout.productionPlan;
+    const opsSame = shownOperations === layout.eventOperations;
+    const planSame = shownPlan === layout.productionPlan;
     if (opsSame && planSame) return layout;
-    return { ...layout, eventOperations: resolvedOperations, productionPlan: resolvedPlan };
-  }, [layout, resolvedOperations, resolvedPlan]);
+    return { ...layout, eventOperations: shownOperations, productionPlan: shownPlan };
+  }, [layout, shownOperations, shownPlan]);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [includeVenueNotes, setIncludeVenueNotes] = useState(false);
   const [packageResult, setPackageResult] = useState<DeliveryPackageResult | null>(null);
@@ -316,9 +321,10 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
     } catch (error) { return { items: [], materials: [], error: error instanceof Error ? error.message : '当前场景暂不能交付。' }; }
   }, [layout]);
   // 核对段：只读聚合本机台账缺口，不产生新记录、不改状态。
+  // 用 viewLayout 做底：missing 时业务槽已置空，聚合不能再回落旧整包把旧任务当现役列出。
   const reviewSummary = useMemo(
-    () => summarizeDeliveryGaps({ layout, operations: resolvedOperations, plan: resolvedPlan, checkins: localCheckins?.ledger }),
-    [layout, resolvedOperations, resolvedPlan, localCheckins?.ledger],
+    () => summarizeDeliveryGaps({ layout: viewLayout, operations: shownOperations, plan: shownPlan, checkins: localCheckins?.ledger }),
+    [viewLayout, shownOperations, shownPlan, localCheckins?.ledger],
   );
   const requestedCloud = typeof window !== 'undefined' && new URL(window.location.href).searchParams.get('project') === layout.id;
   const cloudBound = !checkinLocal && !!layout.id && (cloud.project?.id === layout.id || requestedCloud);
@@ -337,6 +343,7 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
   useEffect(() => { setIncludeVenueNotes(false); return controller.subscribe(() => setIncludeVenueNotes(false)); }, [controller, layout.id]);
   async function download(kind: 'glb' | 'json' | 'csv' | 'execution' | 'operations' | 'production' | 'activity' | 'timetable' | 'print' | 'dxf' | 'manifest' | 'local-json' | 'local-csv' | 'local-verified'): Promise<void> {
     if (pending.current) return;
+    if (sidecarPending) {setNotice('活动安排与制作计划还在读取，读完再导出；现在导出会漏内容。');return;}
     let candidateFence:PendingCandidateCapture|null=null;
     try{candidateFence=capturePendingCandidates?.()??null;}catch{setNotice('当前方案状态无法核对，未导出资料。');return;}
     if(capturePendingCandidates&&(!candidateFence||candidateFence.hasPending)) {setNotice('当前有尚未应用的方案预览，请先确认布置或撤回预览，再导出。');return;}
@@ -468,6 +475,7 @@ export function SceneDeliveryPanel({ layout, controller, captureImage, onUpdateI
   // MP-DEL 一键交付包（B2）：只打确认版；失败按 §6 归码，缺件下仍出「不完整」包，可单独续跑。
   async function buildPackage(mode: 'fresh' | 'retry'): Promise<void> {
     if (pending.current || versionBusy) return;
+    if (sidecarPending) {setPackageNotice('活动安排与制作计划还在读取，读完再打包；现在打包会漏内容。');return;}
     const state = versionLatest.current;
     const confirmed = state?.confirmed;
     if (!state || state.status !== 'confirmed' || !confirmed) {

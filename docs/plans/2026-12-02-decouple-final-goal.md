@@ -448,6 +448,22 @@ P4 验收
   - 验证：定向 **3 套件 / 27 绿**（icon 6 + kind-icons 6 + draft-zone-circulation 15）；前端 `tsc --noEmit` **0**；三个改动文件 eslint **0 error**（2 条 `import/order` warning 为 HEAD 既有）；前端全量 **1041 files passed / 6 skipped、13357 passed / 141 skipped（+6）、0 failed**（`%TEMP%\scd-front-full41.log`）；`npm run gate` PASS（build 读数见提交说明，`%TEMP%\scd-gate41.log`）；本机 3002 六页走查 0 业务 console、0 条 4xx（`%TEMP%\scd-walk41-local.json`）。
   - 刻意没做：`iconForItem` 的 `TYPE_TO_ICON` / `CATEGORY_TO_ICON` 两张表本身没删（删了会连带丢掉 #122 的修复，且留给未来家具卡片接线）；`room-organizer.tsx` 的写侧编排仍是独占区，不动。
 
+- **第四十二批：读侧解析没回来时，交付面板会抹空已存资料、还照样导出（12-05，改 2 个面板 + 1 个纯层 + 3 个套件）**
+  - 起点：第四十批修好读侧 hook（换槽位先回 `pending`、`data` 置 undefined）之后，往下问「谁在 `pending` 期间把这当成『没有数据』用」。查下来三处都在真机上够得到，且都不是文案问题：
+    - `panels/scene-delivery-panel.tsx` 的 `viewLayout` 直接拿 `operationsResolution.data` / `planResolution.data` 投影，`pending` 时两个槽都是 undefined → **核对页与运营/制作子面板短暂（IDB 慢时是数秒）显示成「没有活动任务、没有制作计划」的空白表**。
+    - 同一文件的核对聚合 `summarizeDeliveryGaps` 内部是 `operations ?? layout.eventOperations` → `missing` 时又把旧整包里的任务当**现役**列进缺口表，和「missing 置空待核、不拿旧值顶替」的拍板口径相反。
+    - `panels/activity-task-workspace.tsx` 的 `currentInput` 直接 `operationsResolution.data` 拼进建议上下文：`pending`/`missing` 时等于**在「没有活动安排」的前提下给建议**，用户看不到任何提示。
+  - **修法一（显示）**：新增 `shownOperations` / `shownPlan` —— `pending` 先沿用本 layout 的旧内嵌副本（同一项目的兜底，不是别的槽位），`missing` 才置空；`viewLayout` 改用这两个值，核对聚合也改成 `{layout: viewLayout, operations: shownOperations, plan: shownPlan}`，`missing` 不再回落旧整包。
+  - **修法二（导出）**：`download()` 与 `buildPackage()` 在业务槽 `pending` 时直接拦下，给一句事实句「活动安排与制作计划还在读取，读完再导出/打包；现在会漏内容」，不落盘。
+  - **修法三（建议）**：新增纯层 `lib/sidecar-slot-guard.ts` 的 `suggestionSlotBlockReason(status)` —— `pending` → 「还在读取，读完再准备建议；这次没有按空清单生成。」，`missing` → 「没找到，待核对后再准备建议；这次没有按空清单生成。」，`record` / `fallback-legacy` 放行；`currentInput` 直接抛这句话。
+  - **护栏**：新增 `panels/scene-delivery-panel-sidecar.react.test.tsx`（4 例，用 mock 把 hook 三态钉死）：pending 时核对页仍显示旧整包任务（不闪空表）／pending 时导出被拦且 `downloadSceneDelivery`/`sceneDeliveryJson` 都没调／record 回来按独立记录出表并正常导出（旧整包任务消失）／missing 出现「原方案未找到 / 已变动，待核。」且旧整包任务不再当现役。新增 `lib/sidecar-slot-guard.test.ts` 4 例（两句人话长度与不含机器话、两种状态拦截、两种已回状态放行）。
+  - 红证：只 `git stash` 面板文件 → 该新套件 **2 failed | 2 passed**（pending 不抹空与 missing 不顶替两条红）；pop 后面板恢复，4 绿。
+  - 回归：既有 `scene-delivery-panel.react.test.tsx` 102 例 + `activity-task-workspace.react.test.tsx` 55 例 + `delivery-review.test.ts` + 两个新套件 = **5 套件 / 170 绿**，一条没红。
+  - 验证：前端 `tsc` **0**（首跑因测试文件多了个未用导入报 TS6133，删掉后归零）；五个改动/新增文件 eslint **0 error**（27 warning 全为 HEAD 既有 `import/order`）；前端全量 **1043 files passed / 6 skipped（1049）、13365 passed / 141 skipped（+8）、0 failed**（`%TEMP%\scd-front-full42.log`），增量正好等于两个新套件的 8 例；`npm run gate` **PASS 4 steps / 469.9 s**（build 286.7 s、扫 3365 产物违规 0，`%TEMP%\scd-gate42.log`）；本机 3002 六页走查 0 条 console、0 条 4xx（`%TEMP%\scd-walk42-local.json`，editor 页那 9 条是既有 `.spz` 样本缺失）。
+  - **本轮踩到的环境事实**：gate 跑到一半本机掉线（`manage_environment` 报 offline），工具全部不可用约 10 分钟；恢复后先核对日志确认 gate 其实已 `PASS`（未重跑），再继续走查——掉线期间任何写操作的结果都必须先核对再重试。
+  - **本批留下的一条真缺陷（进下一批）**：`download()` / `buildPackage()` 的载荷仍用原始 props `layout`，不是 `viewLayout`。业务事实只存独立记录、plan 只存 ref 之后，**重开项目导出交付包/场景 JSON 会缺活动安排与制作计划**。这条牵涉版本确认与内容指纹（`deliveryVersionState` 也按 `layout` 算），要连版本语义一起改，单独立批比塞进本批稳。
+  - 刻意没做：未把导出载荷切到 `viewLayout`（见上）；`commercial-dossier-panel` 的关联下拉在 pending 时为空但仍保留已选 id（不丢数据），没动。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

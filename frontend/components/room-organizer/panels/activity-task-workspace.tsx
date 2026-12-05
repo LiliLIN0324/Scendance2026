@@ -17,6 +17,7 @@ import { layoutStore } from '../hooks/use-layout-store';
 import { useSidecarResolution } from '../hooks/use-sidecar-resolution';
 import { STORAGE_KEY } from '../lib/constants';
 import { parseStoredLayout } from '../lib/schema';
+import { suggestionSlotBlockReason } from '../lib/sidecar-slot-guard';
 import { ActivityTaskSuggestionView } from './activity-task-suggestion-view';
 import type { EventOperations } from '../../../../supabase/functions/_shared/event-operations-contract';
 import type { MaterialCheckinState } from '../hooks/use-material-checkins';
@@ -139,6 +140,10 @@ export function ActivityTaskWorkspace(props: Props): JSX.Element {
     const checkins = projectId ? await readMaterialCheckins(projectId) : undefined; guard();
     if (latest.current.checkins && canonical(checkins) !== canonical(latest.current.checkins.ledger)) throw new Error('点验资料已有变化，请重新读取后准备建议。');
     const resolvedOperations = operationsResolution.data;
+    // 业务槽没读完就生成建议，等于在「没有活动安排」的前提下给建议：pending 等一下再试，
+    // missing 是记录找不到（待核状态），都要先拦下，不能静默当空清单。
+    const slotBlock = suggestionSlotBlockReason(operationsResolution.status);
+    if (slotBlock) throw new Error(slotBlock);
     const projection = { ...layout, eventOperations: resolvedOperations };
     return { layout: projection, selection: chosen, ...(checkins === undefined ? {} : { checkins }), dataKind: resolvedOperations?.dataKind ?? 'unspecified' as const };
   }
