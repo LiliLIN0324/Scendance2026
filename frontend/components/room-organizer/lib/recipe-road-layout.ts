@@ -201,6 +201,12 @@ export function connectRecipeZones(
     const availableRoads = walkingRoads.filter(sameLevel);
     if (!availableRoads.length) { gaps.push(`「${zone.name}」没有连接已确认入口的人行道路。`); continue; }
     const obstacles = [...plan.zones.filter(item => item.id !== zone.id && sameLevel(item)).map(item => item.polygon), ...plan.facilities.filter(item => sameLevel(item) && !isGroundCoverFacility(item)).map(facilityFootprintRing)];
+    const emptyRoad: RecipeRoad = {
+      id: recipeZoneConnectorId(zone.id), purpose: 'road', kind: 'pedestrian', carrier: 'walk',
+      name: `${zone.name.slice(0, 50)}连接通路`, points: [], widthM, oneWay: false,
+      ...(zone.levelId ? { levelId: zone.levelId } : {}),
+      notes: '分区连接设计候选：入口在区界，区内通路及现场宽度待核对。',
+    };
     const candidates: { start: PlanPoint; end: PlanPoint; length: number }[] = [];
     for (let edge = 0; edge < zone.polygon.length; edge += 1) {
       const a = zone.polygon[edge]!;
@@ -217,13 +223,21 @@ export function connectRecipeZones(
     for (const candidate of candidates) {
       // A boundary interface already on the connected centerline requires no extra zero-length route.
       if (candidate.length < 1e-6) { joined = true; break; }
+      const variants: PlanPoint[][] = [
+        [candidate.start, candidate.end],
+        [candidate.start, { x: candidate.start.x, y: candidate.end.y }, candidate.end],
+        [candidate.start, { x: candidate.end.x, y: candidate.start.y }, candidate.end],
+      ];
+      const path = variants
+        .map(points => points.filter((point, index) => index === 0 || Math.hypot(point.x - points[index - 1]!.x, point.y - points[index - 1]!.y) > 1e-6))
+        .filter(points => points.length >= 2)
+        .sort((a, b) => pathLength(a) - pathLength(b))
+        .find(points => roadCorridorFits({ ...emptyRoad, points }, frame.boundary, obstacles));
+      if (!path) continue;
       const road: RecipeRoad = {
-        id: recipeZoneConnectorId(zone.id), purpose: 'road', kind: 'pedestrian', carrier: 'walk',
-        name: `${zone.name.slice(0, 50)}连接通路`, points: [candidate.start, candidate.end], widthM, oneWay: false,
-        ...(zone.levelId ? { levelId: zone.levelId } : {}),
-        notes: '分区连接设计候选：入口在区界，区内通路及现场宽度待核对。',
+        ...emptyRoad,
+        points: path,
       };
-      if (!roadCorridorFits(road, frame.boundary, obstacles)) continue;
       routes.push(road);
       // Branches can serve another zone, but only after this connection is verified.
       walkingRoads.push(road);
@@ -237,6 +251,10 @@ export function connectRecipeZones(
 
 export function recipeZoneConnectorId(zoneId: string): string {
   return recipeFacilityId('recipe-zone-road', zoneId);
+}
+
+function pathLength(points: readonly PlanPoint[]): number {
+  return points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.x - points[index]!.x, point.y - points[index]!.y), 0);
 }
 
 /** Conservative dependency guard for local edits: a branch cannot move away from another road's endpoint or an access node. */

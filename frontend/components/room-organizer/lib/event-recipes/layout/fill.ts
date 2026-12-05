@@ -589,6 +589,8 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
    */
   const runPass = (hint: number | null, full: boolean): PassResult => {
     const gaps: string[] = [];
+    // 目标容量在「重复单元」算件数时就要用，先于组件回执取。
+    const target = ctx.targetCapacity ?? null;
     const placed: Placement[] = [];
     const managed: Record<string, PlanFacility> = {};
     const scope: QuantityScope = { units: frozenUnits, roleCounts: new Map() };
@@ -816,7 +818,11 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
         }
       } else {
         const declared = unitDef.count !== undefined ? evalQuantityInt(unitDef.count, quantityContext({ units: 0, roleCounts: new Map() }, areaM2)) : null;
-        const explicit = params.count > 0 ? Math.round(params.count) : declared ?? 0;
+        const fromCount = params.count > 0 ? Math.round(params.count) : declared ?? 0;
+        // 活动给了人数目标时，单元数按每单元容量封顶：150 人的就餐区不该按面积排成 336 座。
+        // 只有单元本身带容量（人 / 座）才封顶；摊位这类按件计的角色仍按面积排满。
+        const fromTarget = target !== null && seatsPerUnit > 0 ? Math.ceil(target / seatsPerUnit) : 0;
+        const explicit = fromTarget > 0 ? Math.min(fromCount > 0 ? fromCount : fromTarget, fromTarget) : fromCount;
         wantedUnits = explicit > 0 ? explicit : null;
         let remaining = wantedUnits !== null ? Math.max(0, wantedUnits - frozenUnits) : Number.POSITIVE_INFINITY;
         unitRects.forEach((rect, rectIndex) => {
@@ -936,12 +942,15 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
       if (report.required && report.status === 'excluded') gaps.push(`必需件「${report.role}」被移除了。`);
       if (!report.required && report.status === 'missing-catalog') gaps.push(`可选件缺目录条目——${report.note ?? report.role}`);
     }
-    const target = ctx.targetCapacity ?? null;
     const hasCapacity = expr.kind !== 'none';
     const unitShortfall = wantedUnits !== null && scope.units < wantedUnits;
     const targetShortfall = target !== null && hasCapacity && capacity.actual < target;
-    if (unitShortfall) gaps.push(`目标 ${wantedUnits} 组，实际放下 ${scope.units} 组（可用核心 ${round1(coreAreaM2)} ㎡）。`);
-    else if (targetShortfall) gaps.push(`目标 ${target} ${capacity.label}，实际 ${capacity.actual}（可用核心 ${round1(coreAreaM2)} ㎡）。`);
+    // 差额按容量口径报（人 / 座），组数只作补充——目标 200 座不该只说「差 23 组」。
+    if (targetShortfall) {
+      gaps.push(`目标 ${target} ${capacity.label}，实际 ${capacity.actual}${unitShortfall ? `（放下 ${scope.units} 组）` : ''}（可用核心 ${round1(coreAreaM2)} ㎡）。`);
+    } else if (unitShortfall) {
+      gaps.push(`目标 ${wantedUnits} 组，实际放下 ${scope.units} 组（可用核心 ${round1(coreAreaM2)} ㎡）。`);
+    }
     if (excludedUnits > 0) gaps.push(`用户移除了 ${excludedUnits} 组重复单元，不再生成。`);
     if (budgetLimited) gaps.push(`件数达到预算上限（${budget}），还有单元 / 组件 / 铺装没放。`);
     if (recipe.shape === 'site-dependent') gaps.push('依赖现场条件（岸线 / 水域位置）：只出候选，保持待核对。');
