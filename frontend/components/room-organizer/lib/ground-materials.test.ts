@@ -118,65 +118,65 @@ describe('ground material library', () => {
   });
 
   it('deduplicates pending requests and notifies only active subscribers', async () => {
-    const module = await imageFixture();
+    const groundImages = await imageFixture();
     const listener = vi.fn();
-    const stop = module.subscribeGroundImages(listener);
+    const stop = groundImages.subscribeGroundImages(listener);
     const file = groundMaterials[0].maps.albedo.file;
-    expect(module.requestGroundImage(file)).toBeNull();
-    expect(module.requestGroundImage(file)).toBeNull();
+    expect(groundImages.requestGroundImage(file)).toBeNull();
+    expect(groundImages.requestGroundImage(file)).toBeNull();
     expect(TestImage.instances).toHaveLength(1);
     const image = TestImage.instances[0];
     expect(image.src).toBe(`/assets/ground/v1/${file}`);
     image.onload!();
-    expect(module.requestGroundImage(file)).toBe(image);
+    expect(groundImages.requestGroundImage(file)).toBe(image);
     expect(listener).toHaveBeenCalledOnce();
     stop();
-    module.requestGroundImage(groundMaterials[0].maps.normal.file);
+    groundImages.requestGroundImage(groundMaterials[0].maps.normal.file);
     TestImage.instances[1].onload!();
     expect(listener).toHaveBeenCalledOnce();
   });
 
   it('does not retry failed downloads on every draw and supports explicit retry', async () => {
-    const module = await imageFixture();
+    const groundImages = await imageFixture();
     const material = groundMaterials[0];
-    module.requestGroundImage(material.maps.albedo.file);
+    groundImages.requestGroundImage(material.maps.albedo.file);
     TestImage.instances[0].onerror!();
-    expect(module.groundMaterialHasImageError(material.id)).toBe(true);
-    expect(module.requestGroundImage(material.maps.albedo.file)).toBeNull();
+    expect(groundImages.groundMaterialHasImageError(material.id)).toBe(true);
+    expect(groundImages.requestGroundImage(material.maps.albedo.file)).toBeNull();
     expect(TestImage.instances).toHaveLength(1);
-    module.retryGroundMaterialImages(material.id);
+    groundImages.retryGroundMaterialImages(material.id);
     expect(TestImage.instances).toHaveLength(2);
-    expect(module.groundMaterialHasImageError(material.id)).toBe(false);
+    expect(groundImages.groundMaterialHasImageError(material.id)).toBe(false);
     TestImage.instances[1].onload!();
-    expect(module.requestGroundImage(material.maps.albedo.file)).toBe(TestImage.instances[1]);
+    expect(groundImages.requestGroundImage(material.maps.albedo.file)).toBe(TestImage.instances[1]);
   });
 
   it('2D capture needs only albedo without starting PBR-only downloads', async () => {
-    const module = await imageFixture();
+    const groundImages = await imageFixture();
     const surfaces = [{ materialId: 'paving-warm-gray' as const, rotationDeg: 0 as const }];
-    expect(module.groundSurfacesReady(surfaces, 'albedo')).toBe(false);
+    expect(groundImages.groundSurfacesReady(surfaces, 'albedo')).toBe(false);
     expect(TestImage.instances).toHaveLength(1);
     TestImage.instances[0].onload!();
-    expect(module.groundSurfacesReady(surfaces, 'albedo')).toBe(true);
+    expect(groundImages.groundSurfacesReady(surfaces, 'albedo')).toBe(true);
     expect(TestImage.instances).toHaveLength(1);
-    expect(module.groundSurfacesReady(surfaces)).toBe(false);
+    expect(groundImages.groundSurfacesReady(surfaces)).toBe(false);
     expect(TestImage.instances).toHaveLength(3);
   });
 
   it('requires all three channels before capture and refuses a failed map', async () => {
-    const module = await imageFixture();
+    const groundImages = await imageFixture();
     const surfaces = [{ materialId: 'grass-moss' as const, rotationDeg: 90 as const }];
-    expect(module.groundSurfacesReady([...surfaces, ...surfaces])).toBe(false);
+    expect(groundImages.groundSurfacesReady([...surfaces, ...surfaces])).toBe(false);
     expect(TestImage.instances).toHaveLength(3);
     TestImage.instances[0].onload!();
     TestImage.instances[1].onload!();
-    expect(module.groundSurfacesReady(surfaces)).toBe(false);
+    expect(groundImages.groundSurfacesReady(surfaces)).toBe(false);
     TestImage.instances[2].onload!();
-    expect(module.groundSurfacesReady(surfaces)).toBe(true);
+    expect(groundImages.groundSurfacesReady(surfaces)).toBe(true);
     const other = [{ materialId: 'carpet-sand' as const, rotationDeg: 0 as const }];
-    expect(module.groundSurfacesReady(other)).toBe(false);
+    expect(groundImages.groundSurfacesReady(other)).toBe(false);
     TestImage.instances[3].onerror!();
-    expect(module.groundSurfacesReady(other)).toBe(false);
-    expect(module.groundSurfacesReady([undefined])).toBe(true);
+    expect(groundImages.groundSurfacesReady(other)).toBe(false);
+    expect(groundImages.groundSurfacesReady([undefined])).toBe(true);
   });
 });
