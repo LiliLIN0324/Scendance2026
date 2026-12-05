@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryStorage } from '../../../lib/test-support-memory-storage';
+import { sitePlanLocalStorageKey } from '../lib/site-plan-local-store';
 import {
   createInMemorySitePlanStore,
   type SitePlanPersistence,
@@ -173,5 +175,19 @@ describe('usePlanVersionStore（F4-1 只读装配槽）', () => {
     expect(second).toBe(first);
     resetSharedPlanVersionStoreForTests();
     expect(sharedPlanVersionStore()).not.toBe(first);
+  });
+
+  it('F4-2b：浏览器侧缺省单例是本机落盘 store——保存会写进 localStorage，换页面重读仍在', async () => {
+    const mem = new MemoryStorage();
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: mem });
+    resetSharedPlanVersionStoreForTests();
+    const store = sharedPlanVersionStore();
+    await store.save('proj-disk', snapshot(1), 0);
+    expect(mem.getItem(sitePlanLocalStorageKey('proj-disk'))).toContain('"v":1');
+    // 模拟重新进页面：单例重建后仍从盘上读回同一条快照
+    resetSharedPlanVersionStoreForTests();
+    const reloaded = await sharedPlanVersionStore().load('proj-disk');
+    expect(reloaded.revision).toBe(1);
+    expect(reloaded.snapshot?.planId).toBe('99999999-9999-4999-8999-999999999999');
   });
 });

@@ -11,16 +11,17 @@
  */
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MemoryStorage } from '../../lib/test-support-memory-storage';
+import { resetSharedPlanVersionStoreForTests, sharedPlanVersionStore } from './contexts/plan-version-store';
 import { layoutStore } from './hooks/use-layout-store';
 import { makeFloor, makeLayout } from './lib/__testfixtures__/fixtures';
-import { INITIAL_LAYOUT } from './lib/initial-layout';
 import { STORAGE_KEY } from './lib/constants';
+import { INITIAL_LAYOUT } from './lib/initial-layout';
 import { createStarterOutdoorPlan, saveOutdoorProjectRecord } from './lib/outdoor-project-store';
 import { resetVolatileAssistantMemoriesForTests } from './panels/agent-panel';
-import { MemoryStorage } from '../../lib/test-support-memory-storage';
-import type { RoomEditorContextValue } from './contexts/room-editor-context';
 import type { OutdoorPlanOverlayProps } from './components/outdoor-plan-overlay';
-import type { SitePlanData, SitePlanSnapshot } from '../../../../supabase/functions/_shared/site-plan';
+import type { RoomEditorContextValue } from './contexts/room-editor-context';
+import type { SitePlanData, SitePlanSnapshot } from '../../../supabase/functions/_shared/site-plan';
 
 const mem = new MemoryStorage();
 Object.defineProperty(globalThis, 'Storage', { configurable: true, value: MemoryStorage });
@@ -43,7 +44,6 @@ vi.mock('./components/outdoor-plan-overlay', async () => {
 });
 
 import { RoomOrganizer } from './room-organizer';
-import { resetSharedPlanVersionStoreForTests, sharedPlanVersionStore } from './contexts/plan-version-store';
 
 const PLAN_ID = '99999999-9999-4999-8999-999999999999';
 

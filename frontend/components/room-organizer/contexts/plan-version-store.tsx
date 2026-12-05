@@ -15,6 +15,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { createLocalStorageSitePlanStore } from '../lib/site-plan-local-store';
 import {
   createInMemorySitePlanStore,
   type SitePlanPersistence,
@@ -43,9 +44,16 @@ const IDLE: LoadedState = { slotId: null, status: 'idle', state: null, error: nu
 
 let shared: SitePlanPersistence | null = null;
 
-/** 工作台默认用的 store 单例：同一页面生命周期内引用稳定，避免换槽时实例漂移。 */
+/**
+ * 工作台默认用的 store 单例：同一页面生命周期内引用稳定，避免换槽时实例漂移。
+ * 浏览器侧走本机落盘（`createLocalStorageSitePlanStore`，load 真读 localStorage）；
+ * 无 window（SSR / 纯 Node）落回内存版。**写侧仍不自动接**——只读槽只调 load。
+ */
 export function sharedPlanVersionStore(): SitePlanPersistence {
-  if (!shared) shared = createInMemorySitePlanStore();
+  if (!shared) {
+    shared =
+      typeof window === 'undefined' ? createInMemorySitePlanStore() : createLocalStorageSitePlanStore();
+  }
   return shared;
 }
 

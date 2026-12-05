@@ -16,10 +16,16 @@ import {
   type SitePlanSnapshot,
 } from '../../../../supabase/functions/_shared/site-plan';
 
-/** 版本化存储错误：可读、校验失败、快照缺失。 */
+/** 版本化存储错误：可读、校验失败、快照缺失、本机存储不可用。 */
 export class SitePlanStoreError extends Error {
   constructor(
-    public code: 'REVISION_CONFLICT' | 'STALE_SNAPSHOT' | 'INVALID_SNAPSHOT' | 'NOT_FOUND',
+    public code:
+      | 'REVISION_CONFLICT'
+      | 'STALE_SNAPSHOT'
+      | 'INVALID_SNAPSHOT'
+      | 'NOT_FOUND'
+      /** F4-2a：本机存储不可用 / 写入失败（隐私模式、配额、读写被拒）。旧版本仍保留。 */
+      | 'STORAGE_UNAVAILABLE',
     message: string,
   ) {
     super(message);

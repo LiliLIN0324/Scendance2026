@@ -502,6 +502,23 @@ P4 验收
 - **刻意没做**：**未跑 `npm run gate`**（3002 上有 16:31 起的 dev 进程，疑似并行会话占用，停 dev + 清 `.next` 会打断他人；本批不碰渲染/导出链，改用隔离 dist 目录构建核验）；未跑后端基线与 3002 真机走查（本批零 UI 变化、零后端改动）；未接写侧（`save` / 落盘 / 云端发号仍归 DB 子表闸门）；未推送（本地 `main` 领先 `origin/main` 的提交属另一会话，不替它推）。
 - **后续批次交接**：见 `docs/plans/2026-12-05-decouple-handoff-plan.md`（从 F4-2a 非独占的本机落盘 store 实现开始）。
 
+## 第四十六批（2026-12-05）：F4-2 本机落盘 plan store + 槽位真读本机盘
+
+- **由来**：F4-1 把 store 装进上下文后，缺省单例还是内存版（`createInMemorySitePlanStore`）——本机刷新即丢，plan store 依旧没有真实持久层。本批补 F4-2a / F4-2b（`HANDOFF.md` 2026-12-05 第二行登记）。
+- **F4-2a（非独占）**：新增 `lib/site-plan-local-store.ts`——`createLocalStorageSitePlanStore(storage?, now?)` 实现 `SitePlanPersistence`：
+  - 信封 `{ v:1, projectId, snapshot, sceneRevision?, savedAt }` 落 `scendance-site-plan-v1:<projectId>`；
+  - **本机不发号**：`planId` 必须由调用方给（云端回执 / 显式另存），缺或非 uuid 直接 `INVALID_SNAPSHOT` 拒存；
+  - **坏资料不覆盖**：坏 JSON / 结构不符 / 快照不合契约 / key 里是别的项目 → load 与 save 都抛 `INVALID_SNAPSHOT`，盘上原样保留（绝不「读不出来当空行再写一遍」）；
+  - `baseRevision` ≠ 盘上 revision → `REVISION_CONFLICT`，盘上一字节不动；版本单调 +1，写入快照 revision = 已确认 revision，故 load 恒 `dirty:false`；
+  - planId 与已存不同 → 拒覆盖并提示另存；存储不可用 / 写盘超配额 → `STORAGE_UNAVAILABLE`（配额文案「空间不够…旧版本仍保留」）；`signal.aborted` 直接抛取消。
+  - `lib/site-plan-store.ts` 的 `SitePlanStoreError` 增 `STORAGE_UNAVAILABLE` 码（纯增量，旧四码语义不变）。
+  - 护栏 12 例（空桶不写 key、回读一致、版本单调、冲突不覆盖、无 planId 拒存、planId 不符拒覆盖、坏 JSON、坏快照、异项目、存储不可用、配额、读盘抛错）。
+- **F4-2b（独占一文件，只动注入点）**：`contexts/plan-version-store.tsx` 的缺省单例改为——浏览器侧 `createLocalStorageSitePlanStore()`，无 `window` 回落内存版。`room-organizer.tsx` 那一行 `usePlanVersionStore(outdoorPlanSlotId)` **一个字没改**（注入点下沉在槽里，独占壳零新增触点）。槽仍是只读：只调 `load`，不 `save`、不落盘、不发号。
+- **红证**：`git stash push -- contexts/plan-version-store.tsx` → 新增的「缺省单例是本机落盘」例 **1 failed | 7 passed**；pop 后 **8 passed**。
+- **验证**：前端 `tsc --noEmit` **0**（首跑撞到并行会话删掉 `lib/event-recipes/zz-export.test.ts` 导致的 TS6053「file not found」，树静止后复跑 0）；五文件 `eslint` **0 error**（import 顺序已 `--fix`）；定向 **site-plan-local-store 12 + site-plan-store 9 + plan-version-store 8 + room-organizer-plan-version 3 = 32 绿**；前端全量见下条。
+- **踩坑**：`room-organizer-plan-version.react.test.tsx` 的 `../../../../supabase/...` 层级写多了一级（vitest 的 alias 掩盖了，`tsc` 直接 TS2307），已改 `../../../supabase/...`。
+- **刻意没做**：不接自动保存（`planId` 发号归云端子资源表；「本机快照 id 语义」属产品口径，见交接计划 F4-2c 条）；不改 `SitePlanData`/Edge/DB/迁移/共享 zod；不动 `use-layout-store.ts` 与 `layout-plan-mirror.ts`；不碰几何基线两文件与其余四个独占文件；未推送。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
