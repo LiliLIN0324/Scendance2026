@@ -7,9 +7,10 @@
  */
 import assetIds from '../../../../assets/library/asset-ids.json';
 import catalogue from '../../../../assets/library/catalogue.json';
-import type { FloorLayout, FurnitureItem, RoomLayout } from './types';
 import { isStructuralMarker } from './structural-layout';
 import { zoneContains } from './zones';
+import type { FloorLayout, FurnitureItem } from './types';
+import type { LayoutFloorsView } from '../../../lib/layout-frame-view';
 export type InventoryProcurement = '概念物料，采购待确认' | '规格与采购待确认';
 
 /** One normalised line input. Floor review snapshots can map into this too. */
@@ -145,7 +146,7 @@ export function floorInventory(floor: FloorLayout): InventoryEntry[] {
 }
 
 /** All floors, the execution/customer source list. */
-export function deliverableInventory(layout: RoomLayout, options: { floorId?: string } = {}): InventoryEntry[] {
+export function deliverableInventory(layout: LayoutFloorsView, options: { floorId?: string } = {}): InventoryEntry[] {
   const floors = options.floorId ? layout.floors.filter(floor => floor.id === options.floorId) : layout.floors;
   return floors.flatMap(floorInventory);
 }
@@ -233,6 +234,6 @@ export function provenanceBreakdown(items: readonly Pick<FurnitureItem, 'provena
 }
 
 /** 便捷入口：整份布局的 provenance 分桶（跨楼层合并）。 */
-export function layoutProvenanceBreakdown(layout: RoomLayout): ProvenanceBreakdown {
+export function layoutProvenanceBreakdown(layout: LayoutFloorsView): ProvenanceBreakdown {
   return provenanceBreakdown(layout.floors.flatMap(floor => floor.items));
 }

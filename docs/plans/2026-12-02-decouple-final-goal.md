@@ -620,6 +620,10 @@ P4 验收
 - **验证**：`tsc` 0；6 文件 `eslint --fix` 后 0；定向 12 files / **102 passed**；基线 **148 → 144**。
 - **备注**：`bingo-score`、`scene-script`、`site-plan-migrate`、`layout-frame-view` 文档注释、`types.ts` 定义本身仍在基线里，那是「注释/定义」不是代码绑定，随类型删除自然消失，不再逐条清。
 
+## 第五十六批（2026-12-05）：物料清点换 `LayoutFloorsView`（围栏 144 → 143）
+
+- `components/room-organizer/lib/deliverable-inventory.ts`：`deliverableInventory` / `layoutProvenanceBreakdown` 只读 `floors`，两处签名换 `LayoutFloorsView`；`tsc` 0、`eslint` 0、定向 2 files / 19 passed。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
