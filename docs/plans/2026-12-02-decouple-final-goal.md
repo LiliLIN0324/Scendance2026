@@ -553,7 +553,11 @@ P4 验收
   - 五个待拍板问题（自动保存触发 / PLAN_LIMIT=50 / 取用口径 / 是否持久 requestId / schema 归属 `scene_private`）。
 - **两条本地红定性（重要，别去"修"）**：`tests/agent-corpus-cases.test.ts` 与 `tests/agent-corpus-venue-layouts.test.ts` 复跑 **2 failed | 25 passed**，原因是 `deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/`（30 份场地档案 + 5 份 layouts 来源）**本地全在、git 全未跟踪**（逐个 `git ls-files --error-unmatch` exit 1）。两条测试钉的是「仓库为真」，故本地红、干净克隆绿。**改 pin 会让干净克隆红**，不动。
 - **skip 债分账（112 → 62 plain / 48 gated / 2 env）**：48 处是 `skipIf(!localRestoreAvailable())`（产品闸门「本机备份恢复暂停」，不是夹具债）；62 处 plain 里 80 行来自 `creative-studio.react.test.tsx`(42) 与 `agent-panel.react.test.tsx`(38) 两个壳体套件，恢复需室内壳体夹具（与 S3 绑定），本轮不动。
-- **验证**：纯文档批次，零生产码/测试码改动；未跑闸（前一批 `f6d0ea66` 已跑 tsc 0 + 定向 5 绿）。
+- **验证**：纯文档批次，零生产码/测试码改动。随批补跑当日闸（`f6d0ea66` 之后的树）：
+  - 前端全量 `npx vitest run` → **1054 files passed / 5 skipped（1059）**、**13464 passed / 140 skipped（13604）**、**0 failed**、411.03 s（`%TEMP%\scd-front-full47.log`；上批 1052/13458，本批自身 +1 文件 +5 例，其余为并行会话）；
+  - 隔离构建 `NEXT_DIST_DIR=.next-f47 npx next build` → **exit 0**（`%TEMP%\scd-build47.log`，Exporting 2/2）；
+  - `node scripts/check-oneplan-artifacts.mjs` → 扫 **3385 产物 / 违规 0**（上批 3382）；
+  - 未跑 `npm run gate`：3002 仍被并行会话 dev 占用（pid 1292，16:31 起）。
 - **刻意没做**：不写 `site-plan-remote-store.ts`（RPC 名字/错误码未 review，自拍会返工）；不写迁移、不部署 Edge、不改共享 zod；未推送。
 
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
