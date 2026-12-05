@@ -85,4 +85,25 @@ describe('R5 一句话出完整场地', () => {
     expect(result.report.gaps.length).toBeGreaterThan(0);
     expect(result.report.zones.length).toBeLessThan(5);
   });
+
+  it('建筑足迹是禁区：分区和件都不压楼', () => {
+    // 楼横跨场地中段：任何分区压上去都不许落，缺口必须点名这栋楼。
+    const base = lawn(40, 30);
+    const blocked: SitePlanData = {
+      ...base,
+      buildings: [{
+        id: 'building:1',
+        name: '三号楼',
+        points: [{ x: 0, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 20 }, { x: 0, y: 20 }],
+      }],
+    } as SitePlanData;
+    const result = buildEventLayout({ plan: blocked, text: 'grok bot meetup 120 人' });
+    for (const zone of result.plan.zones) {
+      expect(planRingsOverlap(zone.polygon, blocked.buildings![0]!.points)).toBe(false);
+    }
+    for (const facility of result.plan.facilities) {
+      expect(planRingsOverlap(facilityFootprintRing(facility), blocked.buildings![0]!.points)).toBe(false);
+    }
+    expect(result.report.gaps.some((line) => line.includes('三号楼'))).toBe(true);
+  });
 });

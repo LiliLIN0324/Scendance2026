@@ -181,7 +181,7 @@ export function computeRecipeZoneLayout(
   zoneId: string,
   polygon: PlanPoint[],
   link: RecipeRuleLink,
-  options: { previousRule?: SmartZoneRule; maxFacilities?: number } = {},
+  options: { previousRule?: SmartZoneRule; maxFacilities?: number; obstacles?: readonly (readonly PlanPoint[])[] } = {},
 ): RecipeZoneResult {
   const zone = plan.zones.find((item) => item.id === zoneId);
   const recipe = resolveZoneRecipe(builtinRegistry, link.recipeId);
@@ -231,6 +231,10 @@ export function computeRecipeZoneLayout(
     fixed,
     catalog: resolveCatalogRoles(rolesForRecipe(builtinRegistry, recipe)),
     ...(options.maxFacilities === undefined ? {} : { limits: { maxFacilities: options.maxFacilities } }),
+    // 建筑足迹是室内禁区（plan.buildings）：区内件也不得压上去。
+    ...(options.obstacles && options.obstacles.length
+      ? { obstacles: options.obstacles.map((ring) => [...ring]) }
+      : {}),
   };
   const output = recipeFiller(recipe, link.binding, context);
   const managed = output.managed;
