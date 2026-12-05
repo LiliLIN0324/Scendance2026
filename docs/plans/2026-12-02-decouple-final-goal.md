@@ -624,6 +624,14 @@ P4 验收
 
 - `components/room-organizer/lib/deliverable-inventory.ts`：`deliverableInventory` / `layoutProvenanceBreakdown` 只读 `floors`，两处签名换 `LayoutFloorsView`；`tsc` 0、`eslint` 0、定向 2 files / 19 passed。
 
+## 第五十七批（2026-12-05）：资产清点 / 发布预检 / 项目清单 3 文件（围栏 143 → 141）
+
+- `components/room-organizer/lib/asset-cloud.ts`：`localAssetIdsInLayout`、`prepareLayoutAssetsForCloud` 都只读 `floors` → `LayoutFloorsView`（这两个是发布链与清单链的共同底座，换完下游才能跟着换）。
+- `components/room-organizer/lib/publish-flow.ts`：`evaluatePublishBlockers` 的 `layout` 只喂 `localAssetIdsInLayout` → `LayoutFloorsView`。
+- `components/room-organizer/lib/project-manifest.ts`：`ManifestBuildInput.layout` 与 `scanReferencesInLayout` 只读楼层 + `venueScan`/`researchArea` → `ManifestLayoutSource extends LayoutFloorsView`（复用第五十一批具名化的 `VenueScanRef`/`ResearchArea`）。
+- **验证**：`tsc` 0；3 文件 `eslint --fix` 后 0；定向 4 files / **30 passed**；基线 **143 → 141**。
+- **顺带记下**：`case-activity-alignment`（返回整份 `{...current, id, name}`）、`splat-venue-fit`（`{...layout,width,height}` 再过几何闸）、`cloud-material-draft`（把整份喂给 `scene-delivery`）都属「必须整份」，不再尝试。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

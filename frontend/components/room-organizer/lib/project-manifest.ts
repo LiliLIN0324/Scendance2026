@@ -14,12 +14,19 @@
  * 快照明确不可用，不声称可发布。
  */
 
-import type { Scene } from '../../../../supabase/functions/_shared/domain';
-import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
-import type { StoredSource } from '@/lib/source-storage';
 import { findAholoAsset } from './aholo-assets';
 import { localAssetIdsInLayout } from './asset-cloud';
-import type { RoomLayout } from './types';
+import type { ResearchArea, VenueScanRef } from './types';
+import type { Scene } from '../../../../supabase/functions/_shared/domain';
+import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
+import type { LayoutFloorsView } from '../../../lib/layout-frame-view';
+import type { StoredSource } from '@/lib/source-storage';
+
+/** 只读视图（S3 路径 B）：清单只读楼层物料与两个场地引用。 */
+interface ManifestLayoutSource extends LayoutFloorsView {
+  venueScan?: VenueScanRef | undefined;
+  researchArea?: ResearchArea | undefined;
+}
 
 export type ManifestDependencyKind = 'model' | 'scan' | 'source' | 'attachment';
 
@@ -47,7 +54,7 @@ export interface CompleteProjectManifest {
 }
 
 export interface ManifestBuildInput {
-  layout: RoomLayout;
+  layout: ManifestLayoutSource;
   /** layoutToBackendScene 的产物；适配失败时传 null，场景依赖照常清点，缺口如实列出。 */
   scene: Scene | null;
   outdoorPlan: SitePlanData | null;
@@ -66,7 +73,7 @@ export interface ManifestBuildResult {
   complete: boolean;
 }
 
-function scanReferencesInLayout(layout: RoomLayout): Array<{ localId: string; name: string }> {
+function scanReferencesInLayout(layout: ManifestLayoutSource): Array<{ localId: string; name: string }> {
   const refs: Array<{ localId: string; name: string }> = [];
   if (layout.venueScan?.assetId) refs.push({ localId: layout.venueScan.assetId, name: layout.venueScan.name || '当前实景扫描' });
   if (layout.researchArea?.scanAssetId) refs.push({ localId: layout.researchArea.scanAssetId, name: '调研底图对应扫描' });
