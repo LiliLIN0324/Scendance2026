@@ -1,0 +1,112 @@
+/*
+ * Agent 工作台：只补“证据栏”的容器与摘要，不重写既有 ap-card / ap-run 视觉。
+ * 所有颜色走主题 token；暗色档在文件末尾就近覆盖，避免整块亮斑。
+ */
+
+.ap-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ap-workspace-change {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--plane);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ap-workspace-change-title {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.ap-workspace-memory {
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--plane);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.ap-workspace-memory > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ap-workspace-memory > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ap-workspace-memory-applied {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--green-pale);
+  color: var(--green-deep);
+  font-size: 11px;
+}
+
+.ap-workspace-memory-group {
+  padding: 0 10px 8px;
+}
+
+.ap-workspace-memory-label {
+  margin: 0 0 4px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.ap-workspace-memory ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-workspace-memory li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.45;
+}
+
+.ap-workspace-memory-source {
+  flex: none;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.ap-workspace-memory-delete {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ap-workspace-memory-delete:hover {
+  color: var(--ink);
+  border-color: var(--ink-soft);
+}
+
+body.is-theme-dark .ap-workspace-change,
+body.is-theme-dark .ap-workspace-memory {
+  background: var(--plane);
+  color: var(--ink);
+}

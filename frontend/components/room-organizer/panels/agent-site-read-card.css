@@ -1,0 +1,84 @@
+/* 场地判读卡（agent-site-read-card.tsx）。
+   框线、圆角、内距全部沿用 .ap-card；这里只补卡内密度、三段分隔与来源 chip。
+   颜色一律走 token——暗色档由 --wk-* 在 body.is-theme-dark 下重挂后自动翻转，
+   下面再补几条需要单独换档的边线与 chip。 */
+
+.ap-card.asr-card { gap: 10px; }
+
+.asr-group { display: grid; gap: 5px; min-width: 0; }
+/* 段与段之间只隔一道发丝线：三段是同一张卡里的读法，不是三张卡。 */
+.asr-group + .asr-group { margin-top: 2px; padding-top: 9px; border-top: 1px solid var(--wk-hair-soft); }
+
+.asr-group-title {
+  margin: 0;
+  font-size: var(--fs-p2);
+  line-height: var(--lh-p2);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--wk-ink-soft);
+}
+
+.asr-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; min-width: 0; }
+
+/* 一行 = 名称 + 事实 +（有来源时）来源 chip；窄栏自然折行，不截断事实本身。 */
+.asr-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: var(--fs-p2);
+  line-height: 1.5;
+}
+.asr-fact-label { flex: none; color: var(--wk-muted); }
+.asr-fact-value { flex: 1 1 auto; min-width: 0; color: var(--wk-ink); overflow-wrap: anywhere; }
+
+/* 来源 chip：一行小字胶囊，只回答「这条从哪来」，不承载判断。 */
+.asr-source {
+  flex: 0 1 auto;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid var(--wk-hair);
+  border-radius: 999px;
+  background: var(--wk-plane);
+  color: var(--wk-muted);
+  font-size: var(--fs-cap);
+  line-height: var(--lh-cap);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 超过 5 条的那一段收成一行摘要，标题带总数（已核对 · 8 条）。 */
+.asr-fold { min-width: 0; }
+.asr-fold > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border-radius: var(--r-sm);
+  color: var(--wk-ink-soft);
+  font-size: var(--fs-p2);
+  line-height: var(--lh-p2);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-spec);
+}
+.asr-fold > summary::-webkit-details-marker { display: none; }
+.asr-fold > summary::before { content: '▸'; flex: none; font-size: 9px; color: var(--wk-muted); }
+.asr-fold[open] > summary::before { content: '▾'; }
+.asr-fold > summary:hover { color: var(--wk-ink); }
+.asr-fold > summary:focus-visible { outline: 2px solid var(--wk-ink-soft); outline-offset: 2px; }
+.asr-fold > .asr-list { margin-top: 5px; }
+.asr-fold[open] > summary { margin-bottom: 1px; }
+
+/* 暗色补遗：胶囊底与分隔线在深色纸面上各自降一档，避免一条亮边把整卡切碎。 */
+body.is-theme-dark .asr-group + .asr-group { border-top-color: var(--wk-hair); }
+body.is-theme-dark .asr-source {
+  border-color: var(--wk-ink-faint);
+  background: transparent;
+  color: var(--wk-ink-soft);
+}
+body.is-theme-dark .asr-fold > summary::before { color: var(--wk-ink-faint); }
+body.is-theme-dark .asr-fold > summary:focus-visible { outline-color: var(--wk-ink); }

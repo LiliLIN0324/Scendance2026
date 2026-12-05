@@ -1,0 +1,63 @@
+/* 检查结果卡：沿用 .ap-card 外框，只补三段密度与状态色。 */
+
+.ap-card.avc-card { gap: 9px; }
+
+.avc-group { display: grid; gap: 5px; min-width: 0; }
+.avc-group + .avc-group { padding-top: 8px; border-top: 1px solid var(--wk-hair-soft); }
+
+.avc-group-title {
+  margin: 0;
+  color: var(--wk-ink-soft);
+  font-size: var(--fs-p2);
+  line-height: var(--lh-p2);
+  font-weight: 600;
+}
+
+.avc-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.avc-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  min-width: 0;
+  font-size: var(--fs-p2);
+  line-height: 1.5;
+}
+
+.avc-item-main { color: var(--wk-ink); overflow-wrap: anywhere; }
+.avc-item-detail { color: var(--wk-ink-soft); }
+.avc-item[data-status='attention'] .avc-item-main { color: var(--warn); }
+
+.avc-code {
+  flex: 0 1 auto;
+  padding: 0 5px;
+  border: 1px solid var(--wk-hair);
+  border-radius: 999px;
+  color: var(--wk-muted);
+  font-size: var(--fs-cap);
+  line-height: var(--lh-cap);
+  overflow-wrap: anywhere;
+}
+
+.avc-passed { min-width: 0; }
+.avc-passed > summary {
+  display: inline-flex;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--wk-ink-soft);
+  font-size: var(--fs-p2);
+  font-weight: 600;
+  cursor: pointer;
+}
+.avc-passed > .avc-list { margin-top: 4px; }
+
+body.is-theme-dark .avc-group + .avc-group { border-top-color: var(--wk-hair); }
+body.is-theme-dark .avc-item[data-status='attention'] .avc-item-main { color: var(--warn); }
+body.is-theme-dark .avc-code { border-color: var(--wk-ink-faint); color: var(--wk-ink-soft); }
