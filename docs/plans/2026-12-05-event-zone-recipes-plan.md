@@ -1,6 +1,6 @@
 # 活动分区配方与完整场地自动布局实施计划
 
-日期：2026-12-05。状态：计划已编写，产品代码未开工。源码静态核对基线：`54b756b3`，根版本 `4.19.0`。估时为开发工作量，不是上线日期。
+日期：2026-12-05。状态：施工中（R0 完成，R1 起进行中；台账见 §17）。源码静态核对基线：`54b756b3`，根版本 `4.19.0`。估时为开发工作量，不是上线日期。
 
 目标：用户描述活动后，先得到有分区、真实物件、地面处理和道路的完整可编辑场地，再通过 Agent 或手动操作持续修改。分区必须有内容、容量和空间关系，不能只生成有名字的色块就宣布完成。
 
@@ -351,6 +351,43 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 
 | 卡 | 状态 | 提交与证据 |
 | --- | --- | --- |
-| R0–R8 | 全部未开工 | 本轮仅计划与静态源码核对，没有产品运行验收结果 |
+| R0 基线审计 | 完成（2026-12-05） | 提交见 §17.1。文件：`frontend/components/room-organizer/lib/site-plan-editing.ts`（`planRingsOverlap` 补完全重合 / 内接判定）、`site-plan-editing.test.ts`、新增 `lib/event-recipes/types.ts`（共享类型契约）与 `lib/event-recipes/r0-baseline.test.ts`（原始复现，9 例）。闸：聚焦回归 24 文件 411 passed；画布 / Agent 面板 React 套件 26 文件 876 passed / 49 skipped / 1 failed（`agent-panel.react.test.tsx` 轮次 28 文案断言，改动临时还原后同样失败，属存量，非本卡引入）；前端 `tsc --noEmit` 0。 |
+| R1–R8 | 未开工 | — |
+
+### 17.1 R0 审计结论（2026-12-05）
+
+环境：Windows，Node v24.22.2，20 逻辑核，16 GB 内存（开工时空闲 1.6 GB，全量 `tsc` / `build` 有 OOM 风险，按聚焦测试推进）。工作树另有会话在途：`HANDOFF.md`、`amap-venue-picker.*`、`amap-base-layers.*`、`amap-nearby.*`、`docs/68-*`，以及 12-05 起在改的 `outdoor-plan-canvas.tsx` / `lib/outdoor-plan-canvas.ts`；全部未碰。
+
+**代表复现**（`r0-baseline.test.ts`，A01 夹具：60×40 m、南侧已确认入口、300 人集市、摊位 / 餐饮 / 手作 / 休息 / 签到五区）钉住的现状：
+
+1. 分区步 `proposeUseZones` 只产出五个带名字的分区面，0 设施、0 道路。
+2. 物件步 `proposeInventoryObjects` 要模型逐区逐件点名物料清单；清单为空直接追问「各区需要哪些物件」。
+3. 旧模板路径 `buildZoneEventProposal` 只通到匿名 / 本地命令：24 人出「签到 + 医疗 + 市集」三区 7 件、2 条中心线通道；**52 人起在 60×40 m 场地返回空**（「每 4 人一摊」→ 13 摊起模板深度 45 m）。
+4. `reviseZoneLayout`（分区移动 / 缩放联动）完整实现但零调用方。
+5. 智能分区一种规则只认一个原型（座位 / 宴席 / 摊位），规则只存本机记录信封 `smartZones`，不进 SitePlan，云端副本剥掉。
+6. 保存 → 刷新、撤销对分区 / 设施 / 智能分区规则完整。
+
+**首个失败点（已修）**：同用途分区完全叠在同一格位。实测摊位区与餐饮区多边形逐位相同，手作 / 休息 / 签到三区也逐位相同；物件步因此只摆下 15/18 件，`validateWorkflowPlan` 照样放行。根因是共用谓词 `planRingsOverlap` 对完全重合的环判为不重叠（顶点全落在对方边上，顶点探针 / 边中点探针 / 严格穿越全部看不到）。修复：加带包围盒粗筛的「完全重合 / 内接」判定，共边相邻与分离不变。修后同一夹具 18/18 件、无差额；`r0-baseline` 9/9。
+
+**对后续施工有约束的现状**：
+
+- `SitePlanData` 是 zod `strictObject`：新增任何顶层键会被本地读取（`outdoor-project-store.ts:137`）、`PUT /outdoor-plans`（`_shared/api.ts:490`）、分享编解码（`share.ts:82/159`）三处硬拒。配方绑定随分享 / 云端走必须改共享契约并 review；此前先走 `smartZones` 同款的本机信封通道。
+- 设施尺寸在方案打开时被 `normalizePlanFacilityFootprints` 吸附到模型宽高比（长边保留、短边重算）：配方写入的尺寸必须是权威外廓的等比缩放，否则刷新漂移；铺地不能写任意大小的单块面。
+- `clearForObject`（`validateWorkflowPlan` 的闸）对任何占地相交判冲突：一桌多椅必须椅子拉出范围整体在桌外；覆盖类物料需按 `plan-facility-overlap.ts` 既有的叠放口径豁免。
+- 画布只画路线中心线（`drawRouteLayer`），`widthM` 不画成带；道路可见需要补一条绘制。
+- 户外 Agent 是一次只读理解调用（`outdoor_v1` → `OutdoorTurn`），执行器全在客户端；没有操作 ID / 幂等机制，重放靠 `proposalRef` 与 base JSON 比对挡。
+- 目录事实：8 个内置模板 + OnePlan 贴纸库 549 项 + 物料库 990 个 GLB（经 `modelOverride`）。无贴纸也无模型：大篷 / 雨棚、宴会长桌、高脚桌、灯架桁架、围栏 / 铁马、地毯 / 地垫 / 铺地模块（作贴纸）、遮阳伞、花箱 / 绿篱。只在 GLB 库、须经 `modelOverride`：地毯、拼花地板模块、遮阳伞、石花箱、绿篱段、排队隔离栏、周界围栏、六座连排椅、低音炮、桁架塔、舞台增高台块。
+- 既有键冲突核查：`allocationKey` 现有 `smart:v1:<zoneId>:<slot>`（智能分区）与 `<zoneId>:<query>`（物件步）两种；配方槽位用 `recipe:v1:<zoneId>:<slot>`，互不相撞。
+
+**扩展落点**（后续卡按此接线）：
+
+| 关注点 | 落点 |
+| --- | --- |
+| 配方规则进既有通道 | `SmartZoneRule` 增 `pattern: 'recipe'` 与 `recipe: RecipeBinding`；`computeSmartZoneLayout` 对 recipe 规则转调配方引擎，`commitPlan` 的「分区多边形变了就重排」自动覆盖移动 / 缩放联动，撤销经 `smartZoneHistoryRef` 一起回退 |
+| 一次性应用多区 + 规则 | `use-outdoor-agent-workflow` 的 `offer → confirm → bridge.applyPlan → applyWorkflowPlan → commitPlan`，`applyPlan` / `applyWorkflowPlan` 增可选 `rules` 入参 |
+| 道路 | `PlanRoute` + `widthM`（已是真实碰撞体）；画布在分区层下补带状绘制 |
+| 铺装 | 真实目录的垫板 / 铺道板，按核心矩形逐块落成覆盖类设施；高差不支持，如实报缺口 |
+| Agent 修改 | `handle()` 前置的本地指令解析 + `act()` 的 zones 分支挂配方；不另建聊天系统 |
+| 个人配方 | 本机 localStorage + 导入导出；云同步另经 review |
 
 施工回填卡号、明确文件范围、提交、命令与原始结果、模型/云端/视觉验证边界、遗留项；达到退出条件后才能标完成。

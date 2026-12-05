@@ -146,8 +146,49 @@ function isOnRingEdge(pt: PlanPoint, ring: readonly PlanPoint[]): boolean {
   return false;
 }
 
-/** 两环是否有面积交集（严格判定：共边/顶点触碰不算重叠）。 */
+/**
+ * 两环是否「同一块地」或「一个套在另一个里」——顶点探针与严格穿越都看不到的两种情形：
+ * 完全重合时顶点全落在对方边上；内接（方块里的菱形）时小环顶点全在大环边上。
+ * 先用包围盒粗筛，不相嵌的常见情形（共边相邻、分离）不多付点运算的代价。
+ */
+function planRingsCoincideOrInscribed(a: readonly PlanPoint[], b: readonly PlanPoint[]): boolean {
+  const span = (ring: readonly PlanPoint[]) => ({
+    w: Math.min(...ring.map(p => p.x)), e: Math.max(...ring.map(p => p.x)),
+    s: Math.min(...ring.map(p => p.y)), n: Math.max(...ring.map(p => p.y)),
+  });
+  const inside = (inner: ReturnType<typeof span>, outer: ReturnType<typeof span>) =>
+    inner.w >= outer.w - EPS && inner.e <= outer.e + EPS && inner.s >= outer.s - EPS && inner.n <= outer.n + EPS;
+  const [sa, sb] = [span(a), span(b)];
+  const smaller = inside(sa, sb) ? a : inside(sb, sa) ? b : null;
+  if (!smaller) return false;
+  const larger = smaller === a ? b : a;
+  const areaSmall = planRingAreaM2(smaller);
+  const areaLarge = planRingAreaM2(larger);
+  if (areaSmall < EPS) return false;
+  // 包围盒一样大还可能是贴边错位（共边相邻的等大分区），所以要求小环顶点全部落在大环的闭区域内。
+  if (!smaller.every(pt => planPointInRing(pt, larger))) return false;
+  // 完全重合：面积相等且小环顶点全在大环边界上。
+  if (Math.abs(areaSmall - areaLarge) <= 1e-6 * Math.max(1, areaLarge)
+    && smaller.every(pt => isOnRingEdge(pt, larger))) return true;
+  // 内接：大环是凸的，小环顶点全在其闭区域内 → 小环整块落在大环里。
+  return isConvexRing(larger);
+}
+
+/** 环是否凸（各顶点转向一致；共线顶点不算拐弯）。 */
+function isConvexRing(ring: readonly PlanPoint[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const turn = planOrient(ring[i]!, ring[(i + 1) % ring.length]!, ring[(i + 2) % ring.length]!);
+    if (turn === 0) continue;
+    if (sign !== 0 && turn !== sign) return false;
+    sign = turn;
+  }
+  return true;
+}
+
+/** 两环是否有面积交集（严格判定：共边/顶点触碰不算重叠；完全重合与内接算重叠）。 */
 export function planRingsOverlap(a: readonly PlanPoint[], b: readonly PlanPoint[]): boolean {
+  if (planRingsCoincideOrInscribed(a, b)) return true;
   for (const pt of a) if (planPointInRingInterior(pt, b)) return true;
   for (const pt of b) if (planPointInRingInterior(pt, a)) return true;
   // 2026-11-15：只比顶点 + 严格穿越会漏掉「边叠在一起」的情形（两个方块错开半格时，

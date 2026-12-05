@@ -196,6 +196,23 @@ describe('site plan editing: zone overlap (H2-b)', () => {
     expect(planZonesOverlap(rect(0, 0, 40, 30), rect(100, 100, 20, 10))).toBe(false); // 分离
     expect(planZonesOverlap(rect(0, 0, 40, 30), rect(40, 0, 20, 30))).toBe(false); // 共边相邻
   });
+
+  it('flags coincident and inscribed rings that the vertex probes cannot see', () => {
+    // 完全重合：顶点全落在对方边上，顶点探针与严格穿越都看不到。
+    // R0 复现（活动分区配方计划）：同用途分区因此叠在同一格位，摊位区与餐饮区逐位相同。
+    expect(planZonesOverlap(rect(10, 10, 20, 15), rect(10, 10, 20, 15))).toBe(true);
+    // 顶点顺序与起点不同、同一块地：仍是重合。
+    expect(planZonesOverlap(rect(0, 0, 20, 10), [{ x: 20, y: 10 }, { x: 0, y: 10 }, { x: 0, y: 0 }, { x: 20, y: 0 }])).toBe(true);
+    // 内接：方块里的菱形，四个顶点都在方块边上。
+    expect(planZonesOverlap(rect(0, 0, 20, 20), [{ x: 10, y: 0 }, { x: 20, y: 10 }, { x: 10, y: 20 }, { x: 0, y: 10 }])).toBe(true);
+    // 等大但贴边错开两格（共边相邻）：包围盒不同，不算重合。
+    expect(planZonesOverlap(rect(0, 0, 20, 20), rect(20, 0, 20, 20))).toBe(false);
+    // 包围盒相套但小环伸到大环凹口里（L 形与其补角）：面积不等、大环非凸，不算重叠。
+    const lShape = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 20 }, { x: 0, y: 20 }];
+    const notch = rect(10, 10, 10, 10);
+    expect(planZonesOverlap(lShape, notch)).toBe(false);
+    expect(planZonesOverlap(notch, lShape)).toBe(false);
+  });
 });
 
 describe('site plan editing: plan zone issues (H2-b)', () => {
