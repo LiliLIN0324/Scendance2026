@@ -570,6 +570,16 @@ P4 验收
 - **验证**：前端 `tsc --noEmit` **0**（换类型后全仓类型仍闭合）；7 个改动/新增文件 `eslint` **0 error**（`--fix` 清掉 import 顺序警告）；定向 **6 files / 85 passed**（`layout-type-ratchet` 3、`placement-rules`、`layout-fingerprint`、`plan-*-migration` 三套）。
 - **刻意没做**：不动 `canvas-2d/render.ts`（22 处 `RoomLayout`，只用 `Pick<width|height>` 的 3 处混在同一文件，整文件切不在本批范围）；不动 `schema.ts`（旧包只读兼容，保留到最后）；未跑前端全量与 build（纯类型改动，无运行时代码变化：`LayoutFrameView` 是 type-only 导出，import 全为 `import type`）；未推送。
 
+## 第五十一批（2026-12-05）：具名化 `researchArea` / `venueScan` + 窄视图首批消费方（围栏 169 → 163）
+
+- **由来**：`RoomLayout` 里两块内联字面类型挡住了纯函数解绑——只要消费方写 `Pick<RoomLayout, 'researchArea'>` 就离不开旧壳类型。具名化后消费方改用具名类型，不必知道 `RoomLayout` 存在。
+- **`types.ts`（非独占）**：新增 `VenueScanRef { assetId; name }`、`ResearchArea { 原内联字段 }`；`RoomLayout` 两个字段改为引用具名类型，**形状一字未改**（字段注释随类型搬走）。
+- **`lib/layout-frame-view.ts`**：增 `LayoutSizeView { width; height }`。
+- **消费方 6 个文件清干净**：`ground-basemap.ts`（参数改 `{ floorPlanImage?: string; researchArea?: ResearchArea }`）、`plan-item-bridge.ts`（`PlanBridgeLayout` 改具名接口 + `VenueScanRef`）、`street.ts`（`EntranceBuilding extends LayoutSizeView`）、`legacy-ground.ts` / `plan-ground.ts` / `use-plan-annotations.ts`（仅注释血缘说明改称「旧壳 layout」）。
+- **围栏自证**：收紧前第三条按设计变红并列出 6 个「已清干净仍在基线」的文件；重生成后 3 passed。基线 **169 → 163**。
+- **验证**：前端 `tsc --noEmit` **0 error**（中途两次红分别来自并行会话正在改的 `event-recipes/event-layout.ts` 与 scratch `zz-dump.test.ts`，树静止后归零）；8 文件 `eslint` **0 error**（8 warning 为既有 import/order）；定向 `layout-type-ratchet + ground-basemap + plan-item-bridge + street + scene-anchor + plan-geometry` → **6 files / 59 passed**。
+- **刻意没做**：不动 `canvas-2d/render.ts`、`layout-export.ts`、`schema.ts`（同文件内仍有全量 `RoomLayout` 用法）；未跑全量/build（纯类型改动、零运行时代码变化）；未推送。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

@@ -12,6 +12,11 @@ import type { FloorLayout } from '../components/room-organizer/lib/types';
  * - 提供方现在仍是 layout（结构上天然满足本视图），等 plan 能承接摆放态后**一次换源**；
  * - 本类型是本地读视图，不是传输契约：不得往外发、不得进 wire schema。
  */
+export interface LayoutSizeView {
+  width: number;
+  height: number;
+}
+
 export interface LayoutFrameView {
   width: number;
   height: number;

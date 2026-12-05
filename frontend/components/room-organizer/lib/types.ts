@@ -439,6 +439,34 @@ export interface SceneAnchor {
  * entries stack upward. Footprint and floor-plan upload live on the
  * building because they're shared across levels.
  */
+/**
+ * 当前场地对应的实景扫描身份（S3 具名化，2026-12-05）。
+ * 只为「撤销一次回上一套场地」与刷新后认回同一场；本地编辑元数据，不进云端场景、不进分享。
+ */
+export interface VenueScanRef {
+  assetId: string;
+  name: string;
+}
+
+/**
+ * 调研底图：这一片区域的路网，尺度到公里（S3 具名化，2026-12-05）。
+ * 朝向与米制跟随 sceneAnchor，场地壳体立在它上面，两者共用同一套地理换算。
+ * 只是参考底图，与卫星贴地同一条禁令：不可作重建素材。本地编辑元数据，不进场景线。
+ */
+export interface ResearchArea {
+  name: string;
+  address: string;
+  center: { lng: number; lat: number };
+  radiusM: number;
+  bounds: { west: number; south: number; east: number; north: number };
+  widthM: number;
+  depthM: number;
+  imageUrl: string;
+  /** 高德瓦片样式：6 卫星、7 路网、8 路网加注记。 */
+  style: 6 | 7 | 8;
+  /** 这张底图跟着哪套场地扫描走（docs/19）；没有就是用户手动标的，自动逻辑不动它。 */
+  scanAssetId?: string;
+}
 export interface RoomLayout {
   /**
    * 本方案的显示、网格、时区和通道。跟这份活动走，进本机保存；
@@ -460,7 +488,7 @@ export interface RoomLayout {
    * 当前场地对应的实景扫描。只为「撤销一次回上一套场地」与刷新后认回同一场；
    * 本地编辑元数据，不进云端场景、不进分享。
    */
-  venueScan?: { assetId: string; name: string };
+  venueScan?: VenueScanRef;
   /** Preserves backend fields until explicitly edited through supported controls. */
   backendVenue?: Scene['venue'];
   backendCamera?: Scene['camera'];
@@ -491,20 +519,7 @@ export interface RoomLayout {
    * 场地壳体立在它上面，两者共用同一套地理换算。
    * 只是参考底图，与卫星贴地同一条禁令：不可作重建素材。本地编辑元数据，不进场景线。
    */
-  researchArea?: {
-    name: string;
-    address: string;
-    center: { lng: number; lat: number };
-    radiusM: number;
-    bounds: { west: number; south: number; east: number; north: number };
-    widthM: number;
-    depthM: number;
-    imageUrl: string;
-    /** 高德瓦片样式：6 卫星、7 路网、8 路网加注记。 */
-    style: 6 | 7 | 8;
-    /** 这张底图跟着哪套场地扫描走（docs/19）；没有就是用户手动标的，自动逻辑不动它。 */
-    scanAssetId?: string;
-  };
+  researchArea?: ResearchArea;
   /** Sloped site; absent is flat ground at the ground-floor level. */
   terrain?: TerrainSpec;
   neighbours?: NeighbourSpec;

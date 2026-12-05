@@ -1,5 +1,5 @@
 import type { PlanPoint } from '../../../../supabase/functions/_shared/site-plan';
-import type { FurnitureItem, RoomLayout } from './types';
+import type { FurnitureItem, VenueScanRef } from './types';
 
 /**
  * 室内布置世界 → 户外 2D 规划坐标系（ENU 米制）的纯桥接层。
@@ -40,8 +40,12 @@ export interface PlanSceneObject {
   assetId?: string;
 }
 
-/** 本模块关心的布局字段（与 `RoomLayout` 结构兼容）。 */
-export type PlanBridgeLayout = Pick<RoomLayout, 'width' | 'height' | 'venueScan'>;
+/** 本模块关心的布局字段（与旧壳 layout 结构兼容）。 */
+export interface PlanBridgeLayout {
+  width: number;
+  height: number;
+  venueScan?: VenueScanRef;
+}
 
 /** 物料颜色兜底（不写死成某个分类色，避免在 2D 里冒充语义色）。 */
 const FALLBACK_ITEM_COLOR = '#9aa7b5';

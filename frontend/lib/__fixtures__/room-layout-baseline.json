@@ -1,4 +1,5 @@
 {
+  "capturedAt": "2026-12-05",
   "baselineFiles": [
     "app/cases/garden-flower-show/garden-sample.ts",
     "components/business/assets-panel.tsx",
@@ -18,7 +19,6 @@
     "components/room-organizer/hooks/use-layout-persistence.ts",
     "components/room-organizer/hooks/use-layout-state.ts",
     "components/room-organizer/hooks/use-layout-store.ts",
-    "components/room-organizer/hooks/use-plan-annotations.ts",
     "components/room-organizer/hooks/use-reference-image.ts",
     "components/room-organizer/hooks/use-review-capture.ts",
     "components/room-organizer/hooks/use-silent-cloud-attach.ts",
@@ -48,12 +48,10 @@
     "components/room-organizer/lib/floor-reading.ts",
     "components/room-organizer/lib/functional-requirements.ts",
     "components/room-organizer/lib/generation-material-diff.ts",
-    "components/room-organizer/lib/ground-basemap.ts",
     "components/room-organizer/lib/handoff-cloud-guard.ts",
     "components/room-organizer/lib/initial-layout.ts",
     "components/room-organizer/lib/layout-capability-persistence.ts",
     "components/room-organizer/lib/layout-review.ts",
-    "components/room-organizer/lib/legacy-ground.ts",
     "components/room-organizer/lib/legacy-indoor-draft.ts",
     "components/room-organizer/lib/library.ts",
     "components/room-organizer/lib/local-draft-delivery.ts",
@@ -68,8 +66,6 @@
     "components/room-organizer/lib/plan-export/plan-geometry.ts",
     "components/room-organizer/lib/plan-export/print.ts",
     "components/room-organizer/lib/plan-export/svg.ts",
-    "components/room-organizer/lib/plan-ground.ts",
-    "components/room-organizer/lib/plan-item-bridge.ts",
     "components/room-organizer/lib/project-manifest.ts",
     "components/room-organizer/lib/proposal-change-groups.ts",
     "components/room-organizer/lib/proposal-existing-changes.ts",
@@ -92,7 +88,6 @@
     "components/room-organizer/lib/site-plan-migrate.ts",
     "components/room-organizer/lib/splat-venue-fit.ts",
     "components/room-organizer/lib/stage-platform-plan.ts",
-    "components/room-organizer/lib/street.ts",
     "components/room-organizer/lib/structural-layout.ts",
     "components/room-organizer/lib/types.ts",
     "components/room-organizer/lib/variant-business-keys.ts",
@@ -170,6 +165,5 @@
     "lib/venue-edit.ts",
     "lib/zone-plan-application.ts"
   ],
-  "capturedAt": "2026-12-05",
-  "note": "S3 围栏基线（路径 B 首批后）：RoomLayout 只减不增；含 2 个仅注释提及的血缘说明文件"
+  "note": "S3 围栏基线：RoomLayout 只减不增；researchArea/venueScan 已具名化，消费方改用具名类型"
 }

@@ -201,7 +201,7 @@ export interface UsePlanAnnotationsResult {
 /**
  * 第 7.5 批「规划标注层」本地态：草案、绘制模式、显示开关。
  * 不接 zustand；同步计算同一个 reducer，React state 只负责展示，
- * RoomLayout 完全不参与，因此规划反复横跳不会污染家具。
+ * 旧壳 layout 完全不参与，因此规划反复横跳不会污染家具。
  */
 export function usePlanAnnotations(): UsePlanAnnotationsResult {
   const [state, setState] = useState<PlanAnnotationState>(initialState);

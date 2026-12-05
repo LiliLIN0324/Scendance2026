@@ -1,5 +1,5 @@
 import { legacyGroundOf } from './legacy-ground';
-import type { RoomLayout } from './types';
+import type { ResearchArea } from './types';
 
 /**
  * 场地地面的底图样式。沿用高德瓦片：6 卫星、7 路网、8 路网注记。
@@ -53,7 +53,7 @@ export function groundBasemapLayerByStyle(style: GroundBasemapStyle): GroundBase
  * 的结果传进来；不传时退回读 layout 旧字段（老项目缓存仍可读，删字段前不断档）。
  */
 export function activeGroundBasemap(
-  layout: Pick<RoomLayout, 'floorPlanImage' | 'researchArea'>,
+  layout: { floorPlanImage?: string; researchArea?: ResearchArea },
   ground?: { image?: string; satelliteRef?: boolean } | null,
 ): GroundBasemapLayer | null {
   const satelliteRef = ground ? (ground.satelliteRef ?? true) : legacyGroundOf(layout).satelliteGroundRef;  if (satelliteRef === false) return null;

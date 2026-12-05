@@ -3,7 +3,8 @@ import { toCentimetre } from './dormers';
 import { groundHeightAt } from './site';
 import { floorElevation, storeyHeight } from './storeys';
 import type { KeepOutRect } from './geometry';
-import type { EntranceSpec, FloorLayout, FurnitureItem, RoomLayout, TerrainSpec } from './types';
+import type { LayoutSizeView } from '../../../lib/layout-frame-view';
+import type { EntranceSpec, FloorLayout, FurnitureItem, TerrainSpec } from './types';
 
 /**
  * The street face of the house (#204): per-window sill heights, a recessed
@@ -265,11 +266,11 @@ export interface EntrancePlanOutline {
 }
 
 /**
- * What the plan helpers read of a building: the `RoomLayout` fields the
+ * What the plan helpers read of a building: the旧壳 layout fields the
  * recess is fitted to. `terrain` / `entrance` accept an explicit undefined
  * (absent) so callers can pass a layout's fields through without spreading.
  */
-export interface EntranceBuilding extends Pick<RoomLayout, 'width' | 'height'> {
+export interface EntranceBuilding extends LayoutSizeView {
   terrain?: TerrainSpec | undefined;
   entrance?: EntranceSpec | undefined;
   floors: readonly Pick<FloorLayout, 'height'>[];
