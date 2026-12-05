@@ -64,10 +64,27 @@ const baseline = (JSON.parse(readFileSync(join('lib', '__fixtures__', 'room-layo
   baselineFiles: string[];
 }).baselineFiles;
 
+/**
+ * **围栏例外**（2026-12-05 用户拍板，S3 草稿 Q3）：这些文件读的是「旧整包」本身，
+ * 属于旧包只读兼容路径，必须留到最后随兼容通路一起退役，**不得**被后续批量清理误删。
+ * 它们仍在基线里（仍在用类型），这里单列一份，用于反向断言「例外文件没有被顺手清掉」。
+ */
+const EXEMPT_OLD_PACKAGE_READERS = [
+  'components/room-organizer/lib/schema.ts',
+  'components/room-organizer/hooks/use-layout-persistence.ts',
+  'lib/local-project-backup.ts',
+  'components/room-organizer/panels/local-project-backup-panel.tsx',
+] as const;
+
 describe('S3 围栏：RoomLayout 类型只减不增', () => {
   it('基线清单本身可读且非空', () => {
     expect(baseline.length).toBeGreaterThan(100);
     expect(new Set(baseline).size).toBe(baseline.length);
+  });
+
+  it('旧整包只读例外文件仍在基线里（没被顺手清掉）', () => {
+    const known = new Set(baseline);
+    for (const file of EXEMPT_OLD_PACKAGE_READERS) expect(known.has(file), `${file} 属旧包只读例外，不应从基线消失`).toBe(true);
   });
 
   it('不得有新文件引入 RoomLayout（存量只减不增）', () => {

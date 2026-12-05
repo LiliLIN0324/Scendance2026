@@ -581,6 +581,14 @@ P4 验收
 - **刻意没做**：不动 `canvas-2d/render.ts`、`layout-export.ts`、`schema.ts`（同文件内仍有全量 `RoomLayout` 用法）；未推送。
 - **补跑全量（提交后复核）**：`npx vitest run` → **1054 passed | 2 failed | 5 skipped（1061 文件）**、**13466 passed | 1 failed | 140 skipped**（`%TEMP%\scd-front-full48.log`）。两条红均**不属本批**：`event-recipes/zz-dump.test.ts` 是并行会话的临时 scratch（加载即失败），`event-recipes/r5-event-layout.test.ts` 的「40×30 草坪 grok bot」例是并行会话在途改动；本批涉及的 8 个文件与 `layout-type-ratchet` 在日志里 0 失败。
 
+## 第五十二批（2026-12-05）：S3 口径拍板落码 + 窄视图 4 文件（围栏 163 → 159）
+
+- **拍板（用户「都定 你推荐」）**：视图类型用独立读视图模块（不硬套 `Pick<SitePlanData>`）；接受「先改签名、后换提供方」两步走；`schema.ts` 等旧包只读文件列为围栏例外。三条已写进 `docs/plans/2026-12-05-s3-takeover-order-draft.md` §5。
+- **围栏例外落码**：`lib/layout-type-ratchet.test.ts` 增 `EXEMPT_OLD_PACKAGE_READERS`（`lib/schema.ts`、`hooks/use-layout-persistence.ts`、`lib/local-project-backup.ts`、`panels/local-project-backup-panel.tsx`），并加一条反向断言「例外文件仍在基线里，没被顺手清掉」。
+- **本批清干净的 4 个文件**：`lib/plan-size-facts.ts`（视图 `PlanSizeSource`：宽高 + 楼层 + V2 场景记录）、`lib/plan-scene-doors.ts`（`SceneDoorSource`：宽高 + 楼层 + 后端场地形状）、`components/room-organizer/lib/entrance-block-check.ts`（`EntranceBlockSource`：宽高 + 楼层）、`lib/plan-annotation.ts`（仅注释血缘说明改称「旧壳 layout」）。
+- **验证**：前端 `tsc --noEmit` **0 error**；5 文件 `eslint` **0 error**（2 warning 为既有 import/order）；定向 `layout-type-ratchet + plan-size-facts + plan-scene-doors + entrance-block-check + plan-annotation` → **5 files / 42 passed**；基线 **163 → 159**。
+- **踩坑**：例外清单第一版把 `use-layout-persistence.ts` 写成 `components/room-organizer/lib/use-layout-persistence.ts`（真实路径在 `hooks/`），围栏即刻变红报出来——这正是「例外也要有断言」的用处。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

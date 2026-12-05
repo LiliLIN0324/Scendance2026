@@ -42,7 +42,6 @@
     "components/room-organizer/lib/delivery-review.ts",
     "components/room-organizer/lib/delivery-version.ts",
     "components/room-organizer/lib/dialogue-handoff.ts",
-    "components/room-organizer/lib/entrance-block-check.ts",
     "components/room-organizer/lib/event-operations.ts",
     "components/room-organizer/lib/file-io.ts",
     "components/room-organizer/lib/floor-reading.ts",
@@ -150,9 +149,6 @@
     "lib/local-route-review.ts",
     "lib/material-checkin-basis.ts",
     "lib/material-draft.ts",
-    "lib/plan-annotation.ts",
-    "lib/plan-scene-doors.ts",
-    "lib/plan-size-facts.ts",
     "lib/plan-zone-persistence.ts",
     "lib/preview-guard.ts",
     "lib/production-plan-export.ts",
@@ -165,5 +161,5 @@
     "lib/venue-edit.ts",
     "lib/zone-plan-application.ts"
   ],
-  "note": "S3 围栏基线：RoomLayout 只减不增；researchArea/venueScan 已具名化，消费方改用具名类型"
+  "note": "S3 围栏基线：RoomLayout 只减不增；旧包只读例外见测试内 EXEMPT_OLD_PACKAGE_READERS"
 }

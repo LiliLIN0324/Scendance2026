@@ -45,8 +45,10 @@
 - 改动文件的既有定向套件绿（纯函数大多已有 `.test.ts`）；
 - 每批结束把基线文件数写进 `docs/plans/2026-12-02-decouple-final-goal.md` 新批次（例：173 → 167）。
 
-## 5. 待拍板
+## 5. 待拍板 → **已拍板（2026-12-05，用户「都定 你推荐」，全部采纳推荐）**
 
-1. 视图类型的**名字与归属**（建议：`lib/site-plan-facilities.ts` 旁开一个 `PlacementReadView`，或直接复用 `SitePlanData` 的子集 `Pick<SitePlanData, …>`——后者更省事但要求 plan 已有同名字段）。
-2. 路径 B 是否接受「同一个文件先改签名、后改提供方」的两步走（不引入镜像，但中间态是 layout 喂数据）。**建议接受**。
-3. `schema.ts` 旧包校验：是否明确列为「保留到最后、不进围栏清理」的例外（建议是，并在基线备注里写明）。
+1. **视图类型的名字与归属**：采纳「独立读视图模块」——`frontend/lib/layout-frame-view.ts` 家族（`LayoutFrameView` / `LayoutSizeView`，逐个按需加），不硬套 `Pick<SitePlanData, …>`。理由：plan 侧此刻还没有同名字段（`floors` 之类），硬套会造出空壳类型；等 plan 接管后视图只是换提供方，不改签名。
+2. **是否接受「先改签名、后换提供方」两步走**：**接受**。中间态是 layout 喂数据，不引入镜像、不双写，符合 `layout-plan-mirror.ts` 的冻结口径。
+3. **`schema.ts` 旧包校验**：**列为围栏例外**，落到 `lib/layout-type-ratchet.test.ts` 的 `EXEMPT_OLD_PACKAGE_READERS`（`schema.ts` / `hooks/use-layout-persistence.ts` / `lib/local-project-backup.ts` / `panels/local-project-backup-panel.tsx`）；有反向断言钉住「例外文件没有被顺手清掉」。
+
+> 执行口径：每批 4–6 个文件，改签名 + 收紧基线 + 双 tsc + 定向套件；撞到 `types.ts` 的并行改动先停手。

@@ -1,8 +1,17 @@
-import type { RoomLayout } from '../components/room-organizer/lib/types';
+import type { Scene } from '../../supabase/functions/_shared/domain';
+import type { FloorLayout } from '../components/room-organizer/lib/types';
 import type { PlanAnnotation } from './plan-annotation';
 
+/** 只读视图（S3 路径 B）：本模块只读画布宽高、楼层与后端场地形状。 */
+interface SceneDoorSource {
+  width: number;
+  height: number;
+  floors: FloorLayout[];
+  backendVenue?: Scene['venue'];
+}
+
 /** 将可定位到矩形外墙的场景门记录提供给草案检查；不把记录当现场确认。 */
-export function sceneDoorAnnotations(layout: RoomLayout, floorIndex: number): PlanAnnotation[] {
+export function sceneDoorAnnotations(layout: SceneDoorSource, floorIndex: number): PlanAnnotation[] {
   const floor = layout.floors[floorIndex];
   const width = layout.width, depth = layout.height;
   if (!floor || layout.backendVenue?.shape === 'polygon' || !Number.isFinite(width) || !Number.isFinite(depth) || width <= 0 || depth <= 0) return [];

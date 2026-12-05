@@ -1,5 +1,13 @@
-import type { DimensionConstraint, SourceImage } from '../../supabase/functions/_shared/domain';
-import type { RoomLayout } from '../components/room-organizer/lib/types';
+import type { DimensionConstraint, Scene, SourceImage } from '../../supabase/functions/_shared/domain';
+import type { FloorLayout } from '../components/room-organizer/lib/types';
+
+/** 只读视图（S3 路径 B）：本模块只读画布宽高、楼层与 V2 场景记录。 */
+interface PlanSizeSource {
+  width: number;
+  height: number;
+  floors: FloorLayout[];
+  backendSceneV2?: Extract<Scene, { schemaVersion: 2 }>;
+}
 
 export type PlanSizeStatus = 'confirmed' | 'inferred' | 'unknown';
 export type PlanSizeReason = 'confirmed_record' | 'inferred_record' | 'missing_value' | 'unsupported_floor'
@@ -36,7 +44,7 @@ const equalMeters = (a: number, b: number): boolean => Number.isFinite(a) && Num
  * V2 场景仅对应一个楼层；记录缺失、跨层或场景与画布脱节时不沿用确认。
  * 不把墙长、两点距离或对象尺寸误当成场地总宽/总深。
  */
-export function extractPlanSizeFacts(layout: RoomLayout, floorIndex: number): PlanSizeFacts {
+export function extractPlanSizeFacts(layout: PlanSizeSource, floorIndex: number): PlanSizeFacts {
   const floor = Number.isInteger(floorIndex) && floorIndex >= 0 ? layout.floors[floorIndex] : undefined;
   const scene = layout.backendSceneV2;
   const supported = !!floor && floorIndex === 0 && layout.floors.length === 1;

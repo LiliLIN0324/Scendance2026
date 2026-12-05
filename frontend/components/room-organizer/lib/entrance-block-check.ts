@@ -1,5 +1,12 @@
-import type { FurnitureItem, RoomLayout } from './types';
+import type { FloorLayout, FurnitureItem } from './types';
 import { rotatedHalfExtents } from './geometry';
+
+/** 只读视图（S3 路径 B）：本模块只读画布宽高与楼层。 */
+interface EntranceBlockSource {
+  width: number;
+  height: number;
+  floors: FloorLayout[];
+}
 
 /**
  * 门口净区检查（对话候选卡用）：门标记在地面的通行投影内有没有家具。
@@ -69,7 +76,7 @@ function isFurniture(item: FurnitureItem): boolean {
   return Number.isFinite(item.width) && Number.isFinite(item.depth) && item.width > 0 && item.depth > 0;
 }
 
-export function checkEntranceBlocks(layout: RoomLayout, floorIndex = layout.floors.length - 1): EntranceBlockReport {
+export function checkEntranceBlocks(layout: EntranceBlockSource, floorIndex = layout.floors.length - 1): EntranceBlockReport {
   const empty: EntranceBlockReport = { blockedEntrances: 0, offenders: [], message: null };
   const floor = layout.floors[floorIndex];
   const width = layout.width;
