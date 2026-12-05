@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { alignedTileCenter, sourceForLocation } from '../lib/basemap-alignment';
 import { lngLatToTileXY, publicSourceTileUrl, tdtProbeTileUrl } from '../lib/tdt-probe';
+import { basemapToneFilter } from '../lib/basemap-tone';
 import type { MapSourceId } from '../lib/map-source-slots';
 
 /** 每枚底图缩略方格的示意画面：街道路网 / 卫星碎拼 / 深色路网 / 矢量蓝灰 四种模板配色。 */
@@ -91,7 +92,7 @@ export function RealSourceThumb({ id, lngLat }: { id: MapSourceId; lngLat: { lng
       decoding="async"
       onLoad={() => setState('ok')}
       onError={() => setState('failed')}
-      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', filter: basemapToneFilter(id) }}
     />
   );
 }

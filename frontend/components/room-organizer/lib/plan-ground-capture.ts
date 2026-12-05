@@ -13,6 +13,7 @@
  */
 
 import { alignedTileBounds, sourceForLocation } from './basemap-alignment';
+import { basemapToneFilter } from './basemap-tone';
 import { basemapNativeMaxZoom } from './basemap-zoom-caps';
 
 export interface PlanGroundBounds {
@@ -230,6 +231,11 @@ export async function capturePlanGround(options: {
   if (!ctx) return null;
   ctx.fillStyle = PLAN_GROUND_BACKDROP[source];
   ctx.fillRect(0, 0, size, size);
+  // 白模 / 夜间与 2D 画布同一口径：在 3D 贴地上给同一张街道图过滤色。
+  // 先铺底色再设 filter，否则底色也会被反相（夜间会变成一块白）。
+  // jsdom / node-canvas 没有 canvas filter，检测不到就原样画。
+  const toneFilter = basemapToneFilter(source);
+  if (toneFilter && 'filter' in ctx) ctx.filter = toneFilter;
   const timeoutMs = options.timeoutMs ?? 9000;
   const images = await Promise.all(plan.placements.map(tile => loadTile(tile.url, timeoutMs)));
   let drawn = 0;

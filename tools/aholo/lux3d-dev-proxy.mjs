@@ -107,26 +107,6 @@ function assetHeaders(ext, length, origin) {
   };
 }
 
-/** 夜间瓦片在 dev 下用的 node-canvas 垫片：只补 OffscreenCanvas / createImageBitmap 两个口子。 */
-let nightCanvasReady = null;
-async function ensureNodeCanvasForNightTiles() {
-  if (globalThis.OffscreenCanvas && globalThis.createImageBitmap) return;
-  if (!nightCanvasReady) {
-    nightCanvasReady = (async () => {
-      const { createRequire } = await import('node:module');
-      const require = createRequire(import.meta.url);
-      const nodeCanvas = require('../../frontend/node_modules/canvas');
-      globalThis.OffscreenCanvas = class {
-        constructor(width, height) { this._c = nodeCanvas.createCanvas(width, height); }
-        getContext(type) { return this._c.getContext(type); }
-        async convertToBlob({ type }) { return new Blob([this._c.toBuffer('image/png')], { type: type ?? 'image/png' }); }
-      };
-      globalThis.createImageBitmap = async (blob) => nodeCanvas.loadImage(Buffer.from(await blob.arrayBuffer()));
-    })();
-  }
-  return nightCanvasReady;
-}
-
 function sendAsset(res, ext, bytes, origin) {
   res.writeHead(200, assetHeaders(ext, bytes.length, origin));
   res.end(bytes);
@@ -969,24 +949,6 @@ export function createServer({
           'Cache-Control': response.headers.get('cache-control') ?? 'no-store',
           'X-Content-Type-Options': 'nosniff',
           ...(fallback ? { 'X-Carto-Fallback': fallback } : {}),
-          Vary: 'Origin',
-          ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),
-        });
-        res.end(bytes);
-        return;
-      } else if (req.method === 'GET' && url.pathname === '/api/amap-night-tiles') {
-        // 夜间瓦片（dev-only）：Pages Function 本体在 workerd 里跑，本机 Node 没有
-        // OffscreenCanvas，这里用 frontend 的 node-canvas 顶一个最小实现；
-        // 合成与压暗仍是 functions/api/amap-night-tiles.ts 同一份代码，不另写一套。
-        await ensureNodeCanvasForNightTiles();
-        const { handleAmapNightTiles } = await import('../../functions/api/amap-night-tiles.ts');
-        const response = await handleAmapNightTiles(new Request(url));
-        const bytes = Buffer.from(await response.arrayBuffer());
-        res.writeHead(response.status, {
-          'Content-Type': response.headers.get('content-type') ?? 'image/png',
-          'Content-Length': String(bytes.length),
-          'Cache-Control': response.headers.get('cache-control') ?? 'no-store',
-          'X-Content-Type-Options': 'nosniff',
           Vary: 'Origin',
           ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),
         });

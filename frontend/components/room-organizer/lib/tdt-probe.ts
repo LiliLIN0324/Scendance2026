@@ -237,14 +237,18 @@ export const PUBLIC_SOURCE_SPECS: Record<ProbePublicSource, PublicSourceSpec> = 
   'amap-blank': {
     id: 'amap-blank',
     label: '高德白模',
-    urlTemplate: 'https://webst01.is.autonavi.com/appmaptile?style=9&x={x}&y={y}&z={z}',
+    // 2026-12-05 用户「这不像白模，是注记图」——style 9 确实是浅紫楼块那版。
+    // 改回街道图（含注记），白模由画布滤色得到（lib/basemap-tone.ts）。
+    // `#tone=` 是给绘制层的暗号：片段不会发到高德，但会跟着 URL 进缓存键。
+    urlTemplate: 'https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}#tone=white',
     attribution: '© 高德地图',
   },
-  // 夜间 = 同源端点：高德 7+8 合成后反相压暗（高德自身没有暗色瓦片）。
+  // 夜间 = 同一张街道图在画布上反相；不再走 /api/amap-night-tiles。
+  // 那个端点在 CF 边缘拉不到高德（实测每张 8s 超时后 502），已删。
   'amap-night': {
     id: 'amap-night',
     label: '高德夜间',
-    urlTemplate: '/api/amap-night-tiles?z={z}&x={x}&y={y}',
+    urlTemplate: 'https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}#tone=night',
     attribution: '© 高德地图',
   },
   'esri-satellite': {

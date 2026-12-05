@@ -24,6 +24,8 @@
  * 因此可以在单测里只测几何与缓存语义。
  */
 
+import { tileToneFilter } from './basemap-tone';
+
 export type TileLoadStatus = 'loading' | 'ready' | 'error';
 
 interface TileEntry {
@@ -352,6 +354,11 @@ export function paintBasemapTiles(spec: BasemapPaintSpec): BasemapPaintResult {
       if (!cache.get(url)) cache.load(url, onDirty);
     });
   }
+  // 白模 / 夜间：同一张街道瓦片的滤色由 URL 片段 `#tone=` 带过来（见 lib/basemap-tone.ts）。
+  // 只作用于这一次底图绘制，画完还原；不支持 canvas filter 的环境（jsdom/node-canvas）原样画。
+  const toneFilter = cells.map(cell => cell.layers.map(tileToneFilter).find(Boolean)).find(Boolean);
+  const canFilter = 'filter' in ctx;
+  if (toneFilter && canFilter) ctx.filter = toneFilter;
   for (const cell of cells) {
     cell.layers.forEach((url, layerIndex) => {
       const ready = cache.get(url);
@@ -391,6 +398,7 @@ export function paintBasemapTiles(spec: BasemapPaintSpec): BasemapPaintResult {
     result.pending += 1;
     });
   }
+  if (toneFilter && canFilter) ctx.filter = 'none';
 
   return result;
 }
