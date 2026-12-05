@@ -3,6 +3,13 @@
 > 用途：本会话已完成「解锁前置第一片」（F4-1 版本化 plan store 装配进工作台上下文）。**后面所有批次由其他 agent 按本文件执行。**
 > 权威台账仍是 `docs/plans/2026-12-02-decouple-final-goal.md`（终线六条件 / 路径 P0–P4 / 红线 / 切片 S1–S6）；本文件只补「从今天起怎么往下做」的可执行细节。两者冲突时以台账为准，但**本文件里的闸门与纪律是硬要求**。
 
+## 零、最新状态（2026-12-06，接手前先读这段）
+
+- **已合流并发布**：远端配方线 16 提交已并入（merge `fa490ddf`，冲突三文件取远端），6 例红 + 「舞台被主通路穿过」回归修完（`800e42e1`），普通 push 到 `main`，Cloudflare Pages 生产部署 `516ea27a` 对应 commit `800e42e`、`deploy/success`，线上 buildId 与该部署一致。**生产已在跑最新代码**（此前远端 5 次构建全 failure，生产停在 `8b952530`）。
+- **合流后布局仓读数（本次重采）**：围栏 `room-layout-baseline.json` **141 文件 / 760 处**；其中 `layoutStore` **169 处 / 18 生产文件**（原表 178 是合流前读数，以新读数为准）；`layout.id ??` 18 处。
+- **远端带入的新实现**：活动/分区布局改走 `event-recipes/layout/{fill,geometry,place}.ts` 的矩形池分配（`largestInteriorRects` + `allocate`），旧「分带 + 等比缩宽」那套已不在仓内；本地那批 fix 的行为对应物见台账第五十八批末尾的「待复核」。
+- **仍需人 review 的三件**：3 处 Edge 共享类型放宽（`agent-runner.ts` 等）、F4-2c `scene_plan_rpc` 契约、DB/Edge 部署窗口。
+
 ---
 
 ## 一、今天已经落地的第一片（F4-1，勿重做）

@@ -632,6 +632,21 @@ P4 验收
 - **验证**：`tsc` 0；3 文件 `eslint --fix` 后 0；定向 4 files / **30 passed**；基线 **143 → 141**。
 - **顺带记下**：`case-activity-alignment`（返回整份 `{...current, id, name}`）、`splat-venue-fit`（`{...layout,width,height}` 再过几何闸）、`cloud-material-draft`（把整份喂给 `scene-delivery`）都属「必须整份」，不再尝试。
 
+## 第五十八批（2026-12-05～06）：合入远端配方线 + 修 6 例红与「舞台被主通路穿过」回归（围栏 141 不变，生产已发布）
+
+- **合流实况**：本地 24 提交、远端 16 提交（推 `main` 被 non-fast-forward 拒后，远端又从 12 走到 16）。两次「整边取胜」的解冲突取法都会抹掉对面整块代码，全部 `--abort` 回滚；最终按「冲突三文件取远端、本地专属文件归档」合。
+- **`fa490ddf` merge**：`git merge --no-ff` 冲突三处——`event-recipes/event-layout.ts`（add/add）、`event-recipes/r1/recipe-layout.ts`（远端把顶层文件 R094 改名进 `r1/`）、`smart-zone-layout.ts`（7 块），全取远端（远端 1096 行是另一条完整实现：`event-recipes/r1/*`、`layout/{fill,geometry,place}`、`zone-recipes`、`compositions`、`activity-acceptance`、`site-frame`、agent 工具包/研究子代理/项目记忆）。本地独有的三件套（`recipe-instance.ts`、`r3-recipe-instance.test.ts`、`r5-event-layout.test.ts`）先复制到 `docs/archive/event-recipes-local-only-2026-12-05/` 再删，引用检查确认只有 `r3` 引 `recipe-instance`，自洽无外溢。
+- **远端自身红 3 条**（`git diff origin/main -- supabase/functions/_shared/agent-runner.ts` 为 0 行，证明确非我方改动）：未使用的 `type MethodSelection`、`PackRequest.brief` / `RunResearchInput.need` 在 `exactOptionalPropertyTypes` 下不收显式 `undefined`。按仓库既有「视图/可选字段写 `?: T | undefined`」口径纯类型放宽，运行时零改动；**属 Edge 共享类型，部署 Edge Functions 前仍需人 review**。
+- **全量闸 6 例红 → 用 `origin/main` 独立 worktree 定性**：`git worktree add --detach` 到 `ce61a96b` + 指回主仓 `node_modules` 的 junction，纯远端快照上复跑仍 6 红 ⇒ 远端是带红推的（其 `ce61a96b` 只记了根测试 EXIT=0，没跑前端全量）。
+  - 真回归 1 例：`outdoor-agent-planning`「语义锚点不越过硬约束」。远端为让「贴地覆盖物垫在道路下」把路线闸写成 `layer !== 'ground'`，而 `facilityLayer()` 把舞台台面/舞台模块也判成 `ground` 层 ⇒「主通路穿台」不再拦。**改码**：闸换成 `!isGroundCoverFacility(facility)`（台面是抬高的台子，人不能从台上穿）。
+  - 真缺 1 例：`planning-catalog-view` 的 `PLANNING_ZONE_KEYWORDS` 缺 `site-plan` 新增的第 11 类 `functional` ⇒ 用户打「功能区」搜不到。**改码**补别名。
+  - 白名单放行 1 例：`narrow-band-breakpoints` 加 `769–1000 宽 + ≤560 高`横屏档（`{ max: [480, 768, 1000], min: [769] }`），注释写明「再冒第四档先收口」。
+  - 断言口径 2 例：R8「配方一次成版」后市集类需求不再停在 zone-only，改断 `objects`，被守护的不变式（确认前不写分区 / 切项目旧预览作废 / 模型必须被调用）未动；顺手把 `rules = {}` 的空调断言换成真 `SmartZoneRule` 并 `toMatchObject`。
+- **`800e42e1` fix 提交**：6 files / +24 −8，正文逐条写清上面每一例的定性依据。
+- **收口闸（推送前，均在 `800e42e1` 上）**：前端 `tsc` 0、根 `tsc` 0、`next build` rc=0、根目录产物扫描 3412 文件 / 592 图标 / 0 违规、前端全量分片 **6998 + 7340 = 14338 passed / 0 failed**、围栏 4 例全绿（基线仍 141 文件 / 760 处）。
+- **推送与生产发布回执**：`ce61a96b..800e42e1 main -> main`，普通 push（非 force）；Cloudflare Pages 生产部署 `516ea27a-f6cd-4766-b5c9-9fba05454d53`（commit `800e42e`）`latest_stage = deploy/success`，自定义域与 pages.dev 线上 `buildId = FA4wg5siKjTEkOk4GzfYn` 与该部署一致 ⇒ 生产已在跑本轮代码。**顺带查明**：远端 `ce61a96b` / `8dfd6523` / `d44eabb7` / `e82548a4` / `a0ae6263` 五次生产构建全是 `build/failure`，生产此前一直停在 `8b952530`（6 小时前）；本轮 3 条 tsc 红清掉后构建才重新成功。
+- **待复核（本轮未做）**：本地三处 fix 的**行为**在新实现里的对应物——舞台朝向/贴边由 `layout/fill.ts` 的「大屏贴舞台后沿 0.5 m 内」「讲台 2.5 m + 全场朝 180°」用例覆盖；分区宽度问题换成 `largestInteriorRects` + `allocate(area, minSideM)` 的矩形池分配（放不下如实记缺口，不再静默跳过）；建筑足迹禁区由 `blockers` 传入矩形池、`smart-zone-layout.test.ts` 的 `avoids … buildings` 用例覆盖。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
