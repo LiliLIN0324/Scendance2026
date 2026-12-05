@@ -11,7 +11,7 @@
 
 import { ringBounds } from '../plan-ring-scale';
 import { ringArea } from '../zone-polygon';
-import { planPointInRing } from '../site-plan-editing';
+import { planPointInRing, planRingsOverlap } from '../site-plan-editing';
 import type { PlanPoint, PlanRoute, PlanZone, SitePlanData } from '../../../../../supabase/functions/_shared/site-plan';
 import { builtinRegistry, matchActivity, plannedZoneKeys } from './registry';
 import { tryEvaluateQuantity } from './formulas';
@@ -232,6 +232,8 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
   if (typeof headcount === 'number') report.capacity.target = headcount;
 
   const boundary = plan.boundary;
+  const buildings = plan.buildings ?? [];
+  const buildingRings = buildings.map((building) => building.points);
   const bounds = ringBounds(boundary);
   if (!bounds) {
     report.gaps.push('场地边界缺失，无法布置');
@@ -396,6 +398,14 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
       report.gaps.push(`${item.requirement.key} 矩形越出场地边界，未放置`);
       continue;
     }
+    // 建筑足迹 = 室内禁区（契约 plan.buildings）：分区不得压楼，压楼就整区不落并记账。
+    const crashedBuildings = buildings.filter((building) => planRingsOverlap(polygon, building.points));
+    if (crashedBuildings.length) {
+      report.gaps.push(
+        `${item.requirement.key} 压到建筑「${crashedBuildings.map((building) => building.name ?? building.id).join('、')}」，未放置`,
+      );
+      continue;
+    }
     const zoneId = hashUuid(`${activity.id}:${item.requirement.key}`);
     const zone: PlanZone = {
       id: zoneId,
@@ -420,6 +430,7 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
     const filled = computeRecipeZoneLayout(
       { ...workingPlan, zones: [...workingPlan.zones, zone] },
       zoneId, polygon, link,
+      { obstacles: buildingRings },
     );
     if (!filled.rule) {
       report.gaps.push(`${zone.name} 没有落下任何设施：${filled.gaps.join('；') || '无可用件'}`);
