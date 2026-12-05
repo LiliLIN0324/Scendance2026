@@ -359,7 +359,7 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 | R5 完整活动布局 | 完成（2026-12-05） | `buildEventLayout` 对 15 个官方活动逐一产出分区 + 真实设施；R7 修了四个真实缺陷（面积口径、件数预算、道路接入、平台压路）；浏览器看图：集市 / 科技大会 / 音乐节 2D 与 3D 都见真实模型与道路（§17.3）。 |
 | R6 Agent 与个人配方 | 完成（代码 + 真实模型一轮） | Agent 首版走配方、五类分区修改（增/移/缩/换/重排）走 `outdoor-recipe-edits`；手动锁定/删除由 `managed` 基线保护；个人配方本机保存/复用。真实模型下走通「读画布 → 应用活动配方布局 → 撤销」一轮，另一条含糊指令如实追问而不是猜（§17.3）。 |
 | R7 全目录扩展 | 完成（代码与矩阵） | 15 类正例/不足例矩阵（`activity-acceptance.ts`）：正例 8–11 区、区区接得到路、容量回执齐全；不足例如实报缺口、整体不假装完成。必需件缺口只剩 `art-installation`（物料库确实没有该目录条目，缺件如实记「未完成」）。真实场景一律记「未验」。 |
-| R8 整体验收 | 完成（本地纯函数 + 浏览器层 + 真实云端发布层已验）；户外方案云端副本仍阻塞 | 修掉两处「配方绑定被剥掉」的真实缺陷（生成器一处、Agent 应用链路一处）；A13/A18 验收用例落地（`round-trip.test.ts` 8 例）；2D/3D 看图三个代表场景；真实模型走通（内置额度不足，切项目自有网关）；分享/导出的编码层与清单层已验；授权后真实发布一次成功（201 + 匿名读取 200 + 客户页渲染），但 `PUT /outdoor-plans` 被线上旧 schema 400 拒收 → 户外方案副本仍阻塞（§17.3、§17.4）。 |
+| R8 整体验收 | 完成（本地纯函数 + 浏览器层 + 真实云端发布层 + 户外方案上云） | 修掉两处「配方绑定被剥掉」的真实缺陷（生成器一处、Agent 应用链路一处）；A13/A18 验收用例落地（`round-trip.test.ts` 8 例）；2D/3D 看图三个代表场景；真实模型走通（内置额度不足，切项目自有网关）；分享/导出的编码层与清单层已验；授权后真实发布一次成功（201 + 匿名读取 200 + 客户页渲染）；`PUT /outdoor-plans` 曾被线上旧 schema 400 拒收，重新发布 `scene-api`（v95→v96）后转 200，户外方案副本带 10 个配方绑定入库（§17.3、§17.4、§17.5）。 |
 
 ### 17.1 R0 审计结论（2026-12-05）
 
@@ -476,7 +476,7 @@ cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
 
 - 本浏览器已有登录态（账户菜单显示「林丽丽 / 林丽丽的工作室」「退出登录」）。
 - 拿到「发布一次」授权后，发布前检查逐项清掉并真实发布了一次：`POST /projects/{id}/publish` → 201，匿名 `POST /share/read` → 200，客户只读页渲染出「已发布 · 版本 0」。
-- 但**户外方案本身仍没上云**：`PUT /outdoor-plans` 每分钟被拒一次（400 VALIDATION_ERROR），根因是线上 Edge 函数的 schema 早于配方绑定（证据链见 §17.4）。
+- 户外方案一度也没上云（`PUT /outdoor-plans` 每分钟 400 VALIDATION_ERROR），根因查清是线上 Edge 函数的 schema 早于配方绑定；重新发布 `scene-api` 后同一份载荷转 200、方案带 10 个配方绑定入库（证据链见 §17.4，解除记录见 §17.5）。
 
 **未跑 / 未做**
 
@@ -511,7 +511,7 @@ cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
 
 - 发布摘要写的是「场地与楼层：1 层 · 0 件物件 · 10 × 8 米 / 模型与资料：没有需要归档的依赖 / 户外规划：含分区、路线与设施（客户只读页展示，不进三维）」。
 - 客户只读页实际显示「共 0 件物件」「此方案暂无物料」：普通发布的载荷是 `scene + materials + assets`（`frontend/lib/share-api.ts` 的 `snapshotSchema`），不含户外规划；户外规划只出现在**完整只读链接**（`#c<token>` → `complete.manifest.outdoor`）里。
-- 更根本的是：户外方案自己那份云端副本压根没写进去——`PUT /scene-api/outdoor-plans` 每分钟被拒一次。
+- 更根本的是：户外方案自己那份云端副本压根没写进去——`PUT /scene-api/outdoor-plans` 每分钟被拒一次。（本条已由 §17.5 的发布解除：同一份载荷现在 200 入库，版本 1→2。）
 
 **户外方案云端副本 400 的根因（证据链）**
 
@@ -521,9 +521,9 @@ cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
 4. 仓库这一侧自校验通过：
    `node --experimental-transform-types --no-warnings -e "import('./supabase/functions/_shared/site-plan.ts').then(...)"` → `new_schema_ok= true`（`docs/evidence/recipes-2026-12-05/music-festival.json` 的 plan：10 区 / 96 件 / 10 个带 `recipe` 的分区）。
 5. 唯一的差异点：`planZoneSchema.recipe`（配方绑定）是 **2026-12-05** 才进共享契约的（提交 `4dff8d58 feat(planning): 活动分区配方一次成版`），而 `planZoneSchema` 是 `z.strictObject`——线上函数若不认识 `recipe` 这个键，整条 plan 直接被拒。
-6. 线上函数落后：`docs/plans/2026-11-19-contest-wedding-next-plan.md:733` 记录最后一次 Edge 发布是 `scene-api` **version 66（2026-11-19T07:12:09Z）**；`docs/contracts/2026-12-01-gate-signoff-board.md` 里 R3/R4 同样是「已本地落码待上线复核」。Edge 发布属人 review 边界（AGENTS.md §八），本轮未部署。
+6. 线上函数落后：**2026-12-05 部署前实测线上版本是 `scene-api` ACTIVE / VERSION 95 / 2026-12-04 11:39:09Z**（`supabase functions list --project-ref wkhfvnzgopjdzxlmycks` 的读数；本节早先写的「v66（2026-11-19）」出自 `docs/plans/2026-11-19-contest-wedding-next-plan.md:733` 的旧记载，**以实测为准更正**）。v95 仍早于配方绑定提交 `4dff8d58`（2026-12-05 15:28），根因判断不变。`docs/contracts/2026-12-01-gate-signoff-board.md` 里 R3/R4 同样是「已本地落码待上线复核」。Edge 发布属人 review 边界（AGENTS.md §八），本轮先未部署。
 7. 结论（与全部证据一致的最可能根因）：**线上 Edge 函数的 `sitePlanDataSchema` 早于配方绑定，带 `recipe` 的分区被 strictObject 判成非法键 → 400 VALIDATION_ERROR。**
-   解除条件：重新发布 `scene-api`（带 2026-12-05 的 `site-plan.ts`）后，同一条推送应转 200；这一步需要人授权发布，不在本轮授权内。
+   解除条件：重新发布 `scene-api`（带 2026-12-05 的 `site-plan.ts`）后，同一条推送应转 200。这一步需要人授权发布；已获授权并执行，见 §17.5——同一份载荷随即转 200。
 
 **顺带查清的存量问题（不属本卡）**
 
@@ -531,8 +531,47 @@ cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
 
 **这次没做、也没假装做完的**
 
-- 没重新发布 Edge Function（人 review 边界）；没推 main、没部署前端。
-- 没生成「完整只读链接」（`#c<token>`）：那才是把户外规划一起下发、验证 outdoor 上云的路径；但用户授权的是「发布一次」，这一发已用掉，且在 outdoor 400 修好之前，完整链接里的户外规划同样取不到。
+- 没部署另外四个 Edge Function（用户只授权了 `scene-api`，它们仍跑各自的旧副本）；没推 main、没部署前端、没动云端 secrets。
+- 没生成「完整只读链接」（`#c<token>`）：那才是把户外规划一起下发的那条路径；用户授权的是「发布一次」，这一发已用掉。outdoor 副本在 §17.5 补齐后这条路已具备条件，但本轮没有再发第二条链接去核它。
 - 没撤回已发布链接：内容是本轮自建的空白测试房间（0 件物件），不涉及用户真实项目；发布页「撤回这条受控链接」一键可撤。
 - 线上 `/view` 页面的最终渲染没核（bundle 未在本机下载完）。
 - `GET /projects` 返回 200，但账户面板的项目卡墙里没渲染出云项目卡（`studioProjects` 为空），原因未查清；不影响本次发布（深链已把会话绑上）。
+
+### 17.5 解除阻塞：重新发布 `scene-api`（2026-12-05，用户授权）
+
+**授权与范围**：用户明确授权「发布 scene-api」。只部署 `scene-api` 一个函数——另外四个（`conversation-api` v77 / `pay-api` v9 / `generation-worker` v48 / `reconstruction-worker` v41）保持原样；没改云端 secrets、没推数据库迁移、没推 main、没部署前端。
+
+**部署前的事实核对（先纠正一处版本记错）**
+
+- `supabase functions list --project-ref wkhfvnzgopjdzxlmycks` 读到部署前线上版本：`scene-api` **ACTIVE / VERSION 95 / 2026-12-04 11:39:09Z**。§17.4 里写的「v66（2026-11-19）」出自旧文档记载，以本次实测为准更正；v95 仍早于配方绑定提交 `4dff8d58`（2026-12-05 15:28），根因判断不变。
+- 这次要上线的差异：`git diff --stat 081af807..HEAD -- supabase/functions/` → **7 个文件 / 373 insertions / 115 deletions**（`api.ts`、`site-plan.ts`（配方绑定 + R3/R4 窄校验）、`assistant-chat.ts`、`backend.ts`、`chat-provider.ts`、`custom-provider.ts`、`providers.ts`）。
+- 部署源目录与 HEAD 完全一致：`git status --porcelain -- supabase/` 为空、`git diff --stat HEAD -- supabase/` 为空——没有带上工作树里别的会话的在途改动。
+- 两个本地门禁在本机跑不通，原因是环境不是代码：`npm run check:edge` 报 Deno 缓存目录 `C:\Users\13266\AppData\Local\deno\npm\...` 「拒绝访问（os error 5）」；`npm run check:config` 报缺 `SUPABASE_URL` / `PUBLIC_APP_URL` / `ALLOWED_ORIGINS` / `GENERATION_WORKER_SECRET` / 公钥——这些是 Edge secrets，仓库里只有 `supabase/functions/.env.example`、没有 `supabase/functions/.env.local`，secrets 在云端项目上，本地文件缺失不影响函数代码部署。
+
+**部署执行与读数**
+
+```text
+supabase functions deploy scene-api --project-ref wkhfvnzgopjdzxlmycks --use-api
+→ Deployed Functions on project wkhfvnzgopjdzxlmycks: scene-api
+
+supabase functions list --project-ref wkhfvnzgopjdzxlmycks
+→ scene-api | ACTIVE | VERSION 96 | 2026-12-05 09:37:33Z
+
+GET https://wkhfvnzgopjdzxlmycks.supabase.co/functions/v1/scene-api/health
+→ HTTP 200 {"ok":true,"schemaVersion":1,"supportedSchemaVersions":[1,2]}
+```
+
+**户外方案上云：同一份载荷从 400 变成 200**
+
+- 部署后重新打开 `http://localhost:3000/editor?project=58e34a87-...&mode=outdoor`：本机记录第一次拿到云端身份——`remoteActivityId = 22279beb-469c-49d3-a121-c2911cfdaac9`、`remoteRevision = 1`、`unsyncedPlan = false`；面板回执「最近云端确认：v1 · 2026/12/5 17:38:24」。
+- 再按应用自己的补推机制（把本机记录标成 `unsyncedPlan` 后重开页面）复现一次，抓到原始回执：`PUT https://wkhfvnzgopjdzxlmycks.supabase.co/functions/v1/scene-api/outdoor-plans` → **200**；同一 `remoteActivityId` 不变、`remoteRevision` 1 → 2（乐观并发按预期递增）；面板回执「最近云端确认：v2 · 2026/12/5 17:39:35」。
+- 推上去的就是那份带配方的方案：10 区 / 96 件 / 11 条路 / **10 个分区都带 `recipe` 绑定**（本机 plan 的 sha256 = `216b872b…`，10 个分区 id 与证据文件一致）。服务端新 schema 对 `recipe` 是严格校验（`planZoneSchema` 的 superRefine 要求 managed 槽位里的设施 `zoneId` 匹配分区、且 `allocationKey === recipe:v1:<zoneId>:<slot>`、槽位设施 id 不重复），能过校验说明绑定结构在服务端成立。
+- 结论：§17.4 记的 400 根因（线上 schema 早于配方绑定）成立，并已被这次发布解除。
+
+**这次仍然没做的**
+
+- 没部署另外四个 Edge 函数（用户只授权了 `scene-api`）；它们仍跑各自的旧副本。
+- 没动云端 secrets、没推数据库迁移、没推 main、没部署前端。
+- 没再发第二条链接：用户只授权发布一次，已发布的那条（版本 0）仍在，发布页可一键撤回；「完整只读链接」（`#c<token>`）这条路径在 outdoor 补齐后已具备条件，但本轮没去核它。
+- 线上 `/view` 页面的最终渲染仍未核（本机到该 CDN 的 bundle 没下载完）。
+- 没有再读一次云端副本做逐字段比对（读回需要带会话令牌，本轮只验证了写入路径与版本递增）。
