@@ -359,7 +359,7 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 | R5 完整活动布局 | 完成（2026-12-05） | `buildEventLayout` 对 15 个官方活动逐一产出分区 + 真实设施；R7 修了四个真实缺陷（面积口径、件数预算、道路接入、平台压路）；浏览器看图：集市 / 科技大会 / 音乐节 2D 与 3D 都见真实模型与道路（§17.3）。 |
 | R6 Agent 与个人配方 | 完成（代码 + 真实模型一轮） | Agent 首版走配方、五类分区修改（增/移/缩/换/重排）走 `outdoor-recipe-edits`；手动锁定/删除由 `managed` 基线保护；个人配方本机保存/复用。真实模型下走通「读画布 → 应用活动配方布局 → 撤销」一轮，另一条含糊指令如实追问而不是猜（§17.3）。 |
 | R7 全目录扩展 | 完成（代码与矩阵） | 15 类正例/不足例矩阵（`activity-acceptance.ts`）：正例 8–11 区、区区接得到路、容量回执齐全；不足例如实报缺口、整体不假装完成。必需件缺口只剩 `art-installation`（物料库确实没有该目录条目，缺件如实记「未完成」）。真实场景一律记「未验」。 |
-| R8 整体验收 | 完成（本地纯函数 + 浏览器层）；真实云端发布层未验 | 修掉两处「配方绑定被剥掉」的真实缺陷（生成器一处、Agent 应用链路一处）；A13/A18 验收用例落地（`round-trip.test.ts` 8 例）；2D/3D 看图三个代表场景；真实模型走通（内置额度不足，切项目自有网关）；分享/导出的编码层与清单层已验，真实云端发布动作未授权 → 未验（§17.3）。 |
+| R8 整体验收 | 完成（本地纯函数 + 浏览器层 + 真实云端发布层已验）；户外方案云端副本仍阻塞 | 修掉两处「配方绑定被剥掉」的真实缺陷（生成器一处、Agent 应用链路一处）；A13/A18 验收用例落地（`round-trip.test.ts` 8 例）；2D/3D 看图三个代表场景；真实模型走通（内置额度不足，切项目自有网关）；分享/导出的编码层与清单层已验；授权后真实发布一次成功（201 + 匿名读取 200 + 客户页渲染），但 `PUT /outdoor-plans` 被线上旧 schema 400 拒收 → 户外方案副本仍阻塞（§17.3、§17.4）。 |
 
 ### 17.1 R0 审计结论（2026-12-05）
 
@@ -472,11 +472,11 @@ cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
 - 分享对话框（分享 / 发布 / 案例 / 导出）可开；导出页签有效果图 PNG、物料清单 CSV、场地范围 GeoJSON、演示稿 PDF，并绑定当前交付版本（「每次导出绑定当前版本：未保存版本 · 含未保存修改」）。
 - 点「物料清单」的界面回执：「已交给画布导出 · 未保存版本 · 含未保存修改；这条链路没有完成回执，没看到文件就重试」——按 §九 如实给状态回执；下载文件本身未在浏览器内核对（清单内容一致性由 §A13 单测覆盖）。
 
-**真实云端（未验，阻塞）**
+**真实云端（授权后已验，详见 §17.4）**
 
 - 本浏览器已有登录态（账户菜单显示「林丽丽 / 林丽丽的工作室」「退出登录」）。
-- 但「送出评审链接」与「云端归档」是发布类动作，会在云端生成外部可见副本；本轮未获授权，故未执行 → 真实云端保存层记「未验」。
-- 解除条件：明确授权后，在同一页面点一次「送出评审链接」/「云端归档」，即可补齐这一层。
+- 拿到「发布一次」授权后，发布前检查逐项清掉并真实发布了一次：`POST /projects/{id}/publish` → 201，匿名 `POST /share/read` → 200，客户只读页渲染出「已发布 · 版本 0」。
+- 但**户外方案本身仍没上云**：`PUT /outdoor-plans` 每分钟被拒一次（400 VALIDATION_ERROR），根因是线上 Edge 函数的 schema 早于配方绑定（证据链见 §17.4）。
 
 **未跑 / 未做**
 
@@ -487,3 +487,52 @@ cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
 **证据文件**
 
 - `docs/evidence/recipes-2026-12-05/`（matrix.json / matrix.md 与三个代表场景的真实方案）由 `activity-evidence.test.ts` 生成，默认被 `.gitignore` 排除；可评审的是代码与断言，证据可用命令复现。
+
+### 17.4 真实云端发布层（2026-12-05，授权「发布一次」后）
+
+**授权范围**：用户本轮明确授权发布一次。实际执行的是发布页的「发布并复制链接」（`POST /projects/{id}/publish`），对象是本轮为验收新建的云项目 `58e34a87-6748-457b-af5e-4bbc6192a843`（音乐节配方验收方案：10 区 / 96 件 / 11 条路 / 10 个分区带配方绑定）。没动用户既有的旧婚礼草稿 `house-do1qgu46`，没推 main、没部署前端、没公开别的资产。
+
+**发布前检查怎么清掉的（全是应用自己的入口）**
+
+1. 新建空白本机活动 → 把真实生成的音乐节方案注入其 localStorage → 「保存为云项目」成功：`POST /scene-api/projects` → **201**、`POST /projects/{id}/lease/acquire` → 200、`GET /projects` → 200；云项目 id `58e34a87-6748-457b-af5e-4bbc6192a843`，卡片显示「当前 · 场景已保存 · v0」。
+2. 页面刷新一次后，`?project=` 深链把会话真正绑到这个云项目上；不刷新时预检停在「这份方案还没挂到云项目上」，是运行时重启后的旧会话状态残留，不是功能缺失。
+3. 「取回编辑权」= 对本项目重新取写租约（`POST /projects/{id}/lease/acquire`）。这是发布的前置条件，权限变更只发生在这个本轮自建的测试项目上。
+4. 「发布并复制链接」→ `POST /projects/58e34a87-.../publish` → **201**。
+
+**发布结果（真机核过）**
+
+- 网络证据：`POST .../scene-api/projects/58e34a87-6748-457b-af5e-4bbc6192a843/publish` → 201；随后 `GET .../projects/{id}/shares` → 200 ×2。
+- 发布页回执：「已发布：版本 0 · 12-05 17:14」「发布前检查 检查通过，可以发布。」「已发布版本 0。发布成功，复制没成功；请点「复制」或在完整地址里手动取走。」「发布记录（1）」，并给出「撤回这条受控链接」。
+- 完整地址：`https://scendance.lilicoding.space/view/#9dbeb5e98b2ef4378af6ea9618f922ca2198ae80caccb4cb9c91ea1a9b02228b`（令牌只显示一次；发布页仍可一键撤回）。
+- 匿名取回：在本机 `http://localhost:3000/view#<token>` 打开 → `POST /scene-api/share/read` → **200** → 客户只读页渲染出「幕景 Scendance 客户只读方案 · 已发布 · 版本 0 · 新活动 12-05 16:50 · 2026/12/5 17:14:25 · 10 × 8 米 · 共 0 件物件 · 单层」。
+- 线上域 `https://scendance.lilicoding.space/view#<token>` 本次没看到渲染完成：页面壳 200 正常，但前端 bundle 的几十个 chunk 一直 pending（本机到该 CDN 的下载本会话内没跑完）→ **线上页面的最终渲染未核**。
+
+**发布内容只有室内场景，户外方案没跟上去（本次最重要的边界）**
+
+- 发布摘要写的是「场地与楼层：1 层 · 0 件物件 · 10 × 8 米 / 模型与资料：没有需要归档的依赖 / 户外规划：含分区、路线与设施（客户只读页展示，不进三维）」。
+- 客户只读页实际显示「共 0 件物件」「此方案暂无物料」：普通发布的载荷是 `scene + materials + assets`（`frontend/lib/share-api.ts` 的 `snapshotSchema`），不含户外规划；户外规划只出现在**完整只读链接**（`#c<token>` → `complete.manifest.outdoor`）里。
+- 更根本的是：户外方案自己那份云端副本压根没写进去——`PUT /scene-api/outdoor-plans` 每分钟被拒一次。
+
+**户外方案云端副本 400 的根因（证据链）**
+
+1. 现象：`PUT https://wkhfvnzgopjdzxlmycks.supabase.co/functions/v1/scene-api/outdoor-plans` → **400**，每 ~60 s 重试一次；面板同步提示「云端最近一次同步失败：云端副本暂未同步（未登录或网络不可用）；本机这版还在。」（通用文案，没有直指原因）。
+2. 接口口径：`supabase/functions/_shared/api.ts:480` 的 `PUT /outdoor-plans` 用 `sitePlanDataSchema` 窄校验，ZodError 走既有 400 `VALIDATION_ERROR` 链。
+3. 实际载荷是干净的：把本机要推的 plan（10 区 / 96 件 / 11 条路 / 10 个分区带 `recipe`）逐类比对**当前仓库**契约允许的字段——plan / zone / facility / route / node / recipe / managed / anchor / ground 九类的实际字段集合全部是契约允许字段的子集，没有野字段。
+4. 仓库这一侧自校验通过：
+   `node --experimental-transform-types --no-warnings -e "import('./supabase/functions/_shared/site-plan.ts').then(...)"` → `new_schema_ok= true`（`docs/evidence/recipes-2026-12-05/music-festival.json` 的 plan：10 区 / 96 件 / 10 个带 `recipe` 的分区）。
+5. 唯一的差异点：`planZoneSchema.recipe`（配方绑定）是 **2026-12-05** 才进共享契约的（提交 `4dff8d58 feat(planning): 活动分区配方一次成版`），而 `planZoneSchema` 是 `z.strictObject`——线上函数若不认识 `recipe` 这个键，整条 plan 直接被拒。
+6. 线上函数落后：`docs/plans/2026-11-19-contest-wedding-next-plan.md:733` 记录最后一次 Edge 发布是 `scene-api` **version 66（2026-11-19T07:12:09Z）**；`docs/contracts/2026-12-01-gate-signoff-board.md` 里 R3/R4 同样是「已本地落码待上线复核」。Edge 发布属人 review 边界（AGENTS.md §八），本轮未部署。
+7. 结论（与全部证据一致的最可能根因）：**线上 Edge 函数的 `sitePlanDataSchema` 早于配方绑定，带 `recipe` 的分区被 strictObject 判成非法键 → 400 VALIDATION_ERROR。**
+   解除条件：重新发布 `scene-api`（带 2026-12-05 的 `site-plan.ts`）后，同一条推送应转 200；这一步需要人授权发布，不在本轮授权内。
+
+**顺带查清的存量问题（不属本卡）**
+
+- 旧本机活动 `house-do1qgu46`（模板库拆分前的婚礼场景，153 件、含已不支持的模板节点物件）在「保存为云项目」时被服务端拒：面板回执「云端操作失败（VALIDATION_ERROR），草稿已保留。」根因在 `frontend/components/room-organizer/lib/backend-adapter.ts:209` 的 `UNKNOWN_PRESET_NODE`（室内 RoomLayout 转换失败），并让云面板的「新方案」（`cloud-panel.tsx:1639` 的 `disabled={... || !!conversionError}`）与「导出场景数据」一并禁用。属存量边界，未删用户那份草稿。
+
+**这次没做、也没假装做完的**
+
+- 没重新发布 Edge Function（人 review 边界）；没推 main、没部署前端。
+- 没生成「完整只读链接」（`#c<token>`）：那才是把户外规划一起下发、验证 outdoor 上云的路径；但用户授权的是「发布一次」，这一发已用掉，且在 outdoor 400 修好之前，完整链接里的户外规划同样取不到。
+- 没撤回已发布链接：内容是本轮自建的空白测试房间（0 件物件），不涉及用户真实项目；发布页「撤回这条受控链接」一键可撤。
+- 线上 `/view` 页面的最终渲染没核（bundle 未在本机下载完）。
+- `GET /projects` 返回 200，但账户面板的项目卡墙里没渲染出云项目卡（`studioProjects` 为空），原因未查清；不影响本次发布（深链已把会话绑上）。
