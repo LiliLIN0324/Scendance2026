@@ -12,13 +12,13 @@
  * 排完再转回世界坐标；`frontDeg` 是正面方向的数学角。
  */
 
-import { ringBounds } from '../plan-ring-scale';
-import { planPointInRing, planRingsOverlap } from '../site-plan-editing';
-import { ringArea } from '../zone-polygon';
-import type { PlanFacility, PlanPoint } from '../../../../../supabase/functions/_shared/site-plan';
+import { ringBounds } from '../../plan-ring-scale';
+import { planPointInRing, planRingsOverlap } from '../../site-plan-editing';
+import { ringArea } from '../../zone-polygon';
+import type { PlanFacility, PlanPoint } from '../../../../../../supabase/functions/_shared/site-plan';
 import { builtinRegistry, type RecipeRegistry } from './registry';
 import { evaluateCapacity, evaluateQuantity } from './formulas';
-import { recipeAllocationKey, recipeSlotOf } from './types';
+import { recipeAllocationKey, recipeSlotOf } from '../types';
 import type {
   ComponentReport,
   CompositionDef,
@@ -30,7 +30,7 @@ import type {
   ZoneCompletion,
   ZoneRecipeDef,
   ZoneReport,
-} from './types';
+} from '../types';
 
 const EPS = 1e-6;
 const DEFAULT_MAX_FACILITIES = 500;

@@ -1,6 +1,7 @@
 'use client';
 import { samePlanContent } from '../lib/outdoor-project-store';
-import { computeSmartZoneLayout, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
+import { computeSmartZoneLayout, parseSmartZoneState, withRecipeZoneRules, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
+import { getLoadedRecipeCatalog, loadRecipeCatalog } from '../lib/event-recipes/registry';
 import SmartZoneControls from './smart-zone-controls';
 import { isSmartZoneMaterialChoice } from '../lib/smart-zone-material';
 import {
@@ -128,6 +129,7 @@ import {
   drawNodeGhost,
   drawRouteDraft,
   drawRouteLayer,
+  drawRoadLayer,
   drawRouteProposalLayer,
   drawDesignScopeMask,
   drawBoundaryEditHints,
@@ -1568,7 +1570,7 @@ export interface OutdoorPlanCanvasHandle {
    */
   focusDesignScope(): void;
   /** V-2d：应用流线提案（合并 routes/nodes 进 plan，commitPlan 可撤销）；空提案回 false。 */
-  applyWorkflowPlan(next:SitePlanData,expected:string):boolean;
+  applyWorkflowPlan(next:SitePlanData,expected:string,rules?:SmartZoneState):boolean;
   openFacilityUpload(id:string):boolean;
   applyVenue(anchor: NonNullable<SitePlanData['anchor']>, boundary: SitePlanData['boundary']): boolean;
   /**
@@ -1689,6 +1691,8 @@ function notifyPlanDraftChanged(): void {
 
 /** 3D 倾斜地图用来叠当前编辑预览（草稿折线、幽灵占位）。 */
 export interface PlanEditVisuals {
+  /** Analysis overlay preference only; metric road surfaces remain visible. */
+  routesVisible?: boolean;
   /** 已提交方案；预览不得驱动整群人物重建。 */
   committedPlan?: SitePlanData;
   plan: SitePlanData;
@@ -1897,10 +1901,21 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     zoneId: string; count: number; preserved: number; outside: number; limited: boolean;
   } | null>(null);
   useEffect(() => {
-    const next = smartZones ?? {};
+    const next = parseSmartZoneState(smartZones, planRef.current);
     smartZoneRulesRef.current = next;
     setSmartZoneRules(next);
     smartZoneCacheRef.current = null;
+  }, [smartZones, generationProjectId]);
+
+  useEffect(() => {
+    if (!Object.values(smartZoneRulesRef.current).some(rule => rule.recipe) || getLoadedRecipeCatalog()) return;
+    let active = true;
+    void loadRecipeCatalog().then(() => {
+      if (active) smartZoneCacheRef.current = null;
+    }).catch(() => {
+      if (active) setEditMessage('配方物料未加载，暂不能重新排布。');
+    });
+    return () => { active = false; };
   }, [smartZones, generationProjectId]);
 
   function smartZoneResult(base: SitePlanData, zoneId: string, polygon: PlanPoint[], rule: SmartZoneRule) {
@@ -3260,6 +3275,10 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       const old = previous.zones.find(item => item.id === zone.id);
       const rule = rules[zone.id];
       if (!old || !rule || samePlanContent(old.polygon, zone.polygon)) continue;
+      if (rule.recipe && !getLoadedRecipeCatalog()) {
+        setEditMessage('配方物料未加载，暂不能重新排布。');
+        return false;
+      }
       // 缓存只复用单一区域的纯几何预览；组合提案必须使用最新通道、建筑、边界和其他分区。
       const withoutThisGeometry = { ...next, zones: next.zones.map(item =>
         item.id === zone.id ? { ...item, polygon: old.polygon } : item) };
@@ -3268,6 +3287,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       next = { ...next, facilities: result.plan.facilities };
       rules = { ...rules, [zone.id]: result.rule };
     }
+    next = withRecipeZoneRules(next, rules);
     const rulesChanged = !samePlanContent(rules, previousRules);
     // 2026-11-20 审计 F1：内容相等就不压历史。对齐/分布已经在位、把同一个数字再输一遍、
     // 拖了一圈又拖回原位，都不应该占掉 30 步撤销里的一格。
@@ -3902,6 +3922,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       });
       if (lockRect) drawScopeLockButton(layer, lockRect, scopeLocked);
     }
+    // Explicit design roads remain visible when the route/flow overlay is hidden.
+    // Legacy routes without a road purpose are left as analysis lines.
+    drawRoadLayer(layer, drawnRoutes);
     if (isLayerVisible(vis, 'boundary')) {
       // 2026-11-16 用户「这个的区域设计…我不是说了也是上锁的逻辑吗」：
       // 锁上时连顶点小点也不画——那几个点会被当成「可拖手柄」，锁了还画看着就像没锁。
@@ -5669,7 +5692,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         : '没有真实轮廓，请在地图上逐点圈出用地。闭合后才写入新锚点。');
       return true;
     },
-    applyWorkflowPlan:(next,expected)=>{
+    applyWorkflowPlan:(next,expected,rules)=>{
       const current = planRef.current;
       let baseline: unknown;
       try { baseline = JSON.parse(expected); } catch { return false; }
@@ -5681,7 +5704,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       // 「提案里有道路」当成携带旧内容——可那是新场地自己的道路（新编号、新坐标系），于合法的换场提案
       // 必被拒。改成按实体编号判断：只有当前场地的实体原样跟过去才算携带。
       if(carriesOldFrameEntities(current,next)&&!canReanchorOutdoorPlan(current,next.anchor))return false;
-      if (samePlanContent(current, next)) return true;
+      if (samePlanContent(current, next) && (!rules || samePlanContent(rules, smartZoneRulesRef.current))) return true;
       try{validateWorkflowPlan(current,next);}catch{return false;}
       // 2026-11-17 「同一标准」兜底：提议自己换了红线却没带白框（旧提案 / 别的产出路径），
       // 落地时按新红线外扩 20 m 补一只；来件带框就听它的，红线未变则保留现场那只（可能是用户拖过的）。
@@ -5692,7 +5715,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       });
       const applied = scope ? { ...next, designScope: scope } : next;
       if (samePlanContent(current, applied)) return true;
-      if(!commitPlan(applied, true, venueSwitch))return false;
+      if(!commitPlan(applied, true, venueSwitch, rules ?? smartZoneRulesRef.current))return false;
       // 2026-12-02 用户实测「换场后按撤销没退回旧场」：换场是一整笔，撤销栈顶必须是换场前的现场
       // （旧锚点、旧分区、旧流线）。旧坐标系里的历史换场后本来也用不了，直接收成一格；
       // 随后底图/属性回灌只走 adoptPlan，不会再把这格挤成「撤了等于没撤」。

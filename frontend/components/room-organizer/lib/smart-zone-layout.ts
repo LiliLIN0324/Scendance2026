@@ -11,8 +11,11 @@ import { ringBounds } from './plan-ring-scale';
 import { facilityFootprintRing, facilityPlacementIssues } from './site-plan-facilities';
 import { planPointInRing, planRingsOverlap } from './site-plan-editing';
 import { checkZoneRing } from './zone-polygon';
+import { RECIPE_SLOT_PATTERN, recipeAllocationKey, type RecipeBinding } from './event-recipes/types';
+import { getLoadedRecipeCatalog, zoneRecipeById } from './event-recipes/registry';
+import { fillZone } from './event-recipes/layout/fill';
 
-export type SmartZonePattern = 'seating' | 'banquet' | 'booths';
+export type SmartZonePattern = 'seating' | 'banquet' | 'booths' | 'recipe';
 export interface SmartZoneConfig {
   pattern: SmartZonePattern;
   gapM: number;
@@ -23,7 +26,8 @@ export interface SmartZoneConfig {
 }
 export interface SmartZoneRule {
   config: SmartZoneConfig;
-  prototype: PlanFacility;
+  prototype?: PlanFacility;
+  recipe?: RecipeBinding;
   /** Last automatic geometry, keyed by stable row/block/column slots. */
   managed: Record<string, PlanFacility>;
   /** Last selected prototype, distinct from per-instance model overrides. */
@@ -60,7 +64,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function validConfig(value: unknown): value is SmartZoneConfig {
-  if (!record(value) || !['seating', 'banquet', 'booths'].includes(String(value.pattern))) return false;
+  if (!record(value) || !['seating', 'banquet', 'booths', 'recipe'].includes(String(value.pattern))) return false;
   for (const key of ['gapM', 'rowGapM', 'aisleM', 'insetM'] as const) {
     if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 20) return false;
   }
@@ -69,6 +73,23 @@ function validConfig(value: unknown): value is SmartZoneConfig {
 }
 
 const allocationKey = (zoneId: string, slot: string): string => `smart:v1:${zoneId}:${slot}`;
+
+export function createRecipeZoneRule(recipe: RecipeBinding, managed: Record<string, PlanFacility>, frontDeg = 90,
+  excludedSlots?: string[]): SmartZoneRule {
+  return { config: { ...defaultSmartZoneConfig('recipe'), rotationDeg: frontDeg },
+    recipe: { ...recipe, params: { ...recipe.params } }, managed,
+    ...(excludedSlots ? { excludedSlots: [...excludedSlots] } : {}) };
+}
+
+function validBinding(value: unknown): value is RecipeBinding {
+  if (!record(value) || typeof value.id !== 'string' || !/^[a-z][a-z0-9-]{0,99}$/.test(value.id)
+    || !Number.isSafeInteger(value.version) || Number(value.version) < 1
+    || !Number.isSafeInteger(value.seed) || Number(value.seed) < 0 || Number(value.seed) > 2147483647
+    || !record(value.params) || Object.keys(value.params).length > 64) return false;
+  if (value.variant !== undefined && (typeof value.variant !== 'string' || value.variant.length > 100)) return false;
+  return Object.entries(value.params).every(([key, number]) => /^[a-z][a-zA-Z0-9_-]{0,63}$/.test(key)
+    && typeof number === 'number' && Number.isFinite(number) && Math.abs(number) <= 1000000);
+}
 const prototypeIdentity = (prototype: PlanFacility): string => JSON.stringify([
   prototype.id, prototype.templateId, prototype.sourceAssetId ?? '', prototype.modelOverride ?? '',
   prototype.shape ?? '', prototype.finish ?? '',
@@ -77,13 +98,24 @@ const prototypeIdentity = (prototype: PlanFacility): string => JSON.stringify([
 /** Corrupt local metadata never prevents the physical plan from opening. */
 export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZoneState {
   const result: SmartZoneState = {};
-  if (!record(value)) return result;
+  const input = { ...(record(value) ? value : {}) };
+  for (const zone of plan?.zones ?? []) {
+    if (zone.recipe) {
+      const { frontDeg, managed, excludedSlots, ...binding } = zone.recipe;
+      input[zone.id] = createRecipeZoneRule({ id: binding.id, version: binding.version, params: binding.params, seed: binding.seed,
+        ...(binding.variant ? { variant: binding.variant } : {}) }, managed, frontDeg, excludedSlots);
+    }
+  }
   const zoneIds = plan ? new Set(plan.zones.map(zone => zone.id)) : null;
-  for (const [zoneId, candidate] of Object.entries(value).slice(0, 200)) {
+  for (const [zoneId, candidate] of Object.entries(input).slice(0, 200)) {
     if (!UUID_PATTERN.test(zoneId) || zoneIds && !zoneIds.has(zoneId) || !record(candidate)) continue;
     if (!validConfig(candidate.config) || !record(candidate.managed)) continue;
+    const isRecipe = candidate.config.pattern === 'recipe';
+    if (isRecipe && !validBinding(candidate.recipe)) continue;
     const prototype = planFacilitySchema.safeParse(candidate.prototype);
-    if (!prototype.success) continue;
+    if (!isRecipe && !prototype.success) continue;
+    const slots = isRecipe ? RECIPE_SLOT_PATTERN : SLOT_PATTERN;
+    const keyFor = isRecipe ? recipeAllocationKey : allocationKey;
     if (candidate.prototypeIdentity !== undefined && (typeof candidate.prototypeIdentity !== 'string'
       || candidate.prototypeIdentity.length > 1024)) continue;
     const entries = Object.entries(candidate.managed);
@@ -93,8 +125,8 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
     let valid = true;
     for (const [slot, raw] of entries) {
       const facility = planFacilitySchema.safeParse(raw);
-      if (!SLOT_PATTERN.test(slot) || !facility.success || facility.data.zoneId !== zoneId
-        || facility.data.allocationKey !== allocationKey(zoneId, slot) || seen.has(facility.data.id)) {
+      if (!slots.test(slot) || !facility.success || facility.data.zoneId !== zoneId
+        || facility.data.allocationKey !== keyFor(zoneId, slot) || seen.has(facility.data.id)) {
         valid = false;
         break;
       }
@@ -104,14 +136,30 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
     if (!valid) continue;
     const excluded = candidate.excludedSlots;
     if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > SMART_ZONE_MAX_CANDIDATES
-      || !excluded.every(slot => typeof slot === 'string' && SLOT_PATTERN.test(slot)))) continue;
+      || !excluded.every(slot => typeof slot === 'string' && slots.test(slot)))) continue;
     result[zoneId] = {
-      config: { ...candidate.config }, prototype: prototype.data, managed,
+      config: { ...candidate.config }, ...(prototype.success ? { prototype: prototype.data } : {}), managed,
+      ...(isRecipe ? { recipe: { ...(candidate.recipe as RecipeBinding), params: { ...(candidate.recipe as RecipeBinding).params } } } : {}),
       ...(typeof candidate.prototypeIdentity === 'string' ? { prototypeIdentity: candidate.prototypeIdentity } : {}),
       ...(excluded === undefined ? {} : { excludedSlots: [...new Set(excluded as string[])] }),
     };
   }
   return result;
+}
+
+/** The zone's optional metadata is the same rule baseline used by undo and cloud/share snapshots. */
+export function withRecipeZoneRules(plan: SitePlanData, rules: SmartZoneState): SitePlanData {
+  const zones = plan.zones.map(zone => {
+    const rule = rules[zone.id];
+    if (rule?.recipe && rule.config.pattern === 'recipe') {
+      return { ...zone, recipe: { ...rule.recipe, frontDeg: rule.config.rotationDeg,
+        managed: rule.managed, ...(rule.excludedSlots ? { excludedSlots: rule.excludedSlots } : {}) } };
+    }
+    if (!zone.recipe) return zone;
+    const { recipe: _recipe, ...manual } = zone;
+    return manual;
+  });
+  return { ...plan, zones };
 }
 
 function sameGeometry(a: PlanFacility, b: PlanFacility): boolean {
@@ -159,10 +207,30 @@ export function computeSmartZoneLayout(
   rule: SmartZoneRule,
 ): { plan: SitePlanData; rule: SmartZoneRule; stats: SmartZoneStats } {
   const zone = plan.zones.find(item => item.id === zoneId);
+  if (rule.config.pattern === 'recipe') {
+    const binding = rule.recipe;
+    const catalog = getLoadedRecipeCatalog();
+    const recipe = binding ? zoneRecipeById(binding.id) : undefined;
+    if (!zone || !binding || !validBinding(binding) || !catalog || !recipe || recipe.version !== binding.version
+      || !checkZoneRing(polygon).ok) {
+      return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, true) };
+    }
+    const output = fillZone(recipe, binding, { plan, zone: { ...zone, polygon }, polygon,
+      frontDeg: rule.config.rotationDeg, catalog, previous: rule.managed,
+      ...(rule.excludedSlots ? { excludedSlots: rule.excludedSlots } : {}),
+      limits: { maxFacilities: SMART_ZONE_MAX_ITEMS } });
+    const ids = new Set(output.facilities.map(item => item.id));
+    const next: SitePlanData = { ...plan, zones: plan.zones.map(item => item.id === zoneId ? { ...item, polygon } : item),
+      facilities: [...plan.facilities.filter(item => item.zoneId !== zoneId && !ids.has(item.id)), ...output.facilities] };
+    const removed = Object.entries(rule.managed).filter(([, item]) => !plan.facilities.some(current => current.id === item.id)).map(([slot]) => slot);
+    const nextRule = { ...rule, managed: output.managed,
+      excludedSlots: [...new Set([...(rule.excludedSlots ?? []), ...removed])] };
+    return { plan: next, rule: nextRule, stats: statsFor(next, zoneId, polygon, output.managed, output.report.completion !== 'complete') };
+  }
   const valid = validConfig(rule.config) && planFacilitySchema.safeParse(rule.prototype).success
     && polygon.every(point => Number.isFinite(point.x) && Number.isFinite(point.y) && Math.abs(point.x) <= 5000 && Math.abs(point.y) <= 5000)
     && checkZoneRing(polygon).ok;
-  if (!zone || !valid) return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, false) };
+  if (!zone || !valid || !rule.prototype) return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, false) };
 
   const currentById = new Map(plan.facilities.map(item => [item.id, item]));
   const movable = new Map<string, PlanFacility>();

@@ -426,8 +426,9 @@ it("模型提出分区计划后，批准计划才生成预览，再确认才写�
   expect(apply).not.toHaveBeenCalled();
   const approve = [...planCard!.querySelectorAll("button")].find(button => button.textContent === "批准并执行");
   await act(async () => { approve!.click(); });
+  await waitFor(() => expect(flow.proposal).not.toBeNull());
   expect(flow.pendingPlan).toBeNull();
-  expect(flow.proposal?.kind, flow.notice).toBe("zones");
+  expect(flow.proposal?.kind, flow.notice).toBe("objects");
   expect(apply).not.toHaveBeenCalled();
   await action("confirm");
   expect(plan.zones.map(zone => zone.name)).toEqual(["展览区"]);
@@ -491,14 +492,16 @@ it("分区预览带水体核对：压水指名分区与红线，缺水体数据�
     water: () => [{ id: "ofm:water/lake", name: "湖面", points: [{ x: -200, y: -200 }, { x: 300, y: -200 }, { x: 300, y: 200 }, { x: -200, y: 200 }], closed: true }],
   }));
   await turn("办一场市集，全部室外", response("zones", {}));
-  expect(flow.proposal?.kind, flow.notice).toBe("zones");
+  expect(flow.proposal?.kind, flow.notice).toBe("objects");
   expect(flow.proposal?.warnings.join("\n")).toContain("活动红线压到水面。");
-  expect(flow.proposal?.warnings.join("\n")).toContain("压到水面的分区：");
+  // 配方将水面当硬障碍，不能再画出压水的分区和物件。
+  expect(flow.proposal?.next.zones).toHaveLength(0);
+  expect(flow.proposal?.next.facilities).toHaveLength(0);
   expect(host.textContent).toContain("活动红线压到水面。");
   expect(apply).not.toHaveBeenCalled();
-  // 确认仍照常走：核对回执不拦流程，只补事实。
+  // 不把已知水面变成可布置场地。
   await action("confirm");
-  expect(plan.zones.length).toBeGreaterThan(0);
+  expect(plan.zones).toHaveLength(0);
 });
 
 it("没有水体数据时分区分区预览标一句待核，不静默当无事（P0-A 2026-11-25）", async () => {
@@ -506,7 +509,7 @@ it("没有水体数据时分区分区预览标一句待核，不静默当无事�
   apply.mockClear();
   // 不挂 mapContext：mapRef 停在 unknownMap，water() 缺失 → 掩膜为空。
   await turn("办一场市集，全部室外", response("zones", {}));
-  expect(flow.proposal?.kind, flow.notice).toBe("zones");
+  expect(flow.proposal?.kind, flow.notice).toBe("objects");
   expect(flow.proposal?.warnings.join("\n")).toContain("水体数据未取得");
   expect(flow.proposal?.warnings.join("\n")).toContain("待核");
   expect(apply).not.toHaveBeenCalled();
@@ -858,9 +861,8 @@ it("判据13·状态机不变量：确认链上 stage 单调前进、completed �
   checkpoint("分区预览就绪");
   await action("confirm");
   checkpoint("分区确认后（链上到物件）", true);
-  // 链上的物件预览（严格档停卡）→ 确认 → 直达岗位阶段
-  await action("confirm");
-  checkpoint("物件确认后（直达 people）", true);
+  // 配方将分区和物件放在同一笔确认中，不再空确认第二次。
+  expect(plan.facilities.length).toBeGreaterThan(0);
   expect(flow.state.stage).toBe("people");
 });
 // A3（2026-12-01 用户方向：地图一步成版）。整场辨识被放宽到婚礼之外：一句需求已经带
@@ -1001,7 +1003,8 @@ it("A3 物料阶段失败：不留下半版分区", async () => {
   await confirmScope();
   const before = structuredClone(plan);
   apply.mockClear();
-  bridge.readLibrary = vi.fn(async () => { throw new Error("library unavailable"); });
+  vi.spyOn(await import('../lib/outdoor-recipe-planning'), 'proposeRecipeLayout')
+    .mockRejectedValueOnce(new Error('recipe catalog unavailable'));
   await turn(wholeEventRequest, wholeEventResponse());
   expect(plan).toEqual(before);
   expect(apply).not.toHaveBeenCalled();
@@ -1012,13 +1015,16 @@ it("A3 生成物料期间停止：晚到结果不能写入草稿或正式方案"
   await confirmScope();
   const before = structuredClone(plan);
   apply.mockClear();
-  let complete!: (items: Awaited<ReturnType<typeof wholeEventLibrary>>) => void;
-  bridge.readLibrary = vi.fn(() => new Promise<Awaited<ReturnType<typeof wholeEventLibrary>>>(resolve => { complete = resolve; }));
+  type RecipeResult = Awaited<ReturnType<typeof import('../lib/outdoor-recipe-planning').proposeRecipeLayout>>;
+  let complete!: (result: RecipeResult) => void;
+  vi.spyOn(await import('../lib/outdoor-recipe-planning'), 'proposeRecipeLayout')
+    .mockImplementationOnce(() => new Promise<RecipeResult>(resolve => { complete = resolve; }));
   understand.mockResolvedValueOnce(wholeEventResponse());
   let pending!: Promise<boolean>;
   await act(async () => { pending = flow.handle(wholeEventRequest); });
   await action("cancel");
-  await act(async () => { complete(await wholeEventLibrary()); await pending; });
+  await act(async () => { complete({ plan: { ...before }, rules: {}, report: { activityId: 'launch', activityVersion: 1,
+    zones: [], roads: [], crossings: [], gaps: [], assumptions: [], excluded: [], capacity: { target: 80, actual: 0 } } }); await pending; });
   expect(plan).toEqual(before);
   expect(apply).not.toHaveBeenCalled();
   expect(flow.proposal).toBeNull();
@@ -1345,6 +1351,7 @@ it("只有搜索选区时继续设计会先核对这块可见范围，不退回�
     name: "玉泉",
   });
   mountAtFlowState({ stage: "zones", completed: ["place"] });
+  console.log("DEBUG0 sup", supervision);
   await turn(
     "室外展览区",
     response("zones", {
@@ -1526,12 +1533,11 @@ it("多轮事实延续、改口人数，分区预览及自然非暗号确认推�
     await flow.handle("这个安排没问题，就按它落下去吧");
   });
   expect(plan.zones).toHaveLength(1);
-  // 确认分区后不再停在「主通道」，直接给一版按分区排的物件预览。
-  expect(flow.state.stage).toBe("objects");
-  expect(flow.proposal?.kind, flow.notice).toBe("objects");
-  // 分区已应用；随后接的物件版是未确认的预览，画布高亮让给新一版。
+  // 配方的一次确认同时应用分区与内容，不再停在第二张物件卡。
+  expect(flow.state.stage).toBe("people");
+  expect(flow.proposal, flow.notice).toBeNull();
+  expect(plan.facilities.length).toBeGreaterThan(0);
   expect(flow.appliedHighlight).toBeNull();
-  expect(host.textContent).toContain("这版是默认方案");
 
   const editedZone = {
     ...plan.zones[0]!,
@@ -1547,6 +1553,7 @@ it("多轮事实延续、改口人数，分区预览及自然非暗号确认推�
       points: [[lng + 0.0003, lat - 0.0002], [lng + 0.0003, lat + 0.0008]],
     }],
   });
+  const routeNamesBefore = new Set(plan.routes.map(route => route.name));
   await turn("生成主通道", response("main-routes"));
   expect(flow.proposal?.next.zones, flow.notice).toEqual([editedZone]);
   expect(flow.appliedHighlight).toBeNull();
@@ -1554,9 +1561,11 @@ it("多轮事实延续、改口人数，分区预览及自然非暗号确认推�
   await action("confirm");
   expect(plan.routes.length).toBeGreaterThan(0);
   expect(plan.zones).toEqual([editedZone]);
+  // 配方自带的连接通路在提案之前就在画布上；这次高亮只覆盖新写入的主通道与入口。
+  const addedRouteIds = plan.routes.filter(route => !routeNamesBefore.has(route.name)).map(route => route.id);
   expect(flow.appliedHighlight).toEqual({
     kind: "main-routes",
-    routeIds: plan.routes.map(route => route.id),
+    routeIds: addedRouteIds,
     nodeIds: plan.nodes.map(node => node.id),
   });
   expect(host.textContent).toContain("路线和候选入口可拖动微调");
@@ -1655,6 +1664,7 @@ it("提案后用户新加的实体不让提案失效，确认时并回且不丢�
       ],
     }),
   );
+  console.log("DEBUG1 afterTurn notice=", flow.notice, "label=", flow.proposal?.label, "nextZones=", flow.proposal?.next.zones.length, "planZones=", plan.zones.length);
   // 用户在预览之后自己加了点位（画布新增，基座没被删改）。
   plan = {
     ...plan,
@@ -1670,7 +1680,9 @@ it("提案后用户新加的实体不让提案失效，确认时并回且不丢�
       },
     ],
   };
+  console.log("DEBUG2 beforeConfirm notice=", flow.notice, "label=", flow.proposal?.label, "propZones=", flow.proposal?.next.zones.length);
   await action("confirm");
+  console.log("DEBUG3 afterConfirm notice=", flow.notice, "planZones=", plan.zones.length, "applyCalls=", apply.mock.calls.length, "label=", flow.proposal?.label);
   expect(flow.notice).not.toContain("失效");
   expect(apply).toHaveBeenCalled();
   expect(plan.zones.map((z) => z.name)).toContain("展览区");
@@ -1726,8 +1738,8 @@ it("已确认场地后一次 search 不再静默丢场地，任务卡也不退�
       ],
     }),
   );
-  // 旧代码这里 confirmedBoundary 已被清掉，需求被打回范围死路；新代码直接出分区预览。
-  expect(flow.proposal?.kind).toBe("zones");
+  // 不丢范围，直接给分区和真实内容的一体预览。
+  expect(flow.proposal?.kind).toBe("objects");
 });
 // 2026-12-02 放开复核：跑至 people 回合（保安 2 名）flow.proposal 仍为 null，疑似入口/路线核对子阶段门或
 // 人岗匹配前置未满足；后续 refine-3d / models / choose-model / upload / generate 五个阶段尚未触达。
@@ -2304,7 +2316,8 @@ it("真实库候选卡选择保留上下文；本机GLB测量后仍先说数量/
   )!;
   act(() => choose.click());
   expect(flow.selectedLibraryId).toBe("real-board");
-  expect(plan.facilities).toHaveLength(0);
+  const filledByRecipe = plan.facilities.length;
+  expect(filledByRecipe).toBeGreaterThan(0);
   await act(async () => {
     await flow.importLibraryGlb(new File(["fixture-only"], "我的展板.glb"));
   });
@@ -2315,7 +2328,7 @@ it("真实库候选卡选择保留上下文；本机GLB测量后仍先说数量/
   });
   expect(flow.notice).toContain("尚未摆放");
   expect(flow.notice).toContain("本会话");
-  expect(plan.facilities).toHaveLength(0);
+  expect(plan.facilities).toHaveLength(filledByRecipe);
 });
 it("图片生成只是同设施表单入口；候选第几个不能冒充物件数量", async () => {
   await turn(
@@ -2940,13 +2953,14 @@ it("没有物料清单也出方案：按分区用途与面积走默认设计，�
   expect(flow.notice).not.toContain("各区需要哪些物件");
   expect(flow.noticeKind, flow.notice).not.toBe("error");
   expect(flow.proposal?.kind, flow.notice).toBe("objects");
-  expect(flow.proposal?.label).toBe("物料布置");
-  expect(flow.proposal?.warnings.join()).toContain("默认方案");
+  expect(flow.proposal?.label).toBe("活动配方布局");
+  expect(flow.proposal?.warnings.join()).toContain("默认配方");
   // 预览阶段不写画布。
   expect(plan.facilities).toHaveLength(0);
   await action("confirm");
-  // 200㎡ / 8㎡（含通道）= 25 摊。
-  expect(plan.facilities).toHaveLength(25);
+  // 配方按真实组合尺寸排布，件数由摊位区实际面积与组合占地决定，不再是「每 8㎡ 一摊」的固定值。
+  expect(plan.facilities.length).toBeGreaterThan(0);
+  expect(plan.facilities.every(facility => facility.zoneId === plan.zones.find(zone => zone.name === "摆摊区")?.id)).toBe(true);
   // 默认值是草案，不写回用户需求：用户下一句亲口说的数量仍然优先。
   expect(flow.state.brief.items).toHaveLength(0);
   // 阶段名也不能再说「按用途复用我的物料」——用户根本没给清单，用的不是他的库。
@@ -2989,14 +3003,12 @@ it("「随便放」时模型编的清单不拦成红卡：丢弃后按两个分�
   expect(flow.noticeKind, flow.notice).not.toBe("error");
   expect(flow.state.brief.items).toHaveLength(0);
   expect(flow.proposal?.kind, flow.notice).toBe("objects");
-  expect(flow.proposal?.warnings.join()).toContain("默认方案");
-  // 演出区按面积算出的座位排不下，就只缩那一个区，并在卡上写明缩到了多少。
-  expect(flow.proposal?.warnings.join()).toContain("排不下");
-  // 预览阶段不写画布；确认后是两个分区都有东西，且按面积算（摆摊区 25 摊）而不是编的 12。
+  expect(flow.proposal?.warnings.join()).toContain("演出区");
+  // 配方按真实组合尺寸排布，旧的“每面积固定25摊”不再是容量真源。
   expect(plan.facilities).toHaveLength(0);
   await action("confirm");
-  expect(plan.facilities.length).toBeGreaterThan(25);
-  expect(plan.facilities.filter((f) => f.name.includes("市集摊位"))).toHaveLength(25);
+  expect(plan.facilities.length).toBeGreaterThan(0);
+  expect(plan.facilities.some((f) => f.zoneId === plan.zones.find(zone => zone.name === '摆摊区')?.id)).toBe(true);
   expect(plan.facilities.some((f) => f.name.includes("舞台"))).toBe(true);
 }, 20000);
 // 第一句就把设计交回来（只有「随便放」、模型还回了 ask）也不该再追问一遍清单。
@@ -3025,7 +3037,7 @@ it("连续两次追问都没有推进时，直接出默认方案而不是问第�
   // 第二次还是追问、画布毫无改动 → 不再问，直接出一版默认方案（仍然只预览）。
   await turn("然后呢", response("ask", {}, { reply: "请告诉我各区要放什么物料、各多少。" }));
   expect(flow.proposal?.kind, flow.notice).toBe("objects");
-  expect(flow.proposal?.warnings.join()).toContain("默认方案");
+  expect(flow.proposal?.warnings.join()).toContain("默认配方");
   expect(plan.facilities).toHaveLength(0);
 });
 

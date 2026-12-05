@@ -66,6 +66,8 @@ export function restoreOutdoorFlow(input: RestoreInput): RestoreResult {
 
   const briefRaw = isRecord(raw.brief) ? raw.brief : {};
   const brief = {
+    ...(typeof briefRaw.event === 'string' && briefRaw.event.trim() ? { event: briefRaw.event } : {}),
+    ...(typeof briefRaw.guests === 'number' && Number.isFinite(briefRaw.guests) && briefRaw.guests > 0 ? { guests: briefRaw.guests } : {}),
     zones: factList<OutdoorFlowState['brief']['zones'][number]>(briefRaw.zones),
     items: factList<OutdoorFlowState['brief']['items'][number]>(briefRaw.items),
     people: factList<OutdoorFlowState['brief']['people'][number]>(briefRaw.people),

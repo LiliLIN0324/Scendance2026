@@ -1815,7 +1815,7 @@ export default function OutdoorPlan3D({
         planModelLayer.group.position.set(frame.cx, PLAN_LAYER_BASE_Y, -frame.cy);
         planModelLayer.syncPositions(shapes.props.filter(prop => !trafficLayer.movesFacility(prop.id)), metrics);
       }
-      const footprintKey = JSON.stringify({ plan: visuals.plan, hidden: previewTargetId(visuals.plan, visuals.draft) });
+      const footprintKey = JSON.stringify({ plan: visuals.plan, hidden: previewTargetId(visuals.plan, visuals.draft), routesVisible: visuals.routesVisible });
       if (footprintKey !== lastFootprintKey || (visuals.committedPlan && visuals.committedPlan !== lastCommittedPlan)) {
         lastFootprintKey = footprintKey;
         lastCommittedPlan = visuals.committedPlan ?? visuals.plan;
@@ -2024,7 +2024,7 @@ export default function OutdoorPlan3D({
         : nextPlan;
       // 2026-11-20 审计 K12：占地建不起来（没有闭合红线）时不再整体 return 掉草稿，
       // 否则在 3D 里选「画分区/画动线」再点地图毫无反应，看着像功能坏了。
-      if (!buildPlanFootprint(THREE, scene, footprintPlan, nextMetrics, { clampPoints: false })) {
+      if (!buildPlanFootprint(THREE, scene, footprintPlan, nextMetrics, { clampPoints: false, showRouteFlows: visuals?.routesVisible !== false })) {
         lineMaterialsRef.current = [];
       }
       const nextGroup = scene.children.find(

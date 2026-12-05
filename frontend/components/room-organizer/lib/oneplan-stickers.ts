@@ -118,6 +118,8 @@ export const ZONE_STICKERS: Record<PlanningZoneSemantic, OneplanStickerDescripto
   reserved: { kind: 'area', slug: 'generic', icon: 'shapes' },
   // 2026-11-14 用户指令「建筑给室内分区」：室内区域面域贴纸。
   indoor: { kind: 'area', slug: 'generic', icon: 'shapes' },
+  // 2026-12-05 活动分区配方：餐饮 / 手作等功能空间不再冒充「预留」，单独一类平面域。
+  functional: { kind: 'area', slug: 'generic', icon: 'shapes' },
 };
 
 /** 设施模板（site-plan-facilities 的 8 个内置 templateId）→ 贴纸。 */

@@ -290,7 +290,7 @@ export function buildPlanFootprint(
   scene: ThreeNS.Scene,
   plan: SitePlanData | null | undefined,
   metrics: PlanFootprintMetrics,
-  options?: { clampPoints?: boolean },
+  options?: { clampPoints?: boolean; showRouteFlows?: boolean },
 ): boolean {
   if (!plan) return false;
   const shapes = planFootprintShapes(plan, metrics, options);
@@ -422,9 +422,21 @@ export function buildPlanFootprint(
     group.add(object);
   }
 
+  // Road footprints have metric width and survive hiding the analysis arrows.
+  for (const route of shapes.routes) {
+    for (const ring of route.surface?.rings ?? []) {
+      const mesh = new THREE.Mesh(ringShape(THREE, ring, metrics), flatMaterial(THREE, route.surface!.color, 0.9));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = ELEVATION.boundary + 0.001;
+      mesh.userData.planRoadId = route.id;
+      mesh.name = 'plan-road-surface';
+      group.add(mesh);
+    }
+  }
   // 动线：折线直接压在设施之上，颜色区分人行/车辆/后勤。屏幕空间线宽对齐 2D。
   // 线型与 2D drawRouteLayer 对齐：人行实线，车辆长划，后勤点划；oneWay 沿每段终点画方向箭头。
   for (const route of shapes.routes) {
+    if (options?.showRouteFlows === false) continue;
     if (route.points.length < 2) continue;
     // LineMaterial 虚线间距沿路径按**世界米**计（非像素）：车辆长划、后勤点划，与 2D 线型语义对齐。
     const dash = route.kind === 'vehicle'

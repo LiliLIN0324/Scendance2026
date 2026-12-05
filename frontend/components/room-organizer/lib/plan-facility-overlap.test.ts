@@ -16,7 +16,8 @@ const facility = (
   name: string,
   position: { x: number; y: number },
   size = { width: 3, depth: 3 },
-  templateId = 'oneplan:scale:tent',
+  templateId = /桌/.test(name) ? 'oneplan:scale:table' : /椅/.test(name) ? 'oneplan:scale:chair'
+    : /隔离|路锥/.test(name) ? 'oneplan:scale:barrier' : 'oneplan:scale:tent',
   rotationDeg = 0,
 ): PlanFacility => {
   seq += 1;

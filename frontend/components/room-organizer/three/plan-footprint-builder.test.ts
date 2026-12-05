@@ -130,6 +130,23 @@ describe('3D 规划层：设计范围与场地边界同步', () => {
     expect(Math.max(...xs)).toBeCloseTo(18, 1);
   });
 
+  it('keeps metric road surfaces when flow arrows are hidden and leaves legacy routes unchanged', () => {
+    const legacyRoute = { id: 'road-1', kind: 'pedestrian' as const, name: 'Main walk', points: [{ x: -8, y: 0 }, { x: 8, y: 0 }], widthM: 4, oneWay: true, notes: '' };
+    expect(build(makePlan({ routes: [legacyRoute] })).children.some(child => child.userData.planRoadId)).toBe(false);
+    const plan = makePlan({ routes: [{ ...legacyRoute, purpose: 'road' } as typeof legacyRoute] });
+    const before = JSON.stringify(plan);
+    const scene = new THREE.Scene();
+    buildPlanFootprint(THREE, scene, plan, { width: 20, depth: 14 }, { clampPoints: false, showRouteFlows: false });
+    const group = scene.getObjectByName('plan-footprint')!;
+    const surface = group.children.find(child => child.userData.planRoadId === legacyRoute.id) as THREE.Mesh;
+    expect(surface).toBeDefined();
+    surface.geometry.computeBoundingBox();
+    const box = surface.geometry.boundingBox!;
+    expect(box.max.y - box.min.y).toBeCloseTo(4, 5);
+    expect(group.children.some(child => child.userData.planRouteId)).toBe(false);
+    expect(JSON.stringify(plan)).toBe(before);
+  });
+
   it('每个设施在 3D 里立起对应物件，且高度是「能认出来」的尺度而不是地贴', () => {
     const group = build(makePlan({
       facilities: [{ id: 'f1', templateId: 'tent', name: '帐篷', position: { x: 0, y: 0 }, rotationDeg: 0, size: { width: 4, depth: 4 }, notes: '' }],

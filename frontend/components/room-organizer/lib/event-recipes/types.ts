@@ -37,6 +37,8 @@ export interface CatalogRef {
 
 /** 角色解析结果：真实尺寸取 facilityFootprintSpec 的权威外廓（模型优先），不是手填数字。 */
 export interface ResolvedComponent {
+  /** 判别字段：与 MissingComponent 的 `status: 'missing'` 成对，收窄联合类型用。 */
+  status: 'resolved';
   role: string;
   ref: CatalogRef;
   /** 权威外廓宽（米，对应模型 X 轴）。 */
@@ -79,11 +81,12 @@ export type QuantityExpr =
   | { min: [QuantityExpr, QuantityExpr] }
   | { max: [QuantityExpr, QuantityExpr] };
 
-/** 容量口径：按某角色的件数（椅子数）、按单元数×每单元容量、或按净面积÷密度。 */
+/** 容量口径：按某角色的件数（椅子数）、按单元数×每单元容量、按净面积÷密度；保持畅通区没有容量语义。 */
 export type CapacityExpr =
   | { kind: 'count'; role: string; label: string }
   | { kind: 'units'; perUnit: number; label: string }
-  | { kind: 'area-density'; m2PerPerson: number; label: string };
+  | { kind: 'area-density'; m2PerPerson: number; label: string }
+  | { kind: 'none'; label: string };
 
 /* ------------------------------- 组件与组合 ------------------------------- */
 
@@ -97,6 +100,7 @@ export type ComponentFacing = 'front' | 'back' | 'inward' | 'outward' | 'along-e
 
 /** 配方 / 组合里的一件东西：按角色引用，数量走白名单公式。 */
 export interface ComponentSpec {
+  /** 物料角色；也可以是一个组合 id（workstation / prep-counter）——引擎按组合整体落位。 */
   role: string;
   /** 必需组件缺目录 → 该分区不算完成；可选组件缺目录只记一笔。 */
   required: boolean;
@@ -105,6 +109,11 @@ export interface ComponentSpec {
   facing?: ComponentFacing;
   /** 同角色多件之间的间距（米），缺省由布局引擎按净距给。 */
   gapM?: number;
+  /**
+   * 离内容边的距离（米）：贴边摆放时离最近的单元排 / 台口多远。缺省 0.5 m；
+   * 讲台离第一排 2.5 m 这类「要留出面」的才写。边距带比它窄时仍然贴分区边放。
+   */
+  standoffM?: number;
 }
 
 /** 组合里的一件：局部坐标（原点 = 组合中心，+y = 正面朝向），rotationDeg 0 = 正面朝 +y。 */
@@ -160,9 +169,12 @@ export interface GroundSpec {
 }
 
 export interface AisleSpec {
-  /** 单元阵列之间是否留中央纵/横通道，及宽度（米）。 */
+  /** 单元阵列中间留一条纵向通道（米），把阵列分成左右两块。 */
   centerWidthM?: number;
+  /** 每隔若干排留一条横向通道（米）；与 crossEveryRows 搭配。 */
   crossWidthM?: number;
+  /** 每隔多少排插一条横通道（≥2）。 */
+  crossEveryRows?: number;
 }
 
 /** 参数定义：类型、单位、范围、是否可推算、设计默认值及依据（计划 §5）。 */
@@ -199,7 +211,14 @@ export interface ZoneRecipeDef {
     variants?: Record<string, { composition: string; label: string }>;
     /** 单元数量；缺省按可用面积排满（不设上限时排到放不下为止）。 */
     count?: QuantityExpr;
+    /** [相邻单元横向间距, 排间距]（米）。 */
     gapM: [number, number];
+    /**
+     * 排布的排型（缺省 single）：
+     * - `single`：每排同向朝分区正面，排间是通道；
+     * - `back-to-back`：两排背靠背成一组（背面贴背面），各自朝外的一侧是观众通道——摊位的标准排法。
+     */
+    rows?: 'single' | 'back-to-back';
     aisles?: AisleSpec;
   };
   /** 区域级固定组件（不随单元重复）：服务台、回收点、指示牌…… */
@@ -210,6 +229,11 @@ export interface ZoneRecipeDef {
     insetM: number;
     /** 单元 / 固定组件朝向：front = 朝接道路的正面。 */
     facing: 'front' | 'center' | 'back';
+    /**
+     * 背面预留（米）：单元从背面开始排时（论坛、课堂），背面先留出讲台 / 演示台站的那一条，
+     * 单元从它后面开始排。省略 = 不预留。
+     */
+    reserveBackM?: number;
   };
   /** 活动面口径（shape = activity-surface）。 */
   surface?: { m2PerPerson: number; label: string };
@@ -254,8 +278,15 @@ export interface ActivityZoneRequirement {
   /** 实例数：常数或引用活动参数（如「三个餐饮区」）。 */
   count?: number | { param: string };
   role: ZoneRole;
+  /** 这个实例缺省用的单元变体键（zone-booths 的 flower / zone-stage 的 festival）；省略用配方缺省变体。 */
+  variant?: string;
   /** 面积份额区间（占可用面积的比例），预算用。 */
   share?: [number, number];
+  /**
+   * 这一分区要承接活动同时人数的多少（0–1，设计假设）。面积预算 = 人数 × 本比例 × 每人占地。
+   * 例：就餐区按同时在座 60% 计。省略 = 不按人数推，按最小占地与份额给。
+   */
+  capacityShare?: number;
   adjacentTo?: string[];
   awayFrom?: string[];
   /** 条件触发：满足任一条件才纳入（「酒水」不自动触发大型舞台）。 */
@@ -279,6 +310,12 @@ export interface ActivityRoadSpec {
   geometry: 'entrance-spine' | 'cross' | 'service-edge' | 'connector';
   /** true = 没有依据（如车行入口）时不生成，并记缺口。 */
   needsEvidence?: boolean;
+  /** 这条路服务的分区键；缺省 = 全部分区。 */
+  serves?: string[];
+  /** 这条道路的铺装角色（缺省不铺：原地面）。 */
+  paving?: string;
+  /** 作为流线展示时的人群（audiences）；缺省不当流线展示。 */
+  audiences?: NonNullable<PlanRoute['audiences']>;
 }
 
 export interface ActivityRecipeDef {
@@ -401,6 +438,12 @@ export interface FillZoneContext {
   fixed?: PlanFacility[];
   catalog: CatalogResolution;
   limits?: { maxFacilities?: number };
+  /** 不新铺地面（用户明确说「不要新铺地面」）。 */
+  noPaving?: boolean;
+  /** 目标容量（人数 / 摊数）：来自用户口径或活动人数分摊；回执里与实际容量分列。 */
+  targetCapacity?: number;
+  /** 本区铺装模块的件数预算（缺省 240）：超出的面积如实记「未铺」。 */
+  maxPavingModules?: number;
 }
 
 export interface FillZoneOutput {

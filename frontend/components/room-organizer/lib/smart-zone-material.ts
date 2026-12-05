@@ -12,6 +12,7 @@ function isUnrelatedFacility(choice: MaterialChoice): boolean {
 }
 
 export function matchesSmartZonePattern(choice: MaterialChoice, pattern: SmartZonePattern): boolean {
+  if (pattern === 'recipe') return false;
   if (isUnrelatedFacility(choice)) return false;
   const words = materialWords(choice);
   if (pattern === 'seating') return ['chair', 'chairs', 'seat', 'seats', 'seating'].some(word => words.has(word)) || /椅子|折叠椅|座椅|座位/.test(choice.name);

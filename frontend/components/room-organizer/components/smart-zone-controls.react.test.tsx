@@ -42,7 +42,7 @@ describe('智能分区控件', () => {
     const applied = input.onApply.mock.calls[0]![0] as SmartZoneRule;
     expect(applied.config.gapM).toBe(0.25);
     expect(applied.prototype).toBe(table);
-    expect(applied.prototype.unitPrice).toBe(200);
+    expect(applied.prototype?.unitPrice).toBe(200);
   });
 
   it('模式点击设置对应默认值，应用时保留既有管理清单', () => {

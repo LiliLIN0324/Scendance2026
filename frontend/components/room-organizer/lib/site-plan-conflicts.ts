@@ -36,7 +36,7 @@ import {
   type SitePlanData,
 } from '../../../../supabase/functions/_shared/site-plan';
 // 2026-11-20 审计 K7：设施互相重叠（允许叠放的类别已在那个模块里排除）。
-import { facilityOverlapPairs } from './plan-facility-overlap';
+import { facilityOverlapPairs, isGroundCoverFacility } from './plan-facility-overlap';
 import {
   planPointDistanceM,
   planPointInRing,
@@ -349,6 +349,8 @@ export function planConflictIssues(plan: PlanConflictInput): PlanConflictIssue[]
     if (route.widthM === undefined) continue;
     const halfWidth = route.widthM / 2;
     for (const facility of plan.facilities) {
+      // 贴地覆盖物（铺道板 / 地垫）可以垫在通行带下面，不算「通行带压设施」；与 Agent 校验闸同口径。
+      if (isGroundCoverFacility(facility as Pick<PlanFacility, 'templateId' | 'name'>)) continue;
       const footprint = facilityFootprintRing(facility as Pick<PlanFacility, 'position' | 'rotationDeg' | 'size'>);
       const probes = [...footprint, facility.position];
       const hit = probes.some(probe => {
