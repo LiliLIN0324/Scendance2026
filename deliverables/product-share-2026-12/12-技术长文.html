@@ -1,0 +1,75 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>看起来对，和量得准，是两件事 · 幕景 Scendance</title>
+<style>
+@page { size: A4; margin: 19mm 20mm 17mm; }
+* { box-sizing: border-box; }
+body { margin:0; color:#26392F; font-family:'SimSun','Songti SC',serif; font-size:11.2pt; line-height:1.92; }
+.cover { page-break-after:always; padding-top:16mm; }
+.kicker { font-family:'Microsoft YaHei',sans-serif; font-size:8.5pt; letter-spacing:.24em; color:#6F8F52; font-weight:700; }
+h1 { font-family:'Microsoft YaHei',sans-serif; font-size:31pt; line-height:1.3; letter-spacing:-.02em; margin:12mm 0 0; font-weight:700; }
+.deck { font-family:'Microsoft YaHei',sans-serif; font-size:12.5pt; color:#465C33; line-height:1.8; margin-top:7mm; max-width:145mm; }
+.rule { width:26mm; height:3px; background:#6F8F52; margin:12mm 0 7mm; }
+.meta { font-family:'Microsoft YaHei',sans-serif; font-size:9pt; color:#6A7268; line-height:2; }
+.cover-art { margin-top:18mm; height:72mm; border-radius:3px; background:linear-gradient(135deg,#26392F 0%,#465C33 52%,#6F8F52 100%); position:relative; overflow:hidden; }
+.cover-art:after { content:'23.8 × 16.1 m'; position:absolute; right:9mm; bottom:7mm; color:rgba(247,245,237,.92); font-family:'Microsoft YaHei',sans-serif; font-size:18pt; letter-spacing:.02em; }
+.cover-art:before { content:''; position:absolute; inset:9mm; border:1px solid rgba(247,245,237,.28); }
+.note { font-family:'Microsoft YaHei',sans-serif; font-size:8pt; color:#8A9286; margin-top:5mm; }
+h2 { font-family:'Microsoft YaHei',sans-serif; font-size:18pt; line-height:1.45; margin:10mm 0 4mm; page-break-after:avoid; font-weight:700; }
+h2:first-of-type { margin-top:0; }
+h3 { font-family:'Microsoft YaHei',sans-serif; font-size:13pt; margin:7mm 0 2mm; page-break-after:avoid; }
+p { margin:0 0 3.6mm; text-align:justify; text-indent:2em; }
+p:first-of-type { text-indent:0; }
+strong { font-family:'Microsoft YaHei',sans-serif; font-weight:700; color:#465C33; }
+code { font-family:Consolas,monospace; font-size:.9em; background:#EDF1E3; padding:1px 3px; border-radius:2px; }
+blockquote { margin:5mm 0; padding:4mm 6mm; border-left:3px solid #6F8F52; background:#F3F5EA; font-family:'Microsoft YaHei',sans-serif; font-size:10.2pt; line-height:1.85; color:#3E4A3D; }
+ul,ol { margin:2mm 0 4mm 7mm; padding:0; } li { margin:1.2mm 0; }
+a { color:#465C33; }
+.foot { margin-top:10mm; padding-top:4mm; border-top:1px solid #CFD6C4; font-family:'Microsoft YaHei',sans-serif; font-size:8pt; color:#8A9286; }
+</style></head><body>
+<div class="cover">
+  <div class="kicker">SCENDANCE · 技术长文 · 2026</div>
+  <h1>看起来对，<br>和量得准，是两件事</h1>
+  <div class="deck">3DGS 负责好看，矢量壳和 GLB 负责量得准。这篇讲清楚幕景为什么把「观感」和「几何」分开，以及分开之后，方案怎么才能被交出去。</div>
+  <div class="rule"></div>
+  <div class="meta">幕景 Scendance · 真实场景 3D 活动空间工作台<br>Aholo 全球 3D AI 黑客松 2026<br>约 3000 字 · 阅读 8 分钟</div>
+  <div class="cover-art"></div>
+  <div class="note">文中场景均为演示场景 · 示意；数字口径见 docs/04、README.md、AGENTS.md。</div>
+</div>
+<h2>一、一张效果图，和一场摆不下的婚礼</h2>
+<p>80 人、8 桌、园林婚礼。策划师把效果图发到群里，新人说“就是这个感觉”。到了现场，拱门比图纸往湖边偏了半步，主通道被挤窄，传菜车过不去；摄影师提前看好的机位，被一棵不在图里的树挡住。</p>
+<p>这类返工，很少是因为设计不好看，而是因为效果图只回答“看起来对不对”，不回答“摆不摆得下”。前者是观感，后者是几何。两件事经常被混在一起，但在真实场地里，它们之间隔着一次返工、一次加钱、一次跟场地方的扯皮。</p>
+<p>拆开看，一次方案落地会卡在三处。第一处是量不准：场地没有可信的尺寸，桌椅间距、通道宽度、拱门高度都靠估，估错一次，现场就要挪一次。第二处是摆不下：图上看不出净空，看不出树冠和灯架的关系，也看不出传菜动线会不会和宾客动线打架。第三处是交不出：效果图不能当清单，截图不能当平面，执行团队拿到的东西缺件、缺尺寸、缺数量，最后还是要回到现场重新对。</p>
+<p>幕景要做的，是把这两件事分开：观感交给 3DGS，几何交给能量、能碰、能落地的结构层，最后把方案变成执行团队能照着搭的图册、清单和平面。我们对外只说一句话：生成模型给你一张好看的图；幕景给你一个量得准、摆得下、交得出的真实场地方案。</p>
+<h2>二、3DGS 是相机，不是卷尺</h2>
+<p>3D Gaussian Splatting 的做法，是用几百万个带位置、颜色和透明度的椭球，去逼近一组照片里的光。它擅长的是“从任意角度看都像真的”，不擅长的是“告诉我这面墙有多长”。</p>
+<p>原因不复杂。它输出的是一团概率分布，不是闭合表面；没有面、没有边、没有“这是一张桌子”的语义，也没有碰撞体。你可以在里面漫游、截图、做氛围背景，但没法拿它当尺子，也没法让一张椅子“贴”在它上面不掉下去。</p>
+<p>摄影测量看起来更“几何”，但它解决的也是另一段问题：先解相机位姿，再三角化出稀疏点，最后加密成面。它仍然需要尺度基准，仍然怕弱纹理、反光和动态物体。3DGS 把最后一步换成了“优化外观”，重建速度更快、观感更连续，但“这是一张闭合的桌子”这件事，它从来没有承诺过。把 3DGS 当 CAD 用，等于拿相机去当卷尺：读数是像素，不是毫米。</p>
+<p>我们实测过一份 953 万点的社区场景，三档 LOD 分别是 402.5 MB、100.7 MB、50.7 MB，首屏先挂最粗的那档，靠近再换细的（F3）。这套东西进画布之后，观感是够的：树影、地面、天光都在。但场地宽深自动对齐到 23.8 × 16.1 米（F2），这个数字来自高斯点的实测包围范围，它证明“对齐了”，不证明“米制绝对可信”。这两句话差得很远。</p>
+<p>真正让物件站稳的，是另一条链路：矢量壳负责地面、边界和净空，GLB 负责物件的尺寸、朝向和底面。我们有一条几何基线，3° 斜场贴地残差 0.0 毫米，69 件布置 0/69 超差（F7）。这条基线不在 3DGS 里，在结构层里。把两件事混为一谈，就会出现“图很好看，桌子悬空半米”的场面。</p>
+<p>所以幕景的分工是硬的：3DGS 只做底，不参与拾取、碰撞和落地；量尺、碰撞、贴地由矢量壳和 GLB 承担。这不是技术偏好，是责任划分。观感可以模糊，几何不能。</p>
+<h2>三、把方案拆成三层：底、骨架、动作</h2>
+<p>第一层是底。手机拍的照片或视频，经 Aholo Reality 重建成 <code>.spz</code>，进画布当真实场地背景。已经重建好的一份资产是 1,256,418 点、22.2 MB（F14）。它让客户第一眼看到“这是我那个场地”，而不是一张抽象平面。</p>
+<p>第二层是骨架。场地有矢量壳，物件有 GLB。物料库现在有 529 个 GLB（F8），拱门、迎宾牌、签到台、桌椅都在里面。骨架负责三件事：量尺寸、判碰撞、贴地。没有这一层，3DGS 再真也只是背景板。</p>
+<p>第三层是动作。Agent 不直接改画布，它先给提案：改哪几件、改成什么样、为什么。人点“确认”，才写进场景；点“撤回”，整体回退；每次确认、驳回、作废都进复核台账。移动这条链路已经能做到“把共创桌往西挪 2 米”，实测 Δx = −2.000 米，0 残差（F4）。这句话听起来小，但它是“自然语言能改方案”和“自然语言只能聊天”的分界线。</p>
+<p>为什么不干脆让 Agent 直接改？因为方案不是草稿。一次改动会牵动物料数量、通道净空、机位视野，甚至报价。直接改，用户看到的是结果，看不到“它为什么这么改”；出了问题，也没法回到上一步。提案制多了一次点击，但把“可解释”和“可回退”留在了流程里。对执行团队来说，这两件事比快几秒钟重要。</p>
+<p>最后是出口。同一份方案，导出四机位图册、物料清单 CSV、DXF 平面（F15）；也可以生成一条只读分享链接，干净场景下链接 751 个字符，未登录能打开，没有编辑控件（F5）。客户在手机上看到的是方案，不是截图；执行团队拿到的是清单和平面，不是“按效果图做”。</p>
+<h2>四、重建不是按一下按钮，是一次采集</h2>
+<p>很多人以为，照片丢进去，3D 就出来了。真实情况是：采集不达标，重建一定失败；失败了，调参也救不回来。</p>
+<p>我们有一套采集评分闸。合格样本是 180 张、3 层、330°，得 100 分，6/6 项通过。西湖那批历史素材是 24 张、1 层、102.6°，得 49 分，低于 50 分的重采线（F9）。再往下看细节：32 个文件里只有 24 张有效静态图，0/32 有可用坐标，曝光跨 16 倍（F10）。这不是“拍得不够美”，是“没有平移基线、没有尺度、没有环绕”，结构上就解不出位姿。</p>
+<p>失败通常有三类。第一类是覆盖不够：只在一个机位原地转，没有环绕，也没有俯视，背面和顶面永远是空的。第二类是尺度缺失：没有已知长度、没有控制点，重建出来的模型只能“等比缩放”，看着对，量不了。第三类是光照和动态物体：夜景曝光一跳，水面一反光，再加上行人和可移动导览牌，算法会把它们一起烘进场景。三类问题都不是后期能修的，只能重采。</p>
+<p>所以我们在产品里把采集做成一条有门槛的流程：拍多少、拍几层、转多少度、相邻重叠多少、现场拿什么做尺度基准，都有明确数字；没达标，评分闸不放行。听起来不酷，但它把“重建失败”从玄学变成了可解释的失败。</p>
+<p>这也是我们对客户最常说的一句话：先别急着看效果，先看采集合不合格。采集合格，重建才有意义；采集不合格，再强的模型也只能生成一团好看的雾。</p>
+<h2>五、我们主动划的四条边界</h2>
+<p>第一条，分享会丢件。含本机物料的方案，现在分享出去可能 6 件显示 5 件，7 件直接报“链接不完整”。这是 G2，正在修：分享前检测本机资产，明确提示“需上传”，不再静默丢件。</p>
+<p>第二条，分享页还没有真实环境。现在分享出去的是只读布局示意，没有 3DGS 背景，也没有物料表。这是 G5，排在 G2 后面，因为分享快照要先拿到云端资产 ID，才能带环境。</p>
+<p>顺序不能反。G2 解决的是“东西别丢”，G5 解决的是“丢了环境”。如果先做 G5，分享页能带背景，但本机物料仍然会在生成链接时被静默拦掉，客户看到的还是一份缺件方案。先把资产上传和提示补上，再谈环境，才不会做出一个“看起来完整、实际少件”的分享页。</p>
+<p>第三条，米制标定入口还没露出来。场地会自动对齐，但用户看不到“未校准”状态，也没法录入一条已知长度做基准。这是 G4，下一步补入口和 HUD，在补完之前，我们不说“尺寸可信”。</p>
+<p>第四条，Agent 的缩放和数量还会算错。“放大 10%”会变成 0.2 倍，“加两盏”只加 1 盏。这是 G6，移动已经准了，缩放和数量还在修。</p>
+<p>把这四条写出来，不是自曝其短。真实项目里，执行团队最怕的不是“这个功能还没有”，而是“你以为有，到了现场才发现没有”。边界写清楚，签字的人才知道哪一步能签、哪一步要等。</p>
+<h2>六、AI 接过去的是重复劳动，不是决定权</h2>
+<p>一场活动方案里，大量时间花在重复劳动上：量场地、对尺寸、摆桌椅、数物料、出清单、改图、再对一遍。这些事不难，但很耗人，而且一错就连锁错。</p>
+<p>幕景想做的，是让 Agent 把这些重复劳动接过去：先提案，再等人确认，确认完留痕。人保留的是决定权——这棵树要不要保留、这条流线要不要绕、这个预算要不要花。AI 不替人做这些决定，它只把“量一遍、摆一遍、数一遍”的时间省下来。</p>
+<p>我们也不把“全自动”当目标。全自动意味着把判断也交出去，而活动方案的判断，往往依赖预算、宾客关系、场地方规定这些模型看不见的东西。更合理的目标是“半自动”：机器把可选方案和一版草稿摆出来，人做选择，机器再负责把选择执行到底、把账留清楚。这样即使模型判断错了，人也能在确认那一步拦住。</p>
+<p>这也是我们对“真实场景 → 可编辑空间 → 可执行方案”这条链路最朴素的理解：不是让图更好看，而是让图能落地。看起来对，是起点；量得准、摆得下、交得出，才是交付。</p>
+<div class="foot">幕景 Scendance · 看起来对，和量得准，是两件事 · 2026-12</div>
+</body></html>
