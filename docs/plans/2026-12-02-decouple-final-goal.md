@@ -474,6 +474,7 @@ P4 验收
   - 验证：前端 `tsc --noEmit` **0**；改动两文件 eslint **0 error**（26 条 `import/order` warning 为 HEAD 既有）；前端全量 **1045 files passed / 6 skipped（1051）、13391 passed / 141 skipped（+26）、0 failed、499.65 s**（`%TEMP%\scd-front-full43b.log`）；`npm run gate` **PASS 4 steps / 372.4 s**（build 266.6 s、扫 3365 产物违规 0，`%TEMP%\scd-gate43.log`）；本机 3002 六页走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk43-local.json`，只剩 dev 热更新与既有 `.glb` 样本的 `ERR_ABORTED`）。
   - **「两次全量读数不一致」的定性（重要，不是偶发）**：第一次全量（`%TEMP%\scd-front-full43.log`，1049 文件 / 2 failed）的两条红都是「纯函数按当前源码不可能红」的形态——`shouldAutoStartOnArrival(..., true)` 返回了 `true`、`planZonesOverlap` 判同矩形不重合。核对发现是**同仓另一个会话正在并行落盘**：跑批期间 `449609a5`（`site-plan-editing` R0 基线 + 同用途分区重合修复）、`ec51d826`、`7d36ea54` 三个提交入树，全仓测试文件 mtime 统一落在 `15:35:11`（一次 checkout / rebase 的批量重写）。我这次运行读到了「测试已是新版、实现还没换过来」的中间态，且文件数也从 1049 变 1051。树静止后复跑即 0 failed。**结论：并行会话改仓时跑全量不能当基线；要么等树静止，要么先确认 `git log` / mtime 稳定。**
   - 集成事实：本批改动是在 `7d36ea54`（含另会话 3 个提交）之上重验的，`6ca4ace5` 仍是祖先；`tsc` / 全量 / gate / 走查读数均为新 HEAD 上的结果。
+  - **部署事实（12-05 补记，重要）**：本批推送后 Cloudflare Pages **连续两次构建失败**（`0138c410` 与随后空提交 `71f2eb55`，check-run 均 `completed/failure`，站点仍是上一版 `7d36ea54` 的产物）。排查手段与结论：① 干净克隆 `git clone --depth 1` 到 `%TEMP%\scd-cfclone`，按 `docs/66` 的构建命令（`npm ci` + `npm --prefix frontend ci` + 内联 dummy `NEXT_PUBLIC_*` + `npm --prefix frontend run build`）**本地复现 exit 0、产物违规 0** → 不是代码问题；② 同仓前三个提交（`449609a5` / `ec51d826` / `7d36ea54`）构建均 success → 不是账号级长期故障（中间还有一段 `in_progress` 的重试）；③ 下一批 `03ed6011` 推送后同配置构建 **success**，线上六页走查 0 console / 0 4xx。定性：两次失败是 Cloudflare 侧瞬时构建失败，无法本地复现；诊断仍缺日志（Pages 构建日志要登录 `dash.cloudflare.com`，匿名 API 只给「Deploy failed」）。
   - 刻意没做：`exports/` 里真出 PNG/PDF、走云端评审快照仍要登录 + PGlite 54329，本轮没验；`deliveryVersionState` 的 storage 入参语义未动（只换了 layout 来源）。
 
 - **第四十四批：收藏/挂载写不进本机时，界面不再假装已保存（12-05，改 1 个纯层 + 1 个面板 + 2 个套件）**
@@ -484,7 +485,22 @@ P4 验收
   - **护栏**：`lib/material-library-meta.test.ts` 4 → 7 例（新增「写进才回 true 且落盘内容可解析回来」「抛错回 false」「无 storage 回 false」与「抛错不向外抛」）；`online-model-library.react.test.tsx` 54 → 56 例（新增「`setItem` 抛错时星仍亮但必须出现刷新会丢那句且不含免责话术」「正常写入时不出现该句」）。
   - 红证：只 stash 两个生产文件 → **3 failed | 60 passed**（2 例纯层 + 1 例面板红）；pop 后 63 绿（lib 7 + panel 56）。
   - 验证：前端 `tsc --noEmit` **0**；四文件 eslint **0 error**（33 warning 全为 HEAD 既有 `import/order` 与 `no-img-element`）；前端全量 **1047 files passed / 6 skipped（1053）、13418 passed / 141 skipped、0 failed、401.21 s**（`%TEMP%\scd-front-full44.log`）——注意这一读数**含同仓另一会话正在树上铺的 `event-recipes/*` 新套件 22 例**，本批自身增量是 5 例（基线上批 13391）；`npm run gate` **PASS 4 steps / 320.4 s**（build 229.9 s、3365 产物违规 0，`%TEMP%\scd-gate44.log`）；本机 3002 六页走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk44-local.json`）。
+  - **上线核验**：`03ed6011` 的 Cloudflare check-run `completed/success`（deploy `a586c12a`），生产站六页线上走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk44-live.json`）。上一批 `0138c410` 的两次构建失败见第四十三批「部署事实」条——本条推送同时证明同配置构建可恢复。
+  - **并行会话干扰（第二次踩到）**：本批跑全量时同仓另一会话正在铺 `lib/event-recipes/*`（未提交），全量文件数与用例数都比本批自身增量多 22 例；提交时只 `git add` 本批五个路径，未把手上的 `event-recipes/*`、`docs/INDEX.md` 带进去。**多会话同仓时：读数要标注是否含他人未提交套件，提交只按明确路径。**
   - 刻意没做：`saveStyleRun` 仍按自述设计取舍吞掉存储异常（之前已判定不改）；仅有收藏/挂载这一处有真机可见的「掉了还不知道」语义，其余本地写入路径没有同等形态。
+
+## 第四十五批（2026-12-05）：F4-1 版本化 plan store 装配进工作台上下文（解锁前置第一片）
+
+- **由来**：用户问「离解耦还有多久」后点名「先解锁前置第一片，然后详细计划交给其他 agent」。此前重采发现 `lib/site-plan-store.ts` 已写好但**生产零引用**、`versionViewFor` **生产零调用**——plan store 不进工作台上下文，`layoutStore` 就不能退役，S3/S4/S6 全排在它后面。
+- **登记**：`HANDOFF.md` 协作区变更登记新增 2026-12-05 一行（独占 `room-organizer.tsx` 三处触点 + 非独占配套 + 不做清单），用户点名授权后落码。
+- **非独占新增**：`contexts/plan-version-store.tsx`——`usePlanVersionStore(projectId, store?)` 只读槽：持 store 实例（缺省单例 `createInMemorySitePlanStore()`，跨渲染引用稳定）、按槽位 `load`、**换槽立即回 `loading` 且 state 为 null（不残留上一槽）**、迟到的旧槽结果按 token 丢弃、无槽不发起 load、load 抛错落 `error` 不崩。**只读：不 `save`、不落盘、不发 `planId`。**
+- **非独占改**：`contexts/room-editor-context.tsx` 增三个**可选**只读字段 `planStore` / `planStoreState` / `planStoreStatus`（可选是为了不打破既有测试壳的整对象字面量），并进 Provider memo 失效键。
+- **独占改（`room-organizer.tsx` 三处）**：① import 补 `versionViewFor` + `usePlanVersionStore`；② `planVersion` memo 由 `versionFromRecord(record)` 改为 `versionViewFor(planStoreSlot.state, record)`（双路径：store 已发号走版本化视图，否则回落本机草稿记录）；③ `roomEditorValue` 带出三字段并进依赖数组。**不碰 paintFrame / 导出分辨率与档位 / 点云合成顺序 / 相机 / 渲染路径。**
+- **护栏**：`contexts/plan-version-store.react.test.tsx` **7 例**（空行 ready、发号快照带出 planId/revision、换槽不残留、迟到不回写、无槽不 load、抛错落 error、单例稳定）；`room-organizer-plan-version.react.test.tsx` **3 例**（store 已发号 → 版本视图取 store 的 planId/revision/updatedAt；store 未发号 → 回落本机记录且 `planId` **必须为 null**，不拿 projectId 凑 uuid；未绑 plan → `planVersion` 仍 null 但 store 槽已装配）。
+- **红证**：只 `git stash push -- frontend/components/room-organizer/room-organizer.tsx` → 组件级 **3 failed**（`planStore` undefined / 版本视图走旧路径）；`git stash pop` 后 **3 passed**。
+- **验证**：前端 `tsc --noEmit` **0**、根 `npm run typecheck` **0**；改动五文件 `eslint` **0 error**（256 warning 全为 `room-organizer.tsx` 既有 exhaustive-deps）；定向 **8 files / 106 passed**（含 `contexts/*`、`plan-version-view`、`site-plan-store`、`online-model-library` 56、`room-organizer-switch-guard` 3）；前端全量 **1051 files passed / 6 skipped（1057）、13445 passed / 141 skipped、0 failed、439.94 s**（`%TEMP%\scd-front-full45.log`；基线上批 1047/13418，本批自身 +2 文件 +10 例，其余为并行会话新增套件）；隔离目录构建 `NEXT_DIST_DIR=.next-f41 npm run build` **exit 0**，`check-oneplan-artifacts` 扫 **3379 产物 / 违规 0**（`%TEMP%\scd-build45.log`）。
+- **刻意没做**：**未跑 `npm run gate`**（3002 上有 16:31 起的 dev 进程，疑似并行会话占用，停 dev + 清 `.next` 会打断他人；本批不碰渲染/导出链，改用隔离 dist 目录构建核验）；未跑后端基线与 3002 真机走查（本批零 UI 变化、零后端改动）；未接写侧（`save` / 落盘 / 云端发号仍归 DB 子表闸门）；未推送（本地 `main` 领先 `origin/main` 的提交属另一会话，不替它推）。
+- **后续批次交接**：见 `docs/plans/2026-12-05-decouple-handoff-plan.md`（从 F4-2a 非独占的本机落盘 store 实现开始）。
 
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
