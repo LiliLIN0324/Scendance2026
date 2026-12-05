@@ -150,6 +150,8 @@ $env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null
 - 是否把新增套件加入 `scripts/release-gate.mjs` 的 `CORE_TESTS`（治理改动，需 review）。
 - 远端 3 个 Dependabot 提示（2 high / 1 moderate）——改根依赖按 §八需 review。
 - 前端 lint warnings 2334 → 2368 的增量来源未定位。
+- **后端 `tests/agent-corpus-cases.test.ts` / `tests/agent-corpus-venue-layouts.test.ts` 两条红是「本地有、仓库无」**：`deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/` 下 30 份场地档案 + 5 份 layouts 来源全部存在但**未被 git 跟踪**（`git ls-files` 逐个 exit 1）。两条测试钉的是「仓库为真」，故本地红、干净克隆绿。**不要为了消除本地红去改 pin**；要真绿就得把资料包入库（属大件资产提交，需人拍板）。
+- **112 处 skip 里只有 ~62 处是 plain skip、48 处是 `skipIf(!localRestoreAvailable())`**：后者是产品闸门（本机备份恢复暂停）不是夹具债；主要 plain skip 集中在 `creative-studio`(42) 与 `agent-panel`(38) 两个壳体套件，要恢复需先有室内壳体夹具（与 S3 绑定）。
 
 ---
 
@@ -161,6 +163,6 @@ $env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null
 > 1. ~~F2 本机侧车护栏补齐~~ **2026-12-05 已核实不必再做**：`backup-sidecar-collect.ts` 四条语义齐（5 例）、`local-project-backup.ts` 的 `checkedSidecarRecord(s)` 已在信封层校验 projectId/kind、`variant-save-as.ts` 三态回落均只读待核。别重造。
 > 2. ~~S5「E 两类二分不得回流」源码级守卫~~ **2026-12-05 已落**：`frontend/lib/no-indoor-engine.test.ts`（5 例，含红证）。载荷级（外发剥 ref）早已有测试。S5 只剩真机复验。
 > 3. ~~S1 死引擎逐符号退役~~ **2026-12-05 已实测判死 0**：`sc-scene-viewport` 0、`drawWallMode` 0；C 剩 41 处全是活代码（墙吸附偏好 + 门洞/挂墙几何），随 S2/S3 退役，**不可提前删**。
-> 4. **F4-2c 云端发号草稿**（只出 DDL + Edge 草稿 + 回环测试，**不写迁移、不部署**），交人 review——这是唯一还能靠写文档推进的一条。
+> 4. ~~F4-2c 云端发号草稿~~ **2026-12-05 契约草稿已落**：`docs/contracts/2026-12-05-project-plans-rpc-draft.md`（RPC 表面 / 错误码映射 / 与本机 store 语义对齐表 / 回环测试计划 / 五个待拍板问题）。**下一步要先等人 review 这份契约**，再写 `site-plan-remote-store.ts` 与 fake RPC 回环；没人 review 前不要自己拍 RPC 名字和错误码。
 > 5. 真到这里就剩**需要人**的三件事（§六）。别再自造纯层补桩批次，护栏已饱和。
 > 动独占文件前先登记、先补测试；每批按第四节流程走完闸再提交推送。谁把 F2 的"读点清零"当成独立批次来做，会白做——那些读点读的是 `RoomLayout`，和 S3 是同一件事。

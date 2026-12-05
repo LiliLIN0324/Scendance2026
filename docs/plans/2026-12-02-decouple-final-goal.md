@@ -541,6 +541,21 @@ P4 验收
 - **验证**：前端 `tsc --noEmit` **0**（首跑 TS2322 `Dirent` 泛型不匹配，改 `as Dirent[]` 后 0）；该文件 `eslint` **0 error**。
 - **刻意没做**：不删 `snapToWall` / `opening-snap` 任何活代码（属 S2/S3，提前删会让旧壳体行为漂移）；不把本守卫加进 `scripts/release-gate.mjs` 的 `CORE_TESTS`（治理改动需 review）；未推送。
 
+## 第四十八批（2026-12-05）：F4-2c 云端发号契约草稿 + 两条本地红定性 + skip 债分账
+
+- **由来**：F4-2 之后本机已能读写版本化 plan，但**本机不发号**（`sitePlanSnapshotSchema` 要求 `planId` 为 uuid），工作台因此不自动保存——这是 F4 写侧唯一缺口，且只能服务端发号。本批只出契约，不碰迁移/Edge/部署。
+- **新增**：`docs/contracts/2026-12-05-project-plans-rpc-draft.md`——
+  - RPC 表面 `scene_plan_rpc(p_actor, p_action, p_data)`，六个动作 `create / load / save / list / rename / delete`，只授 service_role，成员校验复用 `scene_private.is_member`；
+  - **planId 只由 `create` 发**（`gen_random_uuid()` 默认值），客户端传的 revision 一律忽略；`save` 用 `baseRevision` + 行锁/建议锁防并发；
+  - 错误码七条（`PROJECT_NOT_FOUND` / `PLAN_NOT_FOUND` / `REVISION_CONFLICT` / `INVALID_SNAPSHOT` / `NAME_INVALID` / `PLAN_LIMIT` / `SERVICE_UNAVAILABLE`）逐条映射到 `SitePlanStoreError` 五码；
+  - 与本机 `createLocalStorageSitePlanStore` 的语义对齐表六行（空项目、坏资料、冲突、单调、dirty 恒 false、身份）；
+  - 回环测试计划（`fakePlanRpc()` + `sitePlanPersistenceSpec(makeStore)` 参数化复用现有 12 例）；
+  - 五个待拍板问题（自动保存触发 / PLAN_LIMIT=50 / 取用口径 / 是否持久 requestId / schema 归属 `scene_private`）。
+- **两条本地红定性（重要，别去"修"）**：`tests/agent-corpus-cases.test.ts` 与 `tests/agent-corpus-venue-layouts.test.ts` 复跑 **2 failed | 25 passed**，原因是 `deliverables/幕景中国研究资料包_2026-11-18/04_场地档案与演练/`（30 份场地档案 + 5 份 layouts 来源）**本地全在、git 全未跟踪**（逐个 `git ls-files --error-unmatch` exit 1）。两条测试钉的是「仓库为真」，故本地红、干净克隆绿。**改 pin 会让干净克隆红**，不动。
+- **skip 债分账（112 → 62 plain / 48 gated / 2 env）**：48 处是 `skipIf(!localRestoreAvailable())`（产品闸门「本机备份恢复暂停」，不是夹具债）；62 处 plain 里 80 行来自 `creative-studio.react.test.tsx`(42) 与 `agent-panel.react.test.tsx`(38) 两个壳体套件，恢复需室内壳体夹具（与 S3 绑定），本轮不动。
+- **验证**：纯文档批次，零生产码/测试码改动；未跑闸（前一批 `f6d0ea66` 已跑 tsc 0 + 定向 5 绿）。
+- **刻意没做**：不写 `site-plan-remote-store.ts`（RPC 名字/错误码未 review，自拍会返工）；不写迁移、不部署 Edge、不改共享 zod；未推送。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
