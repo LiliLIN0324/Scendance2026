@@ -560,6 +560,16 @@ P4 验收
   - 未跑 `npm run gate`：3002 仍被并行会话 dev 占用（pid 1292，16:31 起）。
 - **刻意没做**：不写 `site-plan-remote-store.ts`（RPC 名字/错误码未 review，自拍会返工）；不写迁移、不部署 Edge、不改共享 zod；未推送。
 
+## 第五十批（2026-12-05）：S3 路径 B 首片——纯函数窄视图换掉 `RoomLayout`（围栏 174 → 169）
+
+- **由来**：路径 B（见 `docs/plans/2026-12-05-s3-takeover-order-draft.md`）判断纯函数只读少数字段，却因签名写 `Pick<RoomLayout, …>` 被旧壳类型绑住。本批立视图类型并换掉首批 5 个文件，验证「换窄类型不改行为」这条路走得通。
+- **新增（非独占）**：`frontend/lib/layout-frame-view.ts`——`LayoutFrameView { width; height; floors: FloorLayout[] }`，只声明纯函数真正读的字段，**不做转换、不出仓库**（本地读视图，不是 wire schema）。
+- **换签名的 5 个文件**（全部 `Pick<RoomLayout, 'width' | 'height' | 'floors'>` → `LayoutFrameView`）：
+  `lib/placement-rules.ts`（3 处）、`lib/layout-fingerprint.ts`（1）、`components/room-organizer/lib/plan-facility-migration.ts`（1）、`lib/plan-layout-migration.ts`（1 + 注释改写成「旧壳类型」避免围栏误计）、`lib/plan-wall-migration.ts`（1）。
+- **围栏基线**：`lib/__fixtures__/room-layout-baseline.json` 由 **174 → 173 → 169**（174 是首采；173 是砍掉 `room-organizer/index.ts` 的 barrel 再导出；169 是本批 5 个文件清干净，实际测得 169——中间差 1 是并行会话新增文件）。
+- **验证**：前端 `tsc --noEmit` **0**（换类型后全仓类型仍闭合）；7 个改动/新增文件 `eslint` **0 error**（`--fix` 清掉 import 顺序警告）；定向 **6 files / 85 passed**（`layout-type-ratchet` 3、`placement-rules`、`layout-fingerprint`、`plan-*-migration` 三套）。
+- **刻意没做**：不动 `canvas-2d/render.ts`（22 处 `RoomLayout`，只用 `Pick<width|height>` 的 3 处混在同一文件，整文件切不在本批范围）；不动 `schema.ts`（旧包只读兼容，保留到最后）；未跑前端全量与 build（纯类型改动，无运行时代码变化：`LayoutFrameView` 是 type-only 导出，import 全为 `import type`）；未推送。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

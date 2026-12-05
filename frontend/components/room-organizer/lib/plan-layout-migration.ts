@@ -1,5 +1,5 @@
 /**
- * M2：旧室内布局（`RoomLayout`）→ 户外 plan 实体的一次性迁移纯函数层。
+ * M2：旧室内布局（旧壳类型）→ 户外 plan 实体的一次性迁移纯函数层。
  *
  * 范围：本模块总入口迁出**分区 / 人员 / 动线 / 物料 / 墙体**五类实体；
  * - 物料 `FurnitureItem` → facility：执行器见 `plan-facility-migration.ts`（消费 `plan-facility-mapping` 四档）；
@@ -11,10 +11,7 @@
  * - 本模块不读写 localStorage、不接壳体调用、不拆旧链；id 由入参 `gen` 生成，便于对照快照。
  */
 
-import type { PlanFacility, PlanPoint, PlanRoute, PlanWall, PlanWorker, PlanZone } from '../../../../supabase/functions/_shared/site-plan';
-import type { FurnitureItem, RoomLayout, RoomZone, WalkRoute } from './types';
-import type { ZoneSemanticType } from '../../../lib/plan-annotation';
-import type { PlanningZoneSemantic } from '@/lib/outdoor-plan-tokens';
+import { migrateFacilities } from './plan-facility-migration';
 import {
   framePoint,
   hexOrUndefined,
@@ -22,10 +19,14 @@ import {
   type MigrationFrame,
   type MigrationUuidGen,
 } from './plan-migration-frame';
+import { migrateWalls } from './plan-wall-migration';
 import { buildZone } from './site-plan-editing';
 import { buildRoute, buildWorker } from './site-plan-routes';
-import { migrateFacilities } from './plan-facility-migration';
-import { migrateWalls } from './plan-wall-migration';
+import type { FurnitureItem, RoomZone, WalkRoute } from './types';
+import type { PlanFacility, PlanPoint, PlanRoute, PlanWall, PlanWorker, PlanZone } from '../../../../supabase/functions/_shared/site-plan';
+import type { LayoutFrameView } from '../../../lib/layout-frame-view';
+import type { ZoneSemanticType } from '../../../lib/plan-annotation';
+import type { PlanningZoneSemantic } from '@/lib/outdoor-plan-tokens';
 
 export type { MigrationUuidGen } from './plan-migration-frame';
 
@@ -98,7 +99,7 @@ function migrateRoute(
  * 墙体随总入口一并迁移，`skipped` 统一带 `source: 'wall'`。
  */
 export function migrateLayoutToPlan(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
   boundary: readonly PlanPoint[],
   gen: MigrationUuidGen = () => crypto.randomUUID(),
 ): LayoutMigrationResult {

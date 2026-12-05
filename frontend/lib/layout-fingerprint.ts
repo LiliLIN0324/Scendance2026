@@ -1,4 +1,5 @@
-import type { FurnitureItem, RoomLayout } from '../components/room-organizer/lib/types';
+import type { LayoutFrameView } from './layout-frame-view';
+import type { FurnitureItem } from '../components/room-organizer/lib/types';
 
 /** 单条物料的指纹记录（顺序无关、字段固定）。 */
 export interface ItemFingerprint {
@@ -87,7 +88,7 @@ function fnv1aHex(input: string): string {
  * floor 顺序、items 数组原始下标都不进指纹；layout.width / height 进指纹。
  */
 export function layoutFingerprint(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
 ): string {
   const width = normalizeNumber(layout.width);
   const height = normalizeNumber(layout.height);

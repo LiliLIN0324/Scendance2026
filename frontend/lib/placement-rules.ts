@@ -1,5 +1,6 @@
-import type { FurnitureItem, RoomLayout } from '../components/room-organizer/lib/types';
 import { isStructuralMarker } from '../components/room-organizer/lib/structural-layout';
+import type { LayoutFrameView } from './layout-frame-view';
+import type { FurnitureItem } from '../components/room-organizer/lib/types';
 
 /** 几何判据容差（米）。所有数字与相交判断都用同一把尺子。 */
 const EPS = 1e-6;
@@ -166,7 +167,7 @@ function isChairFamily(item: FurnitureItem): boolean {
  * 调用方负责决定是只看合法性，还是把违规清单透出。
  */
 function checkAgainstFloor(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
   floorIndex: number,
   candidate: FurnitureItem,
 ): Violation[] {
@@ -272,7 +273,7 @@ function checkAgainstFloor(
  * 若 candidate 本身已在该层 items 里（例如正在拖动已存在的家具），自比会被跳过。
  */
 export function isPlacementLegal(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
   floorIndex: number,
   candidate: FurnitureItem,
 ): boolean {
@@ -288,7 +289,7 @@ export function isPlacementLegal(
  * - CHAIR_ISLAND 只对椅/凳/沙发类生效，且要求离通道 >0.6m 且被 ≥3 件家具围合。
  */
 export function collectViolations(
-  layout: Pick<RoomLayout, 'width' | 'height' | 'floors'>,
+  layout: LayoutFrameView,
   options?: { floorIndex?: number },
 ): Violation[] {
   const violations: Violation[] = [];

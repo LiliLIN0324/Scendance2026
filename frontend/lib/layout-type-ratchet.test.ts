@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import type { Dirent } from 'node:fs';
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Dirent } from 'node:fs';
 
 /**
  * S3 围栏（2026-12-05）：`RoomLayout` 类型的解耦进度**只减不增**。

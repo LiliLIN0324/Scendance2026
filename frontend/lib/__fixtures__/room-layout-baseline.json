@@ -1,6 +1,4 @@
 {
-  "capturedAt": "2026-12-05",
-  "note": "S3 围栏基线：RoomLayout 类型解耦进度只减不增（含 3 个仅注释提及的血缘说明文件）",
   "baselineFiles": [
     "app/cases/garden-flower-show/garden-sample.ts",
     "components/business/assets-panel.tsx",
@@ -70,11 +68,8 @@
     "components/room-organizer/lib/plan-export/plan-geometry.ts",
     "components/room-organizer/lib/plan-export/print.ts",
     "components/room-organizer/lib/plan-export/svg.ts",
-    "components/room-organizer/lib/plan-facility-migration.ts",
     "components/room-organizer/lib/plan-ground.ts",
     "components/room-organizer/lib/plan-item-bridge.ts",
-    "components/room-organizer/lib/plan-layout-migration.ts",
-    "components/room-organizer/lib/plan-wall-migration.ts",
     "components/room-organizer/lib/project-manifest.ts",
     "components/room-organizer/lib/proposal-change-groups.ts",
     "components/room-organizer/lib/proposal-existing-changes.ts",
@@ -153,14 +148,13 @@
     "lib/geometry-workbench.ts",
     "lib/investor-report.ts",
     "lib/layout-export.ts",
-    "lib/layout-fingerprint.ts",
+    "lib/layout-frame-view.ts",
     "lib/local-activities.ts",
     "lib/local-project-backup.ts",
     "lib/local-project-restore.ts",
     "lib/local-route-review.ts",
     "lib/material-checkin-basis.ts",
     "lib/material-draft.ts",
-    "lib/placement-rules.ts",
     "lib/plan-annotation.ts",
     "lib/plan-scene-doors.ts",
     "lib/plan-size-facts.ts",
@@ -175,5 +169,7 @@
     "lib/share-snapshot.ts",
     "lib/venue-edit.ts",
     "lib/zone-plan-application.ts"
-  ]
+  ],
+  "capturedAt": "2026-12-05",
+  "note": "S3 围栏基线（路径 B 首批后）：RoomLayout 只减不增；含 2 个仅注释提及的血缘说明文件"
 }
