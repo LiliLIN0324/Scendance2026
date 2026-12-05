@@ -1,7 +1,7 @@
 /** Activities and existing zones use the same real-component recipe executor. */
 import { routeCarrier, type PlanPoint, type PlanZone, type SitePlanData } from '../../../../../supabase/functions/_shared/site-plan';
 import { outdoorCorridorStrips } from '../outdoor-event-logic';
-import { createRecipeZoneRule, withRecipeZoneRules } from '../smart-zone-layout';
+import { createRecipeZoneRule, recipeRulesFromPlan, withRecipeZoneRules } from '../smart-zone-layout';
 import { facilityFootprintRing } from '../site-plan-facilities';
 import { planRingsOverlap } from '../site-plan-editing';
 import { buildRecipeRoads, connectRecipeZones } from '../recipe-road-layout';
@@ -211,7 +211,7 @@ function fillOne(plan: SitePlanData, zone: PlanZone, recipe: ZoneRecipeDef, bind
   const excluded = [...new Set([...(zone.recipe?.excludedSlots ?? []), ...removed])];
   const rule = createRecipeZoneRule(binding, output.managed, normDeg(frontDeg), excluded);
   const next = { ...plan, facilities: [...plan.facilities.filter(facility => facility.zoneId !== zone.id), ...output.facilities] };
-  return { plan: withRecipeZoneRules(next, { [zone.id]: rule }), rule };
+  return { plan: withRecipeZoneRules(next, { ...recipeRulesFromPlan(next), [zone.id]: rule }), rule };
 }
 
 /** Generate known activity requirements without deleting any existing entity. */

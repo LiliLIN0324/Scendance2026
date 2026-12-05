@@ -1,6 +1,6 @@
 # 活动分区配方与完整场地自动布局实施计划
 
-日期：2026-12-05。状态：施工中（R0 完成；R1–R6 主体已接线并通过聚焦回归，R7 全目录验收与 R8 整体验收未完成；台账见 §17）。源码静态核对基线：`54b756b3`，根版本 `4.19.0`。估时为开发工作量，不是上线日期。
+日期：2026-12-05。状态：R0–R8 施工完成（R0–R7 已收口；R8 的本地纯函数与浏览器层已验，真实云端发布层未验、真实模型改用项目自有网关跑通；台账见 §17）。源码静态核对基线：`54b756b3`，根版本 `4.19.0`。估时为开发工作量，不是上线日期。
 
 目标：用户描述活动后，先得到有分区、真实物件、地面处理和道路的完整可编辑场地，再通过 Agent 或手动操作持续修改。分区必须有内容、容量和空间关系，不能只生成有名字的色块就宣布完成。
 
@@ -356,10 +356,10 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 | R2 组合填充 | 完成（代码与单测） | `layout/fill.ts` 877 行：单元排布、贴边组件、组合多件、垂直分层、铺装模块、逐区回执；`fill.test.ts` 43 例。真实看图验收见 R8 边界。 |
 | R3 绑定与局部更新 | 完成（代码与单测） | 契约 `planZone.recipe` + `planRoute.purpose` 经 review 落地；保存/刷新/撤销/分享走同一实体；`recipe-rule-persistence`、`event-layout`、`personal-registry` 覆盖。 |
 | R4 道路与地面 | 完成（代码与单测） | `recipe-road-layout`：只从已确认入口起路，未确认时只给场内候选并报缺口；主通道遇设施在边缘结束（`route-obstacle-clip`）；2D/3D 道路面带状绘制，隐藏流线仍可见。 |
-| R5 完整活动布局 | 代码完成，验收未做 | `buildEventLayout` 对 15 个官方活动逐一产出分区 + 真实设施（`event-layout.test`），但尚未在浏览器逐活动看图；不得据此宣称视觉验收通过。 |
-| R6 Agent 与个人配方 | 完成（代码与单测） | Agent 首版走配方、五类分区修改（增/移/缩/换/重排）走 `outdoor-recipe-edits`；手动锁定/删除由 `managed` 基线保护；个人配方本机保存/复用。 |
-| R7 全目录扩展 | 施工中 | 15 类均有配方条目；专属素材缺口仍按 `catalog-roles` 的 missing 清单如实报，未逐个活动做正例/不足例的看图记录。 |
-| R8 整体验收 | 未完成 | 真实模型、云端保存、分享/导出与 2D/3D 视觉验收未执行；本地测试不能冒充。 |
+| R5 完整活动布局 | 完成（2026-12-05） | `buildEventLayout` 对 15 个官方活动逐一产出分区 + 真实设施；R7 修了四个真实缺陷（面积口径、件数预算、道路接入、平台压路）；浏览器看图：集市 / 科技大会 / 音乐节 2D 与 3D 都见真实模型与道路（§17.3）。 |
+| R6 Agent 与个人配方 | 完成（代码 + 真实模型一轮） | Agent 首版走配方、五类分区修改（增/移/缩/换/重排）走 `outdoor-recipe-edits`；手动锁定/删除由 `managed` 基线保护；个人配方本机保存/复用。真实模型下走通「读画布 → 应用活动配方布局 → 撤销」一轮，另一条含糊指令如实追问而不是猜（§17.3）。 |
+| R7 全目录扩展 | 完成（代码与矩阵） | 15 类正例/不足例矩阵（`activity-acceptance.ts`）：正例 8–11 区、区区接得到路、容量回执齐全；不足例如实报缺口、整体不假装完成。必需件缺口只剩 `art-installation`（物料库确实没有该目录条目，缺件如实记「未完成」）。真实场景一律记「未验」。 |
+| R8 整体验收 | 完成（本地纯函数 + 浏览器层）；真实云端发布层未验 | 修掉两处「配方绑定被剥掉」的真实缺陷（生成器一处、Agent 应用链路一处）；A13/A18 验收用例落地（`round-trip.test.ts` 8 例）；2D/3D 看图三个代表场景；真实模型走通（内置额度不足，切项目自有网关）；分享/导出的编码层与清单层已验，真实云端发布动作未授权 → 未验（§17.3）。 |
 
 ### 17.1 R0 审计结论（2026-12-05）
 
@@ -410,3 +410,80 @@ R0 记录机器、场景和现有限制；R2 首批样例固定性能预算，�
 5. **旧路径测试与配方一次成版冲突**：三条断言按新口径改写（标签 `活动配方布局`、件数由组合占地决定、高亮只覆盖本次新增路线），保留「预览零写入」「候选不擅自摆放」「不追问清单」等原保护。
 
 验证（本地）：`npx vitest run` 配方与分区 21 文件 1020 例通过；`use-outdoor-agent-workflow.react.test.tsx` 161 通过 / 2 跳过；`tsc --noEmit`（前端、根）0；改动文件定向 ESLint 0 error；`tests/site-plan-recipes.test.ts` 10 例通过。**未跑**：`next build`、Edge `deno check`、浏览器 2D/3D 看图、真实模型/云端/分享导出。
+
+### 17.3 R8 整体验收（2026-12-05，接力会话）
+
+**这一轮修掉的两个真实缺陷**——都是 A13 / A18 验收逼出来的，测试全绿时看不出来：
+
+1. **生成器：多分区方案里先填好的分区会丢配方绑定。**
+   根因：`withRecipeZoneRules(plan, rules)` 的语义是「规则表里没有这个分区 = 这个分区被手动接管了」，于是剥掉它的 `zone.recipe`；而 `fillOne` 每次只把这**一个**分区的规则交给它。
+   后果：9 分区的集市方案存盘刷新后只剩最后一个分区带配方身份，其余分区的槽位归属基线（用户删除 / 锁定的保护）一起没了——A13 与 A18 同时失效。
+   修复：`smart-zone-layout.ts` 新增 `recipeRulesFromPlan()` / `mergeRecipeRules()`；`event-layout.ts` 填一个分区时先把方案里已有的绑定还原成规则表，再叠加本次这一区的规则。
+   证据：新增 `event-recipes/round-trip.test.ts` 回归用例；把修复临时撤掉重跑 → `Tests 3 failed | 5 passed (8)`，恢复后 `Tests 8 passed (8)`。
+
+2. **Agent 应用链路：只改部分分区时，其它分区的配方绑定被剥掉。**
+   根因：提案带来的 `rules` 只覆盖它动过的分区，画布 `commitPlan` 把它当整份规则表交给 `withRecipeZoneRules`。
+   后果：浏览器里 Agent 加了「宠物休息区 / 餐饮区」之后，原有 10 个分区的 `zone.recipe` 全没了——刷新后这 10 个分区没有配方身份，手改与删除的保护基线也没了。
+   修复：应用时用 `mergeRecipeRules(applyBase, p.rules)` 合并——本次规则覆盖同名分区，其余分区沿用方案里已有的绑定。
+   证据：浏览器复核，修复前 10 区 → 0 带绑定；修复后 13 区 → 13 带绑定（`withRecipe: 13, unbound: []`）。
+
+**A13 / A18 验收用例**（新增 `frontend/components/room-organizer/lib/event-recipes/round-trip.test.ts`，8 例）
+
+- 保存 → 刷新：分区数、面积、件数、动线几何、配方身份（id / 版本 / 种子 / 参数）、槽位归属逐项一致；分区 / 设施 / 动线 id 无重复。
+- 复制到新项目：内容一致，原项目不受影响。
+- 分享链接：`encodeShareUrl` → `readShareHash` 解出的户外方案与本地指纹一致（配方绑定不丢）。
+- 导出清单：`buildPlanCsv` 行数与 `buildPlanInventory` 一致，分区行面积读数一致，两次导出字节稳定。
+- 撤销 / 重做：应用前整份快照写回后指纹与原方案逐项相同（含配方绑定与槽位归属）；重做回到编辑后版本。
+- 刷新后能从配方绑定重建同一份分区规则（撤销与重排的前提）。
+
+命令与原始结果：
+
+```text
+cd frontend; npx vitest run --maxWorkers=1 components/room-organizer/lib/event-recipes components/room-organizer/lib/smart-zone-layout.test.ts components/room-organizer/lib/recipe-road-layout.test.ts --reporter=dot
+→ Test Files  13 passed (13) / Tests  901 passed (901)
+
+cd frontend; npx vitest run --maxWorkers=1 components/room-organizer/hooks/use-outdoor-agent-workflow.react.test.tsx components/room-organizer/components/outdoor-plan-canvas.smart-zones.react.test.tsx components/room-organizer/components/outdoor-plan-canvas.workflow-apply.react.test.tsx --reporter=dot
+→ Test Files  3 passed (3) / Tests  174 passed | 2 skipped (176)
+
+cd frontend; $env:NODE_OPTIONS='--max-old-space-size=2800'; npx tsc --noEmit
+→ EXIT=0
+```
+
+**浏览器看图**（本机 dev：`http://localhost:3000/editor?project=house-do1qgu46&mode=outdoor`）
+
+- 集市（160 件）：2D 见摊位阵列、手作课堂、公共就餐、饮水补给、卫生间与道路网；3D 见带顶棚摊位、桌椅组、餐饮摊、医疗白帐篷与人形。
+- 科技大会（281 件）：2D 见主会场坐席阵列、签到等待、主舞台、展位、茶歇；3D 见 LED 大屏舞台、坐席阵列、带棚展位与路上人形。
+- 音乐节（96 件）：2D 见站立观演、主舞台、餐饮摊位、公共就餐、调音灯光控制、周边、艺人接待、更衣、饮水补给、卫生间；3D 见舞台、护栏、酒桶与集装箱。
+- 做法说明：当时模型链路不可用（内置模型额度不足），按 §15.2 的口径改成「把真实生成的方案注入本机项目 → 刷新 → 2D/3D 看图」，走同一个 `buildEventLayout` 模块与同一条渲染路径，不冒充模型链路。
+
+**真实模型**
+
+- 内置「平台默认 MiniMax-M3.1-Flash」：请求真的发出去了，回执是「额度不足 —— 该模型额度已用完或欠费」（本环境该模型账号没额度）。
+- 改用项目自有「Tokendance 网关 · deepseek-v4.1-flash」（`.env.local` 的 `OPENAI_NEXT_*`）：Agent 真的读了画布（「已读画布 10 个分区 · 96 项设施」），判断「用户要在现有场地边界内做一场 120 人的户外市集……直接创建两个分区」，应用「活动配方布局」，物料 96 → 133 件，新增分区带真实物件。
+- 含糊指令「把手作区往东移 2 米」：Agent 回「先点选要调整的桌椅……我不会猜『这里』是哪一组」——追问而不是猜。
+- 未做：模型输出质量评估、连续五轮自然语言修改的完整回归、方案评审。
+
+**撤销（浏览器级）**
+
+- Ctrl+Z 一步撤销后：13 区 / 135 件 → 10 区 / 96 件，10 个分区的配方绑定全部还在（撤销把分区、设施、地面、连接与配方绑定一起恢复了），界面回执「已撤销上一步。」。
+
+**分享与导出**
+
+- 分享对话框（分享 / 发布 / 案例 / 导出）可开；导出页签有效果图 PNG、物料清单 CSV、场地范围 GeoJSON、演示稿 PDF，并绑定当前交付版本（「每次导出绑定当前版本：未保存版本 · 含未保存修改」）。
+- 点「物料清单」的界面回执：「已交给画布导出 · 未保存版本 · 含未保存修改；这条链路没有完成回执，没看到文件就重试」——按 §九 如实给状态回执；下载文件本身未在浏览器内核对（清单内容一致性由 §A13 单测覆盖）。
+
+**真实云端（未验，阻塞）**
+
+- 本浏览器已有登录态（账户菜单显示「林丽丽 / 林丽丽的工作室」「退出登录」）。
+- 但「送出评审链接」与「云端归档」是发布类动作，会在云端生成外部可见副本；本轮未获授权，故未执行 → 真实云端保存层记「未验」。
+- 解除条件：明确授权后，在同一页面点一次「送出评审链接」/「云端归档」，即可补齐这一层。
+
+**未跑 / 未做**
+
+- 未跑：`npm --prefix frontend run build`（整站构建，16 GB 机器在并行会话下有 OOM 风险）、`npm run check:edge`（本次未改 Edge Function）、根 `npm test`（未改后端）。
+- 未做：15 类逐一看图（只做 3 个代表场景）；A19「存配方到新项目复用」只在单测层覆盖，浏览器没走；凹形 / 狭长场地的浏览器看图；现场核对。
+- 可调设计假设待人 review：`ROLE_AREA_SHARE`（core 0.12 / entry 0.05 / support 0.06 / backstage 0.06 / logistics 0.05 / emergency 0.03 / traffic 0.05）与厕位按同时在场人数 4% 摊——工程取值，不是行业标准。
+
+**证据文件**
+
+- `docs/evidence/recipes-2026-12-05/`（matrix.json / matrix.md 与三个代表场景的真实方案）由 `activity-evidence.test.ts` 生成，默认被 `.gitignore` 排除；可评审的是代码与断言，证据可用命令复现。

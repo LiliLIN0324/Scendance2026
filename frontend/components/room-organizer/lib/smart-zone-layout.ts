@@ -162,6 +162,39 @@ export function withRecipeZoneRules(plan: SitePlanData, rules: SmartZoneState): 
   return { ...plan, zones };
 }
 
+/**
+ * 方案里各分区自带的配方规则基线（绑定 + 槽位归属 + 已排除槽位）。
+ *
+ * 2026-12-05（R8）：`withRecipeZoneRules` 的语义是「规则表里没有这个分区 = 这个分区被手动接管了」，
+ * 于是把它的配方绑定剥掉。只更新了部分分区时（Agent 新增两个区、其余不动），
+ * 把这一次的局部规则表整份交给它，其它分区就被当成手动区剥掉绑定——
+ * 存盘刷新后这些分区没有配方身份了（A13），手改与删除的基线也没了（A18）。
+ * 所以先把方案里已有的绑定还原成规则表，再叠加本次的规则。
+ */
+export function recipeRulesFromPlan(plan: SitePlanData): SmartZoneState {
+  const rules: SmartZoneState = {};
+  for (const zone of plan.zones) {
+    if (!zone.recipe) continue;
+    const { frontDeg, managed, excludedSlots, ...binding } = zone.recipe;
+    rules[zone.id] = createRecipeZoneRule(
+      { id: binding.id, version: binding.version, params: binding.params, seed: binding.seed,
+        ...(binding.variant ? { variant: binding.variant } : {}) },
+      managed,
+      frontDeg,
+      excludedSlots,
+    );
+  }
+  return rules;
+}
+
+/**
+ * 写入方案时的规则表 = 方案里已有的绑定 + 本次改动带来的规则。
+ * 本次规则覆盖同名分区（那一区被重新生成过），其余分区沿用原绑定。
+ */
+export function mergeRecipeRules(base: SitePlanData, rules?: SmartZoneState): SmartZoneState {
+  return { ...recipeRulesFromPlan(base), ...(rules ?? {}) };
+}
+
 function sameGeometry(a: PlanFacility, b: PlanFacility): boolean {
   const close = (x: number, y: number): boolean => Math.abs(x - y) < EPSILON;
   return close(a.position.x, b.position.x) && close(a.position.y, b.position.y)

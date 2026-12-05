@@ -48,7 +48,7 @@ import { agentDecisionKindForCard, recordAgentDecision } from "../panels/agent-d
 import { appendDesignStep } from "../lib/agent-design-trace";
 import { requestsProposalOnly, requestsZonesOnly } from "../lib/agent-deliverable";
 import { proposeRecipeLayout, recipeLayoutInput, recipeReportLines } from "../lib/outdoor-recipe-planning";
-import type { SmartZoneState } from "../lib/smart-zone-layout";
+import { mergeRecipeRules, type SmartZoneState } from "../lib/smart-zone-layout";
 import { applyRecipeZoneEdit, readRecipeZoneEdit } from "../lib/outdoor-recipe-edits";
 import { draftZoneCirculation } from "../lib/draft-zone-circulation";
 import { deferredNote } from "../lib/outdoor-layered-task";
@@ -1548,8 +1548,10 @@ export function useOutdoorAgentWorkflow(input: {
         proposalRef.current = p;
         setProposal(p);
       }
+      // 2026-12-05（R8）：提案带来的规则只覆盖它动过的分区；其余分区沿用方案里已有的绑定，
+      // 否则画布会把没提到的分区当成手动接管剥掉配方身份（存盘刷新后就没有配方身份与手改基线了）。
       const applied = p.rules
-        ? bridge?.applyPlan?.(p.next, JSON.stringify(applyBase), p.rules)
+        ? bridge?.applyPlan?.(p.next, JSON.stringify(applyBase), mergeRecipeRules(applyBase, p.rules))
         : bridge?.applyPlan?.(p.next, JSON.stringify(applyBase));
       if (!applied) {
         replaceWritingStep(writingLabel, "写入没有完成，当前场地未改。");
