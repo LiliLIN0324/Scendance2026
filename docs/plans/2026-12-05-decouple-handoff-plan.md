@@ -45,7 +45,7 @@
 | --- | --- | --- |
 | A 布局仓三链 `layoutStore` / `useLayoutStore` / `use-layout-state` | **178 处 / 18 文件** | `room-organizer.tsx` 80、`agent-panel.tsx` 27、`use-layout-store.ts` 16、`creative-studio.tsx` 11、`activity-task-workspace.tsx` 10、`catalog-placement-guard.ts` 9，其余 ≤3 |
 | B `layout.id ??` 身份回落 | **18 处 / 12 文件** | `local-activities-panel.tsx` 5、`room-organizer.tsx` 3，其余各 1 |
-| C 室内引擎候选（`sc-scene-viewport` / `drawWallMode` / `snapToWall` / `opening-snap`） | **41 处 / 19 文件** | 摊得很薄：`room-organizer.tsx` 9、`use-item-placement.ts` 5、`account-preferences.ts` 4、`geometry.ts` 4、`settings-page.tsx` 3，其余各 1–2；**没有一处能整文件删** |
+| C 室内引擎候选（`sc-scene-viewport` / `drawWallMode` / `snapToWall` / `opening-snap`） | **41 处 / 19 文件** | **2026-12-05 拆解修正**：死符号实为 **0**（`sc-scene-viewport` 0、`drawWallMode` 0）；41 处全是**活代码**——`snapToWall` 25（墙吸附偏好链路）+ `opening-snap`/`isWallMounted` 36（门洞/挂墙几何助手，旧壳体仍在用）。随 S2/S3 一起退役，不可提前删；反向守卫见 `frontend/lib/no-indoor-engine.test.ts` |
 | E `isOutdoorProject` / `seededPlanFromLayout` | **0** | 已达标 |
 | 侧车读侧 hook 消费 | 8 文件 | `commercial-dossier-panel` 3、`design-history-panel` 3、`scene-delivery-panel` 3、`activity-task-workspace` 2、`variant-save-as` 2、`review-adoption-state` 1、`sidecar-slot-guard` 1、`use-sidecar-resolution` 1 |
 | `versionViewFor` 生产调用 | **3**（F4-1 引入，`room-organizer.tsx`） | 之前为 0 |
@@ -125,7 +125,7 @@ $env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null
 ### 阶段 P3：拆旧退役（顺序不能乱）
 | 切片 | 内容 | 前置 |
 | --- | --- | --- |
-| S1 | 死引擎符号退役（C 候选 41 处里判死的那部分） | 逐文件定性表已有（`docs/evidence/decouple-2026-11-26/`） |
+| S1 | 死引擎符号退役 | **2026-12-05 已实测判死 0**：`sc-scene-viewport` / `drawWallMode` 均为 0 命中，无需删码；完成度由 `frontend/lib/no-indoor-engine.test.ts` 反向守卫钉住（含 `isOutdoorProject` / `seededPlanFromLayout`） |
 | S2 | 墙 / 门 / 楼层清理 | 保留白名单：户外围墙 walls、出入口节点 |
 | S3 | 布局仓三链收口（A 178 处 / 18 文件） | **plan 正源接管摆放态**（F4 写侧 + 摆放态接管）之后才能删 store；在此之前只做非独占前置下沉 |
 | S4 | 身份收尾（B 18 处 `layout.id ??`） | 与 S3 同步推进；`layout.id` 不再当身份用 |
@@ -158,8 +158,9 @@ $env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null
 > 先读 `HANDOFF.md` 与 `docs/plans/2026-12-02-decouple-final-goal.md`，再读本文件。
 > **F4-1 / F4-2 / 一条 P0 守卫已完成（`469c43de` / `d93eeee5` / `1f4a230d`）**，别重做。
 > 能立刻开工、不用等人拍板的顺序建议：
-> 1. **F2 本机侧车护栏补齐**（非独占，纯层）：备份信封异 projectId 不并入 + 同名 id 冲突的护栏；旧变体无 ref 回落内嵌副本只读的护栏。
-> 2. **S5 收尾套件**（非独占）：把「E 两类二分符号不得回流」「外发载荷不得带 `eventOperations`/`productionPlan`/`planRef`/`scan`」写成源码级+载荷级守卫（后者已有，前者缺）。
-> 3. **S1 死引擎逐符号退役**（C 41 处、19 文件，摊得很薄）：按 `docs/evidence/decouple-2026-11-26/` 定性逐个判死再删，`room-organizer.tsx` 里那 9 处要先登记。
-> 4. **F4-2c 云端发号草稿**（只出 DDL + Edge 草稿 + 回环测试，**不写迁移、不部署**），交人 review。
+> 1. ~~F2 本机侧车护栏补齐~~ **2026-12-05 已核实不必再做**：`backup-sidecar-collect.ts` 四条语义齐（5 例）、`local-project-backup.ts` 的 `checkedSidecarRecord(s)` 已在信封层校验 projectId/kind、`variant-save-as.ts` 三态回落均只读待核。别重造。
+> 2. ~~S5「E 两类二分不得回流」源码级守卫~~ **2026-12-05 已落**：`frontend/lib/no-indoor-engine.test.ts`（5 例，含红证）。载荷级（外发剥 ref）早已有测试。S5 只剩真机复验。
+> 3. ~~S1 死引擎逐符号退役~~ **2026-12-05 已实测判死 0**：`sc-scene-viewport` 0、`drawWallMode` 0；C 剩 41 处全是活代码（墙吸附偏好 + 门洞/挂墙几何），随 S2/S3 退役，**不可提前删**。
+> 4. **F4-2c 云端发号草稿**（只出 DDL + Edge 草稿 + 回环测试，**不写迁移、不部署**），交人 review——这是唯一还能靠写文档推进的一条。
+> 5. 真到这里就剩**需要人**的三件事（§六）。别再自造纯层补桩批次，护栏已饱和。
 > 动独占文件前先登记、先补测试；每批按第四节流程走完闸再提交推送。谁把 F2 的"读点清零"当成独立批次来做，会白做——那些读点读的是 `RoomLayout`，和 S3 是同一件事。

@@ -519,6 +519,28 @@ P4 验收
 - **踩坑**：`room-organizer-plan-version.react.test.tsx` 的 `../../../../supabase/...` 层级写多了一级（vitest 的 alias 掩盖了，`tsc` 直接 TS2307），已改 `../../../supabase/...`。
 - **刻意没做**：不接自动保存（`planId` 发号归云端子资源表；「本机快照 id 语义」属产品口径，见交接计划 F4-2c 条）；不改 `SitePlanData`/Edge/DB/迁移/共享 zod；不动 `use-layout-store.ts` 与 `layout-plan-mirror.ts`；不碰几何基线两文件与其余四个独占文件；未推送。
 
+## 第四十七批（2026-12-05）：C 口径拆解 + 退役符号源码级反向守卫（F2 收口 + S1 完成度取证）
+
+- **由来**：F2 第一片（本机侧车护栏）读码核实完即刻收口——护栏早在信封层实现，再补就是重复劳动；顺手把 C（「室内引擎候选 41 处」）按符号拆开，发现口径本身需要修正。
+- **F2 核实结论（不落码，只落档）**：
+  - 写侧 `lib/backup-sidecar-collect.ts` 已有四条语义（ref 空不读存储 / 记录缺失省略槽位 / 损坏省略不阻断整份 / 绝不拿最新记录顶替缺失 ref），5 例覆盖；
+  - `lib/local-project-backup.ts` 的 `checkedSidecarRecord(s)` 已在**信封层**再校验 `projectId` 一致性与 `kind` 契约（`sidecarRecordEnvelopeSchema` 为 strictObject；异项目抛「备份侧车记录与场景项目编号不一致，当前记录未改变。」）；
+  - `lib/variant-save-as.ts` 三态回落（`fallback-legacy` 只读 / `missing` / `pending`）均标待核，不复制内嵌副本、不偷换 recordId。
+  - → D6-4 备份与另存的隔离护栏**已实现且有测试**，本批不再重复造。
+- **C 口径修正（重要）**：把「41 处/19 文件」按符号拆开实测（生产源码排除 `*.test.*`）：
+  | 符号 | 命中 | 定性 |
+  | --- | --- | --- |
+  | `sc-scene-viewport` | **0** | 室内 3D 壳体窗口已彻底退场 |
+  | `drawWallMode` | **0** | 室内拉墙模式已彻底退场 |
+  | `snapToWall` | 25 | **活代码**：墙吸附偏好（`account-preferences` / `types.ts` / `settings-page` 开关 / `use-item-placement` 贴墙） |
+  | `opening-snap` / `isWallMounted` | 16 / 20 | **活代码**：门洞/挂墙几何助手，旧壳体仍在用 |
+
+  → 结论：C 里**没有一处死符号**，「室内引擎待退役」在源码层已是 0；剩余 41 处全是「旧壳体仍存活时需要」的墙吸附/门洞管道，随 S2（墙门楼层）与 S3 一起退役，不能提前删。之前把 C 当「死引擎存量」是误读，本批纠正，避免后续批次白扫。
+- **落码（非独占，新增 1 测试文件）**：`frontend/lib/no-indoor-engine.test.ts` —— **源码级反向守卫**：遍历 `components/`、`lib/`、`app/`（跳过测试文件与 `.next*` / `out` / `node_modules`），断言四个已退役符号不得出现，命中即打印 `file:line` 与原文；附「守卫本身不是空跑」的样本量断言（components > 100 文件、lib > 10 文件）。
+- **红证**：临时写 `lib/__red-proof-probe.ts`（内含 `isOutdoorProject`）→ `1 failed | 4 passed`，失败项正是该符号；删除探针后 `5 passed`（`Test-Path` 已确认为 False，无残留）。
+- **验证**：前端 `tsc --noEmit` **0**（首跑 TS2322 `Dirent` 泛型不匹配，改 `as Dirent[]` 后 0）；该文件 `eslint` **0 error**。
+- **刻意没做**：不删 `snapToWall` / `opening-snap` 任何活代码（属 S2/S3，提前删会让旧壳体行为漂移）；不把本守卫加进 `scripts/release-gate.mjs` 的 `CORE_TESTS`（治理改动需 review）；未推送。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
