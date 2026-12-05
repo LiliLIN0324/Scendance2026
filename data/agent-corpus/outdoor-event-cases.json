@@ -62,7 +62,7 @@
       "expectBrief": { "event": "系列演出", "guests": null },
       "expect": {
         "eventTemplate": "演出/音乐会",
-        "guestsIssueContains": ["还缺预计人数"],
+        "guestsIssueContains": ["预计多少人"],
         "notes": "命中演出模板但观众人数未给 → 按既有口径先追问人数；室内与半户外轮替用 unknown，不替用户猜某一场是哪种。"
       },
       "unknowns": [
@@ -99,7 +99,7 @@
       "expectBrief": { "event": "非遗手工艺集市", "guests": null },
       "expect": {
         "eventTemplate": "市集",
-        "guestsIssueContains": ["还缺预计人数"],
+        "guestsIssueContains": ["预计多少人"],
         "notes": "地点原文写「活动场所待定」→ 必须走纸面草案，不得编场地；命中市集模板但人数未给 → 按既有口径先追问人数。"
       },
       "unknowns": [

@@ -448,7 +448,8 @@ describe('AmapVenuePicker（手动填 Key：保存并加载地图）', () => {
     FakePlaceSearch.calls = [];
     FakeAutoComplete.calls = [];
     lastMap = null;
-    tileLayerCalls = 0;
+    layerEvents = [];
+    markerEvents = [];
     mem.clear(); // 不预置 Key → 走填 Key 的入口
     (window as unknown as { AMap?: unknown }).AMap = AMapStub;
   });

@@ -5405,7 +5405,7 @@ describe('outdoor M4 offline slice: 未登录确定性分区预览', () => {
     expect(composer().getAttribute('placeholder')).not.toContain('登录后继续');
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(app.current().outdoorTask?.state).toBe('blocked'));
-    expect(app.current().outdoorTask?.action).toContain('活动类型');
+    expect(app.current().outdoorTask?.action).toContain('想办什么活动');
     expect(app.current().zoneProposal).toBeNull();
     expect(studioMock.controller.assistantChat).not.toHaveBeenCalled();
     fireEvent.change(composer(), { target: { value: '80 人市集' } });

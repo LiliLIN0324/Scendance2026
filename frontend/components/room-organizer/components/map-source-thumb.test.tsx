@@ -88,6 +88,8 @@ describe('SourceThumb 手绘示意', () => {
       osm: '#EAF3E4',
       'carto-light': '#F3F1EC',
       'amap-streets-labels': '#EDF3EE',
+      'amap-blank': '#F7F5F2',
+      'amap-night': '#14181F',
       'esri-satellite': '#4E6B55',
       vec: '#EAF0F6',
       img: '#4E6B55',
