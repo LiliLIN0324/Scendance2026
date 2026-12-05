@@ -60,16 +60,17 @@ afterEach(()=>{cleanup();layoutStore.setState({layout:INITIAL_LAYOUT,activeFloor
 // 三条「两个视图手势」用例失去被测对象（capture.two 恒为 null），
 // 会话作用域校验的等值覆盖由壳体与 plan 侧套件承担，这里不再复制。
 
-// 2026-11-25 E2：室内 Viewport 已退役（面板与 #sc-viewport-3d 一并删除），
-// 这条断言针对的是室内画布的 2D 观察者；观察者随壳体关闭，保留记录不再执行。
-it.skip('disconnects the old 2D canvas observer and observes the replacement after an activity switch',async()=>{
+// 2026-11-25 E2：室内 Viewport 已退役（面板与 #sc-viewport-3d 一并删除）。
+// 2026-12-05 重判：原来「旧观察者被断开、新画布被观察」的用例没有被测对象了，
+// 改成**正向守卫**——退役结论本身要能被回归钉住：工作台里不得再出现 #sc-viewport-3d，
+// 也不得有 ResizeObserver 去观察室内画布；换项目（会话身份变）同样不复活。
+it('室内 2D/3D 壳体已退役：工作台不再出现 #sc-viewport-3d 与它的画布观察者，换项目也不复活',async()=>{
  const a=activity('observer-A');layoutStore.setState({layout:a,activeFloorIndex:0});mem.setItem(STORAGE_KEY,JSON.stringify(a));
- // M3a：会话身份绑 projectId（prop），切换项目经 rerender 换 outdoorProjectId 驱动失效。
- const view=render(<RoomOrganizer outdoorProjectId="observer-A"/>);await screen.findByLabelText('告诉 Agent 要改的',{}, {timeout:15000});
- // 2026-11-11 起工作台默认就是 2D 平面（地理优先主线），不必再点「2D / 3D」切进来。
- const oldCanvas=document.querySelector('#sc-viewport-3d')?.previousElementSibling;expect(oldCanvas?.tagName).toBe('CANVAS');
- await waitFor(()=>expect(observed.some(entry=>entry.targets.includes(oldCanvas!))).toBe(true));
+ const view=render(<RoomOrganizer outdoorProjectId="observer-A"/>);
+ await screen.findByLabelText('告诉 Agent 要改的',{}, {timeout:15000});
+ expect(document.querySelector('#sc-viewport-3d')).toBeNull();
+ expect(observed.filter(entry=>entry.targets.some(target=>target.closest('#sc-viewport-3d')))).toEqual([]);
  act(()=>view.rerender(<RoomOrganizer outdoorProjectId="observer-B"/>));
- await waitFor(()=>{const next=document.querySelector('#sc-viewport-3d')?.previousElementSibling;expect(next).toBeTruthy();expect(next).not.toBe(oldCanvas);expect(observed.some(entry=>entry.targets.includes(next!))).toBe(true);});
- expect(observed.some(entry=>entry.targets.includes(oldCanvas!)&&entry.disconnected)).toBe(true);
+ await waitFor(()=>expect(document.querySelector('#sc-viewport-3d')).toBeNull());
+ expect(observed.filter(entry=>entry.targets.some(target=>target.closest('#sc-viewport-3d')))).toEqual([]);
 });
