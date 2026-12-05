@@ -574,6 +574,29 @@ describe('OnlineModelLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: '把Lounge Chaise挂上沙滩' }));
     expect(screen.getByRole('button', { name: '从沙滩卸下Lounge Chaise' }).getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('keeps the star lit in this page but admits it will not survive a reload when the browser refuses to write', async () => {
+    localStorage.removeItem(MATERIAL_LIBRARY_META_KEY);
+    setup();
+    await screen.findByRole('button', { name: '添加Lounge Chaise' });
+    vi.spyOn(mem, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    fireEvent.click(screen.getByRole('button', { name: '收藏物料 Lounge Chaise' }));
+    // 这次页面里仍然生效：星是亮的，不假装点了没反应。
+    expect(screen.getByRole('button', { name: '取消收藏物料 Lounge Chaise' }).getAttribute('aria-pressed')).toBe('true');
+    // 但必须承认没进本机：一句事实句，不写免责声明。
+    const note = await screen.findByText(/刷新后会丢/);
+    expect(note.textContent).toMatch(/本地存储/);
+    expect(note.textContent).not.toMatch(/可能|仅供参考/);
+  });
+
+  it('shows no loss note when the favourite write actually lands', async () => {
+    localStorage.removeItem(MATERIAL_LIBRARY_META_KEY);
+    setup();
+    await screen.findByRole('button', { name: '添加Lounge Chaise' });
+    fireEvent.click(screen.getByRole('button', { name: '收藏物料 Lounge Chaise' }));
+    expect(JSON.parse(localStorage.getItem(MATERIAL_LIBRARY_META_KEY) ?? '{}').favorites).toContain('seating-chaise');
+    expect(screen.queryByText(/刷新后会丢/)).toBeNull();
+  });
 });
 
 describe('物料卡两栏互斥', () => {

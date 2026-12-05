@@ -202,6 +202,8 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
   const [bucketMore, setBucketMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [meta, setMeta] = useState<MaterialLibraryMeta>(emptyMaterialLibraryMeta);
+  // 收藏/挂载写不进本机时留下的实情：只在真的写失败后出现一句，写成功不渲染。
+  const [metaUnsaved, setMetaUnsaved] = useState(false);
   const [generated, setGenerated] = useState<GeneratedCard[]>([]);
   /** 工作台「我的生成」的物料详情；不存云端返回的短时签名地址，只存卡片已有字段。 */
   const [detailCard, setDetailCard] = useState<GeneratedCard | null>(null);
@@ -405,8 +407,9 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
       .filter((model): model is OnlineModel => Boolean(model));
   }, [index, recent]);
   const writeMeta = (next: MaterialLibraryMeta) => {
+    // 先改界面（这次点击立刻生效），再如实记账：写不进本机就留下声明，不假装已保存。
     setMeta(next);
-    saveMaterialLibraryMeta(window.localStorage, next);
+    if (!saveMaterialLibraryMeta(window.localStorage, next)) setMetaUnsaved(true);
   };
   const favoriteCount = (index?.models.filter(model => meta.favorites.includes(model.slug)).length ?? 0)
     + [...accountGenerated, ...pending].filter(card => meta.favorites.includes(card.id)).length;
@@ -1115,6 +1118,7 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
             ) : unified3dView}
           </>}
         {placeError && <p className="sc-warning sc-material-note" role="alert">{placeError}</p>}
+        {metaUnsaved && <p className="sc-warning sc-material-note" role="status">收藏和挂载只在本次页面有效：浏览器没允许写本地存储，刷新后会丢。</p>}
         {queuedCount>0 && <p className="sc-material-note" role="status">还有 {queuedCount} 件等待添加。</p>}
         {limitMessage && <p className="sc-warning sc-material-note" role="status">{limitMessage}</p>}
       </div>
@@ -1153,6 +1157,7 @@ export function OnlineModelLibrary({ disabled = false, limitMessage, onAdd, onAd
     {tagError && <p className="sc-warning sc-material-note" role="alert">{tagError}</p>}
     {armedTag && <p className="sc-note sc-material-note" role="status">点物料角上的标签，把它挂到「{armedTag}」。<button type="button" className="sc-button" onClick={() => setArmedTag('')}>完成挂标签</button></p>}
     {placeError && <p className="sc-warning sc-material-note" role="alert">{placeError}</p>}
+    {metaUnsaved && <p className="sc-warning sc-material-note" role="status">收藏和挂载只在本次页面有效：浏览器没允许写本地存储，刷新后会丢。</p>}
     {queuedCount>0 && <p className="sc-material-note" role="status">还有 {queuedCount} 件等待添加。</p>}
     {limitMessage && <p className="sc-warning sc-material-note" role="status">{limitMessage}</p>}
     {/* 最近用过：纯本地，浏览态才挂；搜索/选分类时让位给结果。 */}

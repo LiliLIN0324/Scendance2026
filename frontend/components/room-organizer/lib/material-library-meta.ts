@@ -85,12 +85,15 @@ export function loadMaterialLibraryMeta(storage: Pick<Storage, 'getItem'> | null
   }
 }
 
-export function saveMaterialLibraryMeta(storage: Pick<Storage, 'setItem'> | null, meta: MaterialLibraryMeta): void {
-  if (!storage) return;
+/** 写不进就不写、也不抛：返回 false 让调用方承认「这次没存到本机」。 */
+export function saveMaterialLibraryMeta(storage: Pick<Storage, 'setItem'> | null, meta: MaterialLibraryMeta): boolean {
+  if (!storage) return false;
   try {
     storage.setItem(MATERIAL_LIBRARY_META_KEY, JSON.stringify(meta));
+    return true;
   } catch {
-    /* 隐私模式写不进就只留在这一页。 */
+    /* 隐私模式/配额满：只在这一页生效，由界面如实说明。 */
+    return false;
   }
 }
 

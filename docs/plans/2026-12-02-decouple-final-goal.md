@@ -476,6 +476,16 @@ P4 验收
   - 集成事实：本批改动是在 `7d36ea54`（含另会话 3 个提交）之上重验的，`6ca4ace5` 仍是祖先；`tsc` / 全量 / gate / 走查读数均为新 HEAD 上的结果。
   - 刻意没做：`exports/` 里真出 PNG/PDF、走云端评审快照仍要登录 + PGlite 54329，本轮没验；`deliveryVersionState` 的 storage 入参语义未动（只换了 layout 来源）。
 
+- **第四十四批：收藏/挂载写不进本机时，界面不再假装已保存（12-05，改 1 个纯层 + 1 个面板 + 2 个套件）**
+  - 起点：台账里长期挂着的「`assets-panel` 收藏写失败只当次生效」。`online-model-library.tsx` 的 `writeMeta` 是 `setMeta(next)` + `saveMaterialLibraryMeta(...)`，而后者 `void` 返回、内部 `catch {}` 把 `QuotaExceededError` / 隐私模式 `SecurityError` 全吞掉——**星变亮了、刷新后没了，且全程没有任何一句话承认**。这是「写失败仍报成功」，不是文案偏好问题。
+  - **修法一（纯层给回执）**：`saveMaterialLibraryMeta` 改为返回 `boolean`——写进返回 `true`；浏览器拒绝写（抛错）或根本没有 storage 返回 `false`；仍不抛。语义从「尽力而为、静默」变成「写不进就明确说没写进」。
+  - **修法二（面板如实记账）**：新增 `metaUnsaved` 状态。`writeMeta` 先 `setMeta`（这次点击在本页立刻生效，不装作没反应），写失败则置 `metaUnsaved`；失败是浏览器侧的能力问题，所以一次失败后保持到刷新（不来回闪）。
+  - **修法三（一句话，带条件）**：两处视图（3D 物料库与 2D 物料面板）在 `placeError` 之后各挂一条 `role="status"`：「收藏和挂载只在本次页面有效：浏览器没允许写本地存储，刷新后会丢。」按文案纪律：只在真的写失败时渲染，正常路径不出现；是事实句（本次有效 + 刷新会丢），不写「可能/仅供参考」。
+  - **护栏**：`lib/material-library-meta.test.ts` 4 → 7 例（新增「写进才回 true 且落盘内容可解析回来」「抛错回 false」「无 storage 回 false」与「抛错不向外抛」）；`online-model-library.react.test.tsx` 54 → 56 例（新增「`setItem` 抛错时星仍亮但必须出现刷新会丢那句且不含免责话术」「正常写入时不出现该句」）。
+  - 红证：只 stash 两个生产文件 → **3 failed | 60 passed**（2 例纯层 + 1 例面板红）；pop 后 63 绿（lib 7 + panel 56）。
+  - 验证：前端 `tsc --noEmit` **0**；四文件 eslint **0 error**（33 warning 全为 HEAD 既有 `import/order` 与 `no-img-element`）；前端全量 **1047 files passed / 6 skipped（1053）、13418 passed / 141 skipped、0 failed、401.21 s**（`%TEMP%\scd-front-full44.log`）——注意这一读数**含同仓另一会话正在树上铺的 `event-recipes/*` 新套件 22 例**，本批自身增量是 5 例（基线上批 13391）；`npm run gate` **PASS 4 steps / 320.4 s**（build 229.9 s、3365 产物违规 0，`%TEMP%\scd-gate44.log`）；本机 3002 六页走查 **0 条 console error、0 条 4xx**（`%TEMP%\scd-walk44-local.json`）。
+  - 刻意没做：`saveStyleRun` 仍按自述设计取舍吞掉存储异常（之前已判定不改）；仅有收藏/挂载这一处有真机可见的「掉了还不知道」语义，其余本地写入路径没有同等形态。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
