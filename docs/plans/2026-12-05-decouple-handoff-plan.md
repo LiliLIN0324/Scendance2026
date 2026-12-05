@@ -20,7 +20,24 @@
 
 ---
 
-## 二、当前残留基线（2026-12-05 重采，生产源码、排除 `*.test.*`）
+## 二、今天已完成的三片（勿重做）
+
+| 批次 | 提交 | 内容 |
+| --- | --- | --- |
+| F4-1 | `469c43de` | plan store **只读**装进工作台上下文：新增 `contexts/plan-version-store.tsx`（换槽不残留、迟到丢弃、读错不崩），`room-organizer.tsx` 的 `planVersion` 改走 `versionViewFor`；护栏 7+3 例 |
+| F4-2 | `d93eeee5` | 同上槽位改成**真读本机盘**：新增 `lib/site-plan-local-store.ts`（`createLocalStorageSitePlanStore` 实现 `SitePlanPersistence`，本机不发号、坏资料不覆盖、版本单调、冲突拒写），区间缺省单例浏览器侧走本机存储；护栏 12+1 例 |
+| P0 | `1f4a230d` | `room-organizer-canvas-session` 那条「室内观察者」skip 换成**正向守卫**：工作台不得再出现 `#sc-viewport-3d`（S1/E2 退役结论可被回归钉住） |
+
+**已核实、不必再做的**（本轮读码确认，省得接手时重查）：
+
+- **D6-4 分享外发剥引用已实现且有测试**：`lib/layout-export.ts` 的 `layoutForExport(layout, stripHandoffs=true)` 会删 `eventOperations` / `productionPlan` / `eventProfile`、裁 `planSettings`，变体上删 `planRef` / `scan`（保留冻结摘要数字标签）；`layout-export.test.ts`（8 处）与 `share-snapshot.test.ts`（13 处）已覆盖这些字段。
+- **E（`isOutdoorProject` / `seededPlanFromLayout`）仍是 0 命中**：二分路径没有回来，只差 share/delivery/manifest 套件与真机复验。
+
+**F4-2 尚未接的那一半（写侧）**：本地 store 已能 save，但工作台**不会自动调**它——`planId` 必须由云端子资源表发号，本机不代发。所以要么等 F4-2c（云端发号，需 review），要么先拍板「本机快照 id 语义」（是否允许本机为一份**新**方案生成 uuid、且该 revision 不得冒充云端已确认版本）。这条是产品口径，不要在没拍板前自行发明。
+
+
+
+## 三、当前残留基线（2026-12-05 二次重采，生产源码、排除 `*.test.*`）
 
 > 同仓有并行会话在提交，**每批动手前必须自己重采**，不要照抄这里的数字。
 
@@ -28,11 +45,16 @@
 | --- | --- | --- |
 | A 布局仓三链 `layoutStore` / `useLayoutStore` / `use-layout-state` | **178 处 / 18 文件** | `room-organizer.tsx` 80、`agent-panel.tsx` 27、`use-layout-store.ts` 16、`creative-studio.tsx` 11、`activity-task-workspace.tsx` 10、`catalog-placement-guard.ts` 9，其余 ≤3 |
 | B `layout.id ??` 身份回落 | **18 处 / 12 文件** | `local-activities-panel.tsx` 5、`room-organizer.tsx` 3，其余各 1 |
-| C 室内引擎候选（`sc-scene-viewport` / `drawWallMode` / `snapToWall` / `opening-snap`） | **41 处** | S1 死引擎 + S2 墙门楼层的候选面 |
-| E `isOutdoorProject` / `seededPlanFromLayout` | **0** | 已达标，只差 share/delivery/manifest 套件与真机复验 |
+| C 室内引擎候选（`sc-scene-viewport` / `drawWallMode` / `snapToWall` / `opening-snap`） | **41 处 / 19 文件** | 摊得很薄：`room-organizer.tsx` 9、`use-item-placement.ts` 5、`account-preferences.ts` 4、`geometry.ts` 4、`settings-page.tsx` 3，其余各 1–2；**没有一处能整文件删** |
+| E `isOutdoorProject` / `seededPlanFromLayout` | **0** | 已达标 |
 | 侧车读侧 hook 消费 | 8 文件 | `commercial-dossier-panel` 3、`design-history-panel` 3、`scene-delivery-panel` 3、`activity-task-workspace` 2、`variant-save-as` 2、`review-adoption-state` 1、`sidecar-slot-guard` 1、`use-sidecar-resolution` 1 |
-| `versionViewFor` 生产调用 | 3（F4-1 引入） | 之前为 0 |
-| 测试 `skip` 行次 | 113 | P0 夹具债 |
+| `versionViewFor` 生产调用 | **3**（F4-1 引入，`room-organizer.tsx`） | 之前为 0 |
+| `createLocalStorageSitePlanStore` 生产引用 | **4**（`plan-version-store.tsx`，F4-2 引入） | 之前为 0 |
+| 测试 `skip` 行次 | **112**（原 113，`canvas-session` 那条已转正向守卫） | P0 夹具债 |
+
+**侧车旧整包剩余消费点（F2 的真实工作量，按文件）**：`production-plan-panel.tsx` 28、`local-project-backup.ts` 27、`activity-task-suggestions.ts` 25、`scene-delivery-panel.tsx` 23、`event-operations-panel.tsx` 22、`activity-task-workspace.tsx` 14、`layout-reducer.ts` 14、`room-organizer.tsx` 13、`creative-studio.tsx` 12。
+**注意**：这些面板读的是 **`RoomLayout` 上的 `productionPlan` / `eventOperations`**（旧布局仓字段），不是 `SitePlanData` 上的 ref——所以「读点迁移」和「S3 布局仓收口」是同一件事，**不能先于 plan 正源接管摆放态**。
+
 
 **冻结口径（不得绕过）**：`hooks/use-layout-store.ts` 仍是编辑器摆放态临时正源；plan 目前只接管地面/锚点/快照。整链退役前置＝plan 正源接管摆放/分区/碰撞/评分之后，再逐面板切走，最后删 store / `layout-reducer` / `use-layout-state`。**在此之前不得硬删**。消费点清单见 `docs/evidence/decouple-2026-11-26/s2-indoor-render-retirement.md` §11.18。
 
@@ -83,19 +105,17 @@ $env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null
 
 ### 阶段 P1 剩余：解锁前置
 
-#### 批次 F4-2：plan store 写侧（**卡人 review**）
-- 目标：让 `planStore.save()` 真正落盘——先落本机 IDB/信封（可本地做），云端子资源表另算。
-- 现状：`contexts/plan-version-store.tsx` 只调 `load`；`lib/site-plan-migrate.ts`（信封族迁移原语）与 `lib/sidecar-records.ts`（IDB 原语）已就位且有测试。
-- 建议切法（先本地、后云端）：
-  1. **F4-2a（本地可达）**：新增非独占 `lib/site-plan-local-store.ts`——用现有 IDB/信封原语实现 `SitePlanPersistence`（load/save），`baseRevision` 冲突抛 `SitePlanStoreError('REVISION_CONFLICT')`；补测试（保存后 load 版本单调、空行 revision 0、并发 baseRevision 不匹配抛冲突、坏快照 `INVALID_SNAPSHOT`）。**不动独占文件。**
-  2. **F4-2b（本地可达）**：把 F4-2a 注入 `usePlanVersionStore`（`store` 参数已有），在 `room-organizer.tsx` 走同一注入点——需登记独占；先补「保存后 context 版本视图 revision 前进」「保存失败不上报成功」两例护栏。
-  3. **F4-2c（卡 review）**：`project_plans` 子表 DDL + Edge 读写函数 + 发号（`planId`）。**不写迁移、不部署**，只出草稿与回环测试，等人 review。
-- 硬闸：DB 迁移 / Edge 契约 / 发号都不许自行落地。
+#### 批次 F4-2：plan store 写侧（**F4-2a / F4-2b 已完成**，剩下 F4-2c 卡人 review）
+- 已完成：`lib/site-plan-local-store.ts`（本机落盘 `SitePlanPersistence`，12 例）+ 槽位缺省单例改走本机存储（1 例）——见上面第二节。
+- **剩下要拍板的一件事**：本地 store 已能 `save`，但工作台不自动调它，因为 `planId` 必须由云端发号。两条路二选一：
+  - (a) **走云端**：F4-2c 出 `project_plans` 子表 DDL + Edge 读写函数 + 发号草稿，**只出草稿与回环测试，不写迁移、不部署**，等人 review 后上线；
+  - (b) **本地先能发**：拍板「本机为一份新方案生成 uuid 是允许的」，且该 revision 一律标为**本机版本**（不得冒充云端已确认版本，`PlanVersionView.revision` 仍只认云端回执）。
+  - 未拍板前不要自行发明第三种（例如拿 projectId 派生 uuid）。
 
-#### 批次 F2：侧车正源接管台账接线
-- 现状：纯层 `frontend/lib/sidecar-records.ts`（49 例）；写口 `lib/sidecar-ref-slot.ts` 的 `writeSidecarRefToPlan`（返回 `{ok:true,record}` / `{ok:false,reason}`，plan 只存 `operationsRef`/`planRef`）；读侧 `hooks/use-sidecar-resolution.ts` 四态 `pending|record|fallback-legacy|missing`；生产写口只在独占 `room-organizer.tsx`（`commitSidecarRef`，约 1730 行与 4253 行）。
-- 要做：按 D6-3/D6-4 口径把「台账/计划/变体」从内嵌副本迁到 ref 引用：缺失标待核不偷换、旧变体无 ref 回落内嵌副本只读、备份信封内嵌侧车副本（标冻结时间、按 projectId 隔离、异 id 不并入、双读回落）、分享链接剥变体 ref。
-- 护栏：先补「ref 命中读记录 / 空回落 / missing 不替换 / 异 id 隔离 / 新写不落整包」五类（口径见 `HANDOFF.md` 与台账 D6-2）。
+#### 批次 F2：侧车正源接管台账接线（**实际上和 S3 绑在一起，见下**）
+- 现状：纯层 `frontend/lib/sidecar-records.ts`（49 例）；写口 `lib/sidecar-ref-slot.ts` 的 `writeSidecarRefToPlan`（plan 只存 `operationsRef`/`planRef`）；读侧 `hooks/use-sidecar-resolution.ts` 四态 `pending|record|fallback-legacy|missing`；生产写口只在独占 `room-organizer.tsx`（约 1730 / 4253 行）。
+- **关键事实（本轮读码确认）**：剩下的旧整包读点几乎都读 **`RoomLayout`** 上的 `productionPlan` / `eventOperations`（`production-plan-panel` 28、`local-project-backup` 27、`scene-delivery-panel` 23、`event-operations-panel` 22…）。这些字段是布局仓的，`SitePlanData` 上只有 ref。**所以 F2 的"读点清零"没法单独做完——它等 S3（布局仓收口）**。
+- 本地能先做的：备份信封内嵌侧车副本的隔离/异 id 不并入/双读回落（`lib/backup-sidecar-collect.ts` 已有骨架，补异 projectId 与 id 冲突的护栏）；旧变体无 ref 回落内嵌副本只读的护栏；分享剥 ref **已验证完成**（不用重做）。
 - 硬闸：动独占 `room-organizer.tsx` 先登记；不覆盖旧整包。
 
 ### 阶段 P2：接新切流
@@ -135,4 +155,11 @@ $env:HTTP_PROXY=$null; $env:HTTPS_PROXY=$null
 
 ## 七、给接手 agent 的第一句话
 
-> 先读 `HANDOFF.md` 与 `docs/plans/2026-12-02-decouple-final-goal.md`，再读本文件；F4-1 已完成，**从 F4-2a（非独占，本地可达的 plan store 本机落盘实现）开始**；动独占文件前先登记、先补测试；每批按第四节流程走完闸再提交推送。
+> 先读 `HANDOFF.md` 与 `docs/plans/2026-12-02-decouple-final-goal.md`，再读本文件。
+> **F4-1 / F4-2 / 一条 P0 守卫已完成（`469c43de` / `d93eeee5` / `1f4a230d`）**，别重做。
+> 能立刻开工、不用等人拍板的顺序建议：
+> 1. **F2 本机侧车护栏补齐**（非独占，纯层）：备份信封异 projectId 不并入 + 同名 id 冲突的护栏；旧变体无 ref 回落内嵌副本只读的护栏。
+> 2. **S5 收尾套件**（非独占）：把「E 两类二分符号不得回流」「外发载荷不得带 `eventOperations`/`productionPlan`/`planRef`/`scan`」写成源码级+载荷级守卫（后者已有，前者缺）。
+> 3. **S1 死引擎逐符号退役**（C 41 处、19 文件，摊得很薄）：按 `docs/evidence/decouple-2026-11-26/` 定性逐个判死再删，`room-organizer.tsx` 里那 9 处要先登记。
+> 4. **F4-2c 云端发号草稿**（只出 DDL + Edge 草稿 + 回环测试，**不写迁移、不部署**），交人 review。
+> 动独占文件前先登记、先补测试；每批按第四节流程走完闸再提交推送。谁把 F2 的"读点清零"当成独立批次来做，会白做——那些读点读的是 `RoomLayout`，和 S3 是同一件事。
