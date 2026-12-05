@@ -88,6 +88,26 @@ describe('outdoor-project-store', () => {
     expect(hasOutdoorPlanDraft(PID, storage)).toBe(true);
   });
 
+  it('persists a zone ground surface and restores the original without changing geometry', () => {
+    const storage = memoryStorage();
+    const plan = samplePlan();
+    plan.zones = [{
+      id: '20000000-0000-4000-8000-000000000002', name: '休息区', semantic: 'vip',
+      polygon: [{ x: 5, y: 5 }, { x: 15, y: 5 }, { x: 15, y: 15 }, { x: 5, y: 15 }],
+      notes: '', groundSurface: { materialId: 'wood-warm-oak', rotationDeg: 270, scale: 4, opacity: 0.4 },
+    }];
+    expect(saveOutdoorProjectRecord(record(plan), storage)).toEqual({ ok: true });
+    expect(readOutdoorProjectRecord(PID, storage)?.plan).toEqual(plan);
+    plan.zones[0].groundSurface = null;
+    expect(saveOutdoorProjectRecord(record(plan), storage)).toEqual({ ok: true });
+    expect(readOutdoorProjectRecord(PID, storage)?.plan?.zones[0].groundSurface).toBeNull();
+    plan.zones[0].groundSurface = undefined;
+    expect(saveOutdoorProjectRecord(record(plan), storage)).toEqual({ ok: true });
+    const restored = readOutdoorProjectRecord(PID, storage)?.plan;
+    expect(restored?.zones[0]).not.toHaveProperty('groundSurface');
+    expect(restored?.zones[0].polygon).toEqual(plan.zones[0].polygon);
+  });
+
   it('贴地底图（plan.ground）随本机草稿往返，不被 store 校验吞掉（B4）', () => {
     const storage = memoryStorage();
     const plan: SitePlanData = {

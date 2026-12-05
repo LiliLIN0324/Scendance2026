@@ -31,6 +31,7 @@ import type {
   OutdoorLibraryItem,
 } from "./outdoor-agent-contract";
 import { generatedObjectName, generatedObjectNotes } from "./generated-object-name";
+import { withRecommendedZoneGround } from "./ground-materials";
 
 const box = (p: readonly PlanPoint[]) => ({
   w: Math.min(...p.map((p) => p.x)),
@@ -372,7 +373,7 @@ export function proposeUseZones(
   const zones: PlanZone[] = brief.zones.map((need, index) => {
     const old = existing[index];
     const polygon = polygons.get(index)!;
-    return {
+    const zone: PlanZone = {
       ...(old ?? {}),
       id: old?.id ?? id(),
       semantic:
@@ -402,6 +403,7 @@ export function proposeUseZones(
           ? "室内分区占位几何：先按用地轮廓划出，墙体与洞口在造墙阶段确认；非物件布局或容量/疏散认证。"
           : `用途分区几何草案：按${need.position ? "你给的方位" : "用途默认方位"}与用途/人数估算面积，保留区间通道余量；非物件布局或容量/疏散认证。`),
     };
+    return old ? zone : withRecommendedZoneGround(zone);
   });
   for (let i = 0; i < zones.length; i++)
     for (let j = i + 1; j < zones.length; j++)

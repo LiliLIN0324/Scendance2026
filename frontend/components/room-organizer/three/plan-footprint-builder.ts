@@ -2,8 +2,10 @@
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { ROOM_OBJECT_TAGS } from './room-builder';
-import { planFootprintShapes, type PlanFootprintStrokeShape, type ShellPoint } from '../lib/plan-footprint-geometry';
+import { planFootprintShapes, planShellFrame, type PlanFootprintStrokeShape, type ShellPoint } from '../lib/plan-footprint-geometry';
 import { buildGroundLabel, buildPlanGroundSticker, buildPlanPropObject } from './plan-props-builder';
+import { buildPlanGroundMaterial } from './plan-ground-material';
+import { resolveZoneGroundSurface } from '../lib/ground-materials';
 import { addIndoorWalls } from './plan-indoor-walls';
 import { buildingsCarryingOpenings, isDoorTemplateId, isWindowTemplateId } from '../lib/plan-indoor-walls';
 import { workerRoleColor, workerSticker } from '../lib/oneplan-stickers';
@@ -302,10 +304,23 @@ export function buildPlanFootprint(
   const lineMaterials: InstanceType<typeof LineMaterial>[] = [];
   group.userData.planLineMaterials = lineMaterials;
 
-  // 分区：半透明色块 + 描边，和 2D 画布同一套语义色。
+  // 分区：自动默认与手选材质使用真实 PBR；显式不填充保持半透明语义色和原描边。
+  const zonesById = new Map(plan.zones.map(zone => [zone.id, zone]));
+  const groundFrame = planShellFrame(plan.boundary, metrics, options);
+  const groundOrigin = {
+    minX: Math.min(...plan.boundary.map(point => point.x)),
+    maxY: Math.max(...plan.boundary.map(point => point.y)),
+  };
   for (const zone of shapes.zones) {
     if (zone.points.length < 3) continue;
-    const mesh = new THREE.Mesh(ringShape(THREE, zone.points, metrics), flatMaterial(THREE, zone.color, zone.opacity));
+    const geometry = ringShape(THREE, zone.points, metrics);
+    const sourceZone = zonesById.get(zone.id);
+    const surface = sourceZone ? resolveZoneGroundSurface(sourceZone) : null;
+    const groundMaterial = surface && groundFrame
+      ? buildPlanGroundMaterial(THREE, geometry, surface, groundFrame, groundOrigin)
+      : null;
+    const mesh = new THREE.Mesh(geometry, groundMaterial ?? flatMaterial(THREE, zone.color, zone.opacity));
+    mesh.receiveShadow = groundMaterial !== null;
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = ELEVATION.zone;
     mesh.userData.planZoneId = zone.id;

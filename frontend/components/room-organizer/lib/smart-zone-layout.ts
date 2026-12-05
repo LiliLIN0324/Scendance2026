@@ -42,6 +42,22 @@ export interface SmartZoneStats {
   preserved: number;
   outside: number;
   limited: boolean;
+  /**
+   * 2026-12-05 C3：配方这一版的实算回执（取自 fill 的完整报告，不是另算的一套）。
+   * 普通排布（seating/banquet/booths）没有 fill 报告，这一项缺省。
+   */
+  report?: SmartZoneReport;
+}
+
+/** 配方这一版要显示的事实：目标与实际分列、缺口、完成状态、道路接通情况。 */
+export interface SmartZoneReport {
+  target: number | null;
+  actual: number;
+  capacityLabel: string;
+  completion: string;
+  /** 道路接通情况：引擎在更外层补上时才有，缺省表示这一层没判。 */
+  access?: 'connected' | 'unconnected';
+  gaps: string[];
 }
 
 export const SMART_ZONE_MAX_ITEMS = 500;
@@ -217,7 +233,7 @@ function slotId(zoneId: string, prototypeId: string, slot: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-function statsFor(plan: SitePlanData, zoneId: string, polygon: PlanPoint[], managed: Record<string, PlanFacility>, limited: boolean): SmartZoneStats {
+function statsFor(plan: SitePlanData, zoneId: string, polygon: PlanPoint[], managed: Record<string, PlanFacility>, limited: boolean, report?: SmartZoneReport): SmartZoneStats {
   const items = plan.facilities.filter(item => item.zoneId === zoneId);
   const ids = new Set(Object.values(managed).map(item => item.id));
   return {
@@ -225,6 +241,7 @@ function statsFor(plan: SitePlanData, zoneId: string, polygon: PlanPoint[], mana
     preserved: items.filter(item => !ids.has(item.id)).length,
     outside: items.filter(item => facilityPlacementIssues(facilityFootprintRing(item), polygon).length > 0).length,
     limited,
+    ...(report ? { report } : {}),
   };
 }
 
@@ -258,7 +275,17 @@ export function computeSmartZoneLayout(
     const removed = Object.entries(rule.managed).filter(([, item]) => !plan.facilities.some(current => current.id === item.id)).map(([slot]) => slot);
     const nextRule = { ...rule, managed: output.managed,
       excludedSlots: [...new Set([...(rule.excludedSlots ?? []), ...removed])] };
-    return { plan: next, rule: nextRule, stats: statsFor(next, zoneId, polygon, output.managed, output.report.completion !== 'complete') };
+    // 完整报告原样透出：面板显示的缺口与实际数就是 fill 算出来的那份。
+    const access = (output.report as { access?: 'connected' | 'unconnected' }).access;
+    const report: SmartZoneReport = {
+      target: output.report.target,
+      actual: output.report.actual,
+      capacityLabel: output.report.capacityLabel,
+      completion: output.report.completion,
+      ...(access ? { access } : {}),
+      gaps: [...output.report.gaps],
+    };
+    return { plan: next, rule: nextRule, stats: statsFor(next, zoneId, polygon, output.managed, output.report.completion !== 'complete', report) };
   }
   const valid = validConfig(rule.config) && planFacilitySchema.safeParse(rule.prototype).success
     && polygon.every(point => Number.isFinite(point.x) && Number.isFinite(point.y) && Math.abs(point.x) <= 5000 && Math.abs(point.y) <= 5000)

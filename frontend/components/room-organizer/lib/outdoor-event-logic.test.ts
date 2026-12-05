@@ -30,6 +30,11 @@ describe('户外活动逻辑/几何守卫', () => {
     const stage = p!.zones.find(z => z.semantic === 'stage')!;
     const audience = p!.zones.find(z => z.semantic === 'audience')!;
     const checkin = p!.zones.find(z => z.semantic === 'checkin')!;
+    expect(stage.groundSurface).toEqual({ materialId: 'carpet-charcoal', rotationDeg: 0 });
+    expect(checkin.groundSurface).toEqual({ materialId: 'paving-warm-gray', rotationDeg: 0 });
+    expect(audience.groundSurface).toBeUndefined();
+    expect(p!.zones.find(z => z.semantic === 'medical')!.groundSurface).toBeUndefined();
+    expect(p!.facilities).toHaveLength(48);
     expect(Math.min(...stage.polygon.map(x => x.y))).toBeGreaterThan(Math.max(...audience.polygon.map(x => x.y)));
     expect(Math.max(...checkin.polygon.map(x => x.y))).toBeLessThan(Math.min(...audience.polygon.map(x => x.y)));
     expect(p!.routes?.some(r => r.name.includes('签到接驳'))).toBe(true);

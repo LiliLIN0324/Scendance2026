@@ -3,6 +3,7 @@ import type { PlanFacility, PlanNode, PlanPoint, PlanRoute, PlanZone } from '../
 import { facilityFootprintRing, facilityPlacementIssues } from './site-plan-facilities';
 import { planPointInRing, planSegmentsCrossStrict } from './site-plan-editing';
 import type { BuildZoneEventInput, ZoneEventProposal } from './zone-event-proposal';
+import { withRecommendedZoneGround } from './ground-materials';
 
 type Side = 'N' | 'S' | 'E' | 'W';
 
@@ -652,9 +653,9 @@ export function buildLogicalOutdoorEvent(input: BuildZoneEventInput, id: () => s
     const zones: PlanZone[] = [];
     const facilities: PlanFacility[] = [];
     const zone = (semantic: PlanZone['semantic'], name: string, x: number, y: number, w: number, h: number): PlanZone => {
-      const result: PlanZone = { id: id(), semantic, name, event: `${input.brief.event}·${name}`.slice(0, 120),
+      const result: PlanZone = withRecommendedZoneGround({ id: id(), semantic, name, event: `${input.brief.event}·${name}`.slice(0, 120),
         polygon: [point(x, y), point(x + w, y), point(x + w, y + h), point(x, y + h)],
-        notes: `${guests} 人${template.note}；通道与外侧留白不计入设施占地。` };
+        notes: `${guests} 人${template.note}；通道与外侧留白不计入设施占地。` });
       zones.push(result); return result;
     };
     const checkin = zone('checkin', '签到区', width / 2 - 5, 0, 10, 4);

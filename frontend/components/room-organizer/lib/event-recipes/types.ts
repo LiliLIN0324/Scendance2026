@@ -177,6 +177,92 @@ export interface AisleSpec {
   crossEveryRows?: number;
 }
 
+/* ------------------------------- 数量通道与空间参数 ------------------------------- */
+
+/**
+ * 数量通道：这个分区的「数量」参数代表哪一种目标。
+ * - exhibitors：摊位单元目标（摊位 / 展位 / 摊位区）；
+ * - seats：座席目标（座位 / 席位 / 椅）。
+ * 不声明 = 这个分区不消费全场数量目标（人数仍按活动参数分摊，不按数量通道）。
+ */
+export type QuantityChannel = 'exhibitors' | 'seats';
+
+/** 数量的四种语义，互不替代（计划 §4.1）。 */
+export type QuantityMode = 'unspecified' | 'explicit' | 'fill-area' | 'excluded';
+
+/** 具名分区的明确数量目标。 */
+export interface QuantityZoneTarget {
+  /** 分区名（与 brief.zones[].name / 用户说的分区名一致）。 */
+  zone: string;
+  kind: QuantityChannel;
+  count: number;
+  /** 这个数来自哪条物件说法。 */
+  source: string;
+}
+
+/** 分区级的排除：只撤掉这个分区里的这一种用途，不动整个分区。 */
+export interface QuantityZoneExclusion {
+  zone: string;
+  usage: string;
+}
+
+/**
+ * 数量需求的统一解析结果——唯一适配器 lib/outdoor-quantity-params.ts 的输出。
+ * 引擎只认这份结构，不再自己猜语义。
+ */
+export interface QuantityResolution {
+  /** 人数：只有已确认的才有值；未确认时是 null（不补默认客人数）。 */
+  guests: number | null;
+  /** 全场摊位目标（明确数量；未指定 / 排除时为 null）。 */
+  exhibitors: number | null;
+  /** 全场席位目标（明确数量；未指定 / 排除时为 null）。 */
+  seats: number | null;
+  /** 每个数量通道的整体语义。 */
+  modes: Record<QuantityChannel, QuantityMode>;
+  /** 具名分区的明确目标（先扣掉这些，余数才分给未指定区）。 */
+  zoneTargets: QuantityZoneTarget[];
+  /** 全场排除的用途（不要摊位……）。 */
+  excluded: string[];
+  /** 分区级排除。 */
+  zoneExclusions: QuantityZoneExclusion[];
+  /** 需要澄清的缺口。 */
+  gaps: string[];
+  /** 如实记录但不追问的事实（如「40 张桌按家具记，没折成席位」）。 */
+  notes: string[];
+}
+
+/**
+ * 空间参数：普通智能分区配置与配方参数共用同一套计量含义（米）。
+ * 配方参数 key 受 PARAM_KEY_PATTERN 限制（小写字母 / 数字 / 短横线），
+ * 所以同一个参数在两侧各有一个 key，标签与单位必须一致。
+ */
+export type SpatialParamKey = 'gapM' | 'rowGapM' | 'aisleM' | 'insetM';
+
+export interface SpatialParamSpec {
+  /** 配方参数 key。 */
+  recipeKey: string;
+  /** 普通智能分区配置里的字段名（同一含义，不同容器）。 */
+  configKey: SpatialParamKey;
+  /** 界面标签：普通侧与配方侧必须一致。 */
+  label: string;
+  /** 计量单位：米。 */
+  unit: 'm';
+  /** 这个参数量什么（口径说明）。 */
+  meaning: string;
+}
+
+export const SPATIAL_PARAMS: readonly SpatialParamSpec[] = [
+  { recipeKey: 'gap-m', configKey: 'gapM', label: '单元横向净距', unit: 'm', meaning: '相邻单元左右之间的净距（米）。' },
+  { recipeKey: 'row-gap-m', configKey: 'rowGapM', label: '排/组间净距', unit: 'm', meaning: '相邻两排之间的净距（米）；背靠背排型里这是两组之间的观众通道，背面之间的接缝是固定值，不随本参数变化。' },
+  { recipeKey: 'aisle-m', configKey: 'aisleM', label: '中央通道', unit: 'm', meaning: '单元阵列中间那条纵向通道的净宽（米）；排型不支持中央通道时不提供本参数。' },
+  { recipeKey: 'inset-m', configKey: 'insetM', label: '分区内部退距', unit: 'm', meaning: '内容离分区边的内部退距（米）；与场地退线、道路宽度不是一回事。' },
+];
+
+/** 按配方参数 key 取空间参数定义。 */
+export function spatialParam(recipeKey: string): SpatialParamSpec | undefined {
+  return SPATIAL_PARAMS.find(spec => spec.recipeKey === recipeKey);
+}
+
 /** 参数定义：类型、单位、范围、是否可推算、设计默认值及依据（计划 §5）。 */
 export type ParamUnit = 'person' | 'm2' | 'm' | 'count' | 'ratio';
 export interface ParamDef {
@@ -259,6 +345,8 @@ export interface ZoneRecipeDef {
   };
   /** 最小边长（米）。 */
   minSideM: number;
+  /** 这个分区消费哪一种数量目标（不声明 = 不消费全场数量目标）。 */
+  quantity?: QuantityChannel;
   note?: string;
 }
 
@@ -381,7 +469,8 @@ export interface ZoneReport {
   coreAreaM2: number;
   netAreaM2: number;
   pavedM2: number;
-  access: 'connected' | 'unconnected';
+  /** 接入判定：connected=已走通；unconnected=几何断开；unknown-basis=依据不足（待核对，不是合规失败）。 */
+  access: 'connected' | 'unconnected' | 'unknown-basis';
   completion: ZoneCompletion;
   gaps: string[];
 }
@@ -476,6 +565,8 @@ export interface ZoneRequest {
   position?: string;
   /** 直接点名配方 id。 */
   recipe?: string;
+  /** 这个分区的明确数量目标（单位由该分区的「数量」参数决定）。 */
+  count?: number;
 }
 
 export interface EventLayoutInput {
@@ -490,6 +581,8 @@ export interface EventLayoutInput {
   excluded?: string[];
   /** 用户 / 模型点名的分区；为空按活动配方默认。 */
   zoneRequests?: ZoneRequest[];
+  /** 数量需求的统一解析结果（唯一适配器的输出）；缺省时只认 activity.params。 */
+  quantity?: QuantityResolution;
   /** 「先只分区」：只交付分区范围。 */
   zoneOnly?: boolean;
   /** 「不要新铺地面」。 */

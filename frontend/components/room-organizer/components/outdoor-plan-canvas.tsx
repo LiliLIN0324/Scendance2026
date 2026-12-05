@@ -1,9 +1,11 @@
 'use client';
 import { samePlanContent } from '../lib/outdoor-project-store';
-import { computeSmartZoneLayout, parseSmartZoneState, withRecipeZoneRules, type SmartZoneRule, type SmartZoneState } from '../lib/smart-zone-layout';
-import { getLoadedRecipeCatalog, loadRecipeCatalog } from '../lib/event-recipes/registry';
+import { computeSmartZoneLayout, parseSmartZoneState, withRecipeZoneRules, type SmartZoneRule, type SmartZoneState, type SmartZoneStats } from '../lib/smart-zone-layout';
+import { ACTIVITY_RECIPES, activityById, detectActivity, getLoadedRecipeCatalog, loadRecipeCatalog } from '../lib/event-recipes/registry';
 import SmartZoneControls from './smart-zone-controls';
 import { isSmartZoneMaterialChoice } from '../lib/smart-zone-material';
+import { groundSurfacesReady, resolveZoneGroundSurface, subscribeGroundImages, withRecommendedZoneGround } from '../lib/ground-materials';
+import ZoneGroundControls from './zone-ground-controls';
 import {
   commitPlanHistory,
   PLAN_HISTORY_LIMIT,
@@ -29,8 +31,8 @@ import {
   parkingLayoutFits,
   shiftParkingLayout,
   type AutoParkingResult,
-  type ParkingStall,
 } from '../lib/parking-auto-layout';
+import { parkingPlanProposal } from '../lib/parking-plan-proposal';
 
 import type { BackendSession } from '@/lib/backend-session';
 import { resolveProjectScope } from '@/lib/project-scope';
@@ -231,7 +233,7 @@ import {
   PLANNING_NEXT_LABEL,
   PLANNING_NODE_KIND_KEYWORDS,
   PLANNING_ROUTE_KEYWORDS,
-  PLANNING_ZONE_KEYWORDS,
+  planningZoneEntries,
   nextCustomZoneName,
   planningBlockAliasMatches,
   planningEntryMatches,
@@ -510,7 +512,6 @@ import {
   planRouteKinds,
   routeCarrier,
   planZoneSemanticLabels,
-  planZoneSemantics,
   type PlanAnnotation,
   type PlanFacility,
   type PlanLevel,
@@ -553,6 +554,7 @@ interface View {
 export interface OutdoorPlanCanvasProps {
   generationProjectId?: string;
   plan: SitePlanData;
+  activityType?: string | null;
   /** 图源：默认 OSM 街道（公开免费）。天地图两档线上浏览器直连 / 本机走 3199 代理。 */
   source?: CanvasBasemapSource;
   initialView?: Partial<View>;
@@ -1572,6 +1574,11 @@ export interface OutdoorPlanCanvasHandle {
   focusDesignScope(): void;
   /** V-2d：应用流线提案（合并 routes/nodes 进 plan，commitPlan 可撤销）；空提案回 false。 */
   applyWorkflowPlan(next:SitePlanData,expected:string,rules?:SmartZoneState):boolean;
+  /**
+   * 2026-12-05 C4：把一台车按当前停车参数整笔落盘——车位、车道与出入口接入车道同一笔。
+   * 画布内的「应用」按钮走同一条路；这里给外部（3D 桥、测试）同一个入口。
+   */
+  applyParkingLayout(vehicleId:string):boolean;
   openFacilityUpload(id:string):boolean;
   applyVenue(anchor: NonNullable<SitePlanData['anchor']>, boundary: SitePlanData['boundary']): boolean;
   /**
@@ -1799,6 +1806,7 @@ function StrokeGlyph({ style }: { style: 'solid' | 'dashed' | 'dotted' | 'none' 
 
 export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, OutdoorPlanCanvasProps>(function OutdoorPlanCanvas({
   plan,
+  activityType,
   source = 'amap-streets',
   base = 'map',
   initialView,
@@ -1929,12 +1937,46 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   }
 
   function smartZonePreview() {
-    const preview = zoneDragPreviewRef.current;
-    const rule = preview && smartZoneRulesRef.current[preview.zoneId];
-    if (!preview || !rule || layerBlockedReason('facility')) return null;
-    const zone = planRef.current.zones.find(item => item.id === preview.zoneId);
-    if (!zone || zonePolygonIssue(zone, preview.polygon, planRef.current)) return null;
-    return smartZoneResult(planRef.current, zone.id, preview.polygon, rule);
+    // 2026-12-05 C3：两种预览共用这一条路——拖分区边界时的预览，和参数自动预览。
+    // 参数预览只改规则不改区界；拖拽预览只改区界不改规则。
+    const drag = zoneDragPreviewRef.current;
+    if (drag) {
+      const rule = smartZoneRulesRef.current[drag.zoneId];
+      if (!rule || layerBlockedReason('facility')) return null;
+      const zone = planRef.current.zones.find(item => item.id === drag.zoneId);
+      if (!zone || zonePolygonIssue(zone, drag.polygon, planRef.current)) return null;
+      return smartZoneResult(planRef.current, zone.id, drag.polygon, rule);
+    }
+    const draft = smartZoneDraftRef.current;
+    if (!draft || layerBlockedReason('facility')) return null;
+    const zone = planRef.current.zones.find(item => item.id === draft.zoneId);
+    if (!zone) return null;
+    return smartZoneResult(planRef.current, zone.id, zone.polygon, draft.rule);
+  }
+
+  /** 这一版候选的实算结果（件数 / 保留 / 越界 / 上限 + 配方完整报告）：面板直接显示。 */
+  function smartZoneDraftStats(zoneId: string, rule: SmartZoneRule): SmartZoneStats {
+    const zone = planRef.current.zones.find(item => item.id === zoneId);
+    if (!zone) return { count: 0, preserved: 0, outside: 0, limited: true };
+    return smartZoneResult(planRef.current, zone.id, zone.polygon, rule).stats;
+  }
+
+  /**
+   * 2026-12-05 C3：参数自动预览的落点——只画，不写方案、不进撤销历史。
+   * 正式落盘仍然只有「应用」那一笔。
+   */
+  function previewSmartZone(zoneId: string, rule: SmartZoneRule | null): void {
+    if (!rule) {
+      if (smartZoneDraftRef.current?.zoneId === zoneId) {
+        smartZoneDraftRef.current = null;
+        setSmartZoneDraft(null);
+        draw();
+      }
+      return;
+    }
+    smartZoneDraftRef.current = { zoneId, rule };
+    setSmartZoneDraft({ zoneId, rule });
+    draw();
   }
 
   function smartZoneSnapshotRules(snapshot: SitePlanData): SmartZoneState {
@@ -2117,7 +2159,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   // 2026-11-12 活动包物件预设：动线（颜色/名称/线型）、分区（颜色/名称）、人员点位色。
   // setMode 统一清空；pickPackEntry 在切模式之后写入。
   const routePresetRef = useRef<{ id?: string; kind: PlanningRouteKind; color?: string; name?: string; carrier?: 'walk' | 'trolley' | 'vehicle' | 'mixed' } | null>(null);
-  const zonePresetRef = useRef<{ color?: string; name?: string } | null>(null);
+  const zonePresetRef = useRef<{ color?: string; name?: string; catalogKey?: string; purpose?: PlanZone['purpose'] } | null>(null);
   /**
    * 2026-12-01 用户：「分区可以紧凑一些…很多分区会有自定义的名字」。
    * customZoneArmed = 这一片是从「自定义」那一格进的；画完先落在 reserved 语义 + 中性色，
@@ -2334,6 +2376,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   const boundaryLockHoverRef = useRef(false);
   const zoneDragPreviewRef = useRef<{ zoneId: string; polygon: PlanPoint[] } | null>(null);
   /**
+   * 2026-12-05 C3：参数自动预览的草稿（规则）。只用于画预览，不进方案、不进历史；
+   * 「应用」才落盘，「取消预览」只撤草稿。
+   */
+  const [smartZoneDraft, setSmartZoneDraft] = useState<{ zoneId: string; rule: SmartZoneRule } | null>(null);
+  const smartZoneDraftRef = useRef<{ zoneId: string; rule: SmartZoneRule } | null>(null);
+  /**
    * 2026-11-18 用户：「这个里面的分区和外面的用地红线，我希望也有缩放功能，而不只是点的编辑挪动」。
    * 角柄缩放会话（分区 / 用地红线各一条）：base 是按下那一刻的已提交形状，bounds 是它的外接矩形，
    * 拖拽中只更新预览（zoneDragPreviewRef / previewRingRef），松手才 commitPlan（一条 undo）。
@@ -2401,6 +2449,13 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   // P2-h 物件库：549 件 OnePlan 贴纸（左栏第三个页签）。清单 440 KB，只在挂载时拉一次。
   const [libraryAll, setLibraryAll] = useState<LibraryEntry[]>([]);
   const [libraryQuery, setLibraryQuery] = useState('');
+  const [catalogActivityId, setCatalogActivityId] = useState<string | null>(null);
+  const contextActivity = activityType ? activityById(activityType) ?? detectActivity(activityType) : null;
+  const selectedCatalogActivityId = catalogActivityId ?? contextActivity?.id ?? '';
+  useEffect(() => {
+    setCatalogActivityId(null);
+    if (modeRef.current === 'zone' && zonePresetRef.current?.catalogKey) setMode('view');
+  }, [activityType]);
   const [libraryStatus, setLibraryStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   // 2026-11-12 活动包：packs.json（物件级，6 包 203 件）+ 面板视图（树 / OnePlan marketplace 包浏览）。
   const [libraryPacks, setLibraryPacks] = useState<OneplanPacksFile['packs']>([]);
@@ -2661,6 +2716,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   };
   /** P2-j：选中的分区（画布上画顶点手柄，拖顶点改形）。 */
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [zoneInspectorSection, setZoneInspectorSection] = useState<'appearance' | 'layout'>('appearance');
+  useEffect(() => { setZoneInspectorSection('appearance'); }, [selectedZoneId, generationProjectId]);
   const [nodeIssues, setNodeIssues] = useState<PlanNodeIssue[]>([]);
   const [workerIssues, setWorkerIssues] = useState<PlanWorkerIssue[]>([]);
   const [historyCount, setHistoryCount] = useState(0);
@@ -4792,6 +4849,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
 
   // H4-b：OnePlan 贴纸是异步图片——加载完成/失败后补一次重绘，避免首帧缺图标后不再补画。
   useEffect(() => subscribeOneplanStickerLoads(() => draw()), [draw]);
+  useEffect(() => subscribeGroundImages(() => draw()), [draw]);
 
   // H4-b：规划变化时预取本屏用到的贴纸（失败静默，绘制时回落到既有 Lucide 图标）。
   useEffect(() => {
@@ -5566,7 +5624,16 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
 
   // 舞台合成截图：底图+业务层两张 device 像素画布 1:1 叠进离屏画布，先铺纸底
   // （JPEG 无透明通道，空底图直接 encode 会透成黑底），再走 encodeStageCover 出封面。
+
+  function groundReadyForCapture(): boolean {
+    if (groundSurfacesReady(planRef.current.zones.map(resolveZoneGroundSurface), 'albedo')) return true;
+    setEditMessage('铺地贴图尚未就绪，未生成图片');
+    return false;
+  }
+
   function captureStageImage(): string | null {
+    if (!groundReadyForCapture()) return null;
+    draw();
     const baseCanvas = baseCanvasRef.current, planCanvas = planCanvasRef.current;
     if (!baseCanvas || !planCanvas) return null;
     const width = baseCanvas.width || planCanvas.width, height = baseCanvas.height || planCanvas.height;
@@ -5586,7 +5653,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   // 不写依赖数组：每次渲染重建，句柄永远拿到当帧的闭包（这些函数都读 ref，成本可忽略）。
   useImperativeHandle(ref, () => ({
     zoomBy: (direction: 1 | -1) => zoomBy(direction),
-    captureImage: () => planCanvasRef.current?.toDataURL('image/png') ?? null,
+    captureImage: () => {
+      if (!groundReadyForCapture()) return null;
+      draw();
+      return planCanvasRef.current?.toDataURL('image/png') ?? null;
+    },
     captureStageImage: () => captureStageImage(),
     undo: () => undoPlan(),
     redo: () => redoPlan(),
@@ -5715,8 +5786,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         nextScope: next.designScope,
       });
       const applied = scope ? { ...next, designScope: scope } : next;
-      if (samePlanContent(current, applied)) return true;
-      if(!commitPlan(applied, true, venueSwitch, rules ?? smartZoneRulesRef.current))return false;
+      const appliedRules = rules ?? smartZoneRulesRef.current;
+      // 2026-12-05 C1 / V29：实体没变、但规则变了（只改配方参数、只改分区规则）也是一次真实变更。
+      // 原来这里只看「内容相同就返回」，参数改了却不落盘：撤销/重做也恢复不了那一版。
+      if (samePlanContent(current, applied) && samePlanContent(appliedRules, smartZoneRulesRef.current)) return true;
+      if(!commitPlan(applied, true, venueSwitch, appliedRules))return false;
       // 2026-12-02 用户实测「换场后按撤销没退回旧场」：换场是一整笔，撤销栈顶必须是换场前的现场
       // （旧锚点、旧分区、旧流线）。旧坐标系里的历史换场后本来也用不了，直接收成一格；
       // 随后底图/属性回灌只走 adoptPlan，不会再把这格挤成「撤了等于没撤」。
@@ -5724,6 +5798,29 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       setEditMessage('已应用当前对话提案，可整批撤销。');draw();return true;
     },
     openFacilityUpload:id=>{if(!planRef.current.facilities.some(f=>f.id===id))return false;setMode('select');selectFacility(id);if(selectionPanelOnRef.current)setInspectorPanel('selection',true);requestAnimationFrame(()=>glbImportInputRef.current?.click());return true;},
+    /**
+     * 2026-12-05 C4：把一台车按当前停车参数整笔落盘（车位 + 车道 + 出入口接入车道）。
+     * 与画布里的「应用」按钮同一条路：不另起一套算法，也不只写车辆点位。
+     */
+    applyParkingLayout: (vehicleId: string) => {
+      const vehicle = (planRef.current.vehicles ?? []).find((item) => item.id === vehicleId);
+      if (!vehicle) return false;
+      const area = vehicleParkingArea(vehicle);
+      if (!area) {
+        setEditMessage('这台车不在任何分区 / 红线里，排不了。');
+        return false;
+      }
+      const spec = vehicleStallSpec(vehicle.type);
+      const layout = autoParkingLayout({
+        area: area.ring,
+        stall: spec.stall,
+        aisleM: spec.aisleM,
+        angleDeg: vehicleParkAngle,
+        setbackM: vehicleSetbackM,
+        entrance: vehicleEntrance(vehicle),
+      });
+      return commitParkingStalls(vehicle, layout, `已按当前参数排布 ${layout.stalls.length} 个车位与 ${layout.aisles.length} 条车道（一条撤销）。`);
+    },
     applyVenue: (anchor, boundary) => {
       if (!checkBoundaryRing(boundary).ok) return false;
       // 2026-11-16 用户定稿「换场地就是新场地」：锚点真挪了，旧草稿的分区/设施/流线/点位/人员整批删掉，
@@ -6754,11 +6851,12 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       }
       commitPlan({
         ...current,
-        zones: [...current.zones, {
+        zones: [...current.zones, withRecommendedZoneGround({
           ...result.value,
           ...(zonePreset?.color ? { color: zonePreset.color } : {}),
+          ...(zonePreset?.purpose ? { purpose: zonePreset.purpose } : {}),
           ...activeLevelStamp(),
-        }],
+        })],
       });
       setMode('view');
       const hint = result.issues && result.issues.length > 0 ? `，注意：${result.issues.map(i => i.message).join('。')}` : '';
@@ -6774,7 +6872,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     }
   }
 
-  function updateZone(id: string, patch: Partial<Pick<PlanZone, 'name' | 'color' | 'opacity' | 'event' | 'environment'>>) {
+
+  function updateZone(id: string, patch: Partial<Pick<PlanZone, 'name' | 'color' | 'opacity' | 'event' | 'environment' | 'groundSurface'>>) {
     // 2026-11-20 审计 K3：属性写入同样受图层锁定/隐藏约束，别让左栏绕过画布上的锁。
     if (refuseEntityWrite('zone')) return;
     const current = planRef.current;
@@ -7055,6 +7154,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
   /** 分区多边形改完要守住三条：形状合法、仍在场地边界内、不与别的分区重叠。 */
   function setSmartZoneRule(zoneId: string, rule: SmartZoneRule | null): boolean {
     if (refuseEntityWrite('zone') || refuseEntityWrite('facility')) return false;
+    // 应用或转手动后撤掉预览草稿：预览不该留着冒充已落盘。
+    if (smartZoneDraftRef.current?.zoneId === zoneId) {
+      smartZoneDraftRef.current = null;
+      setSmartZoneDraft(null);
+    }
     const current = planRef.current;
     const zone = current.zones.find(item => item.id === zoneId);
     if (!zone) return false;
@@ -7160,9 +7264,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       return;
     }
     if (entry.placeKind === 'area') {
-      zonePresetRef.current = { ...(entry.color ? { color: entry.color } : {}), name: entry.nameZh };
       setZoneSemantic('reserved');
       setMode('zone');
+      zonePresetRef.current = { ...(entry.color ? { color: entry.color } : {}), name: entry.nameZh };
       setEditMessage(`画「${entry.nameZh}」，单击加点，点回起点闭合。Esc 结束。`);
       draw();
       return;
@@ -7699,8 +7803,8 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const pick = <T,>(block: PlanningCatalogBlock, items: readonly T[], matches: (item: T) => boolean): readonly T[] =>
       hitBlock(block) ? items : items.filter(matches);
 
-    const zoneItems = pick('zone', planZoneSemantics, s =>
-      planningEntryMatches({ label: planZoneSemanticLabels[s], keywords: `${PLANNING_ZONE_KEYWORDS[s] ?? ''} ${s}` }, libraryQuery));
+    const zoneItems = pick('zone', planningZoneEntries(selectedCatalogActivityId), entry =>
+      planningEntryMatches(entry, libraryQuery));
     const nodeKindItems = pick('entrance', NODE_KIND_OPTIONS, option =>
       planningEntryMatches({ label: option.label, keywords: `${PLANNING_NODE_KIND_KEYWORDS[option.kind] ?? ''} ${option.kind}` }, libraryQuery));
     const entranceIconItems = pick('entrance', libraryEntranceIcons, entry =>
@@ -7921,46 +8025,59 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         count: zoneItems.length,
         body: (
           <>
-            {/* 2026-12-01 用户：「分区可以紧凑一些」「点哪个选哪个」——
-                十类铺成三列瓦片，格子里只有色点与类名，不报片数（数字不是统计，没用）。
-                单选：点哪一格就举着那一类去画，换一格自动切过去，同一格再点取消。 */}
+            <select
+              aria-label="分区活动类型"
+              value={selectedCatalogActivityId}
+              onChange={event => {
+                setCatalogActivityId(event.target.value);
+                if (modeRef.current === 'zone') setMode('view');
+              }}
+              style={{ width: '100%', minHeight: 32, marginBottom: PLANNING_SPACING.xs, padding: '4px 8px',
+                border: `1px solid ${PLANNING_SURFACE.fieldBg}`, borderRadius: PLANNING_RADIUS.sm,
+                background: PLANNING_SURFACE.panelBg, color: PLANNING_SURFACE.panelText, colorScheme: 'var(--plan-scheme, light)', font: 'inherit' }}
+            >
+              <option value="">通用分区</option>
+              {[...ACTIVITY_RECIPES.values()].map(activity => <option key={activity.id} value={activity.id}>{activity.label}</option>)}
+            </select>
             <div role="group" aria-label="分区" style={tileGridStyle}>
-              {zoneItems.map(s => {
-                const zoneActive = mode === 'zone' && zoneSemantic === s;
+              {zoneItems.map(entry => {
+                const zoneActive = mode === 'zone' && !customZoneArmed && (zonePresetRef.current?.catalogKey
+                  ? zonePresetRef.current.catalogKey === entry.key
+                  : !zonePresetRef.current && !selectedCatalogActivityId && zoneSemantic === entry.semantic);
                 return <button
-                  key={`zone-${s}`}
+                  key={`zone-${entry.key}`}
                   type="button"
-                  data-testid={`catalog-zone-${s}`}
+                  data-testid={`catalog-zone-${entry.key}`}
                   aria-pressed={zoneActive}
-                  title={planZoneSemanticLabels[s]}
+                  title={entry.label}
                   onClick={() => armOrDisarm(zoneActive, () => {
                     customZoneArmedRef.current = false;
                     setCustomZoneArmed(false);
-                    setZoneSemantic(s);
+                    setZoneSemantic(entry.semantic);
                     startAreaTool('zone');
+                    zonePresetRef.current = { catalogKey: entry.key, ...(selectedCatalogActivityId ? { name: entry.label } : {}),
+                      ...(entry.purpose ? { purpose: entry.purpose } : {}) };
                   })}
                   style={{ ...catalogTileStyle(zoneActive), justifyContent: 'flex-start' }}
                 >
-                  <span aria-hidden style={{ width: 8, height: 8, flex: '0 0 auto', borderRadius: 3, background: PLANNING_ZONE_COLORS[s] }} />
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{planZoneSemanticLabels[s]}</span>
+                  <span aria-hidden style={{ width: 8, height: 8, flex: '0 0 auto', borderRadius: 3, background: PLANNING_ZONE_COLORS[entry.semantic] }} />
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.label}</span>
                 </button>;
               })}
-              {/* 第 11 格：不属于这十类的区域。契约只有十个语义，所以落 reserved + 自定义名字 + 中性色，
-                  不扩枚举（要新语义得单独改 site-plan 契约）。 */}
               <button
                 type="button"
                 data-testid="catalog-zone-custom"
                 aria-pressed={mode === 'zone' && customZoneArmed}
-                title="画一片不属于这十类的区域，画完就地命名"
+                title="画一片区域，画完就地命名"
                 onClick={() => {
                   const zoneActive = mode === 'zone' && customZoneArmed;
                   armOrDisarm(zoneActive, () => {
                     const nextName = nextCustomZoneName(plan.zones.map(zone => zone.name));
-                    zonePresetRef.current = { name: nextName, color: PLANNING_ZONE_COLORS.reserved };
                     customZoneArmedRef.current = true;
                     setCustomZoneArmed(true);
                     setZoneSemantic('reserved');
                     startAreaTool('zone');
+                    zonePresetRef.current = { name: nextName, color: PLANNING_ZONE_COLORS.reserved };
                   });
                 }}
                 style={{ ...catalogTileStyle(mode === 'zone' && customZoneArmed), borderStyle: 'dashed', justifyContent: 'center', color: PLANNING_TEXT.muted }}
@@ -9035,36 +9152,45 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     draw();
   }
 
-  /** 把一片预览车位一次性落库（一条撤销），原来的单台车被取代。 */
-  function commitParkingStalls(vehicle: PlanVehicle, stalls: readonly ParkingStall[], note: string) {
-    if (refuseEntityWrite('vehicle')) return;
-    if (stalls.length === 0) {
-      setEditMessage('这片区域排不下车位。');
-      return;
-    }
-    const copies: PlanVehicle[] = stalls.map((slot, index) => {
-      const zoneId = inferZoneIdAt(slot.position, planRef.current.zones);
-      return {
-        ...vehicle,
-        id: newEntityId(`vlot${index}`),
-        count: 1,
-        position: slot.position,
-        rotationDeg: slot.rotationDeg,
-        notes: vehicle.notes ?? '',
-        ...(zoneId !== undefined ? { zoneId } : {}),
-      };
+  /**
+   * 把一次停车排布整笔落库（一条撤销）：车位、车道与出入口接入车道是同一笔。
+   * 2026-12-05 C4：原来这里只写车辆点位，车道与入口连接只活在预览里——
+   * 刷新、撤销、切流线显隐之后就消失了，方案里只剩一堆孤零零的车位。
+   */
+  function commitParkingStalls(vehicle: PlanVehicle, layout: AutoParkingResult, note: string): boolean {
+    // 道路层也要有写权限：只验车辆层不够，路层锁着就不能写进车道。
+    if (refuseEntityWrite('vehicle') || refuseEntityWrite('route')) return false;
+    const current = planRef.current;
+    const proposal = parkingPlanProposal({
+      layout,
+      source: vehicle,
+      existingVehicleCount: (current.vehicles ?? []).length,
+      existingRouteCount: current.routes.length,
+      existingRouteIds: current.routes.map((route) => route.id),
+      resolveZoneId: (position) => inferZoneIdAt(position, current.zones),
+      ...activeLevelStamp(),
     });
-    if (!commitPlan({
-      ...planRef.current,
-      vehicles: [...(planRef.current.vehicles ?? []).filter(item => item.id !== vehicle.id), ...copies],
-    })) return;
+    if (!proposal.ok) {
+      // 半笔提交不允许：放不下或超上限就整笔不落盘，原来的单车保留。
+      setEditMessage(proposal.gaps.join(' '));
+      return false;
+    }
+    const owned = new Set(proposal.routeIds);
+    const next: SitePlanData = {
+      ...current,
+      vehicles: [...(current.vehicles ?? []).filter((item) => item.id !== vehicle.id), ...proposal.vehicles],
+      // 同一版重复应用时替换自己那几条道路；用户自己画的 road 一律不动。
+      routes: [...current.routes.filter((route) => !owned.has(route.id)), ...proposal.routes],
+    };
+    if (!commitPlan(next)) return false;
     setParkingDraft(null);
     parkingDraftRef.current = null;
     parkingBaseRef.current = null;
     setParkingDraftCount(0);
-    selectVehicle(copies[0]!.id);
+    selectVehicle(proposal.vehicles[0]!.id);
     setEditMessage(note);
     draw();
+    return true;
   }
 
   /** 预览 → 应用：用拖动后的位置落库（画布上看到什么就落什么）。 */
@@ -9076,10 +9202,11 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
     const parts = [
       `${layout.angleDeg}° 车位`,
       layout.singleRow ? '单排贴边' : `${layout.bands} 对双排`,
+      layout.aisles.length ? `车道 ${layout.aisles.length} 条` : '',
       layout.driveway ? '已接入出入口' : '',
       `共 ${layout.stalls.length} 个`,
     ].filter(Boolean);
-    commitParkingStalls(vehicle, layout.stalls, `${parts.join('，')}，一条撤销。`);
+    commitParkingStalls(vehicle, layout, `${parts.join('，')}，一条撤销。`);
   }
 
   /**
@@ -13976,8 +14103,25 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         ×
                       </button>
                     </div>
+                    <style>{`
+                      .sc-zone-inspector-nav { display: flex; gap: 8px; margin-top: 8px; border-bottom: 1px solid var(--hair); }
+                      .sc-zone-inspector-nav button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; flex: 1; padding: 4px 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+                      .sc-zone-inspector-nav button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+                      .sc-zone-inspector-nav button:hover { background: var(--plane); }
+                      .sc-zone-inspector-nav button:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: -2px; }
+                    `}</style>
+                    <div className="sc-zone-inspector-nav" role="group" aria-label="分区属性分类">
+                      <button type="button" aria-pressed={zoneInspectorSection === 'appearance'} aria-controls={`zone-appearance-${zone.id}`} onClick={() => setZoneInspectorSection('appearance')}>
+                        <MaterialSymbol name="palette" size={16} aria-hidden />外观
+                      </button>
+                      <button type="button" aria-pressed={zoneInspectorSection === 'layout'} aria-controls={`zone-layout-${zone.id}`} onClick={() => setZoneInspectorSection('layout')}>
+                        <MaterialSymbol name="grid_view" size={16} aria-hidden />布置
+                      </button>
+                    </div>
+                    <div id={`zone-layout-${zone.id}`} hidden={zoneInspectorSection !== 'layout'}>
                     <SmartZoneControls
                       key={`${generationProjectId ?? 'local'}:${zone.id}`}
+                      active={zoneInspectorSection === 'layout'}
                       zoneName={zone.name}
                       {...(smartZoneRules[zone.id] ? { rule: smartZoneRules[zone.id] } : {})}
                       choices={smartZoneChoices}
@@ -13988,9 +14132,15 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                       limited={smartZoneLiveStats?.zoneId === zone.id ? smartZoneLiveStats.limited : selectedSmartStats?.limited ?? false}
                       onApply={rule => setSmartZoneRule(zone.id, rule)}
                       onDisable={() => setSmartZoneRule(zone.id, null)}
+                      onPreview={rule => previewSmartZone(zone.id, rule)}
+                      {...(smartZoneDraft?.zoneId === zone.id
+                        ? { preview: smartZoneDraftStats(zone.id, smartZoneDraft.rule) }
+                        : {})}
                     />
-                    <label style={zoneRowStyle} title="这条分区服务哪场活动，填了就显示在图上。">
-                      事件
+                    </div>
+                    <div id={`zone-appearance-${zone.id}`} hidden={zoneInspectorSection !== 'appearance'}>
+                    <label style={zoneRowStyle} title="活动名称">
+                      <MaterialSymbol name="assignment" size={16} aria-hidden />
                       <ZoneEventInput key={`${resolveProjectScope(generationProjectId)}:${zone.id}`} name={zone.name}
                         value={zone.event}
                         onCommit={value => updateZone(zone.id, { event: value })}
@@ -14017,7 +14167,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         })}
                       </span>
                     </div>
-                    <label style={zoneRowStyle}>
+                    <ZoneGroundControls
+                      zoneName={zone.name}
+                      value={resolveZoneGroundSurface(zone)}
+                      disabled={readOnly || layerBlockedReason('zone') !== null}
+                      onChange={groundSurface => updateZone(zone.id, { groundSurface })}
+                    />
+                    {resolveZoneGroundSurface(zone) === null && (
+                      <label style={zoneRowStyle}>
                       透明度
                       <input
                         aria-label={`分区「${zone.name}」透明度`}
@@ -14030,8 +14187,9 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                         style={{ flex: 1 }}
                       />
                       <span style={{ width: 28, textAlign: 'right', opacity: 0.8 }}>{Math.round((zone.opacity ?? PLANNING_ZONE_OPACITY.default) * 100)}%</span>
-                    </label>
-                    {/* 2026-12-01：分区删除也收到属性卡里（对话卡不再挂删除）——删完走同一条 commitPlan，可撤销。 */}
+                      </label>
+                    )}
+                    </div>
                     <div style={{ ...zoneRowStyle, justifyContent: 'flex-end' }}>
                       <button
                         type="button"
@@ -16765,16 +16923,18 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
         {/* 2026-11-11 OnePlan Placed Objects 镜像：头部计数 + 按类型分组的文件夹树。
             旧「图层栈与编辑/浏览/撤销/提示」清理掉——撤销走右栏工具排，浏览回 Esc，
             放置工具全在规划页签（场地范围/分区/出入口/室内构件/路线/工作人员），本页签只管「画了什么」。 */}
-        <button
-          type="button"
-          onClick={() => setPanelOpen(open => !open)}
-          style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, width: '100%', padding: '3px 4px', borderRadius: PLANNING_RADIUS.sm, color: PLANNING_SURFACE.panelText, fontWeight: 600 }}
-          aria-expanded={panelOpen}
-        >
-          <LibraryFooterIcon size={PLANNING_ICON_SIZES.legend} aria-hidden color={PLANNING_SURFACE.panelText} />
-          <span style={{ flex: 1 }}>已放置物件</span>
-          <span aria-hidden style={{ fontSize: PLANNING_TYPOGRAPHY.hint }}>{panelOpen ? '▾' : '▸'}</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs }}>
+          <button
+            type="button"
+            onClick={() => setPanelOpen(open => !open)}
+            style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, flex: 1, minWidth: 0, padding: '3px 4px', borderRadius: PLANNING_RADIUS.sm, color: PLANNING_SURFACE.panelText, fontWeight: 600 }}
+            aria-expanded={panelOpen}
+          >
+            <LibraryFooterIcon size={PLANNING_ICON_SIZES.legend} aria-hidden color={PLANNING_SURFACE.panelText} />
+            <span style={{ flex: 1 }}>已放置物件</span>
+            <span aria-hidden style={{ fontSize: PLANNING_TYPOGRAPHY.hint }}>{panelOpen ? '▾' : '▸'}</span>
+          </button>
+        </div>
         {panelOpen && (
           <>
             {/* 全局行：浏览 + 撤销——只在独立工作台（无宿主、浮窗形态）保留；
@@ -16859,6 +17019,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
               const layerCount = levelFolders.reduce((sum, folder) => sum + folder.rows.length, 0);
               return (
                 <div key={layerKey} style={{ marginTop: PLANNING_SPACING.xs }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs }}>
                   <button
                     type="button"
                     data-testid={isActive ? 'placed-folder-layer' : `placed-folder-layer-${level.id}`}
@@ -16866,7 +17027,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                     aria-expanded={layerOpen}
                     title={`展开/收起${level.name}`}
                     onClick={() => setOpenFolders(prev => ({ ...prev, [layerKey]: !layerOpen }))}
-                    style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, width: '100%', padding: '3px 4px', borderRadius: PLANNING_RADIUS.sm, color: PLANNING_SURFACE.panelText, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600 }}
+                    style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, flex: 1, minWidth: 0, padding: '3px 4px', borderRadius: PLANNING_RADIUS.sm, color: PLANNING_SURFACE.panelText, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 600 }}
                   >
                     <span aria-hidden style={{ fontSize: PLANNING_TYPOGRAPHY.hint, width: 10 }}>{layerOpen ? '▾' : '▸'}</span>
                     <span aria-hidden style={{ width: 16, height: 16, flex: '0 0 auto', borderRadius: 4, background: isActive ? '#5b6f7c' : '#8794a0', boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.55)' }} />
@@ -16874,6 +17035,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
                     {isActive && <span style={{ opacity: 0.6, fontSize: PLANNING_TYPOGRAPHY.hint, fontWeight: 400 }}>当前</span>}
                     <span style={{ opacity: 0.6, fontSize: PLANNING_TYPOGRAPHY.row, fontWeight: 400 }}>{layerCount}</span>
                   </button>
+                  </div>
                   {layerOpen && (
                     <>
             {/* 按类型分组的文件夹树（OnePlan folders tree）：文件夹行尾收编可见性/锁定

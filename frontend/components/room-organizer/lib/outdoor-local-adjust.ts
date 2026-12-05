@@ -223,6 +223,19 @@ export function applyLocalAdjust(
     return { plan, movedIds: [], conflicts: 0, affectedZones: [], note: "选中的对象已不在画布上，没有移动。" };
   }
 
+  // 单件锁在执行器这一层也要拦：界面上没检查到不等于链路没失守。
+  // 组里只要有一件被锁住，这一整组都不移动——不能只挪没锁的那几件再报「整组成功」。
+  const locked = selected.filter((facility) => facility.locked);
+  if (locked.length) {
+    return {
+      plan,
+      movedIds: [],
+      conflicts: 0,
+      affectedZones: [],
+      note: `选中组里有 ${locked.length} 件被单独锁定，整组没有移动。`,
+    };
+  }
+
   const centroid = selected.reduce(
     (acc, facility) => ({ x: acc.x + facility.position.x / selected.length, y: acc.y + facility.position.y / selected.length }),
     { x: 0, y: 0 },

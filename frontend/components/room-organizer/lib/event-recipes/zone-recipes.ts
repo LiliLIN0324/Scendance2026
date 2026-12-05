@@ -14,19 +14,22 @@
  *   「按面积 ÷ 2㎡ 估容量」的存量提示，和实际椅数对不上。
  */
 
-import type {
-  ActivityCondition,
-  CapacityExpr,
-  ComponentFacing,
-  ComponentPlacement,
-  ComponentSpec,
-  GroundSpec,
-  LayoutStrategy,
-  ParamDef,
-  QuantityExpr,
-  RecipeCategory,
-  ZoneRecipeDef,
-  ZoneShape,
+import {
+  SPATIAL_PARAMS,
+  type ActivityCondition,
+  type CapacityExpr,
+  type ComponentFacing,
+  type ComponentPlacement,
+  type ComponentSpec,
+  type GroundSpec,
+  type LayoutStrategy,
+  type ParamDef,
+  type QuantityChannel,
+  type QuantityExpr,
+  type RecipeCategory,
+  type SpatialParamKey,
+  type ZoneRecipeDef,
+  type ZoneShape,
 } from './types';
 import type { PlanZone } from '../../../../../supabase/functions/_shared/site-plan';
 
@@ -54,9 +57,17 @@ const perNetM2 = (n: number): QuantityExpr => ({ max: [1, { ceilDiv: [{ area: 'n
 const atLeast = (min: number, expr: QuantityExpr): QuantityExpr => ({ max: [min, expr] });
 
 /** 「件数」参数：0 = 按面积排满；>0 = 指定件数（排不下时如实报差额）。 */
-const countParam = (max: number, basis: string): ParamDef => ({
-  key: 'count', label: '数量', unit: 'count', min: 0, max, designDefault: 0, derivable: true, basis,
+const countParam = (max: number, basis: string, label = '数量'): ParamDef => ({
+  key: 'count', label, unit: 'count', min: 0, max, designDefault: 0, derivable: true, basis,
 });
+/**
+ * 空间参数：标签与单位取自 SPATIAL_PARAMS（普通智能分区那一侧同一套含义）。
+ * 设计默认值就是配方原本写死的那个值——不提供参数时几何一点不变。
+ */
+const spatialParam = (key: SpatialParamKey, designDefault: number, basis: string): ParamDef => {
+  const spec = SPATIAL_PARAMS.find(item => item.configKey === key)!;
+  return { key: spec.recipeKey, label: spec.label, unit: 'm', min: 0, max: 20, designDefault, derivable: false, basis };
+};
 /** 「人均净面积」参数：站立 / 集结类活动面的密度。 */
 const densityParam = (designDefault: number, min: number, basis: string): ParamDef => ({
   key: 'density', label: '人均净面积', unit: 'm2', min, max: 10, designDefault, derivable: true, basis,
@@ -87,6 +98,8 @@ interface ZoneInput {
   m2PerPerson?: number;
   maxShare?: number;
   minSideM?: number;
+  /** 这个分区消费哪一种数量目标。 */
+  quantity?: QuantityChannel;
   note?: string;
 }
 
@@ -124,6 +137,7 @@ function zone(input: ZoneInput): ZoneRecipeDef {
       ...(input.maxShare !== undefined ? { maxShare: input.maxShare } : {}),
     },
     minSideM: input.minSideM ?? 3,
+    ...(input.quantity ? { quantity: input.quantity } : {}),
     ...(input.note ? { note: input.note } : {}),
   };
 }
@@ -239,7 +253,13 @@ const LIST: readonly ZoneRecipeDef[] = [
       c('handwash', false, perUnit(12), 'back-edge', 'front'),
       c('water-refill', false, 1, 'near-front-right', 'front'),
     ],
-    insetM: 1.5, params: [countParam(300, '桌数按同时在座人数可调；每桌座位数以组合里的真实椅数为准。')],
+    insetM: 1.5, params: [
+      countParam(300, '桌数按同时在座人数可调；每桌座位数以组合里的真实椅数为准。', '桌数'),
+      spatialParam('gapM', 1.2, '相邻餐桌左右之间的净距（米）。'),
+      spatialParam('rowGapM', 1.2, '前后两排餐桌之间的净距（米）。'),
+      spatialParam('aisleM', 3, '餐桌阵列中间那条纵向通道的净宽（米）。'),
+      spatialParam('insetM', 1.5, '就餐内容离分区边的内部退距（米）。'),
+    ],
     capacity: { kind: 'units', perUnit: 8, label: '座位' },
     minM2: 20, m2PerUnit: 14, m2PerPerson: 1.6, minSideM: 3.5,
     note: '容量按组合里的真实椅数计；perUnit 是缺省变体的座位数，换变体后以该组合的座位数为准。',
@@ -318,8 +338,14 @@ const LIST: readonly ZoneRecipeDef[] = [
       c('sign', true, 1, 'near-front-left', 'front'),
       c('light-tower', false, atLeast(1, { ceilDiv: [{ area: 'core' }, 800] })),
     ],
-    insetM: 1, params: [countParam(400, '摊位数按展商数可调；排距 3.2 m 是观众通道的设计假设。')],
+    insetM: 1, params: [
+      countParam(400, '摊位数按展商数可调；排距 3.2 m 是观众通道的设计假设。', '摊位数量'),
+      spatialParam('gapM', 0.4, '相邻摊位左右之间的净距（米）；缺省 0.4 m 是摊位框架之间的设计假设。'),
+      spatialParam('rowGapM', 3.2, '背靠背两组之间的观众通道净宽（米）；背面接缝 0.5 m 是固定值，不随本参数变化。'),
+      spatialParam('insetM', 1, '摊位内容离分区边的内部退距（米）；与场地退线、道路宽度无关。'),
+    ],
     capacity: { kind: 'count', role: 'booth', label: '摊位' },
+    quantity: 'exhibitors',
     minM2: 12, m2PerUnit: 15, minSideM: 3.6,
     note: '两排背靠背成组、各自朝外的观众通道；灯架只在夜间活动（原话含「夜」）时触发。',
   }),
@@ -344,7 +370,12 @@ const LIST: readonly ZoneRecipeDef[] = [
       c('fridge', false, 1, 'back-edge', 'front'),
     ],
     ground: { kind: 'modules', role: 'ground-mat', scope: 'front', stripM: 3 },
-    insetM: 1, params: [countParam(120, '摊数按就餐需求可调；排距 4 m = 3 m 顾客排队面 + 1 m 作业面，设计假设。')],
+    insetM: 1, params: [
+      countParam(120, '摊数按就餐需求可调；排距 4 m = 3 m 顾客排队面 + 1 m 作业面，设计假设。', '餐饮摊数量'),
+      spatialParam('gapM', 1, '相邻餐饮摊左右之间的净距（米）。'),
+      spatialParam('rowGapM', 4, '前后两排餐饮摊之间的净距（米）；缺省 4 m = 3 m 顾客排队面 + 1 m 作业面。'),
+      spatialParam('insetM', 1, '餐饮摊内容离分区边的内部退距（米）。'),
+    ],
     capacity: { kind: 'count', role: 'food-stall', label: '餐饮摊' },
     minM2: 20, m2PerUnit: 14, minSideM: 5.5,
     note: '顾客排队面与作业面分开；水电与火源条件未给，不编造接驳，回执里列缺口。',
@@ -632,8 +663,15 @@ const LIST: readonly ZoneRecipeDef[] = [
       aisles: { centerWidthM: 1.5, crossWidthM: 1.2, crossEveryRows: 10 },
     }),
     components: [c('accessible-viewing', false, 1, 'near-front-left'), c('bin', false, perUnit(40), 'perimeter', 'inward')],
-    insetM: 1.5, facing: 'back', params: [countParam(2000, '座位数 = 同时观演人数；列距 0.95 m、排距 1.2 m 沿用既有讲座模板。')],
+    insetM: 1.5, facing: 'back', params: [
+      countParam(2000, '座位数 = 同时观演人数；每张椅子的占地按目录里的真实尺寸算。', '座位数量'),
+      spatialParam('gapM', 0.43, '相邻座位左右之间的净距（米）。'),
+      spatialParam('rowGapM', 0.7, '前后两排座位之间的净距（米）。'),
+      spatialParam('aisleM', 1.5, '观众席中间那条纵向通道的净宽（米）。'),
+      spatialParam('insetM', 1.5, '座位区内容离分区边的内部退距（米）。'),
+    ],
     capacity: { kind: 'count', role: 'chair', label: '座位' },
+    quantity: 'seats',
     minM2: 20, m2PerUnit: 1.4, m2PerPerson: 1.4, minSideM: 4.5,
     note: '面向舞台（舞台在 seating 区背面一侧）；最后一排也接入道路；无障碍观演台可选。',
   }),

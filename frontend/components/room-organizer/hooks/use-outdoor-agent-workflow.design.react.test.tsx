@@ -413,6 +413,90 @@ describe("审查回归：提交时保护用户的新状态", () => {
   }, 30000);
 });
 
+
+describe("C1 候选基线与保护（2026-12-05 参数化排布闭环）", () => {
+  it("开比较前的手改进候选：采用后不回到生成时那一版", async () => {
+    await generateDesign();
+    // 用户自己挪了一件既有物件——这是开卡之前的手改。
+    plan = {
+      ...plan,
+      facilities: plan.facilities.map((facility) =>
+        facility.id === "t1" ? { ...facility, position: { x: 7.5, y: 4 } } : facility,
+      ),
+    };
+    await act(async () => {
+      await flow.openDesignCompare();
+    });
+    const candidate = flow.designResult?.compare?.candidates[0];
+    expect(candidate).toBeTruthy();
+    // 候选与「开卡这一刻的画布」比：这件没被候选动过（否则会算成一次移动）。
+    expect(candidate!.diff.changed).toBe(0);
+
+    apply.mockClear();
+    await act(async () => {
+      flow.designActions.onAdoptCandidate();
+    });
+    if (flow.designPendingApply) {
+      await act(async () => {
+        flow.designActions.onConfirmPending();
+      });
+    }
+    expect(apply).toHaveBeenCalled();
+    expect(byId("t1").position).toEqual({ x: 7.5, y: 4 });
+  }, 30000);
+
+  it("选中组里有单独锁定的件：整组都不动，也不进确认", async () => {
+    selection = ["t1", "c1"];
+    plan = {
+      ...plan,
+      facilities: plan.facilities.map((facility) =>
+        facility.id === "c1" ? { ...facility, locked: true } : facility,
+      ),
+    };
+    bridge.viewBearingDeg = () => 0;
+    await act(async () => {
+      await flow.handle("这组向右移 2 米");
+    });
+    expect(apply).not.toHaveBeenCalled();
+    expect(flow.designPendingApply).toBeNull();
+    expect(byId("t1").position).toEqual({ x: 4, y: 4 });
+    expect(say).toHaveBeenCalledWith(expect.stringContaining("锁定"), true);
+  });
+
+  it("关掉比较卡后，迟到的结果不重开比较卡", async () => {
+    await generateDesign();
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = flow.openDesignCompare();
+    });
+    act(() => {
+      flow.designActions.onCloseCompare();
+    });
+    await act(async () => {
+      await pending;
+    });
+    expect(flow.designResult?.compare).toBeNull();
+  }, 30000);
+
+  it("连点采用只写一次，不重复插入", async () => {
+    await generateDesign();
+    await act(async () => {
+      await flow.openDesignCompare();
+    });
+    apply.mockClear();
+    await act(async () => {
+      flow.designActions.onAdoptCandidate();
+      flow.designActions.onAdoptCandidate();
+    });
+    if (flow.designPendingApply) {
+      await act(async () => {
+        flow.designActions.onConfirmPending();
+      });
+    }
+    expect(apply.mock.calls.length).toBeLessThanOrEqual(1);
+  }, 30000);
+});
+
 describe("3D 视角里「右」的语义", () => {
   it("先问口径、不动画布；答“按东侧”后才按 +x 走", async () => {
     selection = ["t1"];

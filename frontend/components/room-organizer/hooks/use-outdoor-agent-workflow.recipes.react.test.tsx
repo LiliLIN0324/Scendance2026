@@ -65,7 +65,50 @@ it('keeps generated recipe rules with the proposal and sends them in one confirm
   expect(apply).not.toHaveBeenCalled();
   await act(async () => { await flow.action('confirm'); });
   expect(apply).toHaveBeenCalledOnce();
-  expect(apply.mock.calls[0]?.[2]).toBe(rules);
+  // 2026-12-05 C0：写回画布的规则是「方案里已有的绑定 + 本轮规则」的合并结果，
+  // 不是本轮那一个对象引用。原来断言引用相同（toBe）钉的是实现细节，不是契约：
+  // 合并本身就是这次要的行为，不能为了引用相同取消合并。改为按内容断言，
+  // 合并内容由下一条用例（已有绑定保留 + 新规则加入）钉住。
+  expect(apply.mock.calls[0]?.[2]).toEqual(rules);
+});
+
+it('merges recipe rules by content: existing zone bindings survive, the new zone rule is added', async () => {
+  const existingZoneId = '22222222-2222-4222-8222-222222222222';
+  const newZoneId = '11111111-1111-4111-8111-111111111111';
+  const existingBinding = { id: 'zone-booths', version: 1, params: { count: 12 }, seed: 7 };
+  plan = {
+    ...plan,
+    zones: [
+      ...plan.zones,
+      {
+        id: existingZoneId, name: '摊位区', semantic: 'audience' as const, purpose: 'market' as const,
+        polygon: [{ x: 5, y: 5 }, { x: 15, y: 5 }, { x: 15, y: 15 }, { x: 5, y: 15 }], notes: '',
+        recipe: { ...existingBinding, frontDeg: 90, managed: {} },
+      },
+    ],
+  };
+  const newRules = {
+    [newZoneId]: {
+      config: { pattern: 'recipe' as const, gapM: 0.5, rowGapM: 1, aisleM: 2.4, insetM: 0.5, rotationDeg: 90 },
+      recipe: { id: 'zone-dining', version: 1, params: { count: 8 }, seed: 3 },
+      managed: {},
+    },
+  };
+  const next = {
+    ...plan,
+    zones: [...plan.zones, { id: newZoneId, name: '就餐区', semantic: 'audience' as const,
+      purpose: 'audience' as const, polygon: [{ x: 20, y: 5 }, { x: 30, y: 5 }, { x: 30, y: 15 }, { x: 20, y: 15 }], notes: '' }],
+  };
+  vi.mocked(proposeRecipeLayout).mockResolvedValue({ plan: next, rules: newRules, report: { activityId: 'market', activityVersion: 1,
+    zones: [], roads: [], crossings: [], assumptions: [], gaps: [], excluded: [], capacity: { target: null, actual: 0 } } });
+  await act(async () => { await flow.action('zones'); });
+  await act(async () => { await flow.action('confirm'); });
+  expect(apply).toHaveBeenCalledOnce();
+  const applied = apply.mock.calls[0]?.[2] as Record<string, { recipe?: { id: string; version: number; params: Record<string, number>; seed: number } }>;
+  // 这一轮没动的分区：配方绑定与参数原样保留（不能被当成手动接管剥掉）。
+  expect(applied[existingZoneId]?.recipe).toMatchObject(existingBinding);
+  // 这一轮新加的分区：规则带上，并且参数是这一版算出来的值。
+  expect(applied[newZoneId]?.recipe).toMatchObject({ id: 'zone-dining', version: 1, params: { count: 8 }, seed: 3 });
 });
 
 it('rejects a stale recipe proposal when the user changes the current plan', async () => {

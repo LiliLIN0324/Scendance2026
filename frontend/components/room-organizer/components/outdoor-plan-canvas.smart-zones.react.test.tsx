@@ -110,6 +110,7 @@ it('规则-only更新在零物料状态也可整步撤销，转手动不删除�
 
 it('现有分区属性卡接出真实启用入口和更新回调', () => {
   const { ref, commit } = mount();
+  fireEvent.click(screen.getByRole('button', { name: '布置' }));
   expect(screen.getByRole('region', { name: '分区「观众区」自动排布' })).toBeTruthy();
   const gap = screen.getByRole('spinbutton', { name: '件距（m）' });
   fireEvent.change(gap, { target: { value: '0.8' } });

@@ -13,6 +13,9 @@
  *
  * 边界：只算视图模型，不碰画布判定、不碰契约、不落盘、不发请求。
  */
+import { planZoneSemanticLabels, planZoneSemantics, type PlanZone } from '../../../../supabase/functions/_shared/site-plan';
+import { activityById, detectActivity, zoneRecipeById } from './event-recipes/registry';
+
 export type PlanningCatalogBlock = 'scope' | 'zone' | 'entrance' | 'indoor' | 'route' | 'labor';
 
 /** 固定六块，也是渲染顺序（面板的 blocks 字面量必须与这里同序）；调用方不要再排序。 */
@@ -66,7 +69,7 @@ export const PLANNING_BLOCK_KEYWORDS: Record<PlanningCatalogBlock, string> = {
   labor: 'labor 人员 岗位 人力 布岗 人手 值守 staff worker people 人群',
 };
 
-/** 分区语义别名，键与 site-plan 契约的 10 类同名；多出来的键不会被读到。 */
+/** 分区语义别名，键与 site-plan 契约同名；多出来的键不会被读到。 */
 export const PLANNING_ZONE_KEYWORDS: Record<string, string> = {
   stage: '舞台 主舞台 表演 演出',
   audience: '观众 看台 观礼 席位',
@@ -78,7 +81,37 @@ export const PLANNING_ZONE_KEYWORDS: Record<string, string> = {
   vip: 'vip 贵宾 嘉宾 要客',
   reserved: '预留 机动 备用 储备',
   indoor: '室内 建筑 檐下 房内',
+  functional: '功能 功能区 功能分区',
 };
+
+/** 手画分区候选：复用活动原名与顺序，保留全部条件项，不生成设施或合并同配方条目。 */
+export function planningZoneEntries(activityText?: string | null): {
+  key: string;
+  label: string;
+  semantic: PlanZone['semantic'];
+  purpose?: PlanZone['purpose'];
+  keywords: string;
+}[] {
+  const text = activityText?.trim() ?? '';
+  const activity = activityById(text) ?? detectActivity(text);
+  if (!activity) return planZoneSemantics.map(semantic => ({
+    key: semantic,
+    label: planZoneSemanticLabels[semantic],
+    semantic,
+    keywords: `${semantic} ${PLANNING_ZONE_KEYWORDS[semantic] ?? ''}`,
+  }));
+  return activity.zones.map(requirement => {
+    const recipe = zoneRecipeById(requirement.recipe);
+    if (!recipe) throw new Error(`活动 ${activity.id} 的分区 ${requirement.key} 缺少配方 ${requirement.recipe}`);
+    return {
+      key: `${activity.id}-${requirement.key}`,
+      label: requirement.label ?? recipe.label,
+      semantic: recipe.semantic,
+      purpose: recipe.purpose,
+      keywords: [recipe.id, recipe.label, ...recipe.aliases, recipe.semantic, PLANNING_ZONE_KEYWORDS[recipe.semantic] ?? '', activity.label].join(' '),
+    };
+  });
+}
 
 /** 出入口三型别名（与 NODE_KIND_OPTIONS 的 entry / exit / both 同名）。 */
 export const PLANNING_NODE_KIND_KEYWORDS: Record<string, string> = {

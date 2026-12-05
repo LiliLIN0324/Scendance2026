@@ -114,26 +114,64 @@ export function OutdoorDesignResultCard({
         ))}
       </ol>
 
-      <dl className="oddrc-capacity">
-        <div>
-          <dt>观礼</dt>
-          <dd>{summary.capacity.ceremonySeats}<span> 席</span></dd>
-        </div>
-        <div>
-          <dt>宴席</dt>
-          <dd>{summary.capacity.banquetSeats}<span> 席</span></dd>
-        </div>
-        <div>
-          <dt>目标</dt>
-          <dd>{summary.capacity.target}<span> 人</span></dd>
-        </div>
-      </dl>
+      {/* 2026-12-05 C6：婚礼看观礼 / 宴席，市集看数量通道——两种口径不混在一张卡上。 */}
+      {summary.capacity.kind === "market" ? (
+        <dl className="oddrc-capacity" data-testid="oddrc-market-capacity">
+          <div>
+            <dt>{summary.capacity.unitLabel}</dt>
+            <dd>{summary.capacity.placed}<span> 个</span></dd>
+          </div>
+          <div>
+            <dt>目标</dt>
+            <dd>{summary.capacity.target === null ? "未确认" : summary.capacity.target}</dd>
+          </div>
+          {summary.capacity.metrics.slice(0, 2).map((metric) => (
+            <div key={metric.label}>
+              <dt>{metric.label}</dt>
+              <dd>{metric.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <dl className="oddrc-capacity">
+          <div>
+            <dt>观礼</dt>
+            <dd>{summary.capacity.ceremonySeats}<span> 席</span></dd>
+          </div>
+          <div>
+            <dt>宴席</dt>
+            <dd>{summary.capacity.banquetSeats}<span> 席</span></dd>
+          </div>
+          <div>
+            <dt>目标</dt>
+            <dd>{summary.capacity.target}<span> 人</span></dd>
+          </div>
+        </dl>
+      )}
 
       {summary.issues.length > 0 && (
         <div className="oddrc-issue" role="status">
           <span>需要处理后才算合格</span>
           <ul>
             {summary.issues.map((issue) => <li key={issue}>{issue}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {summary.shortfalls && summary.shortfalls.length > 0 && (
+        <div className="oddrc-issue" role="status" data-testid="oddrc-shortfalls">
+          <span>这一版还没达成</span>
+          <ul>
+            {summary.shortfalls.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {summary.pending && summary.pending.length > 0 && (
+        <div className="oddrc-issue" role="status" data-testid="oddrc-pending-checks">
+          <span>这些还待核对 · 不算已通过</span>
+          <ul>
+            {summary.pending.map((item) => <li key={item}>{item}</li>)}
           </ul>
         </div>
       )}

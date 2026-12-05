@@ -62,27 +62,63 @@ export interface DesignSummaryZone {
   facilityCount: number;
 }
 
+/** 婚礼口径的容量：观礼 / 宴席分开写，不合并成一个更好看的数字。 */
+export interface DesignWeddingCapacity {
+  kind: "wedding";
+  target: number;
+  ceremonySeats: number;
+  banquetSeats: number;
+  tables: number;
+  placedTotal: number;
+  requestedTotal: number;
+  placeholders: number;
+  reusedMaterials: number;
+}
+
+/**
+ * 2026-12-05 C6：市集等非婚礼活动的容量口径。
+ * 数量通道（摊位 / 席位）单独走这里——不借婚礼的观礼 / 宴席字段，也不把摊位数写成席位数。
+ */
+export interface DesignMarketCapacity {
+  kind: "market";
+  /** 数量口径名（如「摊位数量」）。 */
+  unitLabel: string;
+  /** 用户确认的目标数量；没确认就是 null（不拿 0 冒充「没目标」）。 */
+  target: number | null;
+  /** 这一版实际排下的数量。 */
+  placed: number;
+  placedTotal: number;
+  requestedTotal: number;
+  placeholders: number;
+  reusedMaterials: number;
+  /** 这一版自己的可解释指标（数量、通道净宽、缺口条数）；只写实算出来的数。 */
+  metrics: { label: string; value: string }[];
+}
+
+export type DesignCapacity = DesignWeddingCapacity | DesignMarketCapacity;
+
 export interface DesignSummary {
   title: string;
   strategyLabel: string;
   /** 推荐理由，最多 3 条。 */
   reasons: string[];
-  capacity: {
-    target: number;
-    ceremonySeats: number;
-    banquetSeats: number;
-    tables: number;
-    placedTotal: number;
-    requestedTotal: number;
-    placeholders: number;
-    reusedMaterials: number;
-  };
+  capacity: DesignCapacity;
   /** 需要核对的关键假设，最多 4 条。 */
   assumptions: string[];
   /** 几何硬冲突；空数组代表这一版没有已知硬冲突。 */
   issues: string[];
   /** 草案内部没有通道接上的分区名；空数组 = 本轮每个分区都接上了。 */
   unreachableZones: string[];
+  /**
+   * 2026-12-05 C6：待核对的事实（依据不足、现场未核实）。
+   * 与 issues 分开：这些不是「处理后才算合格」的硬冲突，也不能算已通过。
+   */
+  pending?: string[];
+  /**
+   * 2026-12-05 C6：还没达成的目标（数量差额等）。
+   * 与硬冲突分开：没排满也允许采用这一版，缺口照实写在卡上。
+   */
+  shortfalls?: string[];
   zones: DesignSummaryZone[];
   preview?: DesignPlanPreview | null;
   /** 查询用：分区名 → 该区设施 id，用于摘要与画布双向定位。 */
@@ -156,6 +192,7 @@ export function buildDesignSummary(input: DesignSummaryInput): DesignSummary {
     strategyLabel: STRATEGY_LABELS[input.strategy ?? "ceremony-first"],
     reasons: reasons.slice(0, 3),
     capacity: {
+      kind: "wedding",
       target: guests,
       ceremonySeats,
       banquetSeats,
@@ -185,12 +222,95 @@ export function buildDesignSummary(input: DesignSummaryInput): DesignSummary {
 
 /** 实际摆下的座椅数（观礼与宴席分开，不合并成一个更好看的数字）。 */
 export function seatedSummary(summary: DesignSummary): string {
-  const { ceremonySeats, banquetSeats, target } = summary.capacity;
+  const capacity = summary.capacity;
+  if (capacity.kind === "market") {
+    return capacity.target === null
+      ? `${capacity.unitLabel} ${capacity.placed}（目标数量未确认）`
+      : `${capacity.unitLabel} ${capacity.placed} / 目标 ${capacity.target}`;
+  }
+  const { ceremonySeats, banquetSeats, target } = capacity;
   return `观礼 ${ceremonySeats} / 宴席 ${banquetSeats} / 目标 ${target} 人`;
 }
 
 /** 这一版能否直接说「满足人数」——两处都摆满才算，缺一处就照实说。 */
 export function meetsTarget(summary: DesignSummary): boolean {
-  const { ceremonySeats, banquetSeats, target } = summary.capacity;
+  const capacity = summary.capacity;
+  if (capacity.kind === "market") {
+    return capacity.target !== null && capacity.placed >= capacity.target;
+  }
+  const { ceremonySeats, banquetSeats, target } = capacity;
   return ceremonySeats >= target && banquetSeats >= target;
+}
+
+/**
+ * 2026-12-05 C6：市集等非婚礼活动的摘要。
+ * 只转述候选模块实算出来的数（数量、通道宽度、缺口），不套婚礼口径，也不自己造分。
+ */
+export interface MarketDesignSummaryInput {
+  plan: SitePlanData;
+  /** 活动名（如「市集」）。 */
+  label: string;
+  /** 策略名（如「数量优先」「通道优先」）。 */
+  strategyLabel: string;
+  /** 数量口径名（如「摊位数量」）。 */
+  unitLabel: string;
+  /** 用户确认的目标数量；没有就 null。 */
+  target: number | null;
+  /** 这一版实际排下的数量。 */
+  placed: number;
+  /** 实算指标行。 */
+  metrics: { label: string; value: string }[];
+  /** 硬冲突句；没有就空数组。 */
+  issues: readonly string[];
+  /** 待核对句（依据不足、现场未核实）；没有就空数组。 */
+  pending: readonly string[];
+  /** 还没达成的目标句（数量差额之类）；没有就空数组。 */
+  shortfalls: readonly string[];
+  notes?: readonly string[];
+}
+export function buildMarketDesignSummary(input: MarketDesignSummaryInput): DesignSummary {
+  const plan = input.plan;
+  const reusedMaterials = plan.facilities.filter((facility) => Boolean(facility.sourceAssetId)).length;
+  const reasons: string[] = [
+    input.target === null
+      ? `${input.unitLabel} ${input.placed}（目标数量未确认，不写成达标）`
+      : `${input.unitLabel} ${input.placed} / 目标 ${input.target}${input.placed >= input.target ? "，目标达成" : "，差额留在缺口里"}`,
+  ];
+  const metricLine = input.metrics.map((metric) => `${metric.label} ${metric.value}`).join(" · ");
+  if (metricLine) reasons.push(metricLine);
+  if (input.pending.length) reasons.push(input.pending[0]!);
+  else if (input.issues.length) reasons.push(input.issues[0]!);
+  return {
+    title: `${input.label} · ${input.strategyLabel}`,
+    strategyLabel: input.strategyLabel,
+    reasons: reasons.slice(0, 3),
+    capacity: {
+      kind: "market",
+      unitLabel: input.unitLabel,
+      target: input.target,
+      placed: input.placed,
+      placedTotal: plan.facilities.length,
+      requestedTotal: input.target ?? input.placed,
+      placeholders: plan.facilities.filter((facility) => facility.templateId.startsWith("wedding-placeholder:")).length,
+      reusedMaterials,
+      metrics: input.metrics,
+    },
+    assumptions: unique((input.notes ?? []).filter((note) => ASSUMPTION_PATTERN.test(note))).slice(0, 4),
+    issues: [...input.issues],
+    pending: [...input.pending],
+    shortfalls: [...input.shortfalls],
+    unreachableZones: [],
+    preview: buildDesignPlanPreview(plan),
+    zones: plan.zones.map((zone) => ({
+      id: zone.id,
+      name: zone.name,
+      facilityCount: countFacilities(plan, zone.id),
+    })),
+    zoneFacilities: Object.fromEntries(
+      plan.zones.map((zone) => [
+        zone.id,
+        plan.facilities.filter((facility) => facility.zoneId === zone.id).map((facility) => facility.id),
+      ]),
+    ),
+  };
 }

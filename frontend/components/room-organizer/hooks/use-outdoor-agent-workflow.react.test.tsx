@@ -238,6 +238,42 @@ it("户外问答跟随面板所选 provider 与 model 透传到对话请求", as
   expect(chatMeta.model).toBe("tk-another");
 });
 
+it("方案质检只读：不调模型、不改画布，未接入的检查如实列出", async () => {
+  await confirmScope();
+  plan = {
+    ...plan,
+    zones: [{
+      id: '11111111-1111-4111-8111-111111111111', name: '观众区', purpose: 'audience',
+      semantic: 'reserved', environment: 'unknown',
+      polygon: [{ x: 2, y: 2 }, { x: 20, y: 2 }, { x: 20, y: 20 }, { x: 2, y: 20 }], notes: '',
+    }],
+  };
+  const before = structuredClone(plan);
+  understand.mockClear();
+  apply.mockClear();
+  await act(async () => {
+    await flow.handle('帮我质检这版方案，按 M10 检查动线、容量、消防和标识，不要改图。');
+  });
+  expect(understand).not.toHaveBeenCalled();
+  expect(plan).toEqual(before);
+  expect(apply).not.toHaveBeenCalled();
+  const said = saySpy.mock.calls.map(call => String(call[0] ?? '')).join('\n');
+  expect(said).toContain('消防');
+  expect(said).toContain('标识');
+  expect(said).toContain('未检查');
+  expect(flow.notice).toContain('未检查');
+});
+
+it("检查并顺手改：不会被只读质检截断", async () => {
+  await confirmScope();
+  understand.mockClear();
+  understand.mockResolvedValueOnce(response('ask', {}));
+  await act(async () => {
+    await flow.handle('检查一下这版，再给观众区加一排椅子');
+  });
+  expect(understand).toHaveBeenCalledTimes(1);
+});
+
 it.each(['invalid_output','provider_error','timeout','quota_exhausted'] as const)('户外失败 %s：保留已有分区和原请求，只在手动重试时再次理解',async status=>{
   await confirmScope();
   plan={...plan,zones:[{id:'11111111-1111-4111-8111-111111111111',name:'观众区',purpose:'audience',semantic:'reserved',environment:'unknown',polygon:[{x:2,y:2},{x:20,y:2},{x:20,y:20},{x:2,y:20}],notes:''}]};

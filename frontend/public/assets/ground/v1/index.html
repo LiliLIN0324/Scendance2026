@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>幕景 · 自然哑光铺地材质</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f0e9;color:#303a32;font-family:"Microsoft YaHei",system-ui,sans-serif}main{max-width:1456px;margin:auto;padding:48px 40px}header{border-bottom:1px solid #d7dbd2;padding-bottom:28px;margin-bottom:32px}.eyebrow{font-size:12px;letter-spacing:3px;color:#647367}h1{font-size:36px;font-weight:600;letter-spacing:-1px;margin:16px 0 12px}.intro{margin:0;color:#626d63;font-size:14px;line-height:1.8}.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:40px;align-items:start}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 20px}.material{display:block;text-align:left;cursor:pointer;border:1px solid transparent;background:transparent;padding:8px;color:inherit;font:inherit;border-radius:3px}.material:hover{background:#e9e9df}.material[aria-pressed="true"]{border-color:#637863;background:#e6eadd}.material:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #4c704f;outline-offset:4px}.material img{width:100%;aspect-ratio:1.45;object-fit:cover;display:block;background:#e0e2d8}.material strong{display:block;font-size:15px;font-weight:500;margin:12px 0 5px}.material small{color:#697365;font-size:12px}.detail{position:sticky;top:24px;background:#e9eade;padding:24px}.detail h2{font-size:24px;font-weight:500;margin:0 0 6px}.uses{color:#616e61;font-size:13px;margin:0 0 20px}.patch{width:100%;aspect-ratio:1;background-repeat:repeat;background-position:0 0;background-color:#d7dbcf;border:1px solid #cfd4c7}.scale{display:flex;justify-content:space-between;font-size:12px;color:#667160;margin:9px 0 20px}.controls{display:flex;gap:16px;flex-wrap:wrap}label{font-size:12px;color:#566352;display:flex;align-items:center;gap:8px}select{color-scheme:light;background:#f5f5ee;border:1px solid #bbc4b5;border-radius:3px;padding:7px 8px;color:#354c38;font:inherit}dl{display:grid;grid-template-columns:82px 1fr;gap:10px;font-size:12px;line-height:1.6;margin:24px 0}dt{color:#687360}dd{margin:0}.links{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px;font-size:12px}a{color:#36563b;text-underline-offset:4px}.status{font-size:13px;line-height:1.8;padding:18px 0;color:#64715f}.error{color:#8b3c32}footer{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:40px;border-top:1px solid #d7dbd2;padding-top:20px;color:#71796d;font-size:12px;line-height:1.8}button[disabled],select[disabled]{opacity:.5;cursor:wait}[hidden]{display:none!important}@media(max-width:900px){main{padding:28px 20px}.layout{grid-template-columns:1fr;gap:28px}.detail{position:static}.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.material{padding:4px}.material img{aspect-ratio:1}.material strong{font-size:12px}.material small{display:none}h1{font-size:28px}}@media(max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail{padding:18px}h1{font-size:25px}.eyebrow{font-size:10px;letter-spacing:2px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="eyebrow">SCENDANCE / GROUND MATERIALS / 01</div><h1>自然哑光 · 统一铺地材质</h1><p class="intro">苔绿、暖灰、沙米、浅木、炭灰。8 款表面，共用尺度与贴图规范。</p></header>
+<p id="status" class="status" role="status">正在载入素材。</p>
+<div class="layout" id="library" hidden>
+<section aria-label="铺地材质选择" class="grid" id="grid"></section>
+<section class="detail" aria-label="材质平铺检查">
+<h2 id="name"></h2><p class="uses" id="uses"></p>
+<div id="patch" class="patch" role="img"></div><div class="scale"><span id="extent-label"></span><span>俯视平铺 · 非 3D 渲染</span></div>
+<div class="controls"><label>范围 <select id="extent"><option value="2">2 × 2 m</option><option value="4" selected>4 × 4 m</option><option value="8">8 × 8 m</option></select></label><label>贴图 <select id="channel"><option value="albedo">色彩</option><option value="normal">法线</option><option value="roughness">粗糙度</option></select></label></div>
+<dl><dt>物理单元</dt><dd id="tile-size"></dd><dt>当前贴图</dt><dd id="map-size"></dd><dt>表面规范</dt><dd>粗糙度 0.72–1.00 · 非金属 · OpenGL 法线</dd><dt>用途</dt><dd id="family"></dd></dl>
+<div class="links"><a id="download" download>下载当前贴图</a><a id="source" target="_blank" rel="noopener noreferrer">原始素材 / ambientCG</a></div>
+</section>
+</div>
+<footer><span>工作台已本地接入，尚未发布。外观贴图不定义平台结构或现场铺装。</span><span><a href="material-board.jpg" target="_blank">整套预览图</a> · <a href="manifest.json" download>材质清单</a> · <a href="https://docs.ambientcg.com/license/" target="_blank" rel="noopener noreferrer">CC0 商用授权</a></span></footer>
+</main>
+<script type="module">
+const byId = (id) => document.getElementById(id);
+const status = byId('status');
+const patch = byId('patch');
+let manifest;
+let selected;
+let currentImage;
+function showError() { status.hidden = false; status.classList.add('error'); status.textContent = '素材未能完整载入，请检查本地文件后刷新。'; }
+function update() {
+  if (!selected) return;
+  const extent = Number(byId('extent').value);
+  const channel = byId('channel').value;
+  const map = selected.maps[channel];
+  byId('name').textContent = selected.name;
+  byId('uses').textContent = selected.uses.join(' · ');
+  byId('tile-size').textContent = selected.tileSizeMeters.join(' × ') + ' m / 重复单元';
+  byId('map-size').textContent = `${map.width} × ${map.height} px · ${(map.bytes / 1024).toFixed(0)} KB`;
+  byId('family').textContent = selected.family;
+  byId('extent-label').textContent = `${extent} × ${extent} m`;
+  byId('download').href = map.file;
+  byId('source').href = manifest.sources.find((s) => s.id === selected.sourceId).url;
+  patch.style.backgroundImage = `url("${map.file}")`;
+  patch.style.backgroundSize = `${selected.tileSizeMeters[0] / extent * 100}% ${selected.tileSizeMeters[1] / extent * 100}%`;
+  patch.setAttribute('aria-label', `${selected.name}，${extent} 米见方，${byId('channel').selectedOptions[0].textContent}`);
+  currentImage = new Image();
+  currentImage.onerror = showError;
+  currentImage.src = map.file;
+  for (const button of byId('grid').children) button.setAttribute('aria-pressed', String(button.dataset.id === selected.id));
+}
+try {
+  const response = await fetch('manifest.json');
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  manifest = await response.json();
+  for (const [index, material] of manifest.materials.entries()) {
+    const button = document.createElement('button');
+    button.className = 'material';
+    button.type = 'button';
+    button.dataset.id = material.id;
+    button.setAttribute('aria-label', material.name);
+    button.setAttribute('aria-pressed', 'false');
+    const img = document.createElement('img');
+    img.src = material.thumbnail.file;
+    img.alt = '';
+    img.width = 352;
+    img.height = 352;
+    img.onerror = showError;
+    const name = document.createElement('strong');
+    name.textContent = `${String(index + 1).padStart(2, '0')}  ${material.name}`;
+    const subtitle = document.createElement('small');
+    subtitle.textContent = `${material.family} / 4 × 4 m`;
+    button.append(img, name, subtitle);
+    button.addEventListener('click', () => { selected = material; update(); });
+    byId('grid').append(button);
+  }
+  status.hidden = true;
+  byId('library').hidden = false;
+  selected = manifest.materials[0];
+  byId('extent').addEventListener('change', update);
+  byId('channel').addEventListener('change', update);
+  update();
+} catch (error) { showError(); console.error(error); }
+</script>
+</body>
+</html>

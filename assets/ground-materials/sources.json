@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "license": "CC0-1.0",
+  "licenseUrl": "https://docs.ambientcg.com/license/",
+  "sources": [
+    {
+      "id": "Grass001",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Grass001",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRProcedural",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        140,
+        140
+      ],
+      "tileSizeMeters": [
+        1.4,
+        1.4
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Grass001_1K-JPG.zip",
+        "fileName": "Grass001_1K-JPG.zip",
+        "bytes": 10710313,
+        "sha256": "902f447a64171c8099589642d5bf2d1d6e52c40e94d957eb78eae722084b0cfb"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Grass001_1K-JPG_Color.jpg",
+          "bytes": 1764300,
+          "sha256": "b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad"
+        },
+        "NormalGL": {
+          "zipEntry": "Grass001_1K-JPG_NormalGL.jpg",
+          "bytes": 2338245,
+          "sha256": "eef0b56db5f00a6fcb3d0e0f8463e4e141e88aa85b26527a04d617b75a4ab5d2"
+        },
+        "Roughness": {
+          "zipEntry": "Grass001_1K-JPG_Roughness.jpg",
+          "bytes": 823623,
+          "sha256": "8810effd44756341170d551501b7d0c645dc2395dbce46a8c7f1e61045258a06"
+        }
+      }
+    },
+    {
+      "id": "Tiles038",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Tiles038",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        110,
+        55
+      ],
+      "tileSizeMeters": [
+        1.1,
+        0.55
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Tiles038_1K-JPG.zip",
+        "fileName": "Tiles038_1K-JPG.zip",
+        "bytes": 4863482,
+        "sha256": "2072127386eb349d71af31de1a23626581b8d745a16c1aed047b075f5e6bf3a3"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Tiles038_1K-JPG_Color.jpg",
+          "bytes": 669524,
+          "sha256": "46bf30a8aeaf0615e72cdf2ab9bc7a4390d4a015d1d9461b8c03a4bd0314e425"
+        },
+        "NormalGL": {
+          "zipEntry": "Tiles038_1K-JPG_NormalGL.jpg",
+          "bytes": 1009550,
+          "sha256": "c598e6b7f709f844de932dcb5c23235b5cd066171cbf3eeaa4db1601b6323cec"
+        },
+        "Roughness": {
+          "zipEntry": "Tiles038_1K-JPG_Roughness.jpg",
+          "bytes": 293239,
+          "sha256": "7a9c45a388bbf5c407505708b89701e95f98296b7bbdccc8cedb155bf3182259"
+        }
+      }
+    },
+    {
+      "id": "Concrete034",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Concrete034",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRApproximated",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        110,
+        55
+      ],
+      "tileSizeMeters": [
+        1.1,
+        0.55
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+        "fileName": "Concrete034_1K-JPG.zip",
+        "bytes": 3657575,
+        "sha256": "5839d284d94ffb8d2a56df742ec522b13dd311c52dbd42b8fd33f0409ceedb81"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Concrete034_1K-JPG_Color.jpg",
+          "bytes": 269501,
+          "sha256": "8ceb9186d990b31fce785e06fdc6974c160f1d27c43f6160266f164deba713aa"
+        },
+        "NormalGL": {
+          "zipEntry": "Concrete034_1K-JPG_NormalGL.jpg",
+          "bytes": 821681,
+          "sha256": "e509eb9dfa978e780fbebfd2acacc2ce158b5b7ced722ddc0759039dd51e18ca"
+        },
+        "Roughness": {
+          "zipEntry": "Concrete034_1K-JPG_Roughness.jpg",
+          "bytes": 217708,
+          "sha256": "a4a9e39857a19afd23a778e5abf44fcdf6bd7f93918f1cf6878b41933e553511"
+        }
+      }
+    },
+    {
+      "id": "WoodFloor051",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/WoodFloor051",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRProcedural",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        180,
+        180
+      ],
+      "tileSizeMeters": [
+        1.8,
+        1.8
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip",
+        "fileName": "WoodFloor051_1K-JPG.zip",
+        "bytes": 5104319,
+        "sha256": "3f493484eab1ec5e1c466b90e515003b286fc6d7f84ff8ff6485900bfc26cef5"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "WoodFloor051_1K-JPG_Color.jpg",
+          "bytes": 1047153,
+          "sha256": "ffbe4de8765619f278c5f819cd751e003808fa671eb99603abdf82b94ca85e9a"
+        },
+        "NormalGL": {
+          "zipEntry": "WoodFloor051_1K-JPG_NormalGL.jpg",
+          "bytes": 784277,
+          "sha256": "5b026049b8a2d84c5b135d0880563dcd555c5cdcac71d0101ee47cedc562022e"
+        },
+        "Roughness": {
+          "zipEntry": "WoodFloor051_1K-JPG_Roughness.jpg",
+          "bytes": 455503,
+          "sha256": "967f0339ee6762fc0a40b222ed9801a37c626090f236f51b294878845ed38559"
+        }
+      }
+    },
+    {
+      "id": "Gravel043",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Gravel043",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        160,
+        160
+      ],
+      "tileSizeMeters": [
+        1.6,
+        1.6
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Gravel043_1K-JPG.zip",
+        "fileName": "Gravel043_1K-JPG.zip",
+        "bytes": 10405844,
+        "sha256": "bca54835c7c71bea4b4b9f27fbef127d666fa1cf7de16f2b04f0ceb4294e784c"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Gravel043_1K-JPG_Color.jpg",
+          "bytes": 1667560,
+          "sha256": "8213c9929bcaa64cc1953c85bc2c87bc6e62a7f23c4b0109db52b07fb22a9203"
+        },
+        "NormalGL": {
+          "zipEntry": "Gravel043_1K-JPG_NormalGL.jpg",
+          "bytes": 2272547,
+          "sha256": "927f44914118aad71b05ae1d8631ce197c2049f4e67b12e470400e016453ba95"
+        },
+        "Roughness": {
+          "zipEntry": "Gravel043_1K-JPG_Roughness.jpg",
+          "bytes": 790275,
+          "sha256": "1fbcb7cd7e8cefd634c4d9d345f5354d356ac79ce0a18657e4e7a5ba10b1452a"
+        }
+      }
+    },
+    {
+      "id": "Asphalt020S",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Asphalt020S",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        185,
+        185
+      ],
+      "tileSizeMeters": [
+        1.85,
+        1.85
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Asphalt020S_1K-JPG.zip",
+        "fileName": "Asphalt020S_1K-JPG.zip",
+        "bytes": 10155188,
+        "sha256": "f89e0aaafb39dfb6364205d2db7c9f7d7351e8c61f70b91da14321992eed65d0"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Asphalt020S_1K-JPG_Color.jpg",
+          "bytes": 1466399,
+          "sha256": "bbe33b08e3ffd6cbc7ab6c8c78f9d4ffdeb1ddeed2b3d28bd161ce43d8d4c466"
+        },
+        "NormalGL": {
+          "zipEntry": "Asphalt020S_1K-JPG_NormalGL.jpg",
+          "bytes": 2285783,
+          "sha256": "12f65950dcd737794eecc29863036f1869555792266a73260de8be6c04f6f61b"
+        },
+        "Roughness": {
+          "zipEntry": "Asphalt020S_1K-JPG_Roughness.jpg",
+          "bytes": 782177,
+          "sha256": "6b5df5cec6ed6676980d87ba61e2bd7362dd5f5c9426d2bbfb3ed0170616c48c"
+        }
+      }
+    },
+    {
+      "id": "Carpet016",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Carpet016",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        170,
+        170
+      ],
+      "tileSizeMeters": [
+        1.7,
+        1.7
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Carpet016_1K-JPG.zip",
+        "fileName": "Carpet016_1K-JPG.zip",
+        "bytes": 9371762,
+        "sha256": "b9e67b5d42cb47cead082dedae3767ae228175c857b6b3af6fe7bd4e69237b81"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Carpet016_1K-JPG_Color.jpg",
+          "bytes": 1207660,
+          "sha256": "c6fca66d1d570d27a921d7cb35b1963e83844e2b8ceec70f0193db5e99e04123"
+        },
+        "NormalGL": {
+          "zipEntry": "Carpet016_1K-JPG_NormalGL.jpg",
+          "bytes": 2179963,
+          "sha256": "2820cad2593d1e1b58ce1fa38cb53e24be05bf935b40393c379be828a35755ea"
+        },
+        "Roughness": {
+          "zipEntry": "Carpet016_1K-JPG_Roughness.jpg",
+          "bytes": 686755,
+          "sha256": "307c7984100374da53261c51dee33665049e3fc5e0e90143da1f58b040298268"
+        }
+      }
+    }
+  ]
+}

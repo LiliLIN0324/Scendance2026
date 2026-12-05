@@ -13,6 +13,7 @@ const summary = (patch: Partial<DesignSummary> = {}): DesignSummary => ({
   strategyLabel: "仪式优先",
   reasons: ["仪式区朝北，背靠树阵", "宴席区紧邻通道，上菜动线最短"],
   capacity: {
+    kind: "wedding",
     target: 60,
     ceremonySeats: 60,
     banquetSeats: 60,

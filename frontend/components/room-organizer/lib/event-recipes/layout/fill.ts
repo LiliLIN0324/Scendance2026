@@ -26,7 +26,7 @@
 import { facilityLayer, isGroundCoverFacility, type FacilityLayer } from '../../plan-facility-overlap';
 import { facilityFootprintRing } from '../../site-plan-facilities';
 import { compositionById, compositionEnvelope } from '../compositions';
-import { evalQuantityInt, resolveParams } from '../formulas';
+import { effectiveAisles, effectiveSpatialParams, evalQuantityInt, resolveParams } from '../formulas';
 import {
   recipeAllocationKey,
   recipeSlotOf,
@@ -504,6 +504,10 @@ interface PassResult {
 export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
   const zoneId = ctx.zone.id;
   const params = resolveParams(recipe.params, binding.params);
+  // 空间参数（排距 / 组间净距 / 中央通道 / 内部退距）：配方声明了才生效，
+  // 没声明就用配方自己的缺省值——不提供参数时几何一点不变。
+  const spatial = effectiveSpatialParams(recipe, params, binding.params);
+  const unitAisles = effectiveAisles(recipe, params, binding.params);
   const specs = recipe.components ?? [];
   const roles = specs.map(spec => spec.role);
   const takeover = readTakeover(ctx, roles);
@@ -550,7 +554,7 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
     if (boxesOverlap(boxOf(ring), zoneBox, 0.5)) blockers.push(expandBoxRing(ring, BLOCKER_CLEARANCE_M));
   }
   const coreRects = largestInteriorRects(basis, ctx.polygon, blockers, {
-    insetM: recipe.layout.insetM,
+    insetM: spatial.insetM,
     maxRects: 3,
     minAreaM2: 1,
     minSideM: 1,
@@ -568,10 +572,10 @@ export const fillZone: FillZoneFn = (recipe, binding, ctx) => {
   const gridInput = (rect: LocalRect, scatter: boolean, limit: number): UnitGridInput => ({
     envelope: unitSource!.size,
     area: rect,
-    gapX: unitDef!.gapM[0],
-    gapY: unitDef!.gapM[1],
+    gapX: spatial.gapM,
+    gapY: spatial.rowGapM,
     rows: unitDef!.rows ?? 'single',
-    ...(unitDef!.aisles ? { aisles: unitDef!.aisles } : {}),
+    ...(unitAisles ? { aisles: unitAisles } : {}),
     scatter,
     facing: recipe.layout.facing,
     limit,

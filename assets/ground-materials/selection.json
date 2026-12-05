@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "name": "幕景 · 自然哑光铺地",
+  "style": {
+    "palette": "苔绿、暖灰、沙米、浅木、炭灰",
+    "colorSaturation": 0.78,
+    "colorContrast": 0.88,
+    "colorOffset": 15,
+    "roughnessRange": [0.72, 1],
+    "metalness": 0,
+    "maxTextureEdge": 1024,
+    "previewExtentMeters": 4,
+    "scope": "铺地表面外观素材，不定义平台厚度、承载、防滑、排水或现场已有材质。"
+  },
+  "materials": [
+    {
+      "id": "grass-moss",
+      "name": "苔绿草地",
+      "family": "自然地面",
+      "sourceId": "Grass001",
+      "uses": ["草坪活动", "休闲区", "野餐区"],
+      "normalScale": 0.45
+    },
+    {
+      "id": "paving-warm-gray",
+      "name": "暖灰方砖",
+      "family": "硬质铺装",
+      "sourceId": "Tiles038",
+      "uses": ["入口广场", "人行通道", "接待区"],
+      "normalScale": 0.35
+    },
+    {
+      "id": "concrete-soft-gray",
+      "name": "浅灰混凝土",
+      "family": "硬质铺装",
+      "sourceId": "Concrete034",
+      "uses": ["展区", "市集区", "硬质场地"],
+      "normalScale": 0.25
+    },
+    {
+      "id": "wood-warm-oak",
+      "name": "浅木色地板",
+      "family": "木质铺面",
+      "sourceId": "WoodFloor051",
+      "uses": ["休息区", "接待区", "舞台表面"],
+      "normalScale": 0.35
+    },
+    {
+      "id": "gravel-fine-gray",
+      "name": "细灰砾石",
+      "family": "自然地面",
+      "sourceId": "Gravel043",
+      "uses": ["景观边带", "非通行装饰区"],
+      "normalScale": 0.55
+    },
+    {
+      "id": "asphalt-charcoal",
+      "name": "炭灰沥青",
+      "family": "硬质铺装",
+      "sourceId": "Asphalt020S",
+      "uses": ["已有道路", "停车区", "后勤区"],
+      "normalScale": 0.3
+    },
+    {
+      "id": "carpet-sand",
+      "name": "沙米地毯",
+      "family": "活动覆盖物",
+      "sourceId": "Carpet016",
+      "uses": ["洽谈区", "仪式区", "贵宾区"],
+      "normalScale": 0.25,
+      "recolor": [193, 182, 160]
+    },
+    {
+      "id": "carpet-charcoal",
+      "name": "炭灰地毯",
+      "family": "活动覆盖物",
+      "sourceId": "Carpet016",
+      "uses": ["展位", "发布会", "舞台表面"],
+      "normalScale": 0.25,
+      "recolor": [76, 80, 79]
+    }
+  ]
+}

@@ -4,15 +4,17 @@
  * 口径（派工版 §5 R2 退出条件）：首批组合真实生成；凹形不越界；数量与容量一致；不修改输入 plan。
  */
 import { describe, expect, it } from 'vitest';
-import type { PlanPoint, PlanZone, SitePlanData } from '../../../../../supabase/functions/_shared/site-plan';
 import { createStarterOutdoorPlan } from '../outdoor-project-store';
 import { planPointInRing, planRingsOverlap } from '../site-plan-editing';
+import { fillZone } from './layout/fill';
 import { resolveCatalogRoles } from './r1/catalog-roles';
 import { recipeFiller } from './r1/recipe-layout';
 import { builtinRegistry, resolveComposition, resolveZoneRecipe } from './r1/registry';
+import { loadRecipeCatalog, zoneRecipeById } from './registry';
 import { recipeSlotOf } from './types';
 import type { FillZoneContext, ZoneRecipeDef } from './types';
 import type { RecipeBinding } from './types';
+import type { PlanFacility, PlanPoint, PlanZone, SitePlanData } from '../../../../../supabase/functions/_shared/site-plan';
 
 const ZONE_IDS = {
   seating: '44444444-4444-4444-8444-444444444444',
@@ -239,3 +241,120 @@ function rectCorners(cx: number, cy: number, width: number, depth: number, rotat
 		[-halfW, halfD],
 	].map(([x, y]) => ({ x: cx + (x! * cos - y! * sin), y: cy + (x! * sin + y! * cos) }));
 }
+
+/* ------------------------------- C2：空间参数与旧配方基线 ------------------------------- */
+
+
+/**
+ * 逐件指纹：位置 + 尺寸 + 朝向，按设施顺序排——布局变一点点就会变。
+ * （顺序即槽位顺序：单元按 g 序号落位，位置换了指纹就变了。）
+ */
+function fingerprintOf(facilities: readonly PlanFacility[]): string {
+  return facilities
+    .map(facility => `${facility.allocationKey?.split(':').pop()}@${facility.position.x.toFixed(3)},${facility.position.y.toFixed(3)}|${facility.size.width.toFixed(3)}x${facility.size.depth.toFixed(3)}|${facility.rotationDeg}`)
+    .join(' ');
+}
+
+/** FNV-1a：把整份逐件指纹压成一个可比较的数。 */
+function fingerprintHash(text: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 16781993);
+  return (hash >>> 0).toString(16);
+}
+
+const BASELINE_ZONE_ID = '44444444-4444-4444-8444-444444444444';
+
+async function fillFirstBatch(recipeId: string, params: Record<string, number> = {}) {
+  const catalog = await loadRecipeCatalog();
+  const recipe = zoneRecipeById(recipeId)!;
+  const zone = makeZone(BASELINE_ZONE_ID, recipe.label, rectRing(0, 0, 30, 20));
+  const plan = { ...createStarterOutdoorPlan(), zones: [zone] } as SitePlanData;
+  const output = fillZone(recipe, { id: recipe.id, version: recipe.version, params, seed: 0 }, {
+    plan, zone, polygon: zone.polygon, frontDeg: 90, catalog,
+  });
+  return { output, recipe };
+}
+
+describe('C2 空间参数与旧配方基线', () => {
+  it('旧配方没给新参数时，布局逐件不变（改动前的真实输出）', async () => {
+    // 这几个指纹是改动前跑出来的真实结果：摊位 36 组 / 就餐 24 桌 192 座 / 坐席 312 座 / 餐饮摊 24 个。
+    const expected: Record<string, { hash: string; units: number; actual: number; facilities: number }> = {
+      'zone-booths': { hash: '1171057e', units: 36, actual: 36, facilities: 46 },
+      'zone-dining': { hash: 'e19c339d', units: 24, actual: 192, facilities: 226 },
+      'zone-seated': { hash: '49f784cd', units: 312, actual: 312, facilities: 321 },
+      'zone-food-stalls': { hash: 'd753a3ea', units: 24, actual: 48, facilities: 74 },
+    };
+    for (const [recipeId, want] of Object.entries(expected)) {
+      const { output } = await fillFirstBatch(recipeId);
+      expect(output.report.unitCount).toBe(want.units);
+      expect(output.report.actual).toBe(want.actual);
+      expect(output.facilities.length).toBe(want.facilities);
+      expect(fingerprintHash(fingerprintOf(output.facilities))).toBe(want.hash);
+    }
+  });
+
+  it('不给空间参数与给出配方缺省值，布局完全一致', async () => {
+    const recipe = zoneRecipeById('zone-booths')!;
+    const defaults = Object.fromEntries(recipe.params.map(param => [param.key, param.designDefault]));
+    const without = await fillFirstBatch('zone-booths');
+    const withDefaults = await fillFirstBatch('zone-booths', defaults);
+    expect(fingerprintOf(withDefaults.output.facilities)).toBe(fingerprintOf(without.output.facilities));
+  });
+
+  it('改排距 / 组间净距 / 中央通道 / 内部退距，几何按真实包络真的变化', async () => {
+    const base = await fillFirstBatch('zone-booths');
+    const widened = await fillFirstBatch('zone-booths', { 'gap-m': 2, 'row-gap-m': 6, 'inset-m': 3 });
+    // 横向净距变大：相邻摊位中心距从 3 m 变成 4.6 m。
+    const centers = (facilities: readonly PlanFacility[]) => facilities
+      .filter(facility => facility.allocationKey?.includes(':g'))
+      .map(facility => facility.position.x)
+      .sort((a, b) => a - b);
+    const baseXs = [...new Set(centers(base.output.facilities))];
+    const wideXs = [...new Set(centers(widened.output.facilities))];
+    expect(baseXs.length).toBeGreaterThan(1);
+    expect(wideXs.length).toBeGreaterThan(1);
+    expect(baseXs[1]! - baseXs[0]!).toBeCloseTo(3, 3);
+    expect(wideXs[1]! - wideXs[0]!).toBeCloseTo(4.6, 3);
+    // 退距变大：内容整体离分区边更远（第一件不再贴着边）。
+    expect(widened.output.report.coreAreaM2).toBeLessThan(base.output.report.coreAreaM2);
+    // 组间净距变大：能排下的组数变少——不是靠缩小模型凑数。
+    expect(widened.output.report.unitCount).toBeLessThan(base.output.report.unitCount);
+    const sizes = new Set(widened.output.facilities.filter(f => f.allocationKey?.includes(':g')).map(f => `${f.size.width}x${f.size.depth}`));
+    expect(sizes.size).toBe(1);
+  });
+
+  it('普通配置那侧的拼法（rowGapM）与配方参数拼法驱动同一套几何', async () => {
+    const recipeKey = await fillFirstBatch('zone-booths', { 'row-gap-m': 6 });
+    const configKey = await fillFirstBatch('zone-booths', { rowGapM: 6 });
+    expect(fingerprintOf(configKey.output.facilities)).toBe(fingerprintOf(recipeKey.output.facilities));
+    const base = await fillFirstBatch('zone-booths');
+    expect(fingerprintOf(configKey.output.facilities)).not.toBe(fingerprintOf(base.output.facilities));
+  });
+
+  it('改分区正面角度后几何真的变化（沿用既有米制 / 角度真源，不改几何基线）', async () => {
+    const catalog = await loadRecipeCatalog();
+    const recipe = zoneRecipeById('zone-booths')!;
+    const zone = makeZone(BASELINE_ZONE_ID, recipe.label, rectRing(0, 0, 30, 20));
+    const plan = { ...createStarterOutdoorPlan(), zones: [zone] } as SitePlanData;
+    const binding = { id: recipe.id, version: recipe.version, params: {}, seed: 0 };
+    const front = fillZone(recipe, binding, { plan, zone, polygon: zone.polygon, frontDeg: 90, catalog });
+    const side = fillZone(recipe, binding, { plan, zone, polygon: zone.polygon, frontDeg: 0, catalog });
+    expect(fingerprintOf(side.facilities)).not.toBe(fingerprintOf(front.facilities));
+    // 换朝向不是靠缩小模型实现的：每件尺寸都还是目录里的真实尺寸。
+    const sizes = new Set(side.facilities.filter(item => item.allocationKey?.includes(':g')).map(item => `${item.size.width}x${item.size.depth}`));
+    expect(sizes.size).toBe(1);
+  });
+
+  it('中央通道只给支持它的排型：摊位（背靠背）不接中央通道，坐席接', async () => {
+    const booths = zoneRecipeById('zone-booths')!;
+    const seated = zoneRecipeById('zone-seated')!;
+    expect(booths.params.some(param => param.key === 'aisle-m')).toBe(false);
+    expect(seated.params.some(param => param.key === 'aisle-m')).toBe(true);
+    const base = await fillFirstBatch('zone-seated');
+    const wide = await fillFirstBatch('zone-seated', { 'aisle-m': 4 });
+    // 通道变宽：同样的核心面积里座位变少，模型尺寸不变。
+    expect(wide.output.report.unitCount).toBeLessThan(base.output.report.unitCount);
+    const sizes = new Set(wide.output.facilities.filter(f => f.allocationKey?.includes(':g')).map(f => `${f.size.width}x${f.size.depth}`));
+    expect(sizes.size).toBe(1);
+  });
+});

@@ -24,7 +24,7 @@ import { encodeShareUrl, readShareHash } from '../share';
 import { buildPlanCsv } from '../site-plan-csv';
 import { buildPlanInventory } from '../site-plan-inventory';
 import { mergeRecipeRules, parseSmartZoneState, withRecipeZoneRules } from '../smart-zone-layout';
-import { buildEventLayout } from './event-layout';
+import { buildEventLayout, fillExistingRecipeZones } from './event-layout';
 
 const ORIGIN = 'https://example.com/app';
 const PROJECT_ID = 'house-round-trip';
@@ -222,6 +222,52 @@ describe('R8 回归：只改部分分区时不剥掉其它分区的绑定', () =
       expect(kept.recipe!.id).toBe(zone.recipe!.id);
       expect(Object.keys(kept.recipe!.managed).sort()).toEqual(Object.keys(zone.recipe!.managed).sort());
     }
+  });
+});
+
+describe('C2 / V18：数量与空间参数在保存、刷新、分享快照后无损', () => {
+  it('摊位目标与空间参数读回后逐项一致，且仍然驱动同一份布局', async () => {
+    const storage = memoryStorage();
+    const built = await buildEventLayout({
+      plan: sitePlan(),
+      activity: { id: 'market', params: { exhibitors: 12 } },
+      seed: 11,
+      limits: { maxFacilities: 400 },
+    });
+    expect(built.plan.zones.length).toBeGreaterThan(0);
+    // 用户在分区上改过排距 / 组间净距 / 内部退距：这些参数跟着分区一起存，并真的改布局。
+    const booths = built.plan.zones.find(zone => zone.recipe?.id === 'zone-booths')!;
+    booths.recipe!.params = { ...booths.recipe!.params, 'gap-m': 1.2, 'row-gap-m': 4.5, 'inset-m': 1.5 };
+    const adjusted = await fillExistingRecipeZones({ plan: built.plan, activity: { id: null }, noPaving: true, limits: { maxFacilities: 400 } });
+    const plan = adjusted.plan;
+    const adjustedBooths = plan.zones.find(zone => zone.id === booths.id)!;
+    expect(adjustedBooths.recipe!.params['gap-m']).toBe(1.2);
+
+    savePlan(storage, PROJECT_ID, plan);
+    const restored = readOutdoorProjectRecord(PROJECT_ID, storage)!.plan!;
+    const restoredBooths = restored.zones.find(zone => zone.id === booths.id)!;
+    // 参数、槽位归属、排除槽位、实体身份逐项一致。
+    expect(restoredBooths.recipe!.params).toEqual(adjustedBooths.recipe!.params);
+    expect(restoredBooths.recipe!.params.count).toBe(12);
+    expect(Object.keys(restoredBooths.recipe!.managed).sort()).toEqual(Object.keys(adjustedBooths.recipe!.managed).sort());
+    expect(restoredBooths.recipe!.excludedSlots ?? []).toEqual(adjustedBooths.recipe!.excludedSlots ?? []);
+    expect(fingerprint(restored)).toEqual(fingerprint(plan));
+
+    // 分享快照同样无损。
+    const { url } = await encodeShareUrl(makeLayout(), ORIGIN, plan);
+    const decoded = await readShareHash(url.slice(url.indexOf('#layout=')));
+    expect(decoded.ok).toBe(true);
+    const shared = decoded.ok ? decoded.outdoor : null;
+    expect(shared).toBeTruthy();
+    expect(fingerprint(shared!)).toEqual(fingerprint(plan));
+
+    // 读回后重排：参数真的在驱动布局，不是只存着不用。
+    const again = await fillExistingRecipeZones({ plan: restored, activity: { id: null }, noPaving: true, limits: { maxFacilities: 400 } });
+    const places = (source: SitePlanData) => source.facilities
+      .filter(item => item.zoneId === booths.id)
+      .map(item => `${item.id}@${item.position.x.toFixed(3)},${item.position.y.toFixed(3)}|${item.size.width.toFixed(3)}x${item.size.depth.toFixed(3)}`)
+      .sort();
+    expect(places(again.plan)).toEqual(places(plan));
   });
 });
 

@@ -232,6 +232,48 @@ describe('site plan contract', () => {
     expect(restored.zones[0].opacity).toBe(0.35);
   });
 
+  it('keeps ground surfaces optional and round-trips material and orientation', () => {
+    const legacy = sitePlanDataSchema.parse(samplePlan());
+    expect(legacy.zones[0]).not.toHaveProperty('groundSurface');
+    const plan = samplePlan();
+    const groundSurface = { materialId: 'wood-warm-oak', rotationDeg: 90, scale: 4, opacity: 0.4 };
+    const styled = { ...plan, zones: [{ ...plan.zones[0], groundSurface }] };
+    const restored = sitePlanDataSchema.parse(JSON.parse(JSON.stringify(styled)));
+    expect(restored.zones[0].groundSurface).toEqual(groundSurface);
+    expect(restored.zones[0].polygon).toEqual(plan.zones[0].polygon);
+    expect(restored.facilities).toEqual(plan.facilities);
+  });
+
+  it('round-trips explicit no-fill separately from automatic ground', () => {
+    const plan = samplePlan();
+    const cleared = { ...plan, zones: [{ ...plan.zones[0], groundSurface: null }] };
+    const restored = sitePlanDataSchema.parse(JSON.parse(JSON.stringify(cleared)));
+    expect(restored.zones[0]).toHaveProperty('groundSurface', null);
+    expect(sitePlanDataSchema.parse(plan).zones[0]).not.toHaveProperty('groundSurface');
+  });
+
+  it.each([{ scale: 0.25, opacity: 0 }, { scale: 8, opacity: 1 }, {}])('accepts surface bounds and legacy omissions %j', values => {
+    const plan = samplePlan();
+    const groundSurface = { materialId: 'grass-moss', rotationDeg: 0, ...values };
+    const parsed = sitePlanDataSchema.parse({ ...plan, zones: [{ ...plan.zones[0], groundSurface }] });
+    expect(parsed.zones[0].groundSurface).toEqual(groundSurface);
+  });
+
+  it.each([
+    ...[0, 0.24, 8.01, Infinity, NaN, '2'].map(scale => ({ materialId: 'grass-moss', rotationDeg: 0, scale })),
+    ...[-0.01, 1.01, Infinity, NaN, '0.5'].map(opacity => ({ materialId: 'grass-moss', rotationDeg: 0, opacity })),
+    { materialId: 'unknown', rotationDeg: 0 },
+    { materialId: 'grass-moss', rotationDeg: 45 },
+    { materialId: 'grass-moss', rotationDeg: 360 },
+    { materialId: 'grass-moss' },
+    { materialId: 'grass-moss', rotationDeg: 0, url: 'https://example.com/texture.webp' },
+  ])('rejects unsupported ground surface values %j', groundSurface => {
+    const plan = samplePlan();
+    expect(sitePlanDataSchema.safeParse({
+      ...plan, zones: [{ ...plan.zones[0], groundSurface }],
+    }).success).toBe(false);
+  });
+
   it('rejects zone opacity outside 0–1 (H2-b)', () => {
     const tooSolid = samplePlan();
     (tooSolid.zones[0] as { opacity?: number }).opacity = 1.5;

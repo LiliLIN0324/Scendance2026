@@ -36,6 +36,7 @@ import {
   type InteractableEntry,
 } from '@/components/room-organizer/lib/interact-registry';
 import { createPlanPreviewRefresh } from '../lib/plan-preview-refresh';
+import { groundSurfacesReady, resolveZoneGroundSurface } from '../lib/ground-materials';
 import { libraryEntryColor } from '@/components/room-organizer/lib/oneplan-library';
 import { workerRoleColor, workerSticker } from '@/components/room-organizer/lib/oneplan-stickers';
 import { facilityInteractables, interactHintLabel, seatInteractables, workerInteractables } from '@/components/room-organizer/lib/outdoor-interactables';
@@ -583,6 +584,8 @@ export default function OutdoorPlan3D({
   // 组件级引用（renderer/scene 本体在 mount effect 里）：captureImage 同步抓帧用。
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const groundSurfacesRef = useRef(plan.zones.map(resolveZoneGroundSurface));
+  groundSurfacesRef.current = plan.zones.map(resolveZoneGroundSurface);
   // 场地高斯重建独立持有：换扫描重新加载、挪落点只平移，都不重建底图场景。
   const venueSplatRef = useRef<VenueSplat | null>(null);
   const venueSplatApiRef = useRef<{ start(request: VenueSplatRequest): void; dispose(): void } | null>(null);
@@ -827,6 +830,11 @@ export default function OutdoorPlan3D({
     const scene = sceneRef.current;
     const camera = cameraRef.current;
     if (!renderer || !scene || !camera) return null;
+    if (!groundSurfacesReady(groundSurfacesRef.current)) {
+      setSpotNotice('铺地贴图尚未就绪，未生成图片');
+      window.setTimeout(() => setSpotNotice(null), 3000);
+      return null;
+    }
     // 主渲染器没有 preserveDrawingBuffer：先同步渲染一帧再立即读 canvas。
     // 高斯重建在独立绘制层（paintAsBackLayer），只 render(scene) 抓出来是纯底图。
     const preview = venueSplatRef.current?.preview;

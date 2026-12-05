@@ -32,7 +32,7 @@ import { packsForRequest, renderToolPackCatalog, selectToolsByPack, toolsInPack,
 import { runResearch } from './research-runner.ts';
 import { EMPTY_MEMORY, appendProjectFacts, readProjectMemory } from './project-memory-store.ts';
 import { renderMemorySection } from './project-memory.ts';
-import { DESIGN_METHOD_IDS, lockMethodVersions, renderMethodBriefing, renderMethodCatalog, resolveLockedMethod, selectDesignMethods, type MethodSelection, type MethodVersionLock } from './design-methods.ts';
+import { DESIGN_METHOD_IDS, lockMethodVersions, renderMethodBriefing, renderMethodCatalog, resolveLockedMethod, selectDesignMethods, type MethodVersionLock } from './design-methods.ts';
 import { matchRecipes, renderRecipes } from './agent-recipes.ts';
 import { briefTarget, deadlinePressure, renderTurnBrief, type TurnTraceEntry } from './turn-brief.ts';
 import { rankCandidates, explainRanking, type ScoreInput } from './scorecard.ts';
@@ -233,7 +233,7 @@ export const agentTools=tools;
 export function offeredToolsFor(options:{instruction:string;brief?:string;hasOutdoor:boolean;webReady:boolean;placeReady:boolean;forceSubmit:boolean;generationReady:boolean;loaded?:Iterable<ToolPack>;enabled:boolean;researchSubagent?:boolean;memoryEnabled?:boolean;}):typeof tools{
   const loaded=new Set<ToolPack>(options.loaded??[]);
   if(options.enabled){
-    for(const pack of packsForRequest({instruction:options.instruction,brief:options.brief,hasOutdoor:options.hasOutdoor,webReady:options.webReady,placeReady:options.placeReady}))loaded.add(pack);
+    for(const pack of packsForRequest({instruction:options.instruction,...(options.brief!==undefined?{brief:options.brief}:{}),hasOutdoor:options.hasOutdoor,webReady:options.webReady,placeReady:options.placeReady}))loaded.add(pack);
   }
   const available=options.generationReady?tools:baseTools;
   return selectToolsByPack(available,{enabled:options.enabled,core:coreToolNames,packOfTool,loaded}).filter(tool=>{
@@ -1010,7 +1010,7 @@ export async function executeAgentRun(backend:Backend,actor:string,projectId:str
               // 预算从本次运行剩余时间里切，留 5 秒给主流程收尾。
               const a=args as z.infer<typeof schemas.research_site>;
               const research=await runResearch({
-                env,question:a.question,need:a.need,fetcher,now,webState,
+                env,question:a.question,...(a.need!==undefined?{need:a.need}:{}),fetcher,now,webState,
                 budgetMs:Math.min(25_000,Math.max(0,deadline-now()-5_000)),
                 callModel:async messages=>{
                   const {url,init}=chatRequest(runEnv,{messages,max_tokens:1500},miniMax?{purpose:'agent'}:undefined);

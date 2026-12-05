@@ -51,6 +51,41 @@ describe("户外用途、真实库、人员几何守卫", () => {
     expect(plan.facilities).toHaveLength(0);
     expect(() => validateWorkflowPlan(base(), plan)).not.toThrow();
   });
+  it.each([
+    ["调音区", "carpet-charcoal"],
+    ["用餐区", "wood-warm-oak"],
+    ["通道区", "paving-warm-gray"],
+    ["室外休闲区", "grass-moss"],
+  ])("新建%s预选铺地，不改变分区几何或既有物料", (name, materialId) => {
+    const input = base();
+    input.facilities.push({ id: crypto.randomUUID(), templateId: "booth-2x2", name: "既有展台", position: { x: 1, y: 1 }, rotationDeg: 30, size: { width: 2, depth: 2 }, notes: "手动保留" });
+    const before = structuredClone(input);
+    const need: OutdoorBrief["zones"][number] = { name, purpose: "service", environment: "outdoor", evidence: name };
+    const id = crypto.randomUUID();
+    const next = proposeUseZones(input, { ...brief, zones: [need] }, () => id);
+    const neutral = proposeUseZones(input, { ...brief, zones: [{ ...need, name: "服务区" }] }, () => id);
+    expect(next.zones[0]!.groundSurface).toEqual({ materialId, rotationDeg: 0 });
+    const { groundSurface: _surface, name: _name, ...zone } = next.zones[0]!;
+    const { groundSurface: _neutralSurface, name: _neutralName, ...neutralZone } = neutral.zones[0]!;
+    expect(zone).toEqual(neutralZone);
+    expect({ ...next, zones: [] }).toEqual(input);
+    expect(input).toEqual(before);
+  });
+  it.each([
+    { materialId: "wood-warm-oak" as const, rotationDeg: 90 as const },
+    null,
+    undefined,
+  ])("旧ID重规划保留手选铺地或恢复原地面：%j", groundSurface => {
+    const first = proposeUseZones(base(), brief);
+    const stage = first.zones.find(zone => zone.purpose === "performance")!;
+    stage.groundSurface = groundSurface;
+    stage.notes = "用户保留的备注";
+    const before = structuredClone(first);
+    const next = proposeUseZones(first, brief, () => { throw new Error("旧分区不应创建ID"); });
+    expect(next).toEqual(before);
+    expect(next.zones.find(zone => zone.id === stage.id)!.groundSurface).toBe(groundSurface);
+    expect(first).toEqual(before);
+  });
   it("道路走廊列为禁区：分区不压在车行道上", () => {
     // 2026-12-01 用户指令「道路需要第一时间进入场地……再在这个里面做分区」：
     // 原先 proposeUseZones 只避已有分区，建筑与道路一律不看，分区会横跨车行道。

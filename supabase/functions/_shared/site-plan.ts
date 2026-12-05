@@ -76,6 +76,18 @@ export const planRecipeBindingSchema = z.strictObject({
   excludedSlots: z.array(recipeSlotSchema).max(4000).optional(),
 });
 
+export const planGroundMaterialIds = [
+  'grass-moss', 'paving-warm-gray', 'concrete-soft-gray', 'wood-warm-oak',
+  'gravel-fine-gray', 'asphalt-charcoal', 'carpet-sand', 'carpet-charcoal',
+] as const;
+export const planGroundSurfaceSchema = z.strictObject({
+  materialId: z.enum(planGroundMaterialIds),
+  rotationDeg: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+  scale: z.number().min(0.25).max(8).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+});
+export type PlanGroundSurface = z.infer<typeof planGroundSurfaceSchema>;
+
 export const planZoneSchema = z.strictObject({
   id: z.uuid(),
   semantic: z.enum(planZoneSemantics),
@@ -94,6 +106,7 @@ export const planZoneSchema = z.strictObject({
   purpose: z.enum(['exhibition','performance','market','service','audience']).optional(),
   geometrySource: z.enum(['user-confirmed','user-drawing','map-unverified']).optional(),
   recipe: planRecipeBindingSchema.optional(),
+  groundSurface: planGroundSurfaceSchema.nullable().optional(),
   /** 所属图层（可选）：缺省归第一层；levels 缺省时不得携带（superRefine 把关）。 */
   levelId: z.uuid().optional(),
   notes: z.string().max(500).default(''),

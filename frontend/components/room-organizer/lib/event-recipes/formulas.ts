@@ -6,7 +6,7 @@
  * 参数解析（resolveParams）把配方默认值与实例覆盖合成一份有界取值：覆盖值被夹回声明范围，
  * 不因为导入的个人配方写了越界数字就把布局撑坏。
  */
-import type { ParamDef, QuantityExpr } from './types';
+import { SPATIAL_PARAMS, type AisleSpec, type ParamDef, type QuantityExpr, type SpatialParamKey, type ZoneRecipeDef } from './types';
 
 /** 公式结构上限：再深就当坏数据拒绝，不给递归留口子。 */
 export const QUANTITY_MAX_DEPTH = 6;
@@ -124,6 +124,61 @@ export function resolveParams(defs: readonly ParamDef[], overrides: Record<strin
 function clampToRange(value: number, def: Pick<ParamDef, 'min' | 'max'>): number {
   if (!Number.isFinite(value)) return def.min;
   return Math.min(def.max, Math.max(def.min, value));
+}
+
+/* ------------------------------- 空间参数 ------------------------------- */
+
+/** 配方实际生效的空间参数：声明的参数优先，没声明的取配方自身的值。 */
+export interface EffectiveSpatialParams {
+  /** 单元横向净距（米）。 */
+  gapM: number;
+  /** 排/组间净距（米）。 */
+  rowGapM: number;
+  /** 中央通道（米）；排型不支持中央通道时是 null。 */
+  aisleM: number | null;
+  /** 分区内部退距（米）。 */
+  insetM: number;
+}
+
+/**
+ * 配方生效的空间参数——唯一一处「参数 → 几何」的换算。
+ * 配方没声明某个空间参数时用它自己的缺省值，所以新增可选参数不提供也不会改变既有几何。
+ */
+export function effectiveSpatialParams(recipe: ZoneRecipeDef, params: Record<string, number>, raw?: Record<string, number>): EffectiveSpatialParams {
+  const value = (key: SpatialParamKey, fallback: number): number => {
+    const spec = SPATIAL_PARAMS.find(item => item.configKey === key);
+    if (!spec) return fallback;
+    const declared = recipe.params.find(param => param.key === spec.recipeKey);
+    const clamp = (candidate: number): number => (declared
+      ? Math.min(declared.max, Math.max(declared.min, candidate))
+      : candidate);
+    // 绑定里显式写的配方参数 key 优先；再认普通配置那侧的拼法（同一套含义，两个 key 都认）。
+    const explicit = raw?.[spec.recipeKey];
+    if (typeof explicit === 'number' && Number.isFinite(explicit)) return clamp(explicit);
+    const alias = raw?.[spec.configKey];
+    if (typeof alias === 'number' && Number.isFinite(alias)) return clamp(alias);
+    const resolved = params[spec.recipeKey];
+    return typeof resolved === 'number' && Number.isFinite(resolved) ? resolved : fallback;
+  };
+  const unit = recipe.unit;
+  return {
+    gapM: value('gapM', unit?.gapM[0] ?? 0),
+    rowGapM: value('rowGapM', unit?.gapM[1] ?? 0),
+    // 不支持中央通道的排型不假接这个字段。
+    aisleM: unit?.aisles ? value('aisleM', unit.aisles.centerWidthM ?? 0) : null,
+    insetM: value('insetM', recipe.layout.insetM),
+  };
+}
+
+/**
+ * 生效的通道设置：配方声明了中央通道参数就用它，否则用配方自己的通道。
+ * 排型不支持中央通道时返回 undefined——不假接这个字段。
+ */
+export function effectiveAisles(recipe: ZoneRecipeDef, params: Record<string, number>, raw?: Record<string, number>): AisleSpec | undefined {
+  const aisles = recipe.unit?.aisles;
+  if (!aisles) return undefined;
+  const spatial = effectiveSpatialParams(recipe, params, raw);
+  return spatial.aisleM === null ? aisles : { ...aisles, centerWidthM: spatial.aisleM };
 }
 
 /** 公式的人话（给回执与属性面板）：「每 4 人一个」「参数：摊位数」。 */

@@ -1,0 +1,987 @@
+{
+  "version": 1,
+  "name": "幕景 · 自然哑光铺地",
+  "status": "local-integration-pending-contract-review",
+  "style": {
+    "palette": "苔绿、暖灰、沙米、浅木、炭灰",
+    "colorSaturation": 0.78,
+    "colorContrast": 0.88,
+    "colorOffset": 15,
+    "roughnessRange": [
+      0.72,
+      1
+    ],
+    "metalness": 0,
+    "maxTextureEdge": 1024,
+    "previewExtentMeters": 4,
+    "scope": "铺地表面外观素材，不定义平台厚度、承载、防滑、排水或现场已有材质。"
+  },
+  "conventions": {
+    "paths": "relative-to-manifest",
+    "wrapS": "repeat",
+    "wrapT": "repeat",
+    "uv": "world-meters-divided-by-tileSizeMeters",
+    "colorSpace": {
+      "albedo": "srgb",
+      "normal": "none",
+      "roughness": "none"
+    },
+    "normal": "OpenGL +Y",
+    "roughnessChannel": "g",
+    "metalness": 0,
+    "opacity": 1,
+    "displacement": "not-included",
+    "anisotropy": 1,
+    "color": "#ffffff",
+    "note": "纹理 UV 不按分区尺寸拉伸；方向变化必须同步三个通道。铺地外观不是现场铺装或平台结构的证明。"
+  },
+  "sources": [
+    {
+      "id": "Grass001",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Grass001",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRProcedural",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        140,
+        140
+      ],
+      "tileSizeMeters": [
+        1.4,
+        1.4
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Grass001_1K-JPG.zip",
+        "fileName": "Grass001_1K-JPG.zip",
+        "bytes": 10710313,
+        "sha256": "902f447a64171c8099589642d5bf2d1d6e52c40e94d957eb78eae722084b0cfb"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Grass001_1K-JPG_Color.jpg",
+          "bytes": 1764300,
+          "sha256": "b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad"
+        },
+        "NormalGL": {
+          "zipEntry": "Grass001_1K-JPG_NormalGL.jpg",
+          "bytes": 2338245,
+          "sha256": "eef0b56db5f00a6fcb3d0e0f8463e4e141e88aa85b26527a04d617b75a4ab5d2"
+        },
+        "Roughness": {
+          "zipEntry": "Grass001_1K-JPG_Roughness.jpg",
+          "bytes": 823623,
+          "sha256": "8810effd44756341170d551501b7d0c645dc2395dbce46a8c7f1e61045258a06"
+        }
+      }
+    },
+    {
+      "id": "Tiles038",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Tiles038",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        110,
+        55
+      ],
+      "tileSizeMeters": [
+        1.1,
+        0.55
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Tiles038_1K-JPG.zip",
+        "fileName": "Tiles038_1K-JPG.zip",
+        "bytes": 4863482,
+        "sha256": "2072127386eb349d71af31de1a23626581b8d745a16c1aed047b075f5e6bf3a3"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Tiles038_1K-JPG_Color.jpg",
+          "bytes": 669524,
+          "sha256": "46bf30a8aeaf0615e72cdf2ab9bc7a4390d4a015d1d9461b8c03a4bd0314e425"
+        },
+        "NormalGL": {
+          "zipEntry": "Tiles038_1K-JPG_NormalGL.jpg",
+          "bytes": 1009550,
+          "sha256": "c598e6b7f709f844de932dcb5c23235b5cd066171cbf3eeaa4db1601b6323cec"
+        },
+        "Roughness": {
+          "zipEntry": "Tiles038_1K-JPG_Roughness.jpg",
+          "bytes": 293239,
+          "sha256": "7a9c45a388bbf5c407505708b89701e95f98296b7bbdccc8cedb155bf3182259"
+        }
+      }
+    },
+    {
+      "id": "Concrete034",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Concrete034",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRApproximated",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        110,
+        55
+      ],
+      "tileSizeMeters": [
+        1.1,
+        0.55
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+        "fileName": "Concrete034_1K-JPG.zip",
+        "bytes": 3657575,
+        "sha256": "5839d284d94ffb8d2a56df742ec522b13dd311c52dbd42b8fd33f0409ceedb81"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Concrete034_1K-JPG_Color.jpg",
+          "bytes": 269501,
+          "sha256": "8ceb9186d990b31fce785e06fdc6974c160f1d27c43f6160266f164deba713aa"
+        },
+        "NormalGL": {
+          "zipEntry": "Concrete034_1K-JPG_NormalGL.jpg",
+          "bytes": 821681,
+          "sha256": "e509eb9dfa978e780fbebfd2acacc2ce158b5b7ced722ddc0759039dd51e18ca"
+        },
+        "Roughness": {
+          "zipEntry": "Concrete034_1K-JPG_Roughness.jpg",
+          "bytes": 217708,
+          "sha256": "a4a9e39857a19afd23a778e5abf44fcdf6bd7f93918f1cf6878b41933e553511"
+        }
+      }
+    },
+    {
+      "id": "WoodFloor051",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/WoodFloor051",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRProcedural",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        180,
+        180
+      ],
+      "tileSizeMeters": [
+        1.8,
+        1.8
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip",
+        "fileName": "WoodFloor051_1K-JPG.zip",
+        "bytes": 5104319,
+        "sha256": "3f493484eab1ec5e1c466b90e515003b286fc6d7f84ff8ff6485900bfc26cef5"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "WoodFloor051_1K-JPG_Color.jpg",
+          "bytes": 1047153,
+          "sha256": "ffbe4de8765619f278c5f819cd751e003808fa671eb99603abdf82b94ca85e9a"
+        },
+        "NormalGL": {
+          "zipEntry": "WoodFloor051_1K-JPG_NormalGL.jpg",
+          "bytes": 784277,
+          "sha256": "5b026049b8a2d84c5b135d0880563dcd555c5cdcac71d0101ee47cedc562022e"
+        },
+        "Roughness": {
+          "zipEntry": "WoodFloor051_1K-JPG_Roughness.jpg",
+          "bytes": 455503,
+          "sha256": "967f0339ee6762fc0a40b222ed9801a37c626090f236f51b294878845ed38559"
+        }
+      }
+    },
+    {
+      "id": "Gravel043",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Gravel043",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        160,
+        160
+      ],
+      "tileSizeMeters": [
+        1.6,
+        1.6
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Gravel043_1K-JPG.zip",
+        "fileName": "Gravel043_1K-JPG.zip",
+        "bytes": 10405844,
+        "sha256": "bca54835c7c71bea4b4b9f27fbef127d666fa1cf7de16f2b04f0ceb4294e784c"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Gravel043_1K-JPG_Color.jpg",
+          "bytes": 1667560,
+          "sha256": "8213c9929bcaa64cc1953c85bc2c87bc6e62a7f23c4b0109db52b07fb22a9203"
+        },
+        "NormalGL": {
+          "zipEntry": "Gravel043_1K-JPG_NormalGL.jpg",
+          "bytes": 2272547,
+          "sha256": "927f44914118aad71b05ae1d8631ce197c2049f4e67b12e470400e016453ba95"
+        },
+        "Roughness": {
+          "zipEntry": "Gravel043_1K-JPG_Roughness.jpg",
+          "bytes": 790275,
+          "sha256": "1fbcb7cd7e8cefd634c4d9d345f5354d356ac79ce0a18657e4e7a5ba10b1452a"
+        }
+      }
+    },
+    {
+      "id": "Asphalt020S",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Asphalt020S",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        185,
+        185
+      ],
+      "tileSizeMeters": [
+        1.85,
+        1.85
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Asphalt020S_1K-JPG.zip",
+        "fileName": "Asphalt020S_1K-JPG.zip",
+        "bytes": 10155188,
+        "sha256": "f89e0aaafb39dfb6364205d2db7c9f7d7351e8c61f70b91da14321992eed65d0"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Asphalt020S_1K-JPG_Color.jpg",
+          "bytes": 1466399,
+          "sha256": "bbe33b08e3ffd6cbc7ab6c8c78f9d4ffdeb1ddeed2b3d28bd161ce43d8d4c466"
+        },
+        "NormalGL": {
+          "zipEntry": "Asphalt020S_1K-JPG_NormalGL.jpg",
+          "bytes": 2285783,
+          "sha256": "12f65950dcd737794eecc29863036f1869555792266a73260de8be6c04f6f61b"
+        },
+        "Roughness": {
+          "zipEntry": "Asphalt020S_1K-JPG_Roughness.jpg",
+          "bytes": 782177,
+          "sha256": "6b5df5cec6ed6676980d87ba61e2bd7362dd5f5c9426d2bbfb3ed0170616c48c"
+        }
+      }
+    },
+    {
+      "id": "Carpet016",
+      "provider": "ambientCG",
+      "url": "https://ambientcg.com/a/Carpet016",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://docs.ambientcg.com/license/",
+      "creationMethod": "PBRPhotogrammetry",
+      "retrievedAt": "2026-12-05",
+      "sourceDimensionsCm": [
+        170,
+        170
+      ],
+      "tileSizeMeters": [
+        1.7,
+        1.7
+      ],
+      "archive": {
+        "url": "https://ambientcg.com/get?file=Carpet016_1K-JPG.zip",
+        "fileName": "Carpet016_1K-JPG.zip",
+        "bytes": 9371762,
+        "sha256": "b9e67b5d42cb47cead082dedae3767ae228175c857b6b3af6fe7bd4e69237b81"
+      },
+      "sourceMaps": {
+        "Color": {
+          "zipEntry": "Carpet016_1K-JPG_Color.jpg",
+          "bytes": 1207660,
+          "sha256": "c6fca66d1d570d27a921d7cb35b1963e83844e2b8ceec70f0193db5e99e04123"
+        },
+        "NormalGL": {
+          "zipEntry": "Carpet016_1K-JPG_NormalGL.jpg",
+          "bytes": 2179963,
+          "sha256": "2820cad2593d1e1b58ce1fa38cb53e24be05bf935b40393c379be828a35755ea"
+        },
+        "Roughness": {
+          "zipEntry": "Carpet016_1K-JPG_Roughness.jpg",
+          "bytes": 686755,
+          "sha256": "307c7984100374da53261c51dee33665049e3fc5e0e90143da1f58b040298268"
+        }
+      }
+    }
+  ],
+  "materials": [
+    {
+      "id": "grass-moss",
+      "name": "苔绿草地",
+      "family": "自然地面",
+      "sourceId": "Grass001",
+      "uses": [
+        "草坪活动",
+        "休闲区",
+        "野餐区"
+      ],
+      "normalScale": 0.45,
+      "tileSizeMeters": [
+        1.4,
+        1.4
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#4f5e3b",
+      "maps": {
+        "albedo": {
+          "file": "textures/grass-moss-albedo.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 298542,
+          "sha256": "e3ce9f5fb422e0660e80c25bfac73c5d74d7d5f586ee70ed95dcbf3f19b224ff",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Grass001-normal.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 2441588,
+          "sha256": "676212b43d66249c439ef08c3c40e6ec60e5cb4e0a82eaa786e2ede92751b1b9",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Grass001-roughness.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 553156,
+          "sha256": "c46c3582de1eefad1447448305a886eaa3959ffbe5fc055b73d196ae5dc7566b",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/grass-moss.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 25878,
+        "sha256": "ec9f3c174fb18982220b7d2a1e55ed519eceacf88a8be9d3cc99af8dc8f9ad59",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.45,
+          0.45
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": null,
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "paving-warm-gray",
+      "name": "暖灰方砖",
+      "family": "硬质铺装",
+      "sourceId": "Tiles038",
+      "uses": [
+        "入口广场",
+        "人行通道",
+        "接待区"
+      ],
+      "normalScale": 0.35,
+      "tileSizeMeters": [
+        1.1,
+        0.55
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#aeaeab",
+      "maps": {
+        "albedo": {
+          "file": "textures/paving-warm-gray-albedo.webp",
+          "width": 1024,
+          "height": 512,
+          "bytes": 152250,
+          "sha256": "e820722687dc17b43fb8a04e153094f8e122e989bcd1b46da77d5d8384ab00ea",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Tiles038-normal.webp",
+          "width": 1024,
+          "height": 512,
+          "bytes": 980610,
+          "sha256": "6296b7d5ac01b42033731a44ccf90e20516181e8a39d71bf5a31034d5493978a",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Tiles038-roughness.webp",
+          "width": 1024,
+          "height": 512,
+          "bytes": 163866,
+          "sha256": "be423fe2099fc5376caffbd687900616470fe6714fd295ae4ec8bd206818dc88",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/paving-warm-gray.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 12272,
+        "sha256": "6990c4adb8dadb913c82880ece02fa433473356a30b71a2e19b8987459985243",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.35,
+          0.35
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": null,
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "concrete-soft-gray",
+      "name": "浅灰混凝土",
+      "family": "硬质铺装",
+      "sourceId": "Concrete034",
+      "uses": [
+        "展区",
+        "市集区",
+        "硬质场地"
+      ],
+      "normalScale": 0.25,
+      "tileSizeMeters": [
+        1.1,
+        0.55
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#b1b1b1",
+      "maps": {
+        "albedo": {
+          "file": "textures/concrete-soft-gray-albedo.webp",
+          "width": 1024,
+          "height": 512,
+          "bytes": 47234,
+          "sha256": "94faf271b8ce026dd3a519e2f34cfb3465aec8f34a73d02f025e0d8563c828d4",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Concrete034-normal.webp",
+          "width": 1024,
+          "height": 512,
+          "bytes": 817022,
+          "sha256": "0e32f12690724866698c417c7e7b0032acb8440dfa5e1830fb2beed0a6a1674f",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Concrete034-roughness.webp",
+          "width": 1024,
+          "height": 512,
+          "bytes": 101198,
+          "sha256": "43545c9355d5cf5c9aeef0220345ff0367821b8f88a85701a35798f8a9106b20",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/concrete-soft-gray.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 8874,
+        "sha256": "da911ef75209b1580c8b3d058c8e1c3b57fc606bfcd2f0c5fcf47f452aa8e674",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.25,
+          0.25
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": null,
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "wood-warm-oak",
+      "name": "浅木色地板",
+      "family": "木质铺面",
+      "sourceId": "WoodFloor051",
+      "uses": [
+        "休息区",
+        "接待区",
+        "舞台表面"
+      ],
+      "normalScale": 0.35,
+      "tileSizeMeters": [
+        1.8,
+        1.8
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#927c68",
+      "maps": {
+        "albedo": {
+          "file": "textures/wood-warm-oak-albedo.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 115024,
+          "sha256": "020155eef7185becf2e5b6113beffc88e0069ba52d0767f1edad39a46d7f0fb2",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/WoodFloor051-normal.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 756662,
+          "sha256": "61ef819485710ebe51940c6c0da3810ba190def5214b715216dfa59849348878",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/WoodFloor051-roughness.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 201494,
+          "sha256": "6df5f6e093a6538d0ee12d7d84ee4d28fb3ae79fc8d58caafabe6b69251054d0",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/wood-warm-oak.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 16006,
+        "sha256": "4e188e9759325c9303e2e9f37d49b99365f9f42f5a8e897c9c2e009dbae4c1bf",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.35,
+          0.35
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": null,
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "gravel-fine-gray",
+      "name": "细灰砾石",
+      "family": "自然地面",
+      "sourceId": "Gravel043",
+      "uses": [
+        "景观边带",
+        "非通行装饰区"
+      ],
+      "normalScale": 0.55,
+      "tileSizeMeters": [
+        1.6,
+        1.6
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#6d6d6a",
+      "maps": {
+        "albedo": {
+          "file": "textures/gravel-fine-gray-albedo.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 356040,
+          "sha256": "eab6f9c3f24dd610cc82ff2fde10b88992e6d97a5123a54cba25d2d527c37b57",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Gravel043-normal.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 2411156,
+          "sha256": "e9a833c79d7dcd217d200310acff70627d8c9bcb9be2c13858d3f665114e7934",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Gravel043-roughness.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 507280,
+          "sha256": "dd03e16fb8134aec6a6bc554b201cca120013c3f280d764080701a8d8f30a638",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/gravel-fine-gray.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 42786,
+        "sha256": "d1742ef6b3165643b49641e607a124bae281dc98afa8e1a6e00e1173d197ee20",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.55,
+          0.55
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": null,
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "asphalt-charcoal",
+      "name": "炭灰沥青",
+      "family": "硬质铺装",
+      "sourceId": "Asphalt020S",
+      "uses": [
+        "已有道路",
+        "停车区",
+        "后勤区"
+      ],
+      "normalScale": 0.3,
+      "tileSizeMeters": [
+        1.85,
+        1.85
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#6c6d69",
+      "maps": {
+        "albedo": {
+          "file": "textures/asphalt-charcoal-albedo.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 301142,
+          "sha256": "3673516952a81d881975164ce6af546ace176f2fc6fa302c930916c75ebb5759",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Asphalt020S-normal.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 2261260,
+          "sha256": "b9a87e8527b1e11ee8b443d22951e941bce93ab2f5489288e45b3f3829c0cfad",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Asphalt020S-roughness.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 477560,
+          "sha256": "a5cb17a137222b22394bf5a41f32cca8e21a6ace46f5661c8de200f95238410f",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/asphalt-charcoal.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 23194,
+        "sha256": "7162673322a086bb09013159c8b16c497bf81ec858b8c6cc7bcb5071ead3f477",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.3,
+          0.3
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": null,
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "carpet-sand",
+      "name": "沙米地毯",
+      "family": "活动覆盖物",
+      "sourceId": "Carpet016",
+      "uses": [
+        "洽谈区",
+        "仪式区",
+        "贵宾区"
+      ],
+      "normalScale": 0.25,
+      "recolor": [
+        193,
+        182,
+        160
+      ],
+      "tileSizeMeters": [
+        1.7,
+        1.7
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#c1b6a1",
+      "maps": {
+        "albedo": {
+          "file": "textures/carpet-sand-albedo.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 67464,
+          "sha256": "8969867c175e27680d6fbc5bca4dba3445af94e1e4628d5e6948c84349978115",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Carpet016-normal.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 2094242,
+          "sha256": "939625f6b4f53e197c7755046c7b4ac23a536c3685976f6094e0ddda641a60ea",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Carpet016-roughness.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 402126,
+          "sha256": "92d69c78b5f90857b827afc99592e1e3149d5b355325a79d232e0829397505c4",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/carpet-sand.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 2750,
+        "sha256": "c34714d8d73f381ef2b43122a19d9a34edf1f4296d0c5c88acccdf9821c79d03",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.25,
+          0.25
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": [
+          193,
+          182,
+          160
+        ],
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    },
+    {
+      "id": "carpet-charcoal",
+      "name": "炭灰地毯",
+      "family": "活动覆盖物",
+      "sourceId": "Carpet016",
+      "uses": [
+        "展位",
+        "发布会",
+        "舞台表面"
+      ],
+      "normalScale": 0.25,
+      "recolor": [
+        76,
+        80,
+        79
+      ],
+      "tileSizeMeters": [
+        1.7,
+        1.7
+      ],
+      "scaleBasis": "provider-metadata-cm",
+      "swatch": "#4c514f",
+      "maps": {
+        "albedo": {
+          "file": "textures/carpet-charcoal-albedo.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 12584,
+          "sha256": "6d71248edd393efb9d3fab8df5cb340a07e3999ffcf2866bd54e89e7091680a7",
+          "colorSpace": "srgb",
+          "encoding": "webp-q88"
+        },
+        "normal": {
+          "file": "textures/Carpet016-normal.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 2094242,
+          "sha256": "939625f6b4f53e197c7755046c7b4ac23a536c3685976f6094e0ddda641a60ea",
+          "colorSpace": "none",
+          "convention": "OpenGL",
+          "encoding": "lossless-webp"
+        },
+        "roughness": {
+          "file": "textures/Carpet016-roughness.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 402126,
+          "sha256": "92d69c78b5f90857b827afc99592e1e3149d5b355325a79d232e0829397505c4",
+          "colorSpace": "none",
+          "channel": "g",
+          "encoding": "lossless-webp",
+          "range": [
+            0.72,
+            1
+          ]
+        }
+      },
+      "thumbnail": {
+        "file": "thumbnails/carpet-charcoal.webp",
+        "width": 352,
+        "height": 352,
+        "bytes": 370,
+        "sha256": "1fd56e3d5235d5304da195e927cb114801275e8d2eec715f8bbf018e004be28d",
+        "colorSpace": "srgb",
+        "extentMeters": [
+          4,
+          4
+        ]
+      },
+      "pbr": {
+        "metalness": 0,
+        "roughness": 1,
+        "normalScale": [
+          0.25,
+          0.25
+        ]
+      },
+      "transformations": {
+        "saturation": 0.78,
+        "contrast": 0.88,
+        "offset": 15,
+        "recolor": [
+          76,
+          80,
+          79
+        ],
+        "roughnessRemap": "0.72 + 0.28 * sourceRoughness",
+        "geometryDisplacement": false
+      }
+    }
+  ]
+}

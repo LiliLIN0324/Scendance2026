@@ -15,6 +15,7 @@ import {
   readShareHash,
 } from './share';
 import type { RoomLayout } from './types';
+import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 
 // share.ts relies on btoa/atob and CompressionStream/DecompressionStream —
 // all global in Node >= 18, so no shims are needed in the node environment.
@@ -98,6 +99,31 @@ function makeLargeLayout(itemCount = 100): RoomLayout {
 }
 
 describe('encodeShareUrl / decodeShareUrl roundtrip', () => {
+  it('keeps the zone material and direction in the shared outdoor snapshot', async () => {
+    const plan: SitePlanData = {
+      schemaVersion: 1,
+      anchor: { lng: 120, lat: 30, crs: 'gcj-02', source: 'picker' },
+      boundary: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }],
+      zones: [{
+        id: '10000000-0000-4000-8000-000000000001', name: '休息区', semantic: 'vip', notes: '',
+        polygon: [{ x: 1, y: 1 }, { x: 10, y: 1 }, { x: 10, y: 10 }, { x: 1, y: 10 }],
+        groundSurface: { materialId: 'carpet-sand', rotationDeg: 90, scale: 8, opacity: 0 },
+      }],
+      facilities: [], routes: [], nodes: [], workers: [],
+    };
+    const encoded = await encodeShareUrl(makeLayout(), ORIGIN, plan);
+    const read = await readShareHash(hashOf(encoded.url));
+    expect(read.ok && read.outdoor).toEqual(plan);
+    expect(encoded.payload.outdoor?.zones[0].groundSurface).toEqual(plan.zones[0].groundSurface);
+    plan.zones[0].groundSurface = null;
+    const cleared = await encodeShareUrl(makeLayout(), ORIGIN, plan);
+    const restored = await readShareHash(hashOf(cleared.url));
+    expect(restored.ok && restored.outdoor?.zones[0].groundSurface).toBeNull();
+    delete plan.zones[0].groundSurface;
+    const automatic = await encodeShareUrl(makeLayout(), ORIGIN, plan);
+    const legacy = await readShareHash(hashOf(automatic.url));
+    expect(legacy.ok && legacy.outdoor?.zones[0]).not.toHaveProperty('groundSurface');
+  });
   it('roundtrips a basic layout', async () => {
     const layout = makeLayout({ name: 'Roundtrip House' });
     const { url } = await encodeShareUrl(layout, ORIGIN);

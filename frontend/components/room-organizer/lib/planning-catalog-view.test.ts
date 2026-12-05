@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { planRouteKinds, planZoneSemantics } from '../../../../supabase/functions/_shared/site-plan';
+import { describe, expect, it, vi } from 'vitest';
+import { planRouteKinds, planZoneSemanticLabels, planZoneSemantics } from '../../../../supabase/functions/_shared/site-plan';
+import * as recipeRegistry from './event-recipes/registry';
 import { LABOR_ROLES } from './oneplan-catalog';
 import {
   CUSTOM_ZONE_LABEL,
@@ -17,6 +18,7 @@ import {
   planningBlockAliasMatches,
   planningEntryMatches,
   planningNextToolMode,
+  planningZoneEntries,
   suggestPlanningBlock,
   type PlanningCatalogBlock,
 } from './planning-catalog-view';
@@ -46,6 +48,80 @@ const catalog = [
   entry('labor', '保安', PLANNING_LABOR_KEYWORDS['保安']!),
   entry('labor', '医务人员', PLANNING_LABOR_KEYWORDS['医务人员']!),
 ];
+
+describe('planning zone entries', () => {
+  it('覆盖全部 24 类活动，数据源包含必需、可选与带触发条件的候选', () => {
+    expect(recipeRegistry.ACTIVITY_RECIPES.size).toBe(24);
+    const requirements = [...recipeRegistry.ACTIVITY_RECIPES.values()].flatMap(activity => activity.zones);
+    expect(requirements.some(zone => zone.requirement === 'required')).toBe(true);
+    expect(requirements.some(zone => zone.requirement === 'optional')).toBe(true);
+    expect(requirements.some(zone => zone.when)).toBe(true);
+  });
+
+  it.each([...recipeRegistry.ACTIVITY_RECIPES.values()])('$label：所有分区按数据源原顺序保留原名、语义、用途与独立键', activity => {
+    const before = structuredClone(activity);
+    const entries = planningZoneEntries(activity.id);
+    expect(entries.map(({ key, label, semantic, purpose }) => ({ key, label, semantic, purpose }))).toEqual(activity.zones.map(requirement => {
+      const recipe = recipeRegistry.zoneRecipeById(requirement.recipe);
+      expect(recipe, `${activity.id}/${requirement.key} 的配方必须存在`).toBeDefined();
+      return {
+        key: `${activity.id}-${requirement.key}`,
+        label: requirement.label ?? recipe!.label,
+        semantic: recipe!.semantic,
+        purpose: recipe!.purpose,
+      };
+    }));
+    expect(new Set(entries.map(entry => entry.key)).size).toBe(activity.zones.length);
+    expect(planningZoneEntries(activity.label)).toEqual(entries);
+    expect(planningZoneEntries(`  ${activity.id}  `)).toEqual(entries);
+    for (const [index, requirement] of activity.zones.entries()) {
+      const recipe = recipeRegistry.zoneRecipeById(requirement.recipe)!;
+      const entry = entries[index]!;
+      for (const keyword of [recipe.id, ...recipe.aliases, recipe.semantic, ...PLANNING_ZONE_KEYWORDS[recipe.semantic]!.split(' '), activity.label]) {
+        expect(planningEntryMatches(entry, keyword), `${entry.key} 应能搜索 ${keyword}`).toBe(true);
+      }
+    }
+    expect(activity).toEqual(before);
+  });
+
+  it.each([undefined, null, '', '   \u3000', '未登记的活动类型'])('未识别活动 %s 时只返回契约通用分区，不编造名称或用途', activityText => {
+    expect(planningZoneEntries(activityText)).toEqual(planZoneSemantics.map(semantic => ({
+      key: semantic,
+      label: planZoneSemanticLabels[semantic],
+      semantic,
+      keywords: `${semantic} ${PLANNING_ZONE_KEYWORDS[semantic] ?? ''}`,
+    })));
+  });
+
+  it('科技大会沿用主会场舞台和科技展台；同配方不同 key 不合并，也不展开 count', () => {
+    const entries = planningZoneEntries('筹备科技大会');
+    expect(entries).toEqual(planningZoneEntries('tech-conference'));
+    expect(entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'tech-conference-keynote-stage', label: '主会场舞台', semantic: 'stage', purpose: 'performance' }),
+      expect.objectContaining({ key: 'tech-conference-forums', label: '平行论坛', semantic: 'functional', purpose: 'audience' }),
+      expect.objectContaining({ key: 'tech-conference-roundtable', label: '圆桌', semantic: 'functional', purpose: 'audience' }),
+      expect.objectContaining({ key: 'tech-conference-expo', label: '科技展台', semantic: 'functional', purpose: 'exhibition' }),
+      expect.objectContaining({ key: 'tech-conference-poster', label: '海报展示', semantic: 'functional', purpose: 'exhibition' }),
+    ]));
+    expect(entries.filter(entry => entry.key === 'tech-conference-forums')).toHaveLength(1);
+    expect(filterPlanningEntries(entries, 'zone-forum').map(entry => entry.label)).toEqual(['平行论坛', '圆桌']);
+    expect(filterPlanningEntries(entries, 'zone-exhibition').map(entry => entry.label)).toEqual(['科技展台', '海报展示']);
+    expect(filterPlanningEntries(entries, '主会场舞台').map(entry => entry.key)).toEqual(['tech-conference-keynote-stage']);
+    expect(filterPlanningEntries(entries, '科技大会')).toEqual(entries);
+    expect(filterPlanningEntries(entries, '不存在的分区')).toEqual([]);
+    expect(filterPlanningEntries(entries, '')).toBe(entries);
+    expect(filterPlanningEntries(planningZoneEntries(), 'PARKING').map(entry => entry.key)).toEqual(['parking']);
+  });
+
+  it('已识别活动的引用配方缺失时显式报错，不静默漏掉候选', () => {
+    const lookup = vi.spyOn(recipeRegistry, 'zoneRecipeById').mockReturnValueOnce(undefined);
+    try {
+      expect(() => planningZoneEntries('tech-conference')).toThrow('活动 tech-conference 的分区 keynote-stage 缺少配方 zone-stage');
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+});
 
 describe('planning catalog view model', () => {
   it('每个块都有标签和别名词，加块忘配文案会被这条挡下', () => {

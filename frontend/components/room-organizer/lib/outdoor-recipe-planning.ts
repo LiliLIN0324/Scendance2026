@@ -1,29 +1,42 @@
-import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 import { requestsZonesOnly } from './agent-deliverable';
-import type { OutdoorBrief } from './outdoor-agent-contract';
 import { activityById, detectActivity, findZoneRecipeByName } from './event-recipes/registry';
+import { parseExclusions, resolveQuantityDemands } from './outdoor-quantity-params';
 import type { EventLayoutInput, EventLayoutReport, EventLayoutResult } from './event-recipes/types';
+import type { OutdoorBrief } from './outdoor-agent-contract';
+import type { SitePlanData } from '../../../../supabase/functions/_shared/site-plan';
 
 /** Explicit exclusions belong to the current request; they never become invented brief facts. */
 export function recipeExclusions(text: string): string[] {
-  return [...text.matchAll(/(?:不要|不需要|不设|不设置|取消|去掉|移除)\s*([^，。；、,;\n]{1,20})/gu)]
-    .map(match => match[1].replace(/(?:但是|但|然后|再|并且|并).*/u, '').trim())
-    .filter(Boolean);
+  return parseExclusions(text);
 }
 
 export function recipeLayoutInput(plan: SitePlanData, brief: OutdoorBrief, message: string): EventLayoutInput | null {
   const activity = (brief.event ? activityById(brief.event) ?? detectActivity(brief.event) : null) ?? detectActivity(message);
   const zones = brief.zones.filter(zone => Boolean(findZoneRecipeByName(zone.name)));
   if (!activity && !zones.length && !plan.zones.some(zone => findZoneRecipeByName(zone.name))) return null;
+  // 人数 / 摊位数 / 席位数只从已确认事实来：唯一适配器解析一次，入口不自己再猜一套。
+  const quantity = resolveQuantityDemands({
+    brief: {
+      ...(brief.guests !== undefined ? { guests: brief.guests } : {}),
+      zones: brief.zones.map(zone => ({ name: zone.name })),
+      items: brief.items,
+    },
+    message,
+  });
+  const params: Record<string, number> = {};
+  if (quantity.guests !== null) params.guests = quantity.guests;
+  if (quantity.exhibitors !== null) params.exhibitors = quantity.exhibitors;
+  if (quantity.seats !== null) params.seats = quantity.seats;
   return {
     plan,
     activity: {
       id: activity?.id ?? null,
       ...(brief.event ? { label: brief.event } : {}),
       rawText: message,
-      ...(brief.guests !== undefined ? { params: { guests: brief.guests } } : {}),
+      ...(Object.keys(params).length ? { params } : {}),
     },
-    excluded: recipeExclusions(message),
+    quantity,
+    excluded: [...new Set([...recipeExclusions(message), ...quantity.excluded])],
     // Without an explicit zone list, the activity recipe supplies the complete set.
     ...(zones.length ? { zoneRequests: zones.map(zone => ({ name: zone.name, ...(zone.purpose ? { purpose: zone.purpose } : {}), ...(zone.position ? { position: zone.position } : {}) })) } : {}),
     zoneOnly: requestsZonesOnly(message),

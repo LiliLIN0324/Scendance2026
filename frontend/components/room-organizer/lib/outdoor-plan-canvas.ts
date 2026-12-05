@@ -34,6 +34,7 @@ import type { PlanSceneObject } from './plan-item-bridge';
 import type { PlanAnnotation, PlanFacility, PlanNode, PlanPoint, PlanRoute, PlanZone } from '../../../../supabase/functions/_shared/site-plan';
 import type { PlanningZoneSemantic } from '@/lib/outdoor-plan-tokens';
 import { ROAD_SURFACE_COLORS, roadSurfaceRings, type DisplayRoute } from './route-display';
+import { getGroundMaterial, groundSurfaceOpacity, groundSurfaceScale, requestGroundImage, resolveZoneGroundSurface } from './ground-materials';
 
 /** 图层栈从底到顶的绘制顺序（底图由画布组件先铺，业务层依此序叠加；测量/自由标注在最上层）。 */
 export const PLAN_LAYER_STACK: readonly PlanningLayerKind[] = [
@@ -1333,10 +1334,41 @@ function paintPlanLabel(
   ctx.restore();
 }
 
-/**
- * 分区：填充色 + 名称标注；分区自带色/透明度优先（H2-b）。
- * warning 为 true 时改红虚线描边（越界/重叠警示，分区数据本身保留原色）。
- */
+const groundPatterns = new WeakMap<CanvasRenderingContext2D, Map<string, CanvasPattern>>();
+
+function zoneGroundPattern(c: PlanCanvasContext, surface: NonNullable<PlanZone['groundSurface']>): CanvasPattern | null {
+  const material = getGroundMaterial(surface.materialId);
+  if (!material) return null;
+  const image = requestGroundImage(material.maps.albedo.file);
+  if (!image) return null;
+  let patterns = groundPatterns.get(c.ctx);
+  if (!patterns) {
+    patterns = new Map();
+    groundPatterns.set(c.ctx, patterns);
+  }
+  let pattern = patterns.get(material.id);
+  if (!pattern) {
+    pattern = c.ctx.createPattern(image, 'repeat') ?? undefined;
+    if (!pattern) return null;
+    patterns.set(material.id, pattern);
+  }
+  const angle = surface.rotationDeg * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const scale = groundSurfaceScale(surface);
+  const dx = material.tileSizeMeters[0] * scale / image.naturalWidth;
+  const dy = material.tileSizeMeters[1] * scale / image.naturalHeight;
+  const origin = planPointToPixel({ x: 0, y: 0 }, c.viewport);
+  const xAxis = planPointToPixel({ x: cos * dx, y: sin * dx }, c.viewport);
+  const yAxis = planPointToPixel({ x: sin * dy, y: -cos * dy }, c.viewport);
+  pattern.setTransform({
+    a: xAxis.x - origin.x, b: xAxis.y - origin.y,
+    c: yAxis.x - origin.x, d: yAxis.y - origin.y,
+    e: origin.x, f: origin.y,
+  });
+  return pattern;
+}
+
 export function drawZoneLayer(
   c: PlanCanvasContext,
   zones: readonly {
@@ -1346,7 +1378,10 @@ export function drawZoneLayer(
     // 2026-11-14 用户报「2D 分区全绿、3D 正常」：2D 图层此前回落到单一图层绿，
     // 面板/图例/3D 用的是语义色板——补齐同一套回落（zone.color ?? 语义色 ?? 图层色）。
     semantic?: PlanningZoneSemantic | undefined;
+    environment?: PlanZone['environment'];
+    purpose?: PlanZone['purpose'];
     opacity?: number | undefined;
+    groundSurface?: PlanZone['groundSurface'];
     warning?: boolean | undefined;
   }[],
   /** 2026-11-16：分区名跟着底图明暗走（深色卫星图用白字），滑入即适配。 */
@@ -1357,8 +1392,14 @@ export function drawZoneLayer(
     if (zone.polygon.length < 3) continue;
     const fill = zone.color ?? defaultZoneColor(zone.semantic ?? "reserved") ?? PLANNING_LAYER_COLORS.zone;
     traceRing(c, zone.polygon);
-    ctx.fillStyle = hexWithAlpha(fill, planZoneFillAlpha({ opacity: zone.opacity }));
+    const surface = resolveZoneGroundSurface(zone);
+    const pattern = surface ? zoneGroundPattern(c, surface) : null;
+    const previousAlpha = ctx.globalAlpha;
+    // The pending-image fill uses the same surface opacity; outlines and labels do not.
+    if (surface) ctx.globalAlpha = previousAlpha * groundSurfaceOpacity(surface);
+    ctx.fillStyle = pattern ?? hexWithAlpha(fill, surface ? 1 : planZoneFillAlpha({ opacity: zone.opacity }));
     ctx.fill();
+    ctx.globalAlpha = previousAlpha;
     if (zone.warning) {
       ctx.save();
       ctx.strokeStyle = '#c0392b';

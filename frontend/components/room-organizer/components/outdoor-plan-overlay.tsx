@@ -254,11 +254,9 @@ function MapDetailsPanel({ source, geoHidden, showPaperMode = true, lngLat, onPi
             >
               <span className="oc-map-details__thumb oc-map-details__thumb--paper" aria-hidden="true" />
               <span className="oc-map-details__name">无</span>
-              <span className="oc-map-details__sub">纸面</span>
             </button>
           )}
         </div>
-        <div className="oc-map-details__hint">下面任一图源可「置顶」到上面同类型的格子。</div>
         {/* 2026-11-17 用户反馈「海外的地图怎么全改了」：境外换源不再一刀切，按类别映射
             （街道类→OSM、卫星类→全球卫星），并在面板里明说。 */}
         {overseas && (
@@ -1384,6 +1382,7 @@ const OutdoorPlanOverlay = forwardRef<OutdoorPlanOverlayHandle, OutdoorPlanOverl
             ref={canvasApiRef}
             plan={plan}
             smartZones={smartZones}
+            activityType={agent?.outdoorWorkflow?.state.brief.event ?? null}
             source={source}
             // 2026-11-11 用户拍板：户外默认有地理锚点（起步计划自带预置锚点、旧草稿一次性回填），
             // 默认铺真地图；「隐藏底图」钮把纸面平面底（P4-b）变成用户显式选择的形态，

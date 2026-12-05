@@ -142,6 +142,45 @@ it('换场提案原样带着旧场地的分区与流线：仍然拒绝，不静�
   expect(commit).not.toHaveBeenCalled();
 });
 
+
+/**
+ * 2026-12-05 C1 / V29：只改参数（实体坐标没变）也是一次真实变更。
+ * 原来 applyWorkflowPlan 只看「方案内容相同就返回」，规则变了却被吞掉：
+ * 参数改了不落盘，撤销/重做也恢复不了那一版。
+ */
+it('只改规则不改实体：参数变更必须落盘，撤销/重做恢复同一版', () => {
+  const zoneId = '11111111-1111-4111-8111-111111111111';
+  const plan = {
+    ...createStarterOutdoorPlan(),
+    anchor: { lng: 116.4, lat: 39.9, crs: 'gcj-02' as const, source: 'picker' as const },
+    boundary: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 0, y: 80 }],
+    zones: [{ id: zoneId, semantic: 'audience' as const, name: '观众区', polygon: [{ x: 10, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 60 }, { x: 10, y: 60 }], notes: '' }],
+  };
+  const ref = createRef<OutdoorPlanCanvasHandle>();
+  const commit = vi.fn();
+  render(<Canvas ref={ref} plan={plan} onPlanChange={commit} />);
+  const rules = {
+    [zoneId]: {
+      config: { pattern: 'seating' as const, gapM: 0.2, rowGapM: 0.5, aisleM: 1.2, insetM: 0.3, rotationDeg: 0 },
+      managed: {},
+    },
+  };
+  let ok = false;
+  act(() => { ok = ref.current!.applyWorkflowPlan(plan, JSON.stringify(plan), rules); });
+  expect(ok).toBe(true);
+  // 实体没变、规则变了：必须真的写下去。
+  expect(commit).toHaveBeenCalled();
+  expect(commit.mock.calls[0]![1]).toEqual(rules);
+  expect(ref.current!.canUndo()).toBe(true);
+
+  // 撤销回到应用前那一版规则，重做再回到这一版。
+  commit.mockClear();
+  act(() => { ref.current!.undo(); });
+  expect(commit.mock.calls.at(-1)![1]).toEqual({});
+  act(() => { ref.current!.redo(); });
+  expect(commit.mock.calls.at(-1)![1]).toEqual(rules);
+});
+
 it('相同方案确认成功且不产生新的提交', () => {
   const plan = {
     ...createStarterOutdoorPlan(),

@@ -49,6 +49,7 @@ import { appendDesignStep } from "../lib/agent-design-trace";
 import { requestsProposalOnly, requestsZonesOnly } from "../lib/agent-deliverable";
 import { proposeRecipeLayout, recipeLayoutInput, recipeReportLines } from "../lib/outdoor-recipe-planning";
 import { mergeRecipeRules, type SmartZoneState } from "../lib/smart-zone-layout";
+import { designCompareBaseline, generatedObjects, type GeneratedObjects } from "../lib/outdoor-design-baseline";
 import { applyRecipeZoneEdit, readRecipeZoneEdit } from "../lib/outdoor-recipe-edits";
 import { draftZoneCirculation } from "../lib/draft-zone-circulation";
 import { deferredNote } from "../lib/outdoor-layered-task";
@@ -101,7 +102,11 @@ import { draftDemand } from "../lib/outdoor-draft-design";
 // docs/46 V-P2：虚拟场地意图切纸面（ground-mode store，2D/3D 同步跟随）。
 import { readPlanGroundMode, writePlanGroundMode } from "../lib/plan-basemap-source";
 // 2026-11-20 P1：结果摘要、本次变化、一句话局部调整（纯逻辑在 lib，hook 只做接线与档位判定）。
-import { buildDesignSummary, type DesignSummary } from "../lib/outdoor-design-summary";
+import { buildDesignSummary, buildMarketDesignSummary, seatedSummary, type DesignSummary } from "../lib/outdoor-design-summary";
+// 2026-12-05 C6：市集两策略候选（数量优先 / 通道优先）走同一套引擎，不另写求解器。
+import { proposeMarketCandidates, type MarketCandidate, type MarketCandidateMetrics } from "../lib/event-recipes/candidates";
+import { activityById } from "../lib/event-recipes/activities";
+import type { EventLayoutInput } from "../lib/event-recipes/types";
 import { describePlanChange, diffPlanObjects, type PlanChangeSummary } from "../lib/outdoor-plan-change";
 import { applyLocalAdjust, parseLocalAdjustment, parseRightBasisAnswer, type DirectionBasis } from "../lib/outdoor-local-adjust";
 // 2026-11-14：直引纯函数库（原从组件模块引入，会把 three.js 级别的依赖链拖进 hook 且有循环风险）。
@@ -448,6 +453,19 @@ export function carryNewEntities(
   };
 }
 
+/**
+ * 候选与当前画布的差异计数：设施增删改 + 分区增删。
+ * 比较卡直接显示这个数，不在 UI 里另算一套。
+ */
+function compareDiffCounts(base: SitePlanData, next: SitePlanData): { added: number; removed: number; changed: number } {
+  const change = diffPlanObjects(base, next);
+  return {
+    added: change.added.length + change.zonesAdded.length,
+    removed: change.removed.length + change.zonesRemoved.length,
+    changed: change.moved.length + change.resized.length,
+  };
+}
+
 export function useOutdoorAgentWorkflow(input: {
   scope: string;
   bridge: () => OutdoorAgentBridge | null;
@@ -605,7 +623,8 @@ export function useOutdoorAgentWorkflow(input: {
   type DesignCompareCandidate = {
     id: "A" | "B";
     label: string;
-    strategy: "ceremony-first" | "banquet-first";
+    /** 2026-12-05 C6：婚礼两策略与市集两策略共用一张比较卡，策略标识各自口径。 */
+    strategy: "ceremony-first" | "banquet-first" | "quantity-first" | "aisle-first";
     plan: SitePlanData;
     summary: DesignSummary;
     /** 与比较基线（当前画布）相比的变更项数；卡片直接显示，不自己重算。 */
@@ -613,7 +632,7 @@ export function useOutdoorAgentWorkflow(input: {
     /** 这一版自己算出来的空间取舍（面积 / 席位 / 通道 / 路线交叉）；A/B 各用各的。 */
     tradeoffs: string[];
     /** 这一版自己的实算指标；用来判断两版到底差在哪，而不是只看文案。 */
-    metrics: WeddingCandidateMetrics;
+    metrics: WeddingCandidateMetrics | MarketCandidateMetrics;
   };
   const [design, setDesign] = useState<DesignState | null>(null);
   /** 最近一次由 Agent 写入的改动快照；结果卡还没出现时（例如只位移了一组）也能撤销。 */
@@ -643,7 +662,29 @@ export function useOutdoorAgentWorkflow(input: {
     hardBlocks: PlanPoint[][];
     siteInputs: Pick<Parameters<typeof proposeWeddingLayout>[0], 'mappedEntrances' | 'imageEntrance' | 'corridorLines' | 'corridorWidthM' | 'ground'>;
     guests?: number;
+    /**
+     * 2026-12-05 C1：这一轮自动生成了哪些对象（按 id 比对生成前后两份方案，精确归属）。
+     * 比较时用它把「仍原样的生成物」从基线摘掉——用户手改过的部分留在候选里。
+     */
+    generated: GeneratedObjects;
   } | null>(null);
+  /**
+   * 2026-12-05 C6：市集等非婚礼活动的比较输入。
+   * 与婚礼那套输入分开存：婚礼输入没有「数量通道」，硬塞进去会让比较卡显示错口径。
+   */
+  const marketCompareInput = useRef<{
+    /** 与 C1 同一份基线口径：这一轮自动生成、且仍原样的对象从基线摘掉。 */
+    generated: GeneratedObjects;
+    /** 求解输入：同一份场地、物料、目标与种子。 */
+    input: EventLayoutInput;
+    /** 活动名（如「市集」）。 */
+    label: string;
+  } | null>(null);
+  /** 比较请求的版本号与中止器：关卡、切任务、切场地之后，迟到结果不得回写、不得重开比较卡。 */
+  const compareRequestRef = useRef(0);
+  const compareAbortRef = useRef<AbortController | null>(null);
+  /** 同一版候选已经采用过：连点不再写一次。 */
+  const adoptingRef = useRef(false);
   /** 2026-11-18：scope 阶段画布上是否已有合法用地红线——卡片据此决定「直接给核对卡」还是「教怎么画」。 */
   const [boundaryReady, setBoundaryReady] = useState(false);
   /** 已经自动签发过确认预览的那份边界；同一份边界撤回后不再自动弹回。 */
@@ -2304,7 +2345,7 @@ export function useOutdoorAgentWorkflow(input: {
           // 2026-11-20 P1：结果摘要 + 本轮输入快照（比较另一版时按同一份边界/物料重算）。
           const designSummary=buildDesignSummary({plan:report.plan,quantities:report.quantities,checks:report.checks,notes:report.notes,reachability:report.reachability,routeObstacles:report.routeObstacles,
           strategy:report.recommendedId,...(designBrief.guests?{guests:designBrief.guests}:{})});
-          designInput.current={plan,brief:designBrief,library,hardBlocks,siteInputs,...(designBrief.guests?{guests:designBrief.guests}:{})};
+          designInput.current={plan,brief:designBrief,library,hardBlocks,siteInputs,generated:generatedObjects(plan,report.plan),...(designBrief.guests?{guests:designBrief.guests}:{})};
           setDesign({title:designSummary.title,summary:designSummary,state:'proposal',change:null,undoBefore:null,appliedVersion:null});
           setDesignCompare(null);setDesignPending(null);setCompareNote(null);setLocateNote(null);
           objectsLayoutRef.current=null;
@@ -2352,7 +2393,8 @@ export function useOutdoorAgentWorkflow(input: {
       let zoneNeeds = stateRef.current.brief.zones;
       // 2026-11-19 用户：「你搞一些集市活动」不该先反问分区——
       // 常见活动类型直接按默认分区出一版，假设写进设计过程，用户再改。
-      const hasRecipe = Boolean(recipeLayoutInput(plan, stateRef.current.brief, message));
+      const recipeInput = recipeLayoutInput(plan, stateRef.current.brief, message);
+      const hasRecipe = Boolean(recipeInput);
       if (wantsZones && !hasRecipe && (!zoneNeeds.length || zoneNeeds.some(zone => zone.environment === "unknown"))) {
         const inferred = defaultZonesForEvent(message);
         if (inferred.length) {
@@ -2385,6 +2427,23 @@ export function useOutdoorAgentWorkflow(input: {
         }
         if (recipeResult) {
           persist({ ...stateRef.current, stage: requestsZonesOnly(message) ? 'zones' : 'objects' });
+          // 2026-12-05 C6：配方布局也给结果卡——市集等非婚礼活动要能比较两种排法。
+          if (recipeInput) {
+            const activityLabel = recipeInput.activity?.id ? activityById(recipeInput.activity.id)?.label ?? "活动" : "活动";
+            marketCompareInput.current = {
+              generated: generatedObjects(plan, recipeResult.plan),
+              input: recipeInput,
+              label: activityLabel,
+            };
+            const currentSummary = marketSummary(
+              recipeResult.plan,
+              recipeResult.report.zones.map((zone) => ({ capacityLabel: zone.capacityLabel, actual: zone.actual, target: zone.target })),
+              activityLabel,
+              "当前这版",
+              recipeResult.report.gaps,
+            );
+            setDesign({ title: currentSummary.title, summary: currentSummary, state: "proposal", change: null, undoBefore: null, appliedVersion: null });
+          }
           await offer(recipeResult.plan, requestsZonesOnly(message) ? 'zones' : 'objects',
             requestsZonesOnly(message) ? '活动分区' : '活动配方布局', job,
             [...recipeReportLines(recipeResult.report), ...waterCheckLines(plan.boundary,
@@ -4023,18 +4082,54 @@ export function useOutdoorAgentWorkflow(input: {
    */
   async function openDesignCompare(): Promise<void> {
     const inputData = designInput.current;
+    const marketInput = marketCompareInput.current;
     const current = callbacks.current.bridge()?.getPlan();
-    if (!inputData || !current) {
-      status("还没有可比较的婚礼方案；先生成一版，再说比较。", "blocked");
+    if (!current || (!inputData && !marketInput)) {
+      status(marketInput ? "还没有可比较的方案。" : "还没有可比较的婚礼方案；先生成一版，再说比较。", "blocked");
       return;
     }
+    // 2026-12-05 C1：基线必须是「开卡这一刻的画布」，不是最初生成时的那一份。
+    // 开卡前的手改要进候选；这一轮自动生成、且仍原样的那部分从基线摘掉，由规划器按同一份
+    // 场地重排——否则候选恒等于现状，采纳等于什么都不做；反过来若拿最初那份当基线，
+    // 用户手改过的东西会被候选静默抹掉。
+    const baseline = designCompareBaseline(current, (marketInput ?? inputData!).generated).baseline;
     const compareBase = JSON.stringify(current);
     setCompareBusy(true);
     setCompareNote(null);
+    adoptingRef.current = false;
+    // 取消与版本守卫：上一次比较先作废；关卡、切任务、切场地后迟到的结果一律丢弃。
+    compareAbortRef.current?.abort();
+    const controller = new AbortController();
+    compareAbortRef.current = controller;
+    const requestId = ++compareRequestRef.current;
+    const scopeAtStart = scopeRef.current;
+    const tokenAtStart = token.current;
     try {
-      const controller = new AbortController();
+      if (marketInput) {
+        // 2026-12-05 C6：市集两策略——同一份目标、场地、物料与种子，只改这一版允许变的通道参数。
+        const market = await proposeMarketCandidates(marketInput.input, {});
+        if (compareRequestRef.current !== requestId || compareAbortRef.current !== controller) return;
+        if (scopeRef.current !== scopeAtStart || token.current !== tokenAtStart) return;
+        const candidates: DesignCompareCandidate[] = market.candidates.map((item) => ({
+          id: item.id,
+          label: item.label,
+          strategy: item.strategy,
+          plan: item.plan,
+          summary: marketSummaryFor(item, marketInput.label),
+          tradeoffs: item.tradeoffs,
+          metrics: item.metrics,
+          diff: compareDiffCounts(current, item.plan),
+        }));
+        setDesignCompare({ activeId: candidates[0]?.id ?? "A", candidates, base: compareBase });
+        setCompareNote(market.note);
+        return;
+      }
+      if (!inputData) {
+        status("还没有可比较的婚礼方案；先生成一版，再说比较。", "blocked");
+        return;
+      }
       const report = await proposeWeddingLayout({
-        plan: inputData.plan,
+        plan: baseline,
         brief: inputData.brief,
         library: inputData.library,
         hardBlocks: inputData.hardBlocks,
@@ -4042,6 +4137,8 @@ export function useOutdoorAgentWorkflow(input: {
         optimize: false,
         signal: controller.signal,
       });
+      if (compareRequestRef.current !== requestId || compareAbortRef.current !== controller) return;
+      if (scopeRef.current !== scopeAtStart || token.current !== tokenAtStart) return;
       const candidates: DesignCompareCandidate[] = report.candidates.map((item) => {
         const strategy = item.id;
         const summary = buildDesignSummary({
@@ -4072,21 +4169,65 @@ export function useOutdoorAgentWorkflow(input: {
           summary,
           tradeoffs: item.tradeoffs,
           metrics: item.metrics,
-          // 两版变更多少：设施 / 分区 / 动线三类枚举都算一项；这一版跟自己原始方案比，不跟另一版比。
-          diff: {
-            added: item.diff.facilities.added + item.diff.zones.added + item.diff.routes.added,
-            removed: item.diff.facilities.removed + item.diff.zones.removed + item.diff.routes.removed,
-            changed: item.diff.facilities.changed + item.diff.zones.changed + item.diff.routes.changed,
-          },
+          // 与比较基线（当前画布）比：卡片上的变更项数必须对着用户眼前这一版算，
+          // 不跟另一版比，也不跟最初那次输入比。
+          diff: compareDiffCounts(current, item.plan),
         };
       });
       setDesignCompare({ activeId: "A", candidates, base: compareBase });
       setCompareNote(compareNoteFor(candidates));
     } catch (error) {
+      if (compareRequestRef.current !== requestId || controller.signal.aborted) return;
       status(error instanceof Error ? error.message : "另一版没有算出来；当前方案保留。", "blocked");
     } finally {
-      setCompareBusy(false);
+      if (compareRequestRef.current === requestId) setCompareBusy(false);
     }
+  }
+
+  /**
+   * 2026-12-05 C6：市集摘要。数量口径、通道宽度、缺口都取报告/候选实算的结果——
+   * 不套婚礼的观礼 / 宴席字段，也不自己造分。
+   */
+  function marketSummary(
+    plan: SitePlanData,
+    zones: readonly { capacityLabel: string; actual: number; target: number | null }[],
+    label: string,
+    strategyLabel: string,
+    gaps: readonly string[],
+    extraMetrics: { label: string; value: string }[] = [],
+  ): DesignSummary {
+    const targetZones = zones.filter((zone) => zone.target !== null);
+    const capacityLabel = targetZones[0]?.capacityLabel ?? zones[0]?.capacityLabel ?? "件数";
+    const placed = targetZones.reduce((sum, zone) => sum + zone.actual, 0);
+    const target = targetZones[0]?.target ?? null;
+    const metrics: { label: string; value: string }[] = [
+      ...extraMetrics,
+      { label: "实体", value: `${plan.facilities.length} 件` },
+    ];
+    // 依据不足 → 待核对；其它缺口 → 还没达成。两者都不是硬冲突，不拦采用。
+    const pending: string[] = [];
+    const shortfalls: string[] = [];
+    for (const gap of gaps) {
+      if (gap.includes("依据不足") || gap.includes("待核对") || gap.includes("未确认")) pending.push(gap);
+      else shortfalls.push(gap);
+    }
+    return buildMarketDesignSummary({
+      plan, label, strategyLabel, unitLabel: capacityLabel, target, placed, metrics,
+      issues: [], pending, shortfalls,
+    });
+  }
+
+  /** 候选版摘要：通道宽度与目标差额用候选自己实算的结果。 */
+  function marketSummaryFor(candidate: MarketCandidate, label: string): DesignSummary {
+    const extra: { label: string; value: string }[] = [];
+    if (candidate.metrics.channelM !== null) extra.push({ label: "通道", value: `${candidate.metrics.channelM} m` });
+    extra.push({ label: "目标差额", value: `${candidate.metrics.targetGap}` });
+    return marketSummary(candidate.plan, candidate.metrics.zones, label, candidate.label, candidate.gaps, extra);
+  }
+
+  /** 婚礼指标守卫：市集候选的指标是另一套字段，不能按婚礼口径读。 */
+  function isWeddingMetrics(metrics: WeddingCandidateMetrics | MarketCandidateMetrics): metrics is WeddingCandidateMetrics {
+    return "ceremonySeats" in metrics;
   }
 
   /**
@@ -4101,7 +4242,14 @@ export function useOutdoorAgentWorkflow(input: {
       // 照实说，不拿同一份布局复制成两张页签假装有两版。
       return "这块场地已有分区要保留，本轮只算得出一版可比较的方案；要换排法先说「重新排一下」，会在保留锁定与其它分区的前提下重排。";
     }
-    const same = (key: keyof WeddingCandidateMetrics) => first.metrics[key] === second.metrics[key];
+    // 2026-12-05 C6：市集候选的口径说明由候选模块给（数量 / 通道的实算差别），
+    // 这里只处理婚礼指标——两种口径不混在一句话里。
+    const firstMetrics = first.metrics;
+    const secondMetrics = second.metrics;
+    if (!isWeddingMetrics(firstMetrics) || !isWeddingMetrics(secondMetrics)) {
+      return `${base} 两版差别看各自的实算指标（数量、通道净宽、目标差额）。`;
+    }
+    const same = (key: keyof WeddingCandidateMetrics) => firstMetrics[key] === secondMetrics[key];
     const identical = same("ceremonySeats")
       && same("banquetSeats")
       && same("banquetTables")
@@ -4113,8 +4261,8 @@ export function useOutdoorAgentWorkflow(input: {
     if (identical) {
       return `${base} 这两版算出来的面积、席位与通道完全相同——这块场地分不出两种配比的差别，选哪版容量都一样。`;
     }
-    const a = first.metrics;
-    const b = second.metrics;
+    const a = firstMetrics;
+    const b = secondMetrics;
     return `${base} A「${first.label}」仪式区 ${a.ceremonyZoneM2} ㎡、观礼 ${a.ceremonySeats} 席、${weddingEntryWalkLabel(a.entryWalkM)}；B「${second.label}」仪式区 ${b.ceremonyZoneM2} ㎡、观礼 ${b.ceremonySeats} 席、${weddingEntryWalkLabel(b.entryWalkM)}。`;
   }
 
@@ -4127,6 +4275,11 @@ export function useOutdoorAgentWorkflow(input: {
     const current = callbacks.current.bridge()?.getPlan();
     if (!compare || !current) {
       status("没有可采用的候选。", "blocked");
+      return;
+    }
+    // 连点采用：同一版候选只写一次，不重复插入设施或道路，也不产生第二条历史。
+    if (adoptingRef.current) {
+      status("这一版已经采用过了，没有再写入一次。", "blocked");
       return;
     }
     const candidate = compare.candidates.find((item) => item.id === compare.activeId);
@@ -4151,9 +4304,10 @@ export function useOutdoorAgentWorkflow(input: {
     }
     const result = requestDesignChange(candidate.plan, current, `采用「${candidate.label}」`, "adopt", {
       summary: candidate.summary,
-      title: `婚礼布置 · ${candidate.label}`,
+      title: candidate.summary.title,
     });
     if (result === "applied" || result === "pending") {
+      adoptingRef.current = true;
       setDesignCompare(null);
       setCompareNote(null);
     }
@@ -4182,6 +4336,20 @@ export function useOutdoorAgentWorkflow(input: {
       // 审计 K3：层锁只锁画布、锁不住清单侧选中；写入前必须自己拦，不能靠选中态。
       callbacks.current.say("设施层现在是锁定的，这组对象我没有移动。先在图层里解锁设施层，再说一次就能改。", true);
       status("设施层已锁定：本次没有移动任何对象，也未写入画布。", "blocked");
+      return true;
+    }
+    // 单件锁：组里只要有一件被单独锁住，这一整组就不动。
+    // 不能只移动没锁的那几件再报「整组成功」——那会让用户以为锁住了也能被 Agent 挪走。
+    const lockedSelected = ids
+      .map(id => plan.facilities.find(facility => facility.id === id))
+      .filter((facility): facility is NonNullable<typeof facility> => Boolean(facility?.locked));
+    if (lockedSelected.length) {
+      const names = lockedSelected.map(facility => facility.name || facility.id);
+      callbacks.current.say(
+        `这组里有 ${names.length} 件被单独锁定（${names.join("、")}），整组都没有移动。先解锁再说一次。`,
+        true,
+      );
+      status(`选中组内有 ${names.length} 件被锁定，本次没有移动任何对象，也未写入画布。`, "blocked");
       return true;
     }
     const result = applyLocalAdjust(plan, ids, parse.request);
@@ -4586,7 +4754,7 @@ export function useOutdoorAgentWorkflow(input: {
                 candidates: designCompare.candidates.map((candidate) => ({
                   id: candidate.id,
                   label: candidate.label,
-                  seats: `观礼 ${candidate.summary.capacity.ceremonySeats} · 宴席 ${candidate.summary.capacity.banquetSeats} · 目标 ${candidate.summary.capacity.target} 人`,
+                  seats: seatedSummary(candidate.summary),
                   // 取舍用这一版自己算出来的数（面积 / 席位 / 通道 / 路线交叉），
                   // 不用摘要里那条通用理由——那条两版常常一模一样，看不出差别。
                   tradeoff: candidate.tradeoffs.join("；"),
@@ -4631,6 +4799,10 @@ export function useOutdoorAgentWorkflow(input: {
       onDismissPending: dismissDesignPending,
       ...(designPending ? {} : { onOpenCompare: () => void openDesignCompare() }),
       onCloseCompare: () => {
+        // 关卡即作废在途计算：迟到的结果不能再把比较卡开回来。
+        compareAbortRef.current?.abort();
+        compareRequestRef.current += 1;
+        adoptingRef.current = true;
         setDesignCompare(null);
         setCompareNote(null);
       },
