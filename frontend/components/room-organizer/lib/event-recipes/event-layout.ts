@@ -3,7 +3,7 @@
  *
  * 口径（派工版 §5 R5）：
  * - 不旁建第二套模板引擎：分区来自 `matchActivity` 命中的活动配方要求，件来自 R2 组合填充。
- * - 面积按配方预算（`area.minM2` / `m2PerUnit` / `m2PerPerson`，受 `maxShare` 与 `minSideM` 约束），
+ * - 面积按配方预算（`area.minM2` / `m2PerUnit` / `m2PerPerson`，受 `maxShare` 与 `minWidthM` 约束），
  *   不是把场地均分，也不是把测试参数回流成产品默认值。
  * - 必需分区放不下就记缺口，不假装完成；未知现场条件进 `assumptions`。
  * - 布局只产出「候选预览」：分区名、道路、分区规则都带来源，用户可逐条改。
@@ -93,7 +93,7 @@ interface ZoneSlot {
   requirement: ActivityZoneRequirement;
   recipe: ZoneRecipeDef;
   area: number;
-  minSideM: number;
+  minWidthM: number;
   /** 组合包络决定的深度下限：行深不得低于它，否则舞台这类件放不进分区。 */
   minDepthM: number;
 }
@@ -129,12 +129,15 @@ function packBands(
   const maxRows = Math.max(1, Math.floor((usableDepth + ROW_GUTTER_M) / (5 + ROW_GUTTER_M)));
 
   // 1）分带：大区先占行；只按「最小宽度 + 行内间隔」约束，面积交给后续切宽处理。
+  // 单行宽度不超过可用宽的 75%：剩下的留给横向通道，避免把 6 个分区硬塞成一条
+  // 「每个都只有 6 m 宽」的窄条——那样舞台放不下台口，观众区也排不满。
+  const bandWidthLimit = usableWidth * 0.75;
   const sorted = [...zones].sort((a, b) => b.area - a.area);
   const bands: { zones: ZoneSlot[] }[] = [];
   for (const zone of sorted) {
     const band = bands[bands.length - 1];
-    const usedWidth = band ? band.zones.reduce((sum, item) => sum + item.minSideM, 0) + band.zones.length * X_GUTTER_M : 0;
-    if (!band || usedWidth + zone.minSideM > usableWidth) bands.push({ zones: [zone] });
+    const usedWidth = band ? band.zones.reduce((sum, item) => sum + item.minWidthM, 0) + band.zones.length * X_GUTTER_M : 0;
+    if (!band || usedWidth + zone.minWidthM > bandWidthLimit) bands.push({ zones: [zone] });
     else band.zones.push(zone);
   }
   if (bands.length > maxRows) {
@@ -168,21 +171,21 @@ function packBands(
     const bandUsable = usableWidth - (band.zones.length - 1) * X_GUTTER_M;
     // 宽度 = 「最小宽」+ 按面积分「剩余宽」：小分区不会被按面积比例压到最小宽以下，
     // 大分区仍然拿到更多宽度。
-    const minWidthSum = band.zones.reduce((sum, zone) => sum + zone.minSideM, 0);
+    const minWidthSum = band.zones.reduce((sum, zone) => sum + zone.minWidthM, 0);
     const leftover = bandUsable - minWidthSum;
     const widths = minWidthSum > bandUsable
-      ? band.zones.map((zone) => zone.minSideM * (bandUsable / minWidthSum))
-      : band.zones.map((zone) => zone.minSideM + (bandArea > 0 ? leftover * (zone.area / bandArea) : leftover / band.zones.length));
+      ? band.zones.map((zone) => zone.minWidthM * (bandUsable / minWidthSum))
+      : band.zones.map((zone) => zone.minWidthM + (bandArea > 0 ? leftover * (zone.area / bandArea) : leftover / band.zones.length));
     // 一行只有一个分区时别把整行宽度都给它：宽度按面积/行深算，多的留作通道。
     if (band.zones.length === 1) {
       const only = band.zones[0]!;
-      widths[0] = Math.min(widths[0]!, Math.max(only.minSideM, only.area / Math.max(1, depth) * 1.2));
+      widths[0] = Math.min(widths[0]!, Math.max(only.minWidthM, only.area / Math.max(1, depth) * 1.2));
     }
     let cursorX = bounds.minX + MARGIN_M;
     band.zones.forEach((zone, index) => {
       const width = widths[index]!;
-      if (width < zone.minSideM - 1e-6) {
-        overflow.push(`${zone.requirement.key} 行内宽度不足（需 ${zone.minSideM.toFixed(1)} m，实得 ${width.toFixed(1)} m）`);
+      if (width < zone.minWidthM - 1e-6) {
+        overflow.push(`${zone.requirement.key} 行内宽度不足（需 ${zone.minWidthM.toFixed(1)} m，实得 ${width.toFixed(1)} m）`);
         return;
       }
       packed.push({
@@ -231,7 +234,7 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
     return { plan, rules: {}, report };
   }
   const availableM2 = Math.abs(ringArea(boundary));
-  const frontDeg = input.frontDeg ?? 270;
+  const frontDeg = input.frontDeg ?? 90;
   report.assumptions.push(`分区正面统一Assume为 ${frontDeg}°（朝内侧主道路），未逐区推断人流方向`);
 
   const plannedKeys = new Set(plannedZoneKeys(activity, text, params));
@@ -270,7 +273,7 @@ export function buildEventLayout(input: BuildEventLayoutInput): EventLayoutResul
         requirement: index === 1 ? requirement : { ...requirement, key: `${requirement.key}-${index}` },
         recipe,
         area: Math.max(demand, minW * minD),
-        minSideM: Math.max(recipe.minSideM ?? 6, Math.min(minW, minD)),
+        minWidthM: minW,
         minDepthM: minD,
       });
     }
