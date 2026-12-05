@@ -11,8 +11,12 @@ import { ringBounds } from './plan-ring-scale';
 import { facilityFootprintRing, facilityPlacementIssues } from './site-plan-facilities';
 import { planPointInRing, planRingsOverlap } from './site-plan-editing';
 import { checkZoneRing } from './zone-polygon';
+import { parseRecipeRuleLink, type RecipeRuleLink } from './event-recipes/recipe-instance';
+import { RECIPE_SLOT_PATTERN, recipeAllocationKey } from './event-recipes/types';
 
-export type SmartZonePattern = 'seating' | 'banquet' | 'booths';
+/** `recipe` 不是网格排布：它的件由 `computeRecipeZoneLayout` 按配方生成，这里只认身份与解析。 */
+export type SmartZonePattern = 'seating' | 'banquet' | 'booths' | 'recipe';
+const SMART_ZONE_PATTERNS: readonly string[] = ['seating', 'banquet', 'booths', 'recipe'];
 export interface SmartZoneConfig {
   pattern: SmartZonePattern;
   gapM: number;
@@ -30,6 +34,8 @@ export interface SmartZoneRule {
   prototypeIdentity?: string;
   /** Deleted or manually taken-over slots must not silently reappear. */
   excludedSlots?: string[];
+  /** 配方规则才有：活动 + 配方 + 参数快照。网格规则的 `prototype` 对配方路径没用。 */
+  recipe?: RecipeRuleLink;
 }
 export type SmartZoneState = Record<string, SmartZoneRule>;
 export interface SmartZoneStats {
@@ -47,7 +53,9 @@ const SLOT_PATTERN = /^r\d+:[lrs]:\d+$/;
 const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 export function defaultSmartZoneConfig(pattern: SmartZonePattern): SmartZoneConfig {
-  const spacing = pattern === 'seating'
+  const spacing = pattern === 'recipe'
+    ? { gapM: 0, rowGapM: 0, aisleM: 0, insetM: 0 }
+    : pattern === 'seating'
     ? { gapM: 0.15, rowGapM: 0.45, aisleM: 1.2, insetM: 0.3 }
     : pattern === 'banquet'
       ? { gapM: 1, rowGapM: 1, aisleM: 2, insetM: 0.5 }
@@ -60,7 +68,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function validConfig(value: unknown): value is SmartZoneConfig {
-  if (!record(value) || !['seating', 'banquet', 'booths'].includes(String(value.pattern))) return false;
+  if (!record(value) || !SMART_ZONE_PATTERNS.includes(String(value.pattern))) return false;
   for (const key of ['gapM', 'rowGapM', 'aisleM', 'insetM'] as const) {
     if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 20) return false;
   }
@@ -69,6 +77,11 @@ function validConfig(value: unknown): value is SmartZoneConfig {
 }
 
 const allocationKey = (zoneId: string, slot: string): string => `smart:v1:${zoneId}:${slot}`;
+/** 槽名与归属键按 pattern 分派：配方件用 `recipe:v1` 前缀，网格件保持 `smart:v1`。 */
+const slotPatternFor = (pattern: SmartZonePattern): RegExp =>
+  pattern === 'recipe' ? RECIPE_SLOT_PATTERN : SLOT_PATTERN;
+const allocationKeyFor = (pattern: SmartZonePattern, zoneId: string, slot: string): string =>
+  pattern === 'recipe' ? recipeAllocationKey(zoneId, slot) : allocationKey(zoneId, slot);
 const prototypeIdentity = (prototype: PlanFacility): string => JSON.stringify([
   prototype.id, prototype.templateId, prototype.sourceAssetId ?? '', prototype.modelOverride ?? '',
   prototype.shape ?? '', prototype.finish ?? '',
@@ -82,6 +95,10 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
   for (const [zoneId, candidate] of Object.entries(value).slice(0, 200)) {
     if (!UUID_PATTERN.test(zoneId) || zoneIds && !zoneIds.has(zoneId) || !record(candidate)) continue;
     if (!validConfig(candidate.config) || !record(candidate.managed)) continue;
+    const pattern = candidate.config.pattern;
+    const slotPattern = slotPatternFor(pattern);
+    const recipe = pattern === 'recipe' ? parseRecipeRuleLink(candidate.recipe) : undefined;
+    if (pattern === 'recipe' && !recipe) continue;
     const prototype = planFacilitySchema.safeParse(candidate.prototype);
     if (!prototype.success) continue;
     if (candidate.prototypeIdentity !== undefined && (typeof candidate.prototypeIdentity !== 'string'
@@ -93,8 +110,8 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
     let valid = true;
     for (const [slot, raw] of entries) {
       const facility = planFacilitySchema.safeParse(raw);
-      if (!SLOT_PATTERN.test(slot) || !facility.success || facility.data.zoneId !== zoneId
-        || facility.data.allocationKey !== allocationKey(zoneId, slot) || seen.has(facility.data.id)) {
+      if (!slotPattern.test(slot) || !facility.success || facility.data.zoneId !== zoneId
+        || facility.data.allocationKey !== allocationKeyFor(pattern, zoneId, slot) || seen.has(facility.data.id)) {
         valid = false;
         break;
       }
@@ -104,11 +121,12 @@ export function parseSmartZoneState(value: unknown, plan?: SitePlanData): SmartZ
     if (!valid) continue;
     const excluded = candidate.excludedSlots;
     if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > SMART_ZONE_MAX_CANDIDATES
-      || !excluded.every(slot => typeof slot === 'string' && SLOT_PATTERN.test(slot)))) continue;
+      || !excluded.every(slot => typeof slot === 'string' && slotPattern.test(slot)))) continue;
     result[zoneId] = {
       config: { ...candidate.config }, prototype: prototype.data, managed,
       ...(typeof candidate.prototypeIdentity === 'string' ? { prototypeIdentity: candidate.prototypeIdentity } : {}),
       ...(excluded === undefined ? {} : { excludedSlots: [...new Set(excluded as string[])] }),
+      ...(recipe ? { recipe } : {}),
     };
   }
   return result;
@@ -163,6 +181,11 @@ export function computeSmartZoneLayout(
     && polygon.every(point => Number.isFinite(point.x) && Number.isFinite(point.y) && Math.abs(point.x) <= 5000 && Math.abs(point.y) <= 5000)
     && checkZoneRing(polygon).ok;
   if (!zone || !valid) return { plan, rule, stats: statsFor(plan, zoneId, zone?.polygon ?? [], rule.managed, false) };
+  // 配方规则不在这里重排：它的件由 `computeRecipeZoneLayout` 按配方生成，
+  // 走网格逻辑会把配方件当「不属于本规则」推平成空分区。
+  if (rule.config.pattern === 'recipe') {
+    return { plan, rule, stats: statsFor(plan, zoneId, polygon, rule.managed, false) };
+  }
 
   const currentById = new Map(plan.facilities.map(item => [item.id, item]));
   const movable = new Map<string, PlanFacility>();
