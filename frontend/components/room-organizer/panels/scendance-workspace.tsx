@@ -667,7 +667,7 @@ export function ScendanceViewTools({ shareActions, shareOpenRequest = 0, chromeH
             )}
           </div>
           <button type="button" id="tool-view-toggle" className="oc-gm-round oc-gm-mode" data-tip={outdoor?.view === '3d' ? '当前 3D · 切回 2D 平面' : '当前 2D 平面 · 切到 3D 场景'} aria-label={outdoor?.view === '3d' ? '当前 3D 场景，点击切回 2D 平面' : '当前 2D 平面，点击切到 3D 场景'} aria-pressed={outdoor?.view === '3d'} onClick={() => outdoor?.onToggleView?.()}>
-            <span className="oc-gm-mode-text">{outdoor?.view === '3d' ? '3D' : '2D'}</span>
+            <span className="oc-gm-mode-text">{outdoor?.view === '3d' ? '2D' : '3D'}</span>
           </button>
           <button type="button" id="tool-focus" className="oc-gm-round" data-tip={focusVenueTip ?? '回到框选场地'} aria-label={focusVenueTip ?? '回到框选场地'} disabled={!onFocusVenue} onClick={() => onFocusVenue?.()}>
             <MyLocationIcon size={18} />

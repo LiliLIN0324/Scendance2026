@@ -233,6 +233,7 @@ import {
   nextCustomZoneName,
   planningBlockAliasMatches,
   planningEntryMatches,
+  planningNextToolMode,
   suggestPlanningBlock,
   type PlanningCatalogBlock,
 } from '../lib/planning-catalog-view';
@@ -8108,7 +8109,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
             <div style={{ display: 'flex', alignItems: 'center', gap: PLANNING_SPACING.xs, paddingBottom: 6, fontSize: PLANNING_TYPOGRAPHY.panel, fontWeight: 650, color: PLANNING_TEXT.soft }}>
               <span style={{ flex: 1 }}>{PLANNING_CATALOG_BLOCK_LABEL[block]}</span>
               {suggested === block && (
-                <span data-testid="catalog-next-hint" style={{ background: PLANNING_SURFACE.accentStrong, color: '#ffffff', borderRadius: 999, padding: '0 6px' }}>{PLANNING_NEXT_LABEL}</span>
+                <button
+                  type="button"
+                  data-testid="catalog-next-hint"
+                  aria-label={`${PLANNING_NEXT_LABEL}：${PLANNING_CATALOG_BLOCK_LABEL[block]}`}
+                  title={`开始${PLANNING_CATALOG_BLOCK_LABEL[block]}`}
+                  onClick={() => setMode(planningNextToolMode(block as 'scope' | 'zone' | 'entrance' | 'route'))}
+                  style={{ border: 0, background: PLANNING_SURFACE.accentStrong, color: '#ffffff', borderRadius: 999, padding: '0 6px', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }}
+                >{PLANNING_NEXT_LABEL}</button>
               )}
             </div>
             {body}
@@ -15783,14 +15791,14 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       else sessionLengthM += measureValue(item);
     }
     const title = measureKind === 'area' ? '测量面积' : '测量距离';
-    const placeholder = measureKind === 'area' ? '拖出矩形或点选闭合' : '点起点开始，可连续加段';
+    const placeholder = measureKind === 'area' ? '拖出矩形或点选闭合' : '点起点开始，连续加点或拖动量一段';
     const value = measureKind === 'area'
       ? (measureDraftText ?? (sessionAreaM2 > 0 ? formatAreaM2(sessionAreaM2) : placeholder))
       : (measureDraftText ?? (sessionLengthM > 0 ? formatLengthM(sessionLengthM) : placeholder));
     const hasReadout = measureDraftText !== null || sessionLengthM > 0 || sessionAreaM2 > 0;
     const hint = measureKind === 'area'
-      ? '单击描点，近首点闭合 · 双击结束'
-      : '单击加点，拖动量一段 · 双击结束';
+      ? '拖矩形，或单击描点、近首点闭合 · 双击结束'
+      : '单击连续加点，或拖动量一段 · 双击结束';
     return (
       <div
         data-testid="measure-ruler-card"

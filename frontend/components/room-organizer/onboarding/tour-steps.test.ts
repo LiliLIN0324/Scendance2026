@@ -116,5 +116,8 @@ describe('tour scripts (2026-11-20 全局引导内容)', () => {
     expect(copy).not.toContain('在左轨「空间」');
     expect(copy).toContain('点左轨「素材」');
     expect(copy).toContain('左轨「规划」');
+    // 2026-12-05：左轨实机是 Bingo / 规划 / 素材 / 消息 四个入口，不是三页签。
+    expect(copy).toContain('左栏四个入口');
+    expect(copy).not.toContain('三页签');
   });
 });

@@ -33,7 +33,9 @@
   padding: 7px 10px 8px;
   border-bottom: 1px solid var(--hair);
 }
-/* 选中底改成一块滑动的处方块：位置靠 transform，只走合成器；亮片尺寸=六列、内距 20、缝 5×3。 */
+/* 选中底改成一块滑动的处方块：位置靠 transform，只走合成器；亮片尺寸=六列、内距 20、缝 5×3。
+   top/bottom 必须等于 .sc-asset-categories 的上下内距：按钮撑满这一行时，亮片才正好盖住按钮；
+   改上下内距要同时改这两处，否则亮片会和按钮错位。 */
 .sc-asset-categories-pill {
   position: absolute;
   z-index: 0;
@@ -56,10 +58,11 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  min-height: 48px;
-  padding: 4px 2px 3px;
+  /* 21px 图标 + 2px 缝 + 11px 标签 = 34px，再留出上下内距，48px 之前会把标签压扁。 */
+  min-height: 52px;
+  padding: 5px 1px 4px;
   border: 0;
   border-radius: 10px;
   color: var(--ink-soft);
@@ -70,11 +73,28 @@
 }
 /* hover 不用 --plane：亮色主题下它等于纸色，悬停等于没反应。 */
 .sc-asset-categories > button:hover:not([aria-selected="true"]) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+/* 图标下的可见短标签：只沿用按钮自身颜色（未选中 --ink-soft、选中 --ink），不新增字面色。
+   320px 面板下六列各 47.5px，去左右内距后 45.5px；10px 中文四字 40px，放得下。
+   万一被更窄的容器压到，宁可省略号收尾，也不许把六列撑破。 */
+.sc-asset-tab-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 11px;
+  letter-spacing: 0;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
 .sc-asset-categories > button:active { transform: scale(.94); }
 .sc-asset-categories > button[aria-selected="true"] {
   color: var(--ink);
   background: transparent;
 }
+.sc-asset-categories > button[aria-selected="true"] .sc-asset-tab-label { font-weight: 600; }
 /* 描边：鼠标点进来的焦点不画环，键盘到达时才给一圈墨色低透明度提示（不上色）。 */
 .sc-asset-categories > button:focus-visible,
 .sc-asset-root-tabs > button:focus-visible,

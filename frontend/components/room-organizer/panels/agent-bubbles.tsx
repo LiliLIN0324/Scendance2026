@@ -6,7 +6,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Copy, FileImage, HelpCircle, Pencil, RotateCw, SquareDashed, TriangleAlert } from '@/components/solid-icons';
-import { parseFollowUpOptions, segmentBubbleBlocks } from '../lib/bubble-text';
+import { parseFollowUpOptions, segmentBubbleBlocks, splitInlineLinks } from '../lib/bubble-text';
 import { toolChipStatus, toolStatusWord, toolTraceRows } from '../lib/tool-trace';
 import { MaterialCandidatesPanel } from './material-candidates-panel';
 
@@ -45,6 +45,18 @@ export type Bubble = {
   decision?: 'approved' | 'rejected' | 'cancelled';
 };
 
+/** 气泡正文里的 Markdown 行内链接按真实链接渲染；其余文字原样保留。 */
+function AgentLine({ text }: { text: string }): JSX.Element {
+  return <>{splitInlineLinks(text).map((segment, index) => segment.kind === 'link'
+    ? <a
+        key={index}
+        href={segment.href}
+        className="ap-agent-link"
+        {...(/^https?:\/\//i.test(segment.href ?? '') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      >{segment.text}</a>
+    : <span key={index}>{segment.text}</span>)}</>;
+}
+
 /** 一条用户消息要回显的图：多图优先，旧的单图字段照旧兼容。 */
 function bubbleImages(bubble: Bubble): readonly string[] {
   if (bubble.images?.length) return bubble.images;
@@ -82,7 +94,7 @@ export function ToolCallTrace({ line, draft, rows, understanding, onStop }: {
       <span className="ap-tool-state">{toolStatusWord(status)}</span>
       <span>{line}</span>
       {understandingClock && <span className="ap-tool-clock" aria-hidden="true">{understandingClock}</span>}
-      {understanding && line === '正在理解活动需求…' && <button type="button" onClick={onStop}>停止等待</button>}
+      {understanding && <button type="button" onClick={onStop}>停止等待</button>}
     </p>}
     {draft && <p className="ap-tool-draft" aria-live="polite" aria-label="正在生成的回答">{draft}</p>}
     {!line && failed && <p role="status" className="ap-tool-chip is-error">
@@ -189,8 +201,8 @@ export function Bubbles({ bubbles, sessionKey, reviewOnly = false, beforeLatestQ
         <header className="ap-outdoor-reply-title"><HelpCircle size={15} aria-hidden="true" />{activeQuestion ? '待你回复' : '追问'}</header>
         <div className="ap-outdoor-reply-body">
           {segmentBubbleBlocks(bubble.text).map((block, index) => block.kind === 'list'
-            ? <ol key={index} className="ap-agent-list">{block.items!.map((item, itemIndex) => <li key={itemIndex} className="ap-agent-list-item">{item}</li>)}</ol>
-            : <p key={index} className="ap-agent-line">{block.text}</p>)}
+            ? <ol key={index} className="ap-agent-list">{block.items!.map((item, itemIndex) => <li key={itemIndex} className="ap-agent-list-item"><AgentLine text={item} /></li>)}</ol>
+            : <p key={index} className="ap-agent-line"><AgentLine text={block.text ?? ''} /></p>)}
         </div>
       </section>
     ) : bubble.alert ? (
@@ -198,8 +210,8 @@ export function Bubbles({ bubbles, sessionKey, reviewOnly = false, beforeLatestQ
         <span className="ap-error-stamp"><TriangleAlert size={12} aria-hidden="true"/>{bubble.alert.stamp}</span>
         <div className={`ap-error-body${bubble.long ? ' is-long' : ''}`}>
           {segmentBubbleBlocks(bubble.text).map((block, index) => block.kind === 'list'
-            ? <ol key={index} className="ap-agent-list">{block.items!.map((item, itemIndex) => <li key={itemIndex} className="ap-agent-list-item">{item}</li>)}</ol>
-            : <span key={index} className="ap-agent-line">{block.text}</span>)}
+            ? <ol key={index} className="ap-agent-list">{block.items!.map((item, itemIndex) => <li key={itemIndex} className="ap-agent-list-item"><AgentLine text={item} /></li>)}</ol>
+            : <span key={index} className="ap-agent-line"><AgentLine text={block.text ?? ''} /></span>)}
         </div>
         <div className="ap-error-actions">
           {bubble.alert.retry && <button type="button" className="chip" onClick={bubble.alert.retry}><RotateCw size={14} aria-hidden="true"/>{bubble.alert.stamp === '已停止' ? '重新生成' : '重试云端理解'}</button>}
@@ -209,8 +221,8 @@ export function Bubbles({ bubbles, sessionKey, reviewOnly = false, beforeLatestQ
     ) : (
       <div className={`ap-agent${bubble.amber ? ' is-amber' : ''}${bubble.long ? ' is-long' : ''}`}>
         {segmentBubbleBlocks(bubble.text).map((block, index) => block.kind === 'list'
-          ? <ol key={index} className="ap-agent-list">{block.items!.map((item, itemIndex) => <li key={itemIndex} className="ap-agent-list-item">{item}</li>)}</ol>
-          : <span key={index} className="ap-agent-line">{block.text}</span>)}
+          ? <ol key={index} className="ap-agent-list">{block.items!.map((item, itemIndex) => <li key={itemIndex} className="ap-agent-list-item"><AgentLine text={item} /></li>)}</ol>
+          : <span key={index} className="ap-agent-line"><AgentLine text={block.text ?? ''} /></span>)}
       </div>
     )}
       {followups.length > 0 && (

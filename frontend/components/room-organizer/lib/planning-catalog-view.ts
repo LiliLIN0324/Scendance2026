@@ -32,6 +32,16 @@ export const PLANNING_CATALOG_BLOCK_LABEL: Record<PlanningCatalogBlock, string> 
 /** 「下一步」标签：状态回执一句话，不写解释（用户 2026-11-21 文案纪律）。 */
 export const PLANNING_NEXT_LABEL = '下一步';
 
+/** 「下一步」标签点下去要举起的工具档：只在 suggestPlanningBlock 会返回的四块里用。 */
+export type PlanningNextBlock = Extract<PlanningCatalogBlock, 'scope' | 'zone' | 'entrance' | 'route'>;
+
+export function planningNextToolMode(block: PlanningNextBlock): 'boundary' | 'zone' | 'node' | 'route' {
+  if (block === 'scope') return 'boundary';
+  if (block === 'zone') return 'zone';
+  if (block === 'entrance') return 'node';
+  return 'route';
+}
+
 /** 面板第 11 格：自定义分区（2026-12-01 用户：「很多分区会有自定义的名字」）。 */
 export const CUSTOM_ZONE_LABEL = '自定义';
 

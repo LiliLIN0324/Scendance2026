@@ -50,6 +50,39 @@ export function segmentBubbleBlocks(text: string): BubbleBlock[] {
   return blocks;
 }
 
+export interface InlineLinkSegment {
+  kind: 'text' | 'link';
+  text: string;
+  href?: string;
+}
+
+/** 只放行站内相对地址与 http(s)：模型回话不能被当成 javascript:/data: 链接执行。 */
+function safeLinkHref(href: string): boolean {
+  return /^(?:https?:\/\/|\/|\?|#)/i.test(href);
+}
+
+/**
+ * 把 Markdown 行内链接 `[文字](地址)` 拆成文本/链接片段，供气泡按真实链接渲染。
+ * 只认单行、非空文字、500 字以内的地址；不安全协议原样留在文本里，不丢字。
+ */
+export function splitInlineLinks(text: string): InlineLinkSegment[] {
+  const segments: InlineLinkSegment[] = [];
+  const pattern = /\[([^\]\n]{1,80})\]\(([^()\s]{1,500})\)/g;
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const label = match[1]!.trim();
+    const href = match[2]!.trim();
+    if (!label || !safeLinkHref(href)) continue;
+    if (index > last) segments.push({ kind: 'text', text: text.slice(last, index) });
+    segments.push({ kind: 'link', text: label, href });
+    last = index + match[0].length;
+  }
+  if (last === 0) return [{ kind: 'text', text }];
+  if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) });
+  return segments;
+}
+
 /** 把一段气泡文本拆成展示行；拆不开就原样返回单行。 */
 export function splitBubbleLines(text: string): string[] {
   const lines: string[] = [];

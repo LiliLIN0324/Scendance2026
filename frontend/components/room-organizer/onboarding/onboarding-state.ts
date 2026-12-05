@@ -137,7 +137,11 @@ export function shouldAutoStartOnArrival(
   state: OnboardingState,
   tour: TourId,
   signals: OnboardingSignals = NO_SIGNALS,
+  interacted = false,
 ): boolean {
+  // 用户已经点过/打过字就不再自动盖引导：首屏可能比数据慢，不能在他
+  // 已经开始操作时再弹一层「1/5」把面板挡住。
+  if (interacted) return false;
   if (signals.hasNamedPlan) return false;
   return shouldAutoStart(state, tour);
 }

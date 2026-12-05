@@ -281,6 +281,11 @@ export function SharePanel({
   const publishBlocked = !published && (readOnly || notice === SHARE_READ_ONLY_LINE);
   /** 阻塞清单里已经写了只读原因与处理动作时，不再在下面重复同一句只读说明。 */
   const readOnlyExplained = Boolean(precheck?.blockers.some(blocker => blocker.id === 'read-only'));
+  /**
+   * 只读页脚是否单独出现。它同样是一条发布阻塞：没被清单里的 read-only 项解释时，
+   * 计数要把它算进去，不能让「还有 N 项」少算一条。
+   */
+  const readOnlyFooter = publishBlocked && !readOnlyExplained;
   /** 交给客户的那条：有场地页就用场地页。 */
   const handedUrl = published?.url ?? '';
   /** 有已发布版本且当前草稿更新时，主按钮按「发布新版」说；首次发布仍是「发布并复制链接」。 */
@@ -459,7 +464,7 @@ export function SharePanel({
       <p className="sc-share-desc">{published ? OPEN_LINE : PUBLISH_LINE}</p>
       {published && <p className="sc-share-desc">固定版本，不随编辑更新；撤销只能停掉新访问。</p>}
       {published?.siteUrl && <p className="sc-share-desc"><a href={published.siteUrl} target="_blank" rel="noopener noreferrer">打开离线场地快照</a>：固定副本，不随项目更新，无法远程撤回。</p>}
-      {precheck && <PublishBlockers precheck={precheck} busy={busy} />}
+      {precheck && <PublishBlockers precheck={precheck} busy={busy} readOnlyFooter={readOnlyFooter} />}
       {precheck && <PublishSummary precheck={precheck} />}
       {published ? <>
         <div className="sc-share-link" data-testid="share-link-row">
@@ -488,9 +493,10 @@ export function SharePanel({
           <summary className="sc-share-meta" style={{ cursor: 'pointer', color: 'inherit' }}>完整地址</summary>
           <p className="sc-share-meta" style={{ overflowWrap: 'anywhere', userSelect: 'all' }}>{handedUrl}</p>
         </details>
-      </> : publishBlocked ? (readOnlyExplained
-        ? null
-        : <p className="sc-share-readonly" role="status" data-testid="share-readonly">{SHARE_READ_ONLY_LINE}</p>)
+      </> : publishBlocked
+        ? (readOnlyFooter && (!precheck || precheck.checking)
+          ? <p className="sc-share-readonly" role="status" data-testid="share-readonly">{SHARE_READ_ONLY_LINE}</p>
+          : null)
         : precheck?.checking ? null
         : <button type="button" className="sc-share-cta" data-tone="green" disabled={busy} onClick={onPublish}>
           {busy
@@ -641,19 +647,26 @@ function ShareKv({ k, v }: { k: string; v: string }): JSX.Element {
   </div>;
 }
 
-/** P0-B：预检阻塞清单。每项只在宿主给出真实动作时放按钮；没有动作就只说明，不放可点但必失败的按钮。 */
-function PublishBlockers({ precheck, busy }: { precheck: PublishPrecheckState; busy: boolean }): JSX.Element {
+/**
+ * P0-B：预检阻塞清单。每项只在宿主给出真实动作时放按钮；没有动作就只说明，不放可点但必失败的按钮。
+ * 只读页脚是清单外单独渲染的一条阻塞；readOnlyFooter 为真时计入总数，避免「还有 N 项」少算它。
+ */
+function PublishBlockers({ precheck, busy, readOnlyFooter }: { precheck: PublishPrecheckState; busy: boolean; readOnlyFooter: boolean }): JSX.Element {
   const { checking, blockers } = precheck;
+  const total = blockers.length + (readOnlyFooter ? 1 : 0);
   return <fieldset className="sc-share-permits" data-testid="publish-blockers">
     <legend>发布前检查</legend>
     {checking ? <p className="sc-share-desc" role="status">正在检查保存状态与资源归档…</p>
-      : blockers.length === 0 ? <p className="sc-share-desc">检查通过，可以发布。</p>
+      : total === 0 ? <p className="sc-share-desc">检查通过，可以发布。</p>
       : <>
-        <p className="sc-share-desc" role="alert">还有 {blockers.length} 项需要处理：</p>
+        <p className="sc-share-desc" role="alert">还有 {total} 项需要处理：</p>
         {blockers.map(blocker => <div key={blocker.id} className="sc-share-fix" data-testid={`publish-blocker-${blocker.id}`}>
           <p className="sc-share-desc sc-share-fix-text">{blocker.message}</p>
           {blocker.action && <button type="button" className="sc-share-fixbtn" disabled={busy} onClick={blocker.action.onSelect}>{blocker.action.label}</button>}
         </div>)}
+        {readOnlyFooter && <div className="sc-share-fix" data-testid="publish-blocker-read-only">
+          <p className="sc-share-desc sc-share-fix-text" data-testid="share-readonly">{SHARE_READ_ONLY_LINE}</p>
+        </div>}
       </>}
   </fieldset>;
 }

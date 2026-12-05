@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseFollowUpOptions, segmentBubbleBlocks, splitBubbleLines } from './bubble-text';
+import { parseFollowUpOptions, segmentBubbleBlocks, splitBubbleLines, splitInlineLinks } from './bubble-text';
 
 describe('splitBubbleLines', () => {
   it('keeps plain text as one line', () => {
@@ -56,6 +56,21 @@ describe('segmentBubbleBlocks', () => {
     expect(segmentBubbleBlocks('- 座椅不足\n- 过道偏窄')).toEqual([
       { kind: 'list', items: ['- 座椅不足', '- 过道偏窄'] },
     ]);
+  });
+});
+
+describe('splitInlineLinks', () => {
+  it('turns the saved-plan markdown link into a real relative link', () => {
+    expect(splitInlineLinks('已保留优化前的完整本机方案：[打开原方案](?project=agent-before-1&mode=outdoor)。当前优化也可整批撤销。')).toEqual([
+      { kind: 'text', text: '已保留优化前的完整本机方案：' },
+      { kind: 'link', text: '打开原方案', href: '?project=agent-before-1&mode=outdoor' },
+      { kind: 'text', text: '。当前优化也可整批撤销。' },
+    ]);
+  });
+
+  it('keeps unsafe protocols as plain text', () => {
+    const text = '[点我](javascript:alert(1))';
+    expect(splitInlineLinks(text)).toEqual([{ kind: 'text', text }]);
   });
 });
 

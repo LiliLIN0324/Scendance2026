@@ -154,7 +154,7 @@ export const TOUR_SCRIPTS: TourScript[] = [
   {
     id: 'canvas-basics',
     title: '画布手势与物件库',
-    note: '拖拽缩放、左栏三页签、画布上怎么落件',
+    note: '拖拽缩放、左栏四个入口、画布上怎么落件',
     steps: [STEPS.canvasGesture, STEPS.outdoorPanel, STEPS.draw],
   },
   {

@@ -93,6 +93,8 @@ describe('onboarding state (2026-11-20 全局引导)', () => {
     expect(shouldAutoStartOnArrival(state, 'first-run', { hasBoundary: false, hasItems: false, hasNamedPlan: false })).toBe(true);
     // 已看/已静音的判断不被具名信号绕过。
     expect(shouldAutoStartOnArrival(state, 'first-run', { hasBoundary: true, hasItems: true })).toBe(true);
+    // 用户已经点过/打过字：哪怕仍是空白首访，也不再自动盖引导。
+    expect(shouldAutoStartOnArrival(state, 'first-run', { hasBoundary: false, hasItems: false }, true)).toBe(false);
   });
 
   it('marks seen idempotently and keeps step order as written', () => {

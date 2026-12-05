@@ -39,7 +39,7 @@ export function agentErrorView(status: string | null | undefined): AgentErrorVie
       return { message: '活动问答暂未启用，问题已保留。', stamp: '暂未启用', tone: 'muted' };
     case 'quota_exhausted':
       return {
-        message: '该模型额度已用完或欠费，请在上方切换其它模型，或联系管理员充值。',
+        message: '该模型额度已用完或欠费，请在下方切换其它模型，或联系管理员充值。',
         stamp: '额度不足',
         tone: 'warn',
       };

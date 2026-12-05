@@ -16,6 +16,7 @@ import {
   normalizePlanningQuery,
   planningBlockAliasMatches,
   planningEntryMatches,
+  planningNextToolMode,
   suggestPlanningBlock,
   type PlanningCatalogBlock,
 } from './planning-catalog-view';
@@ -124,6 +125,13 @@ describe('planning catalog view model', () => {
     expect(suggestPlanningBlock(base)).toBeNull();
     expect(suggestPlanningBlock({ ...base, boundaryPoints: 0, toolMode: 'boundary' })).toBeNull();
     expect(suggestPlanningBlock({ ...base, zoneCount: 0, toolMode: 'zone' })).toBeNull();
+  });
+
+  it('「下一步」块有对应的可执行工具档', () => {
+    expect(planningNextToolMode('scope')).toBe('boundary');
+    expect(planningNextToolMode('zone')).toBe('zone');
+    expect(planningNextToolMode('entrance')).toBe('node');
+    expect(planningNextToolMode('route')).toBe('route');
   });
 
   it('室内构件与工作人员不参与「下一步」：纯户外场地没门没楼梯、没人流也不用布岗', () => {

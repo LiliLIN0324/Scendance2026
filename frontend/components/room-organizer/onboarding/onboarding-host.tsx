@@ -105,6 +105,7 @@ export function OnboardingHost({ signals = NO_SIGNALS }: OnboardingHostProps): J
   const [active, setActive] = useState<{ id: TourId; index: number } | null>(null);
   const helpOpenNow = useHelpCenterOpen();
   const autoStarted = useRef(false);
+  const interactedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const signalsRef = useRef(signals);
@@ -125,6 +126,19 @@ export function OnboardingHost({ signals = NO_SIGNALS }: OnboardingHostProps): J
     writeOnboardingState(window.localStorage, state);
   }, [state, hydrated]);
 
+  // 首访自动开始前，先记住用户是否已经动过手。数据/水合偶尔比首屏慢，
+  // 不能等 9 秒后在他已经输入或点面板时再盖一层引导。
+  useEffect(() => {
+    if (!hydrated || typeof window === 'undefined') return undefined;
+    const mark = (): void => { interactedRef.current = true; };
+    window.addEventListener('pointerdown', mark, { capture: true, passive: true, once: true });
+    window.addEventListener('keydown', mark, { capture: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', mark, { capture: true });
+      window.removeEventListener('keydown', mark, { capture: true });
+    };
+  }, [hydrated]);
+
   // 首访自动开始。一次性 ref 挡住 StrictMode 的重复执行；依赖里不写 state，
   // 否则水合后第一次 setState 会把定时器清掉，再也不会重排。
   useEffect(() => {
@@ -135,10 +149,10 @@ export function OnboardingHost({ signals = NO_SIGNALS }: OnboardingHostProps): J
     if (isTest) return undefined;
     const timer = window.setTimeout(() => {
       const script = TOUR_SCRIPTS.find(item => item.auto);
-      if (!script || !shouldAutoStartOnArrival(stateRef.current, script.id, signalsRef.current)) return;
+      if (!script || !shouldAutoStartOnArrival(stateRef.current, script.id, signalsRef.current, interactedRef.current)) return;
       const index = firstVisibleIndex(script.steps, signalsRef.current);
       if (index >= 0) setActive({ id: script.id, index });
-    }, 1200);
+    }, 400);
     return () => window.clearTimeout(timer);
   }, [hydrated]);
 

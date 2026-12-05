@@ -19,8 +19,19 @@ const categories = [
 
 const pages: readonly AssetPage[] = ['space', 'gaussian', 'material', 'layers', 'inventory'];
 
-function AssetPageShell({ page, category, active, createLabel, creationOpen, creation, onCreate, children }: {
+/**
+ * 「人群」复用物料页的内容，但必须有自己独立的 tabpanel id。
+ * 否则「人群」和「物料」两个 tab 的 aria-controls 都指向 asset-panel-material，
+ * 读屏会对同一个面板报两次引用，而选中的「人群」tab 解析不到属于自己的 panel。
+ */
+function panelIdFor(categoryId: AssetCategory, page: AssetPage): string {
+  return categoryId === 'people' ? 'asset-panel-people' : `asset-panel-${page}`;
+}
+
+function AssetPageShell({ page, category, domId = `asset-panel-${page}`, active, createLabel, creationOpen, creation, onCreate, children }: {
   page: AssetPage;
+  /** 面板的 DOM id；默认跟着 page 走。人群与物料共用一页内容时由调用方换成人群的 id。 */
+  domId?: string;
   category: AssetCategory;
   active: boolean;
   createLabel?: string;
@@ -31,7 +42,7 @@ function AssetPageShell({ page, category, active, createLabel, creationOpen, cre
 }): JSX.Element {
   const createCategory = createLabel ? category as CreateCategory : null;
   return <section
-    id={`asset-panel-${page}`}
+    id={domId}
     className={`sc-asset-page is-${page}`}
     data-asset-category={category}
     role="tabpanel"
@@ -112,17 +123,20 @@ export function AssetBrowser({ category, open, onCategory, onCreate, creationOpe
       {categories.map(({ id, page, label, Icon }, index) => <button
         key={id} id={`asset-tab-${id}`} type="button" role="tab"
         aria-label={label} title={label} aria-selected={category === id}
-        aria-controls={`asset-panel-${page}`} tabIndex={category === id ? 0 : -1}
+        aria-controls={panelIdFor(id, page)} tabIndex={category === id ? 0 : -1}
         onClick={() => onCategory(id)} onKeyDown={event => navigate(event, index)}
-      ><Icon size={21} aria-hidden="true" /></button>)}
+      ><Icon size={21} aria-hidden="true" /><span className="sc-asset-tab-label">{label}</span></button>)}
     </nav>
     {pages.map(page => {
       const active = section === 'assets' && activeDefinition.page === page;
       const pageCategory = active ? category : categories.find(item => item.page === page)!.id;
       const definition = categories.find(item => item.id === pageCategory)!;
+      // 同一块 panel 一次只服务一个分类：选中「人群」时就换成人群的 id，
+      // 内容与滚动状态都留在原节点上，不复制物料页的整棵 DOM。
       return <AssetPageShell
         key={page}
         page={page}
+        domId={active ? panelIdFor(category, page) : `asset-panel-${page}`}
         category={pageCategory}
         active={active}
         {...('createLabel' in definition ? { createLabel: definition.createLabel } : {})}

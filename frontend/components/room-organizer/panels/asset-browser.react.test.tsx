@@ -1,10 +1,25 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssetBrowser, type AssetCategory } from './asset-browser';
 
+const here = dirname(fileURLToPath(import.meta.url));
+
 afterEach(cleanup);
+
+/**
+ * tab 的可见文字：Material Symbols 图标本身就是一个私用区字符（aria-hidden 的 span），
+ * textContent 会把它算进来。把图标节点摘掉，剩下的才是用户真正看到的那行标签。
+ */
+function visibleTabText(tab: HTMLElement): string {
+  const clone = tab.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('.sc-material-symbol').forEach(node => node.remove());
+  return clone.textContent?.trim() ?? '';
+}
 
 function Harness({ onMount = () => {} }: { onMount?: () => void }): JSX.Element {
   const [category, setCategory] = useState<AssetCategory>('space');
@@ -37,6 +52,63 @@ describe('统一素材面板', () => {
     expect(pages).toHaveLength(5);
     expect(pages.every(page => page.querySelector(':scope > .sc-asset-page-content'))).toBe(true);
     expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['案例', '高斯场景', '物料', '人群', '已放置', '清单']);
+  });
+
+  it('在每个 tab 图标下给出可见中文标签，而不是只藏在 aria-label 里', () => {
+    render(<Harness />);
+    const labels = ['案例', '高斯场景', '物料', '人群', '已放置', '清单'];
+    const tabs = screen.getAllByRole('tab');
+    // 标签是真实渲染的文字节点，不是只靠 aria-label / title 兜的隐形名字。
+    expect(tabs.map(visibleTabText)).toEqual(labels);
+    tabs.forEach((tab, index) => {
+      // 图标还在（要么 Material Symbols 字形，要么自绘 svg），标签是它下面那一行。
+      expect(tab.querySelector('svg, .sc-material-symbol')).not.toBeNull();
+      const visible = tab.querySelector('.sc-asset-tab-label');
+      expect(visible).not.toBeNull();
+      expect(visible?.textContent).toBe(labels[index]);
+      expect(tab.getAttribute('aria-label')).toBe(labels[index]);
+    });
+  });
+
+  it('标签字号落在 9–10px，且选中底与分类条的上下内距同步', () => {
+    const css = readFileSync(join(here, 'asset-browser.css'), 'utf8');
+    const labelRule = /\.sc-asset-tab-label\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const fontSize = Number(/font-size:\s*([\d.]+)px/.exec(labelRule)?.[1]);
+    expect(fontSize).toBeGreaterThanOrEqual(9);
+    expect(fontSize).toBeLessThanOrEqual(10);
+    // 有标签也不能被藏起来，否则等于退回「只有图标」。
+    expect(labelRule).not.toMatch(/display:\s*none/);
+
+    const barRule = /\.sc-asset-categories\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const pillRule = /\.sc-asset-categories-pill\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const barPadding = /padding:\s*(\d+)px\s+\d+px\s+(\d+)px/.exec(barRule);
+    expect(barPadding).not.toBeNull();
+    // 亮片的 top/bottom = 分类条的上下内距，按钮撑满这一行时亮片才正好盖住按钮。
+    expect(pillRule).toContain(`top: ${barPadding![1]}px`);
+    expect(pillRule).toContain(`bottom: ${barPadding![2]}px`);
+  });
+
+  it('有可见标签后仍可按 role=tab 与 aria-label 找到，切换时选中态与滑块跟着走', () => {
+    const { container } = render(<Harness />);
+    const labels = ['案例', '高斯场景', '物料', '人群', '已放置', '清单'];
+    const ids = ['space', 'gaussian', 'material', 'people', 'layers', 'inventory'];
+    const pill = container.querySelector<HTMLElement>('.sc-asset-categories-pill');
+    expect(pill).not.toBeNull();
+
+    labels.forEach((label, index) => {
+      const tab = screen.getByRole('tab', { name: label });
+      fireEvent.click(tab);
+      expect(visibleTabText(tab)).toBe(label);
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.filter(item => item.getAttribute('aria-selected') === 'true')).toEqual([tab]);
+      expect(tab.tabIndex).toBe(0);
+      expect(tabs.filter(item => item.tabIndex === -1)).toHaveLength(labels.length - 1);
+      // 可见标签所在 tab 仍指着自己的 panel，panel 也仍回过头认这个 tab。
+      const panel = document.getElementById(tab.getAttribute('aria-controls')!);
+      expect(panel?.getAttribute('aria-labelledby')).toBe(`asset-tab-${ids[index]}`);
+      // 选中底按分类序号滑动到第 index 列，和可见标签是同一次切换。
+      expect(pill!.style.transform).toContain(`calc(${index} * (100% + 3px))`);
+    });
   });
 
   it('shows cases, Gaussian scenes and the other three peer categories', () => {
@@ -86,6 +158,35 @@ describe('统一素材面板', () => {
     expect(screen.getByRole('tabpanel')).toBe(materialPage);
     expect(materialPage.getAttribute('aria-labelledby')).toBe('asset-tab-people');
     expect(mounted).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives 人群 its own tabpanel id instead of sharing the material panel id', () => {
+    render(<Harness />);
+    const materialTab = screen.getByRole('tab', { name: '物料' });
+    const peopleTab = screen.getByRole('tab', { name: '人群' });
+    expect(peopleTab.getAttribute('aria-controls')).toBe('asset-panel-people');
+    expect(materialTab.getAttribute('aria-controls')).toBe('asset-panel-material');
+    expect(peopleTab.getAttribute('aria-controls')).not.toBe(materialTab.getAttribute('aria-controls'));
+
+    fireEvent.click(peopleTab);
+    const page = document.getElementById('asset-panel-people');
+    expect(page).not.toBeNull();
+    expect(page!.getAttribute('role')).toBe('tabpanel');
+    expect(page!.hasAttribute('hidden')).toBe(false);
+    expect(page!.getAttribute('aria-labelledby')).toBe('asset-tab-people');
+    // 选中 tab 的 aria-controls 唯一解析到这同一块 panel，且只有一份物料内容。
+    expect(document.querySelectorAll('#asset-panel-people')).toHaveLength(1);
+    expect(document.getElementById(peopleTab.getAttribute('aria-controls')!)).toBe(page);
+    expect(screen.getAllByLabelText('搜索物料')).toHaveLength(1);
+    expect(new Set([...document.querySelectorAll<HTMLElement>('[role="tabpanel"]')].map(item => item.id)).size)
+      .toBe(document.querySelectorAll('[role="tabpanel"]').length);
+
+    fireEvent.click(materialTab);
+    const materialPage = document.getElementById('asset-panel-material');
+    expect(materialPage).not.toBeNull();
+    expect(materialPage!.hasAttribute('hidden')).toBe(false);
+    expect(materialPage!.getAttribute('aria-labelledby')).toBe('asset-tab-material');
+    expect(document.getElementById(materialTab.getAttribute('aria-controls')!)).toBe(materialPage);
   });
 
   it('retains visited pages and search values across categories and close/reopen', () => {

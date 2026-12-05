@@ -72,8 +72,8 @@
 .sc-activity-group.is-island:not(.is-open){background:var(--wk-plane)}
 /* 2026-11-13 用户指令：胶囊拆两区——左「图标+活动名」点一下改名，右「N 个 + 箭头」点一下展开/收起。 */
 .sc-activity-island-bar{display:flex;align-items:center;gap:4px;width:100%;min-height:30px;padding:3px 5px 3px 4px;border-radius:11px;background:none;color:inherit}
-.sc-activity-island-main{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:1px 4px 1px 2px;border:0;border-radius:8px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:text}
-.sc-activity-island-toggle{flex:none;display:flex;align-items:center;gap:5px;padding:1px 2px;border:0;border-radius:8px;background:none;box-shadow:none;color:inherit;font:inherit;cursor:pointer}
+.sc-activity-island-main{flex:1;min-width:0;display:flex;align-items:center;gap:6px;min-height:28px;padding:1px 4px 1px 2px;border:0;border-radius:8px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:text}
+.sc-activity-island-toggle{flex:none;display:flex;align-items:center;gap:5px;min-height:28px;padding:1px 2px;border:0;border-radius:8px;background:none;box-shadow:none;color:inherit;font:inherit;cursor:pointer}
 .sc-activity-island-main:hover,.sc-activity-island-toggle:hover{background:var(--wk-plane-deep)}
 .sc-activity-island-main:focus-visible,.sc-activity-island-toggle:focus-visible,.sc-activity-island-rename:focus-visible{outline:2px solid color-mix(in srgb,var(--wk-green) 45%,transparent);outline-offset:-1px}
 .sc-activity-island-rename{flex:1;min-width:0;height:24px;padding:0 6px;border:1px solid var(--wk-ink-soft);border-radius:6px;background:var(--wk-paper);color:var(--wk-ink);font:inherit;font-size:12px}

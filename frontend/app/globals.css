@@ -1536,7 +1536,9 @@ body.is-theme-dark .sc-material-tagpin {
 .sc-empty-chip[disabled] { opacity: 0.45; cursor: not-allowed; }
 
 .sc-mobile-menu { display: none; }
-.sc-workspace { position: absolute; top: 58px; bottom: 12px; left: 16px; right: 16px; overflow: hidden; }
+/* `clip` 而不是 `hidden`：hidden 仍是可滚动容器，自动化/焦点滚动能把整张工作台横向推走 50px，
+   左栏活动条会滑到图标轨上并被画布接管点击。clip 不产生滚动容器，布局永远从 x=0 起算。 */
+.sc-workspace { position: absolute; top: 58px; bottom: 12px; left: 16px; right: 16px; overflow: hidden; overflow: clip; }
 .sc-left-drawer { position: absolute; inset: 0 auto 0 0; width: 279px; z-index: 35; }
 .sc-library, .sc-properties {
   background: var(--wk-paper);

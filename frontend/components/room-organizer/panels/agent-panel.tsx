@@ -4997,7 +4997,7 @@ useEffect(() => {
   const ghostVisible = !agent.outdoorBridgeReady && !loginBlocked && mode === 'layout' && !draft.trim() && !generating && !proposed && !paused && !agent.mapPickerOpen;
   // 输入框 placeholder 随状态五套切换；review/delivery/banquet 既有分支保留在后。
   const composerPlaceholder = loginBlocked && !loginLocalCommand ? loginBlockedPlaceholder({ rangeConfirmed: agent.outdoorWorkflow.scopeConfirmed() })
-    : agent.outdoorBridgeReady ? (agent.outdoorWorkflow.pendingPlan?'可以批准计划，或补充新的要求':agent.outdoorWorkflow.proposal?'可直接确认、补充要求或修改这版预览':agent.outdoorWorkflow.busy?'为下一步添加备注（当前任务结束后自动发送）':agent.outdoorWorkflow.state.stage==='place'?(agent.venuePick?.query?`「${agent.venuePick.query}」在哪个区，或换个说法再搜`:'例如：先找某个场馆或景区，核对可用范围'):agent.outdoorWorkflow.state.stage==='objects'?'告诉我各区所需设施与数量，也可先查我的物料库':agent.outdoorWorkflow.state.stage==='people'?'例如：展览区 2 名保安，表演区 3 名工作人员':agent.outdoorWorkflow.state.stage==='refine-3d'?'选中或说出设施：调整、换模型、原位上传/生成':'继续说明当前分区、入口/通道的实际情况或变更要求') : agent.mapPickerOpen
+    : agent.outdoorBridgeReady ? (agent.outdoorWorkflow.pendingPlan?'可以批准计划，或补充新的要求':agent.outdoorWorkflow.proposal?'可直接确认、补充要求或修改这版预览':agent.outdoorWorkflow.busy?'为下一步添加备注（当前任务结束后自动发送）':agent.outdoorWorkflow.state.stage==='place'?(agent.venuePick?.query?`「${agent.venuePick.query}」在哪个区，或换个说法再搜`:'例如：先找场馆，核对可用范围'):agent.outdoorWorkflow.state.stage==='objects'?'告诉我各区所需设施与数量，也可先查我的物料库':agent.outdoorWorkflow.state.stage==='people'?'例如：展览区 2 名保安，表演区 3 名工作人员':agent.outdoorWorkflow.state.stage==='refine-3d'?'选中或说出设施：调整、换模型、原位上传/生成':'继续说明当前分区、入口/通道的实际情况或变更要求') : agent.mapPickerOpen
     ? '请在地图上圈选范围'
     : placePending ? '先说地点：城市、场馆或地址'
     : generating ? '为下一步添加备注'
@@ -5435,6 +5435,7 @@ useEffect(() => {
                 aria-expanded={providerMenuOpen}
                 aria-haspopup="menu"
                 aria-label="模型选择"
+                title={`模型选择 · ${summaryLabel}`}
                 data-tour="chat-model"
                 onClick={() => setProviderMenuOpen(open => !open)}
               >

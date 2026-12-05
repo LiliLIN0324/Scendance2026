@@ -4,13 +4,13 @@
  * SharePanel 只做展示：状态/阻塞/摘要/反馈/记录全部由宿主通过可选 props 传入；
  * 不传 props 时必须保持旧版发布页渲染（普通发布与完整分享历史兼容）。
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatShareTime, SharePanel, type PublishPrecheckState, type PublishRecordsState, type ShareExportEntry, type ShareTab } from './share-panel';
+import { formatShareTime, SHARE_READ_ONLY_LINE, SharePanel, type PublishPrecheckState, type PublishRecordsState, type ShareExportEntry, type ShareTab } from './share-panel';
 
 afterEach(cleanup);
 
@@ -178,6 +178,84 @@ describe('P0-B：预检状态与阻塞清单', () => {
     })} />);
     expect(screen.getByTestId('share-link-row')).toBeTruthy();
     expect(screen.getByRole('button', { name: '发布新版并复制链接' })).toBeTruthy();
+  });
+});
+
+describe('发布页只读：计数与页脚只算一次', () => {
+  /** 只读项目：清单里两条，加上只读页脚，人看到的是三条阻塞。 */
+  const unchecked = [
+    { id: 'no-project', message: '方案还没挂到项目上。' },
+    { id: 'unsaved', message: '还有改动没保存。' },
+  ];
+
+  it('页脚未被清单解释时作为第 3 个清单项出现，计数与清单一致', () => {
+    render(<SharePanel {...panelProps({
+      readOnly: true,
+      precheck: { checking: false, saveLine: '已保存到云端 · 版本 4', lastPublished: null, blockers: unchecked },
+    })} />);
+    const list = screen.getByTestId('publish-blockers');
+    // 位置断言：计数行在清单内，数的是「清单 2 项 + 页脚 1 项」。
+    const countLine = within(list).getByRole('alert');
+    expect(countLine.textContent).toBe('还有 3 项需要处理：');
+    // 第 3 项必须能在清单里数到，不能是清单外的一句脚注。
+    expect(within(list).getAllByTestId(/^publish-blocker-/)).toHaveLength(3);
+    const footer = within(list).getByTestId('publish-blocker-read-only');
+    expect(footer.textContent).toContain(SHARE_READ_ONLY_LINE);
+    expect(within(list).getByTestId('share-readonly')).toBeTruthy();
+    expect(screen.getAllByText(SHARE_READ_ONLY_LINE)).toHaveLength(1);
+    // 只读时不放绿色发布按钮。
+    expect(screen.queryByRole('button', { name: '发布并复制链接' })).toBeNull();
+    expect(document.querySelector('.sc-share-cta')).toBeNull();
+  });
+
+  it('清单已含 read-only 项时不加一、不再单独渲染页脚', () => {
+    render(<SharePanel {...panelProps({
+      readOnly: true,
+      precheck: {
+        checking: false,
+        saveLine: '已保存到云端 · 版本 4',
+        lastPublished: null,
+        blockers: [
+          { id: 'read-only', message: SHARE_READ_ONLY_LINE },
+          { id: 'no-project', message: '方案还没挂到项目上。' },
+          { id: 'unsaved', message: '还有改动没保存。' },
+        ],
+      },
+    })} />);
+    const list = screen.getByTestId('publish-blockers');
+    // 三条都已在清单里：数 3，不再加一变成 4。
+    expect(within(list).getByRole('alert').textContent).toBe('还有 3 项需要处理：');
+    expect(within(list).getAllByTestId(/^publish-blocker-/)).toHaveLength(3);
+    expect(within(list).getByTestId('publish-blocker-read-only').textContent).toContain(SHARE_READ_ONLY_LINE);
+    // 只读原因已由清单解释：页脚不再出现，同一句只有一处。
+    expect(screen.queryByTestId('share-readonly')).toBeNull();
+    expect(screen.getAllByText(SHARE_READ_ONLY_LINE)).toHaveLength(1);
+    expect(document.querySelector('.sc-share-cta')).toBeNull();
+  });
+
+  it('清单为空但项目只读时不写「检查通过」，只读算作唯一一项', () => {
+    render(<SharePanel {...panelProps({
+      readOnly: true,
+      precheck: { checking: false, saveLine: '已保存到云端 · 版本 4', lastPublished: null, blockers: [] },
+    })} />);
+    const list = screen.getByTestId('publish-blockers');
+    expect(list.textContent).not.toContain('检查通过，可以发布。');
+    expect(within(list).getByRole('alert').textContent).toBe('还有 1 项需要处理：');
+    // 只读是唯一的一项，也必须作为清单项出现，不能再是清单外脚注。
+    expect(within(list).getAllByTestId(/^publish-blocker-/)).toHaveLength(1);
+    expect(within(list).getByTestId('share-readonly').textContent).toBe(SHARE_READ_ONLY_LINE);
+    expect(screen.getAllByText(SHARE_READ_ONLY_LINE)).toHaveLength(1);
+  });
+
+  it('预检还在检查时不提前给计数，页脚照常只出现一次', () => {
+    render(<SharePanel {...panelProps({
+      readOnly: true,
+      precheck: { checking: true, saveLine: '正在核对…', lastPublished: null, blockers: unchecked },
+    })} />);
+    const list = screen.getByTestId('publish-blockers');
+    expect(list.textContent).toContain('正在检查保存状态与资源归档…');
+    expect(list.textContent).not.toContain('项需要处理');
+    expect(screen.getAllByText(SHARE_READ_ONLY_LINE)).toHaveLength(1);
   });
 });
 
