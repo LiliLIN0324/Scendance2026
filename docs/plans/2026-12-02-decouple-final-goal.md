@@ -420,6 +420,15 @@ P4 验收
   - **契约面核对**：远端对 `supabase/functions/_shared/site-plan.ts` 的唯一改动是 `planGround.source` 枚举新增 `amap-blank` / `amap-night`，**坐标 ±5000 m 限值与第三十五批的范围闸同口径，无需调整**。
   - **状态**：本地 `main` = `e6fc5cff`，`ahead 23 / behind 0`。**未推送**：推送会触发 Pages 部署（属 §八「不部署」范畴，需人明确同意），且另一条并行线正在同一 remote 推送，谁先谁后要人拍板。
 
+- **第三十九批：线上生产站真机走查 + 补两页站点图标（12-05，改 2 个静态页 + 1 个测试套件）**
+  - 背景：推送已落到 Cloudflare Pages 生产站（`scendance-scene-planner-ewz.pages.dev`），但「线上跑的是不是含本轮两批的构建」此前只按本地 dev 验过，没在真域名上验。本批用本机 Playwright 直接打生产站六页。
+  - **线上基线（六页）**：首页（重定向进工作台）、`/editor`、`/cases/garden-flower-show`、`/view`、`/guide`、`/introduction` 均 200；首页与 `/editor` 的 193 个 `oneplan-icons` 与 685 张地图瓦片全数 200；空闲 6 秒内 0 条中断，`requestfailed` 全为空；唯一一条 `.glb` 中断是 `people-registry` 的「唐女」行走模型被预览取消（`ERR_ABORTED`，非 404）。**结论：线上构建健康，断言的失败是页面切走时的批量 abort，不是真的挂。**
+  - **唯一真缺陷**：`/guide` 报 `favicon.ico` 404。根因是 `introduction.html` 与 `guide.html` 是手写静态 HTML，**没有图标声明**；Next 页面本来就有 `app/icon.svg`（并已在 `out/*.html` 生成 `<link rel="icon" href="/icon.svg?...">`），所以只有这两页会回退去要 `/favicon.ico`。修法：两页各补一条 `<link rel="icon" type="image/svg+xml" href="/icon.svg">`，复用既有的 `app/icon.svg`（不另造第二枚图标）。
+  - **走过的一次弯路（留痕）**：一度想改成指向 `/showcase/assets/brand/logo-2026/motion/door-static.svg` 并在 `app/layout.tsx` 加 `metadata.icons`；核对产物后发现 `app/icon.svg` 早已存在、Next 页面本身就有声明，加 metadata 只会造成双源，遂撤回 `layout.tsx` 改动，改为复用 `/icon.svg`。
+  - **护栏**（`frontend/lib/brand-tokens.test.ts` 5 → 8 例，新增 `site icon (P0-5)`）：① `app/icon.svg` 内嵌的位图必须真实存在（它引用 `/assets/rail/door.png`，缺图就是空白图标——这条是防真故障，不是防文案）；② 两页静态 HTML 必须声明 `/icon.svg`；③ 两页不得回退到 `favicon.ico`。红证：只 stash 两个 HTML → `1 failed | 7 passed`；pop 后 8 passed。
+  - **验证**：前端 `tsc` 0；改动文件 eslint 0 error（2 条 import/order warning 为 HEAD 既有）；前端全量 **1040 files passed / 6 skipped、13348 passed / 141 skipped（+3）、0 failed、992.88 s**（`%TEMP%\scd-front-full39.log`）；`npm run gate` **PASS 4 steps / 470.8 s**（build 378.4 s，`%TEMP%\scd-gate39b.log`；先跑的一版是 531.5 s / 337.4 s，`scd-gate39.log`）；本机 3002 六页走查 **0 条业务 console、0 条 4xx**（`%TEMP%\scd-walk39-local2.json`）。
+  - **端口踩坑（可复用）**：`scripts/dev-with-amap-proxy.mjs` 的端口只认 `--port`（`-p` / `--port=`），**不读 `PORT` 环境变量**；不传就自动从 3000 顺延，3000 被别的项目占着时会落到 3001。要 3002 必须 `node scripts/dev-with-amap-proxy.mjs --port 3002`。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 

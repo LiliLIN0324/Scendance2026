@@ -67,3 +67,28 @@ describe('brand mark (P0-1)', () => {
     expect(source).not.toMatch(/const bars = \[/);
   });
 });
+
+describe('site icon (P0-5)', () => {
+  // 2026-12-05 线上走查：/guide 与 /introduction 是手写静态 HTML，没有 icon 声明，
+  // 浏览器退回请求 /favicon.ico 拿到 404，标签页露白。Next 页面本来就有 app/icon.svg，
+  // 这两页补上同一条声明即可，不另造第二枚图标。
+  it('keeps app/icon.svg self-contained: the bitmap it embeds must exist', () => {
+    const svg = read('app/icon.svg');
+    expect(svg).toContain('<svg');
+    const ext = svg.match(/href="(\/assets\/[^"]+)"/)?.[1];
+    expect(ext).toBeTruthy();
+    expect(() => readFileSync(resolve(frontend, 'public', ext!.slice(1)))).not.toThrow();
+  });
+
+  it('declares the same icon on both hand-written html pages', () => {
+    for (const page of ['public/introduction.html', 'public/guide.html']) {
+      expect(read(page)).toContain('<link rel="icon" type="image/svg+xml" href="/icon.svg">');
+    }
+  });
+
+  it('does not fall back to a bare /favicon.ico on either page', () => {
+    for (const page of ['public/introduction.html', 'public/guide.html']) {
+      expect(read(page)).not.toMatch(/rel="(shortcut )?icon"[^>]*favicon\.ico/);
+    }
+  });
+});
