@@ -1,5 +1,5 @@
+import type { LayoutFloorsView } from '../../../lib/layout-frame-view';
 import type {ProposalDifference} from '../three/proposal-preview';
-import type {RoomLayout} from './types';
 
 export interface ExistingChangeDescription {id:string;kind:'removed'|'changed';text:string}
 
@@ -11,13 +11,13 @@ function position(item:{position?:{x:number;z:number}}):string {
   const p=item.position;
   return p&&Number.isFinite(p.x)&&Number.isFinite(p.z)?`横向 ${number(p.x)} 米、纵向 ${number(p.z)} 米`:'位置未记录';
 }
-function floorLabel(layout:RoomLayout,index:number):string {
+function floorLabel(layout:LayoutFloorsView,index:number):string {
   const name=layout.floors[index]?.name?.trim();
   return `第 ${index+1} 层${name?`（${name}）`:''}`;
 }
 
 /** Describe only real pre-existing items, using before/after geometry rather than model claims. */
-export function describeExistingChanges(differences:readonly ProposalDifference[],before:RoomLayout,after:RoomLayout):ExistingChangeDescription[] {
+export function describeExistingChanges(differences:readonly ProposalDifference[],before:LayoutFloorsView,after:LayoutFloorsView):ExistingChangeDescription[] {
   return differences.flatMap<ExistingChangeDescription>(change=>{
     if(change.kind==='added'||!change.before)return [];
     const previous=change.before,old=previous.item;

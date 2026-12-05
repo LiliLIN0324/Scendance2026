@@ -8,7 +8,7 @@ import type { LayoutEventView } from './layout-frame-view';
 import type { PlanEditorSettings } from '../../supabase/functions/_shared/plan-editor';
 
 /** 只读视图（S3 路径 B）：当天执行包只读活动名、方案设置、活动档案与流程单。 */
-interface EventDaySheetSource extends LayoutEventView {
+export interface EventDaySheetSource extends LayoutEventView {
   planSettings?: PlanEditorSettings | undefined;
 }
 

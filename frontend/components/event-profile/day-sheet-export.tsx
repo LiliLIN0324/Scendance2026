@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RoomLayout } from '../room-organizer/lib/types';
+import {
+  daySheetDateLabel, planTimeZone, renderDaySheet, zoneCalendarDate, type DaySheetDeliveryIdentity, type EventDaySheetSource,
+} from '../../lib/event-day-sheet';
 import type { Roster } from '../../lib/event-roster';
 import type { SupplierLedger } from '../../lib/supplier-declarations';
-import {
-  daySheetDateLabel, planTimeZone, renderDaySheet, zoneCalendarDate, type DaySheetDeliveryIdentity,
-} from '../../lib/event-day-sheet';
 
 /**
  * 当天执行包下载入口（P1-4 接线）：HTML 由纯函数生成，保存动作可注入。
  * 生成失败不影响现场记录；只提示，不改任何数据。
  */
 export interface DaySheetExportProps {
-  layout: RoomLayout;
+  layout: EventDaySheetSource;
   roster?: Roster | undefined;
   suppliers?: SupplierLedger | undefined;
   save: (fileName: string, text: string) => void;
@@ -24,7 +23,7 @@ export interface DaySheetExportProps {
  * 默认出哪天：活动排期里优先「今天」，否则第一天；完全没有排期就用今天。
  * 生成时间无效时返回空串，交给 renderDaySheet 报「请记录有效的生成时间」。
  */
-export function defaultDaySheetDay(layout: RoomLayout, now: string): string {
+export function defaultDaySheetDay(layout: EventDaySheetSource, now: string): string {
   try {
     const timeZone = planTimeZone(layout);
     const today = zoneCalendarDate(now, timeZone);

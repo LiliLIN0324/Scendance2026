@@ -28,8 +28,9 @@ export interface LayoutFrameView extends LayoutFloorsView {
   height: number;
 }
 
-/** 只读「活动名 + 活动档案 + 流程单」：活动体检、档案包、复盘这类只报事实的模块用。 */
+/** 只读「活动身份 + 活动名 + 活动档案 + 流程单」：活动体检、档案包、复盘这类只报事实的模块用。 */
 export interface LayoutEventView {
+  id?: string | undefined;
   name?: string | undefined;
   eventProfile?: EventProfile | undefined;
   eventOperations?: EventOperations | undefined;

@@ -611,6 +611,15 @@ P4 验收
 - **本批刻意跳过（已实测原因）**：`execution-timetable-export`（`structuredClone(整份 layout)` + `isRoomLayout` 校验）、`geometry-workbench`（`assertGeometryActionSource` 把 layout 转手给云守卫与点验账册）、`agent-annotation-review`（转手给 `reviewLocalRoutes`/`layoutGeometryScene`/`legacyGroundOf` 后还要整份比较）、`activity-task-suggestions`（转手给 `operationReview`/`operationBasis`）、`catalog-placement-position`（转手给 `floorKeepOut` 与 `executeSceneCommand({layout})`）、`seat-requirement`（转手给 `structuralItemCollides(item, layout, …)`）、`investor-report`（转手给 `render2DTopDown({layout})`）、`layout-export`（返回整份新 layout）。**规律：读自己字段的能切；把整份 layout 转给别人的不能切。**
 - **验证**：`tsc --noEmit` 0；10 文件 `eslint --fix` 后 0 error（仅 import/order 警告自动修好）；定向 10 files / **87 passed**；基线 **156 → 148**。
 
+## 第五十五批（2026-12-05）：出口/文件名/保留区 4 文件（围栏 148 → 144）
+
+- `LayoutEventView` 补 `id?`（活动身份本来就是活动类只读字段），`EventDaySheetSource` 改为导出，`components/event-profile/day-sheet-export.tsx` 两处签名换掉（`renderDaySheet` 吃同一视图，链条自洽）。
+- `components/room-organizer/lib/plan-export/download.ts`：文件名只读活动名，改 `PlanExportNameSource { name? }`，`layout.name ?? ''` 保持旧 slug 兜底（空名仍落 `layout`）。
+- `components/room-organizer/hooks/use-floor-keep-out.ts`：直接吃 `KeepOutBuilding`（`floorKeepOut` 的原生入参），不用再造视图。
+- `components/room-organizer/lib/proposal-existing-changes.ts`：`LayoutFloorsView`。
+- **验证**：`tsc` 0；6 文件 `eslint --fix` 后 0；定向 12 files / **102 passed**；基线 **148 → 144**。
+- **备注**：`bingo-score`、`scene-script`、`site-plan-migrate`、`layout-frame-view` 文档注释、`types.ts` 定义本身仍在基线里，那是「注释/定义」不是代码绑定，随类型删除自然消失，不再逐条清。
+
 ## 七、附录：残留定性台账（2026-12-02 生产源码实测，排除 `*.test.*` / probe `.cjs` / CHANGELOG）
 
 
