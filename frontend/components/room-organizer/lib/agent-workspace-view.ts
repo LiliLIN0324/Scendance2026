@@ -52,7 +52,10 @@ export interface WorkspaceSceneObject {
 }
 
 export interface WorkspaceProposal {
-  base_scene?: { objects: readonly WorkspaceSceneObject[] } | null;
+  base_scene?: {
+    objects: readonly WorkspaceSceneObject[];
+    venue?: { width: number; depth: number; height?: number; entrances?: readonly unknown[] } | null;
+  } | null;
   candidate?: { objects: readonly WorkspaceSceneObject[] } | null;
   warnings?: readonly { code: string; ids: readonly string[] }[] | null;
   explanation?: string | null;
@@ -282,6 +285,25 @@ export function workspaceChecks(proposal: WorkspaceProposal | null | undefined):
       : [],
     passed: [],
   };
+}
+
+/** 从服务端 base_scene.venue 直接读场地事实；没有 venue 就返回空，不推断。 */
+export function siteFactsFromProposal(proposal: WorkspaceProposal | null | undefined): { confirmed: WorkspaceSiteFact[]; inferred: WorkspaceSiteFact[]; unknown: WorkspaceSiteFact[] } {
+  const venue = proposal?.base_scene?.venue;
+  if (!venue || !Number.isFinite(venue.width) || !Number.isFinite(venue.depth) || venue.width <= 0 || venue.depth <= 0) {
+    return { confirmed: [], inferred: [], unknown: [] };
+  }
+  const meters = (value: number) => String(Math.round(value * 100) / 100);
+  const confirmed: WorkspaceSiteFact[] = [
+    { id: 'venue-size', label: '场地尺寸', value: `${meters(venue.width)}×${meters(venue.depth)} 米`, source: '场景' },
+  ];
+  if (typeof venue.height === 'number' && Number.isFinite(venue.height) && venue.height > 0) {
+    confirmed.push({ id: 'venue-height', label: '净高', value: `${meters(venue.height)} 米`, source: '场景' });
+  }
+  if (Array.isArray(venue.entrances) && venue.entrances.length > 0) {
+    confirmed.push({ id: 'venue-entrances', label: '出入口', value: `${venue.entrances.length} 个`, source: '场景' });
+  }
+  return { confirmed, inferred: [], unknown: [] };
 }
 
 function cleanFacts(value: readonly WorkspaceSiteFact[] | null | undefined): WorkspaceSiteFact[] {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAgentWorkspaceView,
+  siteFactsFromProposal,
   workspaceChange,
   workspaceChecks,
   workspaceStatus,
@@ -108,6 +109,30 @@ describe('agent workspace view', () => {
 
   it('没有 base/candidate 就不算改动', () => {
     expect(workspaceChange({ warnings: [] })).toBeNull();
+  });
+
+  it('从服务端 venue 直接生成场地事实，尺寸/净高/出入口都带来源', () => {
+    const site = siteFactsFromProposal({
+      base_scene: { objects: [], venue: { width: 12, depth: 9.5, height: 3.2, entrances: [{ id: 'e1' }, { id: 'e2' }] } },
+    });
+    expect(site.confirmed).toMatchObject([
+      { label: '场地尺寸', value: '12×9.5 米', source: '场景' },
+      { label: '净高', value: '3.2 米', source: '场景' },
+      { label: '出入口', value: '2 个', source: '场景' },
+    ]);
+    expect(site.inferred).toEqual([]);
+    expect(site.unknown).toEqual([]);
+  });
+
+  it('没有 venue 或尺寸无效时返回空事实，不拿对象数猜尺寸', () => {
+    expect(siteFactsFromProposal(null).confirmed).toEqual([]);
+    expect(siteFactsFromProposal({ base_scene: { objects: [{ id: 'a' }] } }).confirmed).toEqual([]);
+    expect(siteFactsFromProposal({ base_scene: { objects: [], venue: { width: 0, depth: 9 } } }).confirmed).toEqual([]);
+  });
+
+  it('净高缺失或为 0 时不补一条假高度', () => {
+    const site = siteFactsFromProposal({ base_scene: { objects: [], venue: { width: 12, depth: 9, height: 0 } } });
+    expect(site.confirmed.map(fact => fact.id)).toEqual(['venue-size']);
   });
 
   it('统一视图只清洗真实数据，空段保持为空', () => {

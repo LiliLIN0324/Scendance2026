@@ -171,6 +171,7 @@ import { failOpenLocalStep, finishLocalLayoutRun, formatDurationClock, notePrior
 import { subscribeComposerPrefill } from './composer-prefill-bus';
 import { useAgentRun } from './agent-run-panel';
 import { AgentWorkspace } from './agent-workspace';
+import { siteFactsFromProposal } from '../lib/agent-workspace-view';
 import { PlanHome, isPlanHome } from './plan-flow';
 import { SiteCaptureCard } from './site-capture-card';
 import { StyleBundlePanel } from './style-bundle-panel';
@@ -5217,7 +5218,7 @@ useEffect(() => {
           停止确认行 + 归档），ToolCallTrace 的状态条让位，避免两份列表各说一遍。
           onRestoreStart：收尾卡「还原到本轮开始」——开跑瞬间的整盘快照一键写回。 */}
       {activity && mode === 'layout' && !cloudRunRunning && <ToolCallTrace line={processText} draft={agent.streamPreview} rows={traceRows} understanding={agent.understanding} onStop={agent.cancelUnderstanding}/>}
-      {activity && mode === 'layout' && <AgentWorkspace scope="layout" proposal={studio?.preview?.proposal ?? null} controls steerInputId="ap-input" onRestoreStart={runStartLayoutRef.current ? () => { const snapshot = runStartLayoutRef.current; if (!snapshot) return false; layoutActions.applyLayout(snapshot); return true; } : undefined}/>}
+      {activity && mode === 'layout' && <AgentWorkspace scope="layout" proposal={studio?.preview?.proposal ?? null} site={siteFactsFromProposal(studio?.preview?.proposal ?? null)} controls steerInputId="ap-input" onRestoreStart={runStartLayoutRef.current ? () => { const snapshot = runStartLayoutRef.current; if (!snapshot) return false; layoutActions.applyLayout(snapshot); return true; } : undefined}/>}
       {/* 2026-11-19 体检：历史待核对与旧方案两张拦截卡合进一张「开始前要先处理」，
           每行保留自己的 region 名（测试与读屏锚点不变），同屏时不再像两张待办。 */}
       {activity && (agent.historyReviewRequired || agent.retainedOtherSessionProposal) && <section className="ap-card ap-status-card ap-blocked-card" aria-label="开始前要先处理">
