@@ -6076,6 +6076,7 @@ export const OutdoorPlanCanvasImpl = forwardRef<OutdoorPlanCanvasHandle, Outdoor
       return {
         plan: next,
         committedPlan: planRef.current,
+        routesVisible: isLayerVisible(layerStateRef.current, 'route'),
         selectedZoneId: selectedZoneRef.current,
         // 2026-11-12 3D 手柄：把选中设施与可编辑态透出，3D 侧只画柄不拷贝编辑逻辑。
         selectedFacilityId: selectedFacilityRef.current,

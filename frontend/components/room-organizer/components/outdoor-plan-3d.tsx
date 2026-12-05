@@ -3474,7 +3474,9 @@ export default function OutdoorPlan3D({
       data-testid="outdoor-plan-3d"
       style={{ position: 'absolute', inset: 0, background: '#d9e3ea', overflow: 'hidden' }}
     >
-      {process.env.NODE_ENV !== 'production' && (
+      {/* 开发调试探针：默认不出现，只有显式带 `?debug-splat` 才显示，避免把 scene/scan/splat 内部缩写当成产品文案。 */}
+      {process.env.NODE_ENV !== 'production' && typeof window !== 'undefined'
+        && new URLSearchParams(window.location.search).has('debug-splat') && (
         <div
           data-testid="venue-splat-probe"
           style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 3, padding: '4px 10px', borderRadius: 8, background: 'rgba(18, 20, 26, 0.72)', color: '#fff', fontSize: 12, lineHeight: '18px', pointerEvents: 'none' }}
