@@ -9,64 +9,16 @@
 
 ## 二、技术栈（以当前 package.json 为准）
 
-- 前端工作台：Next.js 15 + React 18 + TypeScript + Tailwind CSS 3 + Zustand + three.js（`frontend/`，静态导出到 `frontend/out`）
-- 后端：Supabase（Postgres + Edge Functions，Deno 运行时）；根目录脚本与测试为 ESM + TypeScript
-- 素材与工具链：GLB 物料库、gltf-transform / gltf-validator、Blender 脚本、平面图与单位预览工具
-- 运行环境：Node.js ≥ 24.15（或 ≥ 26）
-- 测试：Vitest（根 `tests/` 与 `frontend/` 各自一套）、前端组件测试用 Testing Library + jsdom
+依赖、版本与运行环境以根 `package.json`、`frontend/package.json` 为准。
 
 ## 三、目录结构
 
-```
-frontend/                    Next.js 工作台（静态导出）
-  app/view/                  只读分享查看器
-  components/room-organizer/ 编辑器：2D/3D 画布、面板、Agent、导出
-  lib/share-snapshot.ts      分享快照编解码
-client/scene-client.ts       前后端契约客户端
-supabase/functions/          scene-api / generation-worker / reconstruction-worker
-supabase/migrations/         数据库迁移
-assets/library/              GLB 物料库
-scripts/                     打包、dev 代理、配置校验
-tests/                       后端测试（根 npm test）
-docs/                        文档，入口 docs/README.md
-miniprogram/                 小程序端
-tools/                       平面图、单位预览、Blender 等离线工具
-frontend/public/introduction.html  官网源文件（dev/build 直接消费，不再复制）
-frontend/public/guide.html         新手指引源文件（同上）
-```
+工作台在 `frontend/`，后端在 `supabase/functions/`；契约入口见第五节，文档导航见 `docs/README.md`。
 
 ## 四、常用命令（不要自造命令，全部来自 package.json）
 
-首次拉起：
-
-```bash
-npm ci
-npm --prefix frontend ci
-npm --prefix frontend run dev     # http://localhost:3000，同时拉起本机 3199 代理
-```
-
-验证与构建：
-
-```bash
-npm run typecheck                        # 根：tsc --noEmit
-npm test                                 # 根：后端 tests/
-npm run test:serial                      # 根：串行跑 tests/，避免并行 worker 堆 OOM 假失败
-npm run check                            # 根：typecheck + test
-npm --prefix frontend run typecheck      # 前端类型检查
-npm --prefix frontend run test           # 前端 Vitest
-npm --prefix frontend run lint           # ESLint（app/components/lib）
-npm --prefix frontend run build          # 静态导出到 frontend/out
-```
-
-配置与辅助：
-
-```bash
-npm run check:config                     # 核心环境变量校验
-npm run check:config:full                # 全量校验（含 demo）
-npm run check:changelog                  # CHANGELOG 校验
-npm run check:edge                       # Edge Functions 的 deno check
-npm run dev:floorplan                    # 本机平面图脚本
-```
+安装依赖：`npm ci`、`npm --prefix frontend ci`。启动工作台：`npm --prefix frontend run dev`。
+其余命令查两份 `package.json` 的 `scripts`；根与前端测试分别运行，不互相代替。
 
 环境变量分两处：根 `.env.local` 供脚本与 Edge Functions，`frontend/.env.local` 只放公开配置；键名见根 `.env.example` 与 `frontend/.env.example`。
 
@@ -120,13 +72,14 @@ npm run dev:floorplan                    # 本机平面图脚本
 ## 九、文案纪律（2026-11-21 用户拍板，硬规则）
 
 依据：`docs/plans/2026-11-20-editor-copy-cut-review.md`（用户逐条批过、已执行；删完界面更清楚）。
-界面文案只留会改变用户决定的信息。以下五类**默认不写**，要写必须先问用户：
+界面文案只留会改变用户决定的信息。以下六类**默认不写**，要写必须先问用户：
 
 1. **复述标题的副标题**——标题、按钮已经说过的，不再换句重说。
 2. **免责声明**——「我会出错 / 可能不准 / 仅供参考」这类小字不放到输入区、任务卡等常驻位置。
 3. **按钮旁的提示**——按钮文字已经表达动作的，不加解释句。
 4. **空状态的长解释**——空状态只写「一句现状 + 一句下一步」，最多两行。
 5. **同一句出现两次**——同一张卡只留一处，包括同一句被两个分支各渲染一次。
+6. **多余的次级标签与说明**——Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 
 **必须保留**（不得以「减字」为名删掉）：钱与计费、提交/重提、外发与撤回、删除与覆盖、核对与通过与否、数据丢失、格式与大小限制、状态回执（未核对 / 待确认）。这些各留一句最短事实句。
 

@@ -19,8 +19,6 @@ argument-hint: '要处理的三维环节：参数化模型 / HY-3D 云生成 / �
 
 质量与契约层：`_shared/models.ts`（`validateModel`）、`_shared/generation-quality.ts`（`requireTextureSource`、`compareTextureGeometry` 要求纹理通道几何与 UV 逐 accessor 一致）、`_shared/asset-customization-contract.ts`、`client/scene-client.ts`（前后端唯一 wire 契约）、`frontend/components/room-organizer/three/`（three.js 编辑/查看；根目录 `renderer-webgl.js` 已删除，官网不再挂载三维视口）。
 
-升级路线与验收标准见 `docs/3D-GENERATION-UPGRADE-PLAN.md`；动手前先读它，完成一步就更新它。
-
 ## 硬约束（DO NOT）
 
 - DO NOT 伪造成功：任何通道失败都要返回真实错误码（`SERVICE_NOT_CONFIGURED 503`、`HY3_RETIRED 410`、`AI_INVALID_PROPOSAL 422` 之类），**不得**回退成内置物料却标成"生成成功"。
@@ -38,7 +36,7 @@ argument-hint: '要处理的三维环节：参数化模型 / HY-3D 云生成 / �
 2. **先测量再优化**：记录改动前的耗时、三角面、primitive 数、文件体积、draw call，作为对照。没有基线不宣称"更快/更小"。
 3. **小步实现**：每个通道保持输出等价或更好；能本地确定性验证的（参数化、模型库、优化）先本地跑通，再去碰需要凭据的云路径。
 4. **验证**：跑下面的命令，并把本地验证与真实云端验证**分开汇报**。云端没凭据就说"未验证"，不要假装通过。
-5. **更新文档**：把新增/变更的通道、版本号、指纹规则写进 `docs/3D-GENERATION-UPGRADE-PLAN.md` 与相关 `docs/`。
+5. **更新文档**：新增/变更的通道、版本号和指纹规则，按 `docs/README.md` 导航更新已有相关文档。
 
 ## 验收命令
 
@@ -60,4 +58,4 @@ npm run check:config:hunyuan -- .env.hunyuan.local       # 需要凭据文件；
 2. **测量对照**：改动前后关键指标（耗时/面数/体积/draw call）。
 3. **验证结果**：逐条命令的结果，明确区分"本地已验证"与"云上未验证（缺凭据）"。
 4. **风险与回退**：会不会影响既有资产、指纹或已发布版本；回退方式。
-5. **下一步**：按 `docs/3D-GENERATION-UPGRADE-PLAN.md` 的阶段，指出建议的下一步与最小验收标准。
+5. **下一步**：指出建议的下一步与最小验收标准。

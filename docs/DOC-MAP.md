@@ -1,7 +1,7 @@
 # Scendance 文档地图（DOC-MAP）
 
 > **本页由脚本生成，不要手改。** 重新生成：`node scripts/doc-scan.mjs`（Node ≥ 20，无依赖）。
-> 生成时间：2026-12-04 18:28；扫描口径见页尾「生成口径」。
+> 生成时间：2026-12-05 12:20；扫描口径见页尾「生成口径」。
 > 分工：本页只回答「有哪些文件、多大、什么时候动过」；**要读什么看 [README.md](README.md)**，按用途归类看 [INDEX.md](INDEX.md)。
 
 ## 一、全景
@@ -9,31 +9,32 @@
 | 位置 | md | 体量 | 收什么 |
 | --- | ---: | ---: | --- |
 | docs/（根目录） | 61 | 1.1 MB | 现行规格 / 计划 / 参考：编号文档 + 无编号页 |
-| docs/plans/ | 123 | 3.0 MB | 在建方案、交接、批次交付记录 |
+| docs/plans/ | 128 | 3.3 MB | 在建方案、交接、批次交付记录 |
 | docs/archive/ | 116 | 1.4 MB | 历史：report / plan / research / visual / legacy / example |
-| docs/evidence/ | 69 | 0.3 MB | 实测证据（回执、截图说明、探针记录） |
-| docs/research/ | 21 | 0.3 MB | 调研长文 |
-| docs/ 其他子目录 | 14 | 0.2 MB | contracts / quality / oneplan-icons / release-notes |
-| frontend/ | 27 | 0.1 MB | 前端模块自带说明 |
+| docs/evidence/ | 70 | 0.3 MB | 实测证据（回执、截图说明、探针记录） |
+| docs/research/ | 22 | 0.4 MB | 调研长文 |
+| docs/ 其他子目录 | 16 | 0.2 MB | contracts / quality / oneplan-icons / release-notes |
+| frontend/ | 35 | 0.1 MB | 前端模块自带说明 |
 | tools/ | 9 | 0.0 MB | 离线工具说明 |
-| 其他模块 | 23 | 0.2 MB | assets / data / deliverables / supabase / learning-library 等 |
+| 其他模块 | 95 | 0.6 MB | assets / data / deliverables / supabase / learning-library 等 |
 | 仓库根 | 9 | 1.0 MB | 协作、交接、变更、记忆 |
 | agent 草稿（未入库） | 15 | 0.3 MB | agent 运行产物与会话草稿，不参与文档体系 |
-| **合计** | **487** | **7.8 MB** | 其中可读文档 472 份（7.5 MB），agent 草稿 15 份 |
+| **合计** | **576** | **8.8 MB** | 其中可读文档 561 份（8.5 MB），agent 草稿 15 份 |
 
 ## 二、`docs/` 根目录（61 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
 | [02-交付与Agent能力.md](<02-交付与Agent能力.md>) | 45.7 | 2026-12-05 | 02 · 交付与 Agent 能力：缺什么、按什么优先级补、怎么验收 |
-| [64-部署与发布手册.md](<64-部署与发布手册.md>) | 19.1 | 2026-12-02 | 部署与发布手册 |
+| [64-部署与发布手册.md](<64-部署与发布手册.md>) | 19.5 | 2026-12-05 | 部署与发布手册 |
+| [68-点云降级规格-20261205.md](<68-点云降级规格-20261205.md>) | 8.2 | 2026-12-05 | 点云降级规格 |
+| [DOC-MAP.md](<DOC-MAP.md>) | 79.2 | 2026-12-05 | Scendance 文档地图（DOC-MAP） |
+| [INDEX.md](<INDEX.md>) | 30.5 | 2026-12-05 | 文档索引（2026-11-13 手工整理版） |
 | [49-Agent工具循环与双交付形态-对标收敛卡-20261121.md](<49-Agent工具循环与双交付形态-对标收敛卡-20261121.md>) | 9.4 | 2026-12-01 | Agent 工具循环与双交付形态——PetitMaker 对标收敛卡（2026-11-21） |
 | [67-窄屏设计规格-20261129.md](<67-窄屏设计规格-20261129.md>) | 23.3 | 2026-12-01 | 67 · 全站窄屏设计规格（2026-11-29） |
-| [INDEX.md](<INDEX.md>) | 28.1 | 2026-12-01 | 文档索引（2026-11-13 手工整理版） |
 | [05-设计规范.md](<05-设计规范.md>) | 49.9 | 2026-11-30 | Scendance 2026 设计规范 v2.5.20 |
 | [66-Cloudflare部署.md](<66-Cloudflare部署.md>) | 8.7 | 2026-11-28 | Cloudflare Pages 与 GitHub 自动部署 |
 | [medium-layout-fix-list.md](<medium-layout-fix-list.md>) | 12.6 | 2026-11-28 | 中等尺寸布局（769–1080）改造记录 |
-| [DOC-MAP.md](<DOC-MAP.md>) | 71.8 | 2026-11-23 | Scendance 文档地图（DOC-MAP） |
 | [01-素材与3D重建.md](<01-素材与3D重建.md>) | 46.2 | 2026-11-22 | 西湖场地素材与 3D 重建技术路线（合并稿） |
 | [04-Golden-Path-规格与实测.md](<04-Golden-Path-规格与实测.md>) | 34.6 | 2026-11-22 | Golden Path 规格与实测：从上传图纸到扫码开工（2026-11-04） |
 | [14-后端设计.md](<14-后端设计.md>) | 9.8 | 2026-11-22 | 后端设计 |
@@ -85,14 +86,18 @@
 | [22-资产台账与3DGS可编辑方案.md](<22-资产台账与3DGS可编辑方案.md>) | 13.3 | 2026-11-05 | 资产台账与 3DGS 可编辑方案 |
 | [24-Web端三个产品问题.md](<24-Web端三个产品问题.md>) | 9.2 | 2026-11-05 | 54 · Web 端三个产品问题（2026-11-05） |
 | [03-测试与构建健康度.md](<03-测试与构建健康度.md>) | 11.6 | 2026-11-04 | 03 · 测试与构建健康度（只读盘点） |
-| [68-点云降级规格-20261205.md](<68-点云降级规格-20261205.md>) | 8.2 | 未入库 | 点云降级规格 |
 
-## 三、`docs/plans/`（在建，按最后改动倒序）（123 份）
+## 三、`docs/plans/`（在建，按最后改动倒序）（128 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [2026-11-30-decouple-handover-checklist.md](<plans/2026-11-30-decouple-handover-checklist.md>) | 42.3 | 2026-12-05 | 去室内化解耦 · 剩余工作交接清单（2026-11-30） |
+| [2026-12-02-decouple-final-goal.md](<plans/2026-12-02-decouple-final-goal.md>) | 258.3 | 2026-12-05 | 解耦终线目标与慢因归因（2026-12-02） |
+| [2026-12-05-agent-context-packs-research-memory.md](<plans/2026-12-05-agent-context-packs-research-memory.md>) | 18.1 | 2026-12-05 | Agent 上下文瘦身、研究子代理与项目记忆（2026-12-05） |
+| [2026-12-05-event-recipes-contract-review.md](<plans/2026-12-05-event-recipes-contract-review.md>) | 3.8 | 2026-12-05 | 分区配方保存与道路角色契约审阅稿 |
+| [2026-12-05-event-zone-recipes-plan.md](<plans/2026-12-05-event-zone-recipes-plan.md>) | 66.7 | 2026-12-05 | 活动分区配方与完整场地自动布局实施计划 |
+| [2026-12-05-grok-meetup-replication-execution-plan.md](<plans/2026-12-05-grok-meetup-replication-execution-plan.md>) | 26.4 | 2026-12-05 | Grok Bot Meetup 复刻 · 长目标与派工执行计划 |
 | [2026-11-25-ground-mirror-retirement-map.md](<plans/2026-11-25-ground-mirror-retirement-map.md>) | 27.8 | 2026-12-02 | 贴地底图镜像退役（38 ⑤）执行地图 |
-| [2026-11-30-decouple-handover-checklist.md](<plans/2026-11-30-decouple-handover-checklist.md>) | 39.0 | 2026-12-02 | 去室内化解耦 · 剩余工作交接清单（2026-11-30） |
 | [2026-12-02-amap-tantuzhe-v1-pack.md](<plans/2026-12-02-amap-tantuzhe-v1-pack.md>) | 16.3 | 2026-12-02 | 高德「探图者计划」V1 图知认证 · 材料包（2026-12-02） |
 | [2026-11-20-people-registry-unification.md](<plans/2026-11-20-people-registry-unification.md>) | 23.0 | 2026-12-01 | 人物登记表统一：不同人群去重与性别化（大改计划） |
 | [2026-11-30-agent-framework-alignment-and-web-connection-plan.md](<plans/2026-11-30-agent-framework-alignment-and-web-connection-plan.md>) | 55.6 | 2026-12-01 | Agent 对齐框架 + 联网能力 + 交互重构 优化计划（2026-11-30） |
@@ -213,7 +218,7 @@
 | [v340-alignment-audit.md](<plans/ia-next-prep-2026-11-04/v340-alignment-audit.md>) | 1.8 | 2026-11-05 | v3.4.0 与 IA 四角色重划对齐审计 |
 | [index.md](<plans/ia-next-prep-2026-11-04/index.md>) | 9.5 | 2026-11-04 | S2/S3/S4 第二轮并行施工前审 · 总索引（hub） |
 | [index.md](<plans/ia-s1-prep-2026-11-04/index.md>) | 14.1 | 2026-11-04 | IA 重划 S1 前置只读审计 · 总索引（hub） |
-| [2026-12-05-event-zone-recipes-plan.md](<plans/2026-12-05-event-zone-recipes-plan.md>) | 33.5 | 未入库 | 活动分区配方与完整场地自动布局实施计划 |
+| [2026-12-05-parametric-layout-closure-plan.md](<plans/2026-12-05-parametric-layout-closure-plan.md>) | 39.0 | 未入库 | 参数化场地排布闭环：跨 AI 实施计划 |
 
 ## 四、`docs/archive/`（历史，原文不改写）（116 份）
 
@@ -336,7 +341,7 @@
 | [2026-11-10-hangzhou-isometric-map-research.md](<archive/research/2026-11-10-hangzhou-isometric-map-research.md>) | 8.0 | 2026-11-21 | 杭州等距像素地图可行性调研 |
 | [38-Taste与IA备忘录.md](<archive/research/38-Taste与IA备忘录.md>) | 18.9 | 2026-11-21 | Scendance（幕景）Taste & IA Memo — 2026-10-29 |
 
-## 五、`docs/evidence/`（证据）（69 份）
+## 五、`docs/evidence/`（证据）（70 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
@@ -403,6 +408,7 @@
 | [README.md](<evidence/outdoor-layers-tools-2026-11-11/README.md>) | 4.5 | 未入库 | 户外 2D · 顶部工具条并入左栏图层卡（OnePlan 手风琴）— 2026-11-11 |
 | [README.md](<evidence/outdoor-library-oneplan-2026-11-11/README.md>) | 5.1 | 未入库 | 物件库复刻 OnePlan 布局 + 底图面板微调 + 底部单图标钮收口 — 2026-11-11 |
 | [README.md](<evidence/README.md>) | 8.8 | 未入库 | 证据库索引（docs/evidence） |
+| [matrix.md](<evidence/recipes-2026-12-05/matrix.md>) | 1.7 | 未入库 | 花卉展（flower-show） \| 是 \| 是 \| 是 \| 是 \| 未验 \| 7 区 / 90 件 \| 5 条 \| stret… |
 | [README.md](<evidence/SC-16/README.md>) | 3.9 | 2026-11-08 | SC-16 · 首单交付验收（B3） |
 | [support_email_draft.md](<evidence/scene3d-recon-2026-11/support_email_draft.md>) | 3.6 | 未入库 | 致 Aholo 官方（lux3d@qunhemail.com）问询草稿 |
 | [tdt-probe-2026-11-10.md](<evidence/tdt-probe-2026-11-10.md>) | 5.7 | 2026-11-10 | 天地图满铺探针报告（H0-a / H0-b / H0-c） |
@@ -410,7 +416,7 @@
 | [2026-11-18-round2.md](<evidence/walk-2026-11-18-round2/2026-11-18-round2.md>) | 4.5 | 2026-11-18 | 户外漫游第二轮真机走查（2026-11-18 夜） |
 | [2026-11-19-walk-audit.md](<evidence/walk-2026-11-18-round2/2026-11-19-walk-audit.md>) | 4.5 | 2026-11-19 | 漫游第三轮：通行体检 / 流线导航 / 观景位（2026-11-19 凌晨） |
 
-## 六、`docs/research/`（调研长文）（21 份）
+## 六、`docs/research/`（调研长文）（22 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
@@ -435,11 +441,14 @@
 | [2026-11-06-智能建造对标升级.md](<research/2026-11-06-智能建造对标升级.md>) | 19.8 | 2026-11-06 | 智能建造对标升级研究（2026-11-06） |
 | [README.md](<research/generation/README.md>) | 2.3 | 2026-11-05 | 生成链路调研（2026-11-01） |
 | [scendance-smart-build-p4-2026-11-04.md](<research/generation/scendance-smart-build-p4-2026-11-04.md>) | 19.4 | 2026-11-05 | 智能建造 P4 收尾：生成前可行域探测、读白只承诺可达座位、件/座单位收口（2026-11-04） |
+| [2026-12-05-open-ai-canvas技能体系与幕景能力拆分.md](<research/2026-12-05-open-ai-canvas技能体系与幕景能力拆分.md>) | 121.6 | 未入库 | 从影策的技能库与世界引擎，到幕景的设计方法与动态演示 |
 
-## 七、`docs/` 其余子目录（14 份）
+## 七、`docs/` 其余子目录（16 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [baseline-2026-12-01.md](<fixtures/grok-meetup/baseline-2026-12-01.md>) | 3.4 | 2026-12-05 | Grok Bot Meetup · 12-01 复刻基线（对照用） |
+| [brief.md](<fixtures/grok-meetup/brief.md>) | 5.8 | 2026-12-05 | Grok Bot Meetup 事实表（G0） |
 | [2026-11-30-gate-landing-ticket.md](<contracts/2026-11-30-gate-landing-ticket.md>) | 12.9 | 2026-12-01 | DB / Edge 闸门落地工单（2026-11-30） |
 | [2026-11-30-plan-contract-review-and-cloud-table.md](<contracts/2026-11-30-plan-contract-review-and-cloud-table.md>) | 36.1 | 2026-12-01 | Plan 契约评审 R1–R6 与云端子资源表需求 |
 | [2026-12-01-gate-review-conclusion.md](<contracts/2026-12-01-gate-review-conclusion.md>) | 11.6 | 2026-12-01 | DB / Edge 闸门 G1–G4 review 复核结论（2026-12-01） |
@@ -455,7 +464,7 @@
 | [2026-10-14-DeepSeek-Agent契约.md](<contracts/2026-10-14-DeepSeek-Agent契约.md>) | 3.5 | 2026-11-05 | DeepSeek 场景 Agent |
 | [2026-11-04-Supabase业务契约.md](<contracts/2026-11-04-Supabase业务契约.md>) | 3.5 | 2026-11-05 | Supabase 业务接入契约 |
 
-## 八、`frontend/`（27 份）
+## 八、`frontend/`（35 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
@@ -480,6 +489,14 @@
 | [README.md](<../frontend/.next-banner/showcase/assets/library/README.md>) | 3.0 | 未入库 | 统一模型库 |
 | [README.md](<../frontend/.next-banner/showcase/assets/models/README.md>) | 4.4 | 未入库 | assets/models/ —— 精选 fixture，不是物料库 |
 | [README.md](<../frontend/.next-banner/showcase/assets/scenes/README.md>) | 1.5 | 未入库 | 场景类别建筑图 |
+| [ATTRIBUTION.md](<../frontend/.next-ci/icon-park/ATTRIBUTION.md>) | 0.4 | 未入库 | IconPark attribution |
+| [ATTRIBUTION.md](<../frontend/.next-ci/material-symbols/ATTRIBUTION.md>) | 0.9 | 未入库 | Material Symbols attribution |
+| [README.md](<../frontend/.next-ci/showcase/assets/brand/logo-2026/README.md>) | 6.2 | 未入库 | logo-2026 · 「AI 的门」品牌留档 |
+| [README.md](<../frontend/.next-ci/showcase/assets/brand/README.md>) | 6.0 | 未入库 | 幕景品牌资产 · 总索引 |
+| [README.md](<../frontend/.next-ci/showcase/assets/generated/README.md>) | 1.0 | 未入库 | 生成素材存档 |
+| [README.md](<../frontend/.next-ci/showcase/assets/library/README.md>) | 3.0 | 未入库 | 统一模型库 |
+| [README.md](<../frontend/.next-ci/showcase/assets/models/README.md>) | 4.4 | 未入库 | assets/models/ —— 精选 fixture，不是物料库 |
+| [README.md](<../frontend/.next-ci/showcase/assets/scenes/README.md>) | 1.5 | 未入库 | 场景类别建筑图 |
 | [README.md](<../frontend/public/showcase/assets/brand/logo-2026/README.md>) | 6.2 | 未入库 | logo-2026 · 「AI 的门」品牌留档 |
 | [README.md](<../frontend/public/showcase/assets/brand/README.md>) | 6.0 | 未入库 | 幕景品牌资产 · 总索引 |
 | [README.md](<../frontend/public/showcase/assets/generated/README.md>) | 1.0 | 未入库 | 生成素材存档 |
@@ -501,10 +518,20 @@
 | [README.md](<../tools/catalog/README.md>) | 3.7 | 2026-10-10 | tools/catalog |
 | [README.md](<../tools/floorplan/README.md>) | 6.2 | 2026-10-10 | tools/floorplan |
 
-## 十、其他模块（23 份）
+## 十、其他模块（95 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
+| [article.md](<../_share_src/article.md>) | 9.7 | 2026-12-05 | 看起来对，和量得准，是两件事 |
+| [core.md](<../_share_src/core.md>) | 14.9 | 2026-12-05 | 幕景产品分享 · 核心内容包 |
+| [deck.md](<../_share_src/deck.md>) | 12.0 | 2026-12-05 | 幕景 Scendance · 产品分享 deck 文案（14 页） |
+| [FACTS.md](<../_share_src/FACTS.md>) | 4.5 | 2026-12-05 | 产品分享 · 事实表（唯一口径） |
+| [video.md](<../_share_src/video.md>) | 9.5 | 2026-12-05 | 幕景 · 90 秒分享短片脚本（animatic 版） |
+| [xhs.md](<../_share_src/xhs.md>) | 7.7 | 2026-12-05 | 小红书 · 幕景 Scendance 9 图（3:4 / 1080×1440） |
+| [08-小红书文案.md](<../deliverables/product-share-2026-12/08-小红书文案.md>) | 7.7 | 2026-12-05 | 小红书 · 幕景 Scendance 9 图（3:4 / 1080×1440） |
+| [11-提交清单.md](<../deliverables/product-share-2026-12/11-提交清单.md>) | 4.5 | 2026-12-05 | 对外分享检查清单 · 幕景 Scendance |
+| [12-技术长文.md](<../deliverables/product-share-2026-12/12-技术长文.md>) | 9.7 | 2026-12-05 | 看起来对，和量得准，是两件事 |
+| [README.md](<../deliverables/product-share-2026-12/README.md>) | 9.8 | 2026-12-05 | 幕景 Scendance · 产品分享包（2026-12） |
 | [README.md](<../data/agent-corpus/README.md>) | 4.8 | 2026-12-01 | Agent 底座语料（agent-corpus） |
 | [outdoor-boundary-close-fix-2026-11-18.md](<../deliverables/outdoor-boundary-close-fix-2026-11-18.md>) | 9.7 | 2026-11-30 | 用地红线无法闭合 · 修复说明（2026-11-18） |
 | [3d-expert.agent.md](<../.github/agents/3d-expert.agent.md>) | 6.1 | 2026-11-22 | --- |
@@ -528,15 +555,77 @@
 | [README.md](<../assets/library/README.md>) | 3.0 | 2026-10-10 | 统一模型库 |
 | [README.md](<../assets/scenes/README.md>) | 1.5 | 2026-10-10 | 场景类别建筑图 |
 | [reconstruction-development.md](<../supabase/ops/reconstruction-development.md>) | 6.6 | 2026-10-10 | Reconstruction development runbook |
+| [LICENSE.md](<../.deno-cache/npm/registry.npmjs.org/@gltf-transform/core/4.5.1/LICENSE.md>) | 1.1 | 未入库 | The MIT License (MIT) |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@gltf-transform/core/4.5.1/README.md>) | 0.5 | 未入库 | @gltf-transform/core |
+| [AGENTS.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/auth-js |
+| [lockless-coordination.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/migrations/lockless-coordination.md>) | 10.4 | 未入库 | Lockless auth coordination |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/auth-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/README.md>) | 6.5 | 未入库 | <br / |
+| [AGENTS.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/functions-js/2.117.2/AGENTS.md>) | 0.8 | 未入库 | Agent instructions for @supabase/functions-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/functions-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/functions-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/functions-js/2.117.2/README.md>) | 4.8 | 未入库 | <br / |
+| [LICENSE.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/phoenix/0.4.5/LICENSE.md>) | 1.0 | 未入库 | MIT License |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/phoenix/0.4.5/README.md>) | 3.9 | 未入库 | <picture |
+| [AGENTS.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/postgrest-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/postgrest-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/postgrest-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/postgrest-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/postgrest-js/2.117.2/README.md>) | 6.9 | 未入库 | <br / |
+| [AGENTS.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/realtime-js |
+| [httpsend-server-version.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/migrations/httpsend-server-version.md>) | 3.2 | 未入库 | httpSend() server version requirement |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/realtime-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/README.md>) | 14.8 | 未入库 | Overview |
+| [AGENTS.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/storage-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/storage-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/storage-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/storage-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/storage-js/2.117.2/README.md>) | 35.7 | 未入库 | <br / |
+| [AGENTS.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/supabase-js/2.117.2/AGENTS.md>) | 1.0 | 未入库 | Agent instructions for @supabase/supabase-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/supabase-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/supabase-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/@supabase/supabase-js/2.117.2/README.md>) | 11.7 | 未入库 | <br / |
+| [ISSUES.md](<../.deno-cache/npm/registry.npmjs.org/gltf-validator/2.0.0-dev.3.10/ISSUES.md>) | 17.1 | 未入库 | glTF 2.0 Validation Issues |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/gltf-validator/2.0.0-dev.3.10/README.md>) | 6.7 | 未入库 | gltf-validator |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/iceberg-js/0.8.1/README.md>) | 12.5 | 未入库 | iceberg-js |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/property-graph/4.1.0/README.md>) | 5.3 | 未入库 | property-graph |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/tslib/2.8.1/README.md>) | 3.9 | 未入库 | tslib |
+| [SECURITY.md](<../.deno-cache/npm/registry.npmjs.org/tslib/2.8.1/SECURITY.md>) | 2.7 | 未入库 | Microsoft takes the security of our software products and servic… |
+| [README.md](<../.deno-cache/npm/registry.npmjs.org/zod/4.6.5/README.md>) | 7.1 | 未入库 | <p align="center" |
+| [LICENSE.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@gltf-transform/core/4.5.1/LICENSE.md>) | 1.1 | 未入库 | The MIT License (MIT) |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@gltf-transform/core/4.5.1/README.md>) | 0.5 | 未入库 | @gltf-transform/core |
+| [AGENTS.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/auth-js |
+| [lockless-coordination.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/migrations/lockless-coordination.md>) | 10.4 | 未入库 | Lockless auth coordination |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/auth-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/auth-js/2.117.2/README.md>) | 6.5 | 未入库 | <br / |
+| [AGENTS.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/functions-js/2.117.2/AGENTS.md>) | 0.8 | 未入库 | Agent instructions for @supabase/functions-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/functions-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/functions-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/functions-js/2.117.2/README.md>) | 4.8 | 未入库 | <br / |
+| [LICENSE.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/phoenix/0.4.5/LICENSE.md>) | 1.0 | 未入库 | MIT License |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/phoenix/0.4.5/README.md>) | 3.9 | 未入库 | <picture |
+| [AGENTS.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/postgrest-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/postgrest-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/postgrest-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/postgrest-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/postgrest-js/2.117.2/README.md>) | 6.9 | 未入库 | <br / |
+| [AGENTS.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/realtime-js |
+| [httpsend-server-version.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/migrations/httpsend-server-version.md>) | 3.2 | 未入库 | httpSend() server version requirement |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/realtime-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/realtime-js/2.117.2/README.md>) | 14.8 | 未入库 | Overview |
+| [AGENTS.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/storage-js/2.117.2/AGENTS.md>) | 0.9 | 未入库 | Agent instructions for @supabase/storage-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/storage-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/storage-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/storage-js/2.117.2/README.md>) | 35.7 | 未入库 | <br / |
+| [AGENTS.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/supabase-js/2.117.2/AGENTS.md>) | 1.0 | 未入库 | Agent instructions for @supabase/supabase-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/supabase-js/2.117.2/migrations/README.md>) | 1.5 | 未入库 | Migration notes for @supabase/supabase-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/@supabase/supabase-js/2.117.2/README.md>) | 11.7 | 未入库 | <br / |
+| [ISSUES.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/gltf-validator/2.0.0-dev.3.10/ISSUES.md>) | 17.1 | 未入库 | glTF 2.0 Validation Issues |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/gltf-validator/2.0.0-dev.3.10/README.md>) | 6.7 | 未入库 | gltf-validator |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/iceberg-js/0.8.1/README.md>) | 12.5 | 未入库 | iceberg-js |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/property-graph/4.1.0/README.md>) | 5.3 | 未入库 | property-graph |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/tslib/2.8.1/README.md>) | 3.9 | 未入库 | tslib |
+| [SECURITY.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/tslib/2.8.1/SECURITY.md>) | 2.7 | 未入库 | Microsoft takes the security of our software products and servic… |
+| [README.md](<../.deno-cache/verify-20261205/npm/registry.npmjs.org/zod/4.6.5/README.md>) | 7.1 | 未入库 | <p align="center" |
 
 ## 十一、仓库根（9 份）
 
 | 文件 | KB | 最后改动 | 首句 |
 | --- | ---: | --- | --- |
-| [HANDOFF.md](<../HANDOFF.md>) | 679.0 | 2026-12-04 | HANDOFF.md — Scendance2026 跨会话交接 |
+| [AGENTS.md](<../AGENTS.md>) | 9.6 | 2026-12-05 | 幕景 Scendance · 项目规范（AI 与人共同必读） |
+| [HANDOFF.md](<../HANDOFF.md>) | 680.2 | 2026-12-05 | HANDOFF.md — Scendance2026 跨会话交接 |
 | [MEMORY.md](<../MEMORY.md>) | 3.8 | 2026-12-04 | Project memory |
 | [CHANGELOG.md](<../CHANGELOG.md>) | 284.7 | 2026-12-01 | 更新记录 |
-| [AGENTS.md](<../AGENTS.md>) | 9.4 | 2026-11-22 | 幕景 Scendance · 项目规范（AI 与人共同必读） |
 | [BACKEND.md](<../BACKEND.md>) | 2.3 | 2026-11-22 | 场景规划 Agent 后端 |
 | [ASSET-SOURCES.md](<../ASSET-SOURCES.md>) | 7.7 | 2026-11-21 | 3D asset sources |
 | [SUPABASE-EGRESS-AUDIT.md](<../SUPABASE-EGRESS-AUDIT.md>) | 2.6 | 2026-11-20 | Supabase 出网清单（只读审计，2026-11-20） |
@@ -568,8 +657,8 @@
 1. **编号占用**：`docs/` 根 55 份编号文档，占用 01–68；缺号 14 个（08/10/17/18/20/30/31/34/35/38/51/52/53/54）。
 2. **重号**：46 号 2 份（`46-Agent运行卫生上线手册-20261116.md` / `46-虚拟场地纸面模式规格-20261117.md`）。
 3. **`docs/plans/` 命名**：9 份无日期前缀（文件名看不出新旧，只能看本表的时间列）。
-4. **未入库**：49 份 md 没有 git 记录（含 agent 草稿）；这些只在本机，别处 checkout 拿不到。
-5. **体量最大**：`HANDOFF.md` 679.0 KB、`CHANGELOG.md` 284.7 KB、`docs/plans/2026-11-16-outdoor-agent-progress.md` 233.5 KB、`.zwork/runs/d30b8403/office_action-call_00_SFP4osWW.md` 174.7 KB、`docs/plans/2026-11-13-delivery-frontend.md` 152.0 KB、`docs/plans/2026-11-21-indoor-decommission-goal.md` 149.9 KB。
+4. **未入库**：120 份 md 没有 git 记录（含 agent 草稿）；这些只在本机，别处 checkout 拿不到。
+5. **体量最大**：`HANDOFF.md` 680.2 KB、`CHANGELOG.md` 284.7 KB、`docs/plans/2026-12-02-decouple-final-goal.md` 258.3 KB、`docs/plans/2026-11-16-outdoor-agent-progress.md` 233.5 KB、`.zwork/runs/d30b8403/office_action-call_00_SFP4osWW.md` 174.7 KB、`docs/plans/2026-11-13-delivery-frontend.md` 152.0 KB。
 
 ## 生成口径
 

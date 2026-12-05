@@ -58,3 +58,14 @@ GLB 合计 48,104,156 字节。压缩包使用中文分类目录和文件名，�
 - 许可：**CC0 1.0 Universal**（公共领域奉献），允许商用、修改与再分发，署名非必需；随包 `License.txt` 原文见本地素材目录的 `animal-pack/License.txt`
 - 溯源：本地原始素材来自用户桌面 `kenney/animal-pack/`；上述 10 个 ID 与动物的对应为 01 熊猫、02 兔子、03 企鹅、04 小猪、05 猴子、06 大象、07 长颈鹿、08 河马、09 鹦鹉、10 小蛇
 - 未做的事：未改动 `Vector/` 里其余 7 个样式文件（square 与 round 的 outline / nodetails 变体），也未引入 UI 中尚未使用的第 11 张素材（该包 `PNG/` 下每套图形均为 10 只，已全部对应到预设）
+
+## 2026-12-05 自然哑光铺地材质（ambientCG）
+
+从 ambientCG 官方 API 取得 7 套 1K-JPG PBR 素材，整理为 8 款铺地表面：苔绿草地、暖灰方砖、浅灰混凝土、浅木色地板、细灰砾石、炭灰沥青、沙米地毯、炭灰地毯。两款地毯由同一 Carpet016 调色，共用法线与粗糙度，不引入第二套纹理风格。
+
+- 原素材许可：[CC0 1.0 Universal](https://docs.ambientcg.com/license/)，允许商用、修改和将原文件随产品再分发；作者来源为 ambientCG，不代表其背书。
+- 原素材 ID：`Grass001`、`Tiles038`、`Concrete034`、`WoodFloor051`、`Gravel043`、`Asphalt020S`、`Carpet016`。官方页面、下载地址、原包及原始通道 SHA-256、物理尺寸见 [sources.json](assets/ground-materials/sources.json)。
+- 选材和风格参数见 [selection.json](assets/ground-materials/selection.json)；运行时静态资产、通道约定、逐文件尺寸与 SHA-256 见 [manifest.json](frontend/public/assets/ground/v1/manifest.json)。清单路径以自身目录为基准，不需要运行时连接素材供应商。
+- 处理：色彩饱和度 0.78、对比度 0.88、偏移 15；地毯另做保留纹理的沙米/炭灰调色；粗糙度映射为 `0.72 + 0.28 × 原值`。贴图最长边 1024，保留原图宽高比；色图为 sRGB WebP，OpenGL 法线及粗糙度为无色彩空间数据、无损 WebP。材质为非金属、不透明，无几何位移。
+- 尺度沿用源站厘米尺寸换算为米，方砖和混凝土保留 2:1 比例，不按分区大小拉伸纹理。[整套预览](frontend/public/assets/ground/v1/material-board.jpg)每格覆盖 4 × 4 m；[本地预览页](frontend/public/assets/ground/v1/index.html)需通过 HTTP 服务打开，可检查色彩/法线/粗糙度和 2/4/8 m 平铺范围。
+- 接入状态：本地工作台分区已接入选材、90° 转向、恢复原地面及 2D/3D 米制平铺；本地保存与分享编解码覆盖可选 `groundSurface` 字段，2D/3D 画布截图与 2D 封面在贴图未就绪时拒绝生成。共享契约变更待人工 review，未部署、未验证真实云端保存与线上分享。贴图外观不证明现场已有铺装，也不定义平台厚度、承载、防滑或排水。
